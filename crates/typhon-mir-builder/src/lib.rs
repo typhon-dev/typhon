@@ -7,13 +7,12 @@
 //!
 //! The lowering process follows a single-pass strategy with post-processing for SSA:
 //!
-//! 1. **Expression lowering** ([`expr`]) - Bottom-up lowering of expressions
-//! 2. **Statement lowering** ([`stmt`]) - Top-down lowering of statements with control flow
-//! 3. **Function lowering** ([`function`]) - Complete function lowering
-//! 4. **Class lowering** ([`class`]) - Class definitions with method tables
-//! 5. **Closure lowering** ([`closure`]) - Nested functions with captured variables
-//! 6. **SSA construction** - Post-processing to insert phi nodes (future work)
-//! 7. **Optimization** - Basic optimizations like constant folding (see `typhon-mir-optimizer`)
+//! 1. **Expression lowering** ([`expressions`]) - Bottom-up lowering of expressions
+//! 2. **Statement lowering** ([`statements`]) - Top-down lowering of statements with control flow
+//! 3. **Declaration lowering** ([`declarations`]) - Functions and classes
+//! 4. **Closure lowering** ([`closure`]) - Nested functions with captured variables
+//! 5. **SSA construction** - Post-processing to insert phi nodes (future work)
+//! 6. **Optimization** - Basic optimizations like constant folding (see `typhon-mir-optimizer`)
 //!
 //! ## Semantic Analysis Integration
 //!
@@ -75,12 +74,12 @@
 //! let mir_module = ctx.build();
 //! ```
 
-pub mod class;
 pub mod closure;
 pub mod context;
+pub mod declarations;
 pub mod error;
-pub mod expr;
-pub mod function;
-pub mod stmt;
+pub mod expressions;
+pub mod lower;
+pub mod statements;
 pub mod symbol_resolution;
 pub mod type_mapping;

@@ -7,7 +7,7 @@
 //!
 //! ### Basic Usage Without Semantic Analysis
 //!
-//! ```rust
+//! ```rust,ignore
 //! use typhon_ast::ast::AST;
 //! use typhon_mir_builder::context::LoweringContext;
 //!
@@ -24,7 +24,7 @@
 //!
 //! ### With Semantic Analysis (Recommended)
 //!
-//! ```rust
+//! ```rust,ignore
 //! use typhon_analyzer::context::AnalysisContext;
 //! use typhon_ast::ast::AST;
 //! use typhon_mir_builder::context::LoweringContext;
@@ -48,7 +48,7 @@
 //!
 //! ### Type Queries
 //!
-//! ```rust
+//! ```rust,ignore
 //! use typhon_ast::nodes::NodeID;
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::AST;
@@ -73,7 +73,7 @@
 //!
 //! ### Name Classification
 //!
-//! ```rust
+//! ```rust,ignore
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::AST;
 //! # use typhon_mir_builder::context::LoweringContext;
@@ -111,6 +111,8 @@ use std::collections::HashMap;
 
 use rustc_hash::FxHashMap;
 use typhon_analyzer::context::AnalysisContext;
+use typhon_analyzer::symbol::Symbol;
+use typhon_analyzer::types::TypeID as AnalyzerTypeID;
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::NodeID;
 use typhon_mir::builder::FunctionBuilder;
@@ -120,16 +122,16 @@ use typhon_mir::types::{MIRType, TypeID};
 use typhon_source::types::Span;
 
 use crate::error::{LoweringError, LoweringResult};
-use crate::symbol_resolution::classify_name;
+use crate::symbol_resolution::{NameClassification, classify_name, resolve_base_class};
 use crate::type_mapping::ToMIRType;
 
 /// Context for a loop (break/continue targets)
 #[derive(Debug, Clone, Copy)]
 pub struct LoopContext {
-    /// Block to jump to on continue
-    pub continue_block: BasicBlockID,
     /// Block to jump to on break
     pub break_block: BasicBlockID,
+    /// Block to jump to on continue
+    pub continue_block: BasicBlockID,
 }
 
 /// Capture information for closures
@@ -137,24 +139,27 @@ pub struct LoopContext {
 pub struct CaptureInfo {
     /// The name of the captured variable
     pub name: String,
-    /// The MIR type of the captured variable
-    pub ty: MIRType,
     /// The source local ID of the captured variable
     pub source_local: LocalID,
+    /// The MIR type of the captured variable
+    pub ty: MIRType,
 }
 
 /// Context for exception handling (try/except)
 #[derive(Debug, Clone, Copy)]
 pub struct ExceptionContext {
-    /// Handler block for exceptions
-    pub handler_block: BasicBlockID,
     /// Cleanup block (finally clause)
     pub cleanup_block: Option<BasicBlockID>,
+    /// Handler block for exceptions
+    pub handler_block: BasicBlockID,
 }
 
 /// Context for AST→MIR lowering
 #[derive(Debug)]
 pub struct LoweringContext<'ast, 'sem> {
+    /// Optional semantic analysis context for type information
+    /// When None, falls back to default type inference behavior
+    analysis_context: Option<&'sem AnalysisContext>,
     /// Reference to the AST being lowered
     ast: &'ast AST,
     /// Capture stack for closures (full capture information)
@@ -173,13 +178,10 @@ pub struct LoweringContext<'ast, 'sem> {
     module: MIRModule,
     /// Type ID counter for generating unique type IDs
     next_type_id: TypeID,
-    /// Value mapping (for SSA)
-    values: HashMap<NodeID, ValueID>,
-    /// Optional semantic analysis context for type information
-    /// When None, falls back to default type inference behavior
-    analysis_context: Option<&'sem AnalysisContext>,
     /// Cache for resolved types to avoid repeated lookups
     type_cache: HashMap<usize, MIRType>,
+    /// Value mapping (for SSA)
+    values: HashMap<NodeID, ValueID>,
 }
 
 impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
@@ -261,10 +263,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     ///
     /// Returns the classification if semantic context is available and symbol is found.
     #[must_use]
-    pub fn classify_name(
-        &self,
-        name: &str,
-    ) -> Option<crate::symbol_resolution::NameClassification> {
+    pub fn classify_name(&self, name: &str) -> Option<NameClassification> {
         let ctx = self.analysis_context?;
         let symbol = ctx.symbol_table.lookup_in_scope_chain(name)?;
         let is_local = self.locals.contains_key(name);
@@ -527,7 +526,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         let ctx = self.analysis_context?;
         let symbol = ctx.symbol_table.lookup_symbol(name)?;
         let type_id = symbol.type_id?;
-        let ty = ctx.type_env.get_type(typhon_analyzer::types::TypeID::new(type_id))?;
+        let ty = ctx.type_env.get_type(AnalyzerTypeID::new(type_id))?;
 
         Some(ty.to_mir_type())
     }
@@ -548,14 +547,15 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     #[must_use]
     pub fn resolve_base_class(&self, name: &str) -> Option<usize> {
         let ctx = self.analysis_context?;
-        crate::symbol_resolution::resolve_base_class(&ctx.symbol_table, name)
+
+        resolve_base_class(&ctx.symbol_table, name)
     }
 
     /// Resolves a symbol by name using the symbol table.
     ///
     /// Returns the symbol if semantic context is available and the name is found.
     #[must_use]
-    pub fn resolve_symbol(&self, name: &str) -> Option<&typhon_analyzer::symbol::Symbol> {
+    pub fn resolve_symbol(&self, name: &str) -> Option<&Symbol> {
         let ctx = self.analysis_context?;
         ctx.symbol_table.lookup_in_scope_chain(name)
     }

@@ -30,12 +30,12 @@ pub enum LoweringError {
     /// Missing type information from semantic analysis
     #[error("missing type information for node {node_id:?}")]
     MissingTypeInfo { node_id: NodeID, span: Span },
-    /// Return statement without value in non-void function
-    #[error("return statement without value in non-void function")]
-    ReturnWithoutValueInNonVoidFunction { span: Span },
     /// Return statement with value in void function
     #[error("return statement with value in void function")]
     ReturnWithValueInVoidFunction { span: Span },
+    /// Return statement without value in non-void function
+    #[error("return statement without value in non-void function")]
+    ReturnWithoutValueInNonVoidFunction { span: Span },
     /// Type conversion failed
     #[error("type conversion error: cannot convert from {from} to {to}: {reason}")]
     TypeConversionError { from: String, to: String, reason: String, span: Span },

@@ -4,9 +4,17 @@
 
 use std::collections::HashSet;
 
-use typhon_ast::nodes::{ASTNode, FunctionDecl, NodeID, ParameterIdent, VariableExpr};
+use typhon_ast::nodes::{
+    ASTNode,
+    AssignmentStmt,
+    FunctionDecl,
+    NodeID,
+    ParameterIdent,
+    VariableExpr,
+};
+use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::MIRCapture;
-use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator};
+use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator, ValueID};
 use typhon_mir::types::MIRType;
 use typhon_source::types::Span;
 
@@ -18,7 +26,7 @@ impl LoweringContext<'_, '_> {
     fn analyze_captures(&self, func_id: NodeID) -> LoweringResult<Vec<String>> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
 
         let func = node
@@ -66,7 +74,7 @@ impl LoweringContext<'_, '_> {
     ) -> LoweringResult<()> {
         let node = self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Node {node_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
 
         // Check if this is a variable expression (reference)
@@ -79,7 +87,7 @@ impl LoweringContext<'_, '_> {
         }
 
         // Check if this is an assignment (definition)
-        if let Ok(assign) = node.data.get_as::<typhon_ast::nodes::AssignmentStmt>() {
+        if let Ok(assign) = node.data.get_as::<AssignmentStmt>() {
             // Get the target - if it's a simple variable, mark it as defined
             if let Some(target_node) = self.ast().get_node(assign.target)
                 && let Ok(var) = target_node.data.get_as::<VariableExpr>()
@@ -109,7 +117,7 @@ impl LoweringContext<'_, '_> {
     ///
     /// Type tracking now supported via `query_name_type()` from `LoweringContext`.
     /// Captured values can query their types from the semantic context when available.
-    const fn get_type_for_value(&self, _value: typhon_mir::instr::ValueID) -> MIRType {
+    const fn get_type_for_value(&self, _value: ValueID) -> MIRType {
         // Use Object type as safe default - actual type determined at runtime
         MIRType::Object { type_id: None }
     }
@@ -128,7 +136,7 @@ impl LoweringContext<'_, '_> {
     pub fn lower_nested_function(&mut self, func_id: NodeID) -> LoweringResult<()> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
         let func = node
             .data
@@ -167,11 +175,7 @@ impl LoweringContext<'_, '_> {
         let return_type_clone = return_type.clone();
 
         // Create function builder
-        let mut builder = typhon_mir::builder::FunctionBuilder::new(
-            func_name.clone(),
-            params.clone(),
-            return_type,
-        );
+        let mut builder = FunctionBuilder::new(func_name.clone(), params.clone(), return_type);
 
         // Build MIRCapture structs for the builder
         let mir_captures: Vec<MIRCapture> = captures
@@ -319,10 +323,7 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the variable is not found in any scope.
-    pub fn lower_variable_access(
-        &mut self,
-        name: &str,
-    ) -> LoweringResult<typhon_mir::instr::ValueID> {
+    pub fn lower_variable_access(&mut self, name: &str) -> LoweringResult<ValueID> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let ty = self.get_type_for_local(local_id);
@@ -352,7 +353,7 @@ impl LoweringContext<'_, '_> {
         // Otherwise it's a global or undefined variable
         Err(LoweringError::InternalError {
             message: format!("Undefined variable: {name}"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })
     }
 
@@ -361,11 +362,7 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the assignment cannot be lowered.
-    pub fn lower_variable_assignment(
-        &mut self,
-        name: &str,
-        value: typhon_mir::instr::ValueID,
-    ) -> LoweringResult<()> {
+    pub fn lower_variable_assignment(&mut self, name: &str, value: ValueID) -> LoweringResult<()> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let builder = self.current_function()?;
