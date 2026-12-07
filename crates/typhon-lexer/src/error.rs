@@ -141,11 +141,15 @@ impl LexError {
     }
 
     /// Creates a new other error.
-    pub fn other(message: impl Into<String>) -> Self { Self::Other(message.into()) }
+    pub fn other(message: impl Into<String>) -> Self {
+        Self::Other(message.into())
+    }
 
     /// Creates a new unexpected EOF error.
     #[must_use]
-    pub const fn unexpected_eof() -> Self { Self::UnexpectedEof }
+    pub const fn unexpected_eof() -> Self {
+        Self::UnexpectedEof
+    }
 }
 
 /// Builder for [`LexError`] values.
@@ -160,13 +164,17 @@ pub struct LexErrorBuilder {
 }
 
 impl Default for LexErrorBuilder {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LexErrorBuilder {
     /// Creates a new lexer error builder.
     #[must_use]
-    pub const fn new() -> Self { Self { line: None, column: None, kind: None } }
+    pub const fn new() -> Self {
+        Self { line: None, column: None, kind: None }
+    }
 
     /// Builds the lexer error.
     #[must_use]

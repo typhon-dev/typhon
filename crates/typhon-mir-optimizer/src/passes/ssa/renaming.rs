@@ -250,7 +250,9 @@ impl VariableRenamer {
 }
 
 impl Default for VariableRenamer {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]

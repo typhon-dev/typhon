@@ -361,7 +361,9 @@ impl EscapeAnalysis {
 }
 
 impl Default for EscapeAnalysis {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]

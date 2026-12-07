@@ -17,15 +17,21 @@ pub struct ScopeID(u32);
 impl ScopeID {
     /// Creates a new `ScopeID` with the given value.
     #[must_use]
-    pub const fn new(id: u32) -> Self { Self(id) }
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
 
     /// Returns the inner value of the `ScopeID`.
     #[must_use]
-    pub const fn value(self) -> u32 { self.0 }
+    pub const fn value(self) -> u32 {
+        self.0
+    }
 }
 
 impl fmt::Display for ScopeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "scope:{}", self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "scope:{}", self.0)
+    }
 }
 
 /// The kind of scope.
@@ -74,13 +80,17 @@ impl Scope {
 
     /// Returns the child scope IDs.
     #[must_use]
-    pub fn children(&self) -> &[ScopeID] { &self.children }
+    pub fn children(&self) -> &[ScopeID] {
+        &self.children
+    }
 
     /// Gets a symbol from this scope by name.
     ///
     /// This only searches the current scope, not parent scopes.
     #[must_use]
-    pub fn get_symbol(&self, name: &str) -> Option<&Symbol> { self.symbols.get(name) }
+    pub fn get_symbol(&self, name: &str) -> Option<&Symbol> {
+        self.symbols.get(name)
+    }
 
     /// Gets a mutable reference to a symbol from this scope by name.
     ///
@@ -111,5 +121,7 @@ impl Scope {
 
     /// Returns the parent scope ID, if any.
     #[must_use]
-    pub const fn parent(&self) -> Option<ScopeID> { self.parent }
+    pub const fn parent(&self) -> Option<ScopeID> {
+        self.parent
+    }
 }

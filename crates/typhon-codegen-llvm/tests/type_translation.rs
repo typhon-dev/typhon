@@ -82,10 +82,10 @@ fn test_translate_list_type() {
 #[test]
 fn test_translate_dict_type() {
     let ctx = create_test_context();
-    let dict_type = translate_type(
-        ctx,
-        &MIRType::Dict { key: Box::new(MIRType::Str), value: Box::new(MIRType::Int) },
-    )
+    let dict_type = translate_type(ctx, &MIRType::Dict {
+        key: Box::new(MIRType::Str),
+        value: Box::new(MIRType::Int),
+    })
     .expect("Failed to translate Dict type");
 
     assert!(dict_type.is_pointer_type(), "Dict should translate to pointer type");
@@ -103,13 +103,10 @@ fn test_translate_tuple_type() {
 #[test]
 fn test_translate_function_type() {
     let ctx = create_test_context();
-    let function_type = translate_type(
-        ctx,
-        &MIRType::Function {
-            params: vec![MIRType::Int, MIRType::Int],
-            return_type: Box::new(MIRType::Int),
-        },
-    )
+    let function_type = translate_type(ctx, &MIRType::Function {
+        params: vec![MIRType::Int, MIRType::Int],
+        return_type: Box::new(MIRType::Int),
+    })
     .expect("Failed to translate Function type");
 
     assert!(function_type.is_pointer_type(), "Function should translate to pointer type");
@@ -118,14 +115,11 @@ fn test_translate_function_type() {
 #[test]
 fn test_translate_closure_type() {
     let ctx = create_test_context();
-    let closure_type = translate_type(
-        ctx,
-        &MIRType::Closure {
-            params: vec![MIRType::Int],
-            return_type: Box::new(MIRType::Int),
-            captured: vec![MIRType::Str],
-        },
-    )
+    let closure_type = translate_type(ctx, &MIRType::Closure {
+        params: vec![MIRType::Int],
+        return_type: Box::new(MIRType::Int),
+        captured: vec![MIRType::Str],
+    })
     .expect("Failed to translate Closure type");
 
     assert!(closure_type.is_pointer_type(), "Closure should translate to pointer type");
@@ -219,13 +213,10 @@ fn test_complex_list_type() {
 #[test]
 fn test_complex_dict_type() {
     let ctx = create_test_context();
-    let complex_dict_type = translate_type(
-        ctx,
-        &MIRType::Dict {
-            key: Box::new(MIRType::Tuple(vec![MIRType::Int, MIRType::Str])),
-            value: Box::new(MIRType::List(Box::new(MIRType::Float))),
-        },
-    )
+    let complex_dict_type = translate_type(ctx, &MIRType::Dict {
+        key: Box::new(MIRType::Tuple(vec![MIRType::Int, MIRType::Str])),
+        value: Box::new(MIRType::List(Box::new(MIRType::Float))),
+    })
     .expect("Failed to translate complex Dict type");
 
     assert!(complex_dict_type.is_pointer_type(), "Complex Dict should translate to pointer type");

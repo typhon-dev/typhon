@@ -156,6 +156,7 @@ fn bench_complex_expressions(crit: &mut Criterion) {
         bencher.iter(|| {
             let mut parser =
                 Parser::new(black_box(COMPLEX_EXPRESSIONS), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });

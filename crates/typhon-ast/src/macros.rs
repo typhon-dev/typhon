@@ -346,7 +346,8 @@ macro_rules! impl_get_as_for_anynode {
 
                 match self {
                     $(
-                        Self::$variant(inner) if std::any::type_name::<$type>() == expected_type => {
+                        Self::$variant(inner)
+                            if std::any::type_name::<$type>() == expected_type => {
                             // SAFETY: We've verified the type matches via type_name comparison.
                             // The pointer is derived from a valid reference with sufficient lifetime.
                             // The cast is safe because we're casting to the exact type we checked for.

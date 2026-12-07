@@ -200,7 +200,9 @@ mod tests {
                     terminator: Terminator::Branch(BasicBlockID(1)),
                     landing_pad: None,
                     predecessors: vec![],
-                    successors: vec![BasicBlockID(1), BasicBlockID(2)], // Wrong: claims 2 successors but only branches to 1
+                    successors: vec![BasicBlockID(1), BasicBlockID(2)], /* Wrong: claims 2
+                                                                         * successors but only
+                                                                         * branches to 1 */
                 },
                 BasicBlock {
                     id: BasicBlockID(1),

@@ -182,11 +182,17 @@ mod tests {
     impl DataflowAnalysis for ConstantAnalysis {
         type Fact = bool;
 
-        fn direction(&self) -> DataflowDirection { DataflowDirection::Forward }
+        fn direction(&self) -> DataflowDirection {
+            DataflowDirection::Forward
+        }
 
-        fn initial_fact(&self) -> Self::Fact { true }
+        fn initial_fact(&self) -> Self::Fact {
+            true
+        }
 
-        fn bottom(&self) -> Self::Fact { false }
+        fn bottom(&self) -> Self::Fact {
+            false
+        }
 
         fn transfer(
             &self,
@@ -197,7 +203,9 @@ mod tests {
             *input
         }
 
-        fn meet(&self, facts: &[Self::Fact]) -> Self::Fact { facts.iter().all(|&f| f) }
+        fn meet(&self, facts: &[Self::Fact]) -> Self::Fact {
+            facts.iter().all(|&f| f)
+        }
     }
 
     #[test]

@@ -32,7 +32,9 @@ impl DiagnosticReporter {
     }
 
     /// Add a diagnostic to the collection.
-    pub fn add_diagnostic(&mut self, diagnostic: Diagnostic) { self.diagnostics.push(diagnostic); }
+    pub fn add_diagnostic(&mut self, diagnostic: Diagnostic) {
+        self.diagnostics.push(diagnostic);
+    }
 
     /// Report a parser error.
     pub fn error<E>(&mut self, error: E) -> &mut Self
@@ -67,18 +69,26 @@ impl DiagnosticReporter {
 
     /// Get the number of diagnostics.
     #[must_use]
-    pub const fn len(&self) -> usize { self.diagnostics.len() }
+    pub const fn len(&self) -> usize {
+        self.diagnostics.len()
+    }
 
     /// Check if there are no diagnostics.
     #[must_use]
-    pub const fn is_empty(&self) -> bool { self.diagnostics.is_empty() }
+    pub const fn is_empty(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
 
     /// Get the collected diagnostics.
     #[must_use]
-    pub fn diagnostics(&self) -> &[Diagnostic] { &self.diagnostics }
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
 
     /// Clear all diagnostics.
-    pub fn clear(&mut self) { self.diagnostics.clear(); }
+    pub fn clear(&mut self) {
+        self.diagnostics.clear();
+    }
 
     /// Format and return all diagnostics as a string.
     #[must_use]

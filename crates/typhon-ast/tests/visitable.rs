@@ -33,7 +33,9 @@ struct TestVisitor {
 }
 
 impl TestVisitor {
-    const fn new() -> Self { Self { visited_nodes: Vec::new() } }
+    const fn new() -> Self {
+        Self { visited_nodes: Vec::new() }
+    }
 }
 
 impl Visitor<()> for TestVisitor {
@@ -155,10 +157,11 @@ fn any_node_dispatches_to_expression_visitors() {
         }
     }
 
-    assert_eq!(
-        visitor.visited_nodes,
-        vec!["visit_binary_op_expr", "visit_unary_op_expr", "visit_literal_expr"]
-    );
+    assert_eq!(visitor.visited_nodes, vec![
+        "visit_binary_op_expr",
+        "visit_unary_op_expr",
+        "visit_literal_expr"
+    ]);
 }
 
 #[test]
@@ -199,10 +202,11 @@ fn concrete_statement_nodes_are_visitable() {
     drop(break_stmt.accept(&mut visitor, node_id));
     drop(continue_stmt.accept(&mut visitor, node_id));
 
-    assert_eq!(
-        visitor.visited_nodes,
-        vec!["visit_pass_stmt", "visit_break_stmt", "visit_continue_stmt"]
-    );
+    assert_eq!(visitor.visited_nodes, vec![
+        "visit_pass_stmt",
+        "visit_break_stmt",
+        "visit_continue_stmt"
+    ]);
 }
 
 #[test]
@@ -255,8 +259,9 @@ fn concrete_type_nodes_are_visitable() {
     drop(callable.accept(&mut visitor, node_id));
     drop(union.accept(&mut visitor, node_id));
 
-    assert_eq!(
-        visitor.visited_nodes,
-        vec!["visit_generic_type", "visit_callable_type", "visit_union_type"]
-    );
+    assert_eq!(visitor.visited_nodes, vec![
+        "visit_generic_type",
+        "visit_callable_type",
+        "visit_union_type"
+    ]);
 }

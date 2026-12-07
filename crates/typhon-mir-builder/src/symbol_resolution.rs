@@ -74,7 +74,9 @@ pub fn classify_name(
 ///
 /// `true` if the symbol is a builtin, `false` otherwise.
 #[must_use]
-pub const fn is_builtin(symbol: &Symbol) -> bool { matches!(symbol.kind, SymbolKind::Builtin) }
+pub const fn is_builtin(symbol: &Symbol) -> bool {
+    matches!(symbol.kind, SymbolKind::Builtin)
+}
 
 /// Checks if a symbol represents a global variable.
 ///
@@ -86,7 +88,9 @@ pub const fn is_builtin(symbol: &Symbol) -> bool { matches!(symbol.kind, SymbolK
 ///
 /// `true` if the symbol is global, `false` otherwise.
 #[must_use]
-pub const fn is_global(symbol: &Symbol) -> bool { symbol.is_global() }
+pub const fn is_global(symbol: &Symbol) -> bool {
+    symbol.is_global()
+}
 
 /// Resolves a base class name to its type ID.
 ///

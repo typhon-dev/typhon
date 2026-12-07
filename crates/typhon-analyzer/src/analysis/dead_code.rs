@@ -66,7 +66,9 @@ impl<'ctx> DeadCodeDetector<'ctx> {
 
     /// Gets the collected warnings.
     #[must_use]
-    pub fn warnings(&self) -> &[DeadCodeWarning] { &self.warnings }
+    pub fn warnings(&self) -> &[DeadCodeWarning] {
+        &self.warnings
+    }
 
     /// Detects unreachable basic blocks in the CFG.
     fn detect_unreachable_blocks(&mut self, ast: &AST, reachable: &FxHashSet<usize>) {

@@ -94,5 +94,7 @@ pub enum CodegenError {
 }
 
 impl From<LLVMString> for CodegenError {
-    fn from(err: LLVMString) -> Self { Self::InkwellError(err.to_string()) }
+    fn from(err: LLVMString) -> Self {
+        Self::InkwellError(err.to_string())
+    }
 }

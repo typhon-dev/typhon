@@ -1,81 +1,8 @@
-//! Error handling statement node types for the AST.
-//!
-//! This module contains statement types for exception handling,
-//! including try/except/else/finally blocks, raise statements,
-//! and context managers (with/async with).
+//! Error handling statement node types.
 
 use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
-
-// ============================================================================
-// Async With Statement
-// ============================================================================
-
-/// Async with statement (e.g. `async with aiofiles.open('file.txt') as f: ...`).
-#[derive(Debug, Clone)]
-pub struct AsyncWithStmt {
-    /// The context managers for the async with statement.
-    ///
-    /// Each item is a tuple of (`context_expr`, `optional_var`) where:
-    /// - `context_expr` is the expression that evaluates to an async context manager
-    /// - `optional_var` is an optional variable to assign the result of __aenter__ to
-    pub items: Vec<(NodeID, Option<NodeID>)>,
-    /// The body of the async with statement
-    pub body: Vec<NodeID>,
-}
-
-impl AsyncWithStmt {
-    /// Creates a new async with statement
-    #[must_use]
-    pub const fn new(items: Vec<(NodeID, Option<NodeID>)>, body: Vec<NodeID>) -> Self {
-        Self { items, body }
-    }
-}
-
-impl ASTNode for AsyncWithStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::with_capacity(self.items.len() * 2 + self.body.len());
-
-        for (context_expr, optional_var) in &self.items {
-            children.push(*context_expr);
-            if let Some(var) = optional_var {
-                children.push(*var);
-            }
-        }
-
-        children.extend_from_slice(&self.body);
-        children
-    }
-}
-
-impl_visitable!(AsyncWithStmt, visit_async_with_stmt);
-
-impl fmt::Display for AsyncWithStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "async with ")?;
-
-        for (i, (expr, optional_var)) in self.items.iter().enumerate() {
-            if i > 0 {
-                write!(f, ", ")?;
-            }
-
-            write!(f, "{expr}")?;
-
-            if let Some(var) = optional_var {
-                write!(f, " as {var}")?;
-            }
-        }
-
-        write!(f, ":\n    ...")
-    }
-}
-
-// ============================================================================
-// Except Handler
-// ============================================================================
 
 /// Except handler (e.g. `except Exception as e: ...`).
 #[derive(Debug, Clone)]
@@ -91,7 +18,9 @@ pub struct ExceptHandler {
 impl ExceptHandler {
     /// Creates a new except handler
     #[must_use]
-    pub const fn new(body: Vec<NodeID>) -> Self { Self { exception_type: None, name: None, body } }
+    pub const fn new(body: Vec<NodeID>) -> Self {
+        Self { exception_type: None, name: None, body }
+    }
 
     /// Sets the exception type of this except handler
     #[must_use]
@@ -109,7 +38,9 @@ impl ExceptHandler {
 }
 
 impl ASTNode for ExceptHandler {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -130,7 +61,9 @@ impl ASTNode for ExceptHandler {
 impl_visitable!(ExceptHandler, visit_except_handler);
 
 impl fmt::Display for ExceptHandler {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "ExceptHandler") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ExceptHandler")
+    }
 }
 
 // ============================================================================
@@ -149,7 +82,9 @@ pub struct RaiseStmt {
 impl RaiseStmt {
     /// Creates a new raise statement
     #[must_use]
-    pub const fn new() -> Self { Self { exception: None, cause: None } }
+    pub const fn new() -> Self {
+        Self { exception: None, cause: None }
+    }
 
     /// Sets the cause of this raise statement
     #[must_use]
@@ -167,7 +102,9 @@ impl RaiseStmt {
 }
 
 impl ASTNode for RaiseStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -187,7 +124,9 @@ impl ASTNode for RaiseStmt {
 impl_visitable!(RaiseStmt, visit_raise_stmt);
 
 impl fmt::Display for RaiseStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Raise") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Raise")
+    }
 }
 
 // ============================================================================
@@ -203,7 +142,8 @@ pub struct TryStmt {
     pub handlers: Vec<NodeID>,
     /// The optional else body of the try statement (executed when no exception is raised)
     pub else_body: Option<Vec<NodeID>>,
-    /// The optional finally body of the try statement (executed regardless of whether an exception is raised)
+    /// The optional finally body of the try statement (executed regardless of whether an exception
+    /// is raised)
     pub finally_body: Option<Vec<NodeID>>,
 }
 
@@ -230,7 +170,9 @@ impl TryStmt {
 }
 
 impl ASTNode for TryStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -253,70 +195,7 @@ impl ASTNode for TryStmt {
 impl_visitable!(TryStmt, visit_try_stmt);
 
 impl fmt::Display for TryStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Try") }
-}
-
-// ============================================================================
-// With Statement
-// ============================================================================
-
-/// With statement (e.g. `with open('file.txt') as f: ...`).
-#[derive(Debug, Clone)]
-pub struct WithStmt {
-    /// The context managers for the with statement.
-    ///
-    /// Each item is a tuple of (`context_expr`, `optional_var`) where:
-    /// - `context_expr` is the expression that evaluates to a context manager
-    /// - `optional_var` is an optional variable to assign the result of __enter__ to
-    pub items: Vec<(NodeID, Option<NodeID>)>,
-    /// The body of the with statement
-    pub body: Vec<NodeID>,
-}
-
-impl WithStmt {
-    /// Creates a new with statement
-    #[must_use]
-    pub const fn new(items: Vec<(NodeID, Option<NodeID>)>, body: Vec<NodeID>) -> Self {
-        Self { items, body }
-    }
-}
-
-impl ASTNode for WithStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::with_capacity(self.items.len() * 2 + self.body.len());
-
-        for (context_expr, optional_var) in &self.items {
-            children.push(*context_expr);
-            if let Some(var) = optional_var {
-                children.push(*var);
-            }
-        }
-
-        children.extend_from_slice(&self.body);
-        children
-    }
-}
-
-impl_visitable!(WithStmt, visit_with_stmt);
-
-impl fmt::Display for WithStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "with ")?;
-
-        for (i, (expr, optional_var)) in self.items.iter().enumerate() {
-            if i > 0 {
-                write!(f, ", ")?;
-            }
-
-            write!(f, "{expr}")?;
-
-            if let Some(var) = optional_var {
-                write!(f, " as {var}")?;
-            }
-        }
-
-        write!(f, ":\n    ...")
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Try")
     }
 }

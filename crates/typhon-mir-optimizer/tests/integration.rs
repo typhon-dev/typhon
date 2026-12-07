@@ -201,10 +201,10 @@ fn test_multi_block_cfg() {
             },
             BasicBlock {
                 id: BasicBlockID(1),
-                instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(1)),
-                    MIRInstr::Store { local: LocalID(1), value: ValueID(1) },
-                ],
+                instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Store {
+                    local: LocalID(1),
+                    value: ValueID(1),
+                }],
                 terminator: Terminator::Branch(BasicBlockID(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockID(0)],
@@ -212,10 +212,10 @@ fn test_multi_block_cfg() {
             },
             BasicBlock {
                 id: BasicBlockID(2),
-                instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(0)),
-                    MIRInstr::Store { local: LocalID(1), value: ValueID(2) },
-                ],
+                instrs: vec![MIRInstr::Const(MIRConst::Int(0)), MIRInstr::Store {
+                    local: LocalID(1),
+                    value: ValueID(2),
+                }],
                 terminator: Terminator::Branch(BasicBlockID(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockID(0)],

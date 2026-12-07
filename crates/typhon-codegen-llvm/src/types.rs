@@ -9,8 +9,8 @@
 //!
 //! The translation follows these principles:
 //!
-//! - **Primitive types** like [`MIRType::Bool`](typhon_mir::types::MIRType::Bool) use native
-//!   LLVM types (`i1` for booleans)
+//! - **Primitive types** like [`MIRType::Bool`](typhon_mir::types::MIRType::Bool) use native LLVM
+//!   types (`i1` for booleans)
 //! - **Object types** are represented as pointers to struct types defined in the object layout
 //!   (e.g., `%TyphonInt*` for integers)
 //! - **Container types** use specialized struct pointers (e.g., `%TyphonList*` for lists)

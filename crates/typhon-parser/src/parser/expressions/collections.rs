@@ -128,6 +128,7 @@ impl Parser<'_> {
 
             // Create the set with the first element
             let mut elements = Vec::new();
+
             elements.push(first_expr);
 
             // Parse additional elements
@@ -141,15 +142,41 @@ impl Parser<'_> {
 
                 // Parse the next element
                 let element = self.parse_expression()?;
+
                 elements.push(element);
             }
 
             // Expect '}'
             self.expect(TokenKind::RightBrace)?;
+
             let end = self.current_token().span().end;
 
             // Create the set literal
             Ok(self.create_set_literal(elements, start, end))
         }
+    }
+
+    /// Parse a tuple literal after the first element has already been parsed.
+    pub(crate) fn parse_tuple_literal(&mut self, first_element: NodeID) -> ParseResult<NodeID> {
+        let mut elements = vec![first_element];
+
+        while self.check(TokenKind::Comma) {
+            self.skip();
+
+            if self.check(TokenKind::RightParen) || self.check(TokenKind::In) {
+                break;
+            }
+
+            let element = self.parse_expression()?;
+            elements.push(element);
+        }
+
+        if self.check(TokenKind::RightParen) {
+            self.skip();
+        }
+
+        let tuple = self.create_tuple_literal(elements);
+
+        Ok(tuple)
     }
 }

@@ -1,8 +1,7 @@
 //! AST node type definitions
 //!
-//! This module provides the consolidated AST node types organized in a flat structure.
+//! This module provides the consolidated AST node types organized by node family.
 
-mod collections;
 mod core;
 mod declarations;
 mod expressions;
@@ -12,7 +11,6 @@ mod patterns;
 mod statements;
 mod types;
 
-pub use collections::*;
 pub use r#core::*;
 pub use declarations::*;
 pub use expressions::*;

@@ -66,11 +66,15 @@ impl Error {
 
     /// Get the error message.
     #[must_use]
-    pub fn message(&self) -> &str { &self.message }
+    pub fn message(&self) -> &str {
+        &self.message
+    }
 
     /// Get the error kind.
     #[must_use]
-    pub const fn kind(&self) -> &ErrorKind { &self.kind }
+    pub const fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
 }
 
 impl fmt::Display for Error {

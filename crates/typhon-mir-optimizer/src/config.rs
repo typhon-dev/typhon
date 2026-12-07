@@ -45,7 +45,9 @@ impl OptimizerConfig {
 
     /// Check if dead code elimination is enabled.
     #[must_use]
-    pub const fn dead_code_enabled(&self) -> bool { self.passes.contains(PassFlags::DEAD_CODE) }
+    pub const fn dead_code_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::DEAD_CODE)
+    }
 
     /// Check if escape analysis is enabled.
     #[must_use]
@@ -55,7 +57,9 @@ impl OptimizerConfig {
 
     /// Check if function inlining is enabled.
     #[must_use]
-    pub const fn inlining_enabled(&self) -> bool { self.passes.contains(PassFlags::INLINING) }
+    pub const fn inlining_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::INLINING)
+    }
 
     /// Check if reference count optimization is enabled.
     #[must_use]
@@ -129,5 +133,7 @@ impl OptimizerConfig {
 }
 
 impl Default for OptimizerConfig {
-    fn default() -> Self { Self::level2() }
+    fn default() -> Self {
+        Self::level2()
+    }
 }

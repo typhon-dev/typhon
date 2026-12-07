@@ -159,5 +159,7 @@ impl PassManager {
 
     /// Get statistics from the last optimization run.
     #[must_use]
-    pub const fn stats(&self) -> &OptimizerStats { &self.stats }
+    pub const fn stats(&self) -> &OptimizerStats {
+        &self.stats
+    }
 }

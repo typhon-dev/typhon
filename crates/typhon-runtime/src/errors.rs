@@ -52,10 +52,14 @@ impl RuntimeError {
     }
 
     /// Create a new name error.
-    pub fn name_error(name: impl Into<String>) -> Self { Self::NameError { name: name.into() } }
+    pub fn name_error(name: impl Into<String>) -> Self {
+        Self::NameError { name: name.into() }
+    }
 
     /// Create a new generic runtime error.
-    pub fn generic(message: impl Into<String>) -> Self { Self::Generic { message: message.into() } }
+    pub fn generic(message: impl Into<String>) -> Self {
+        Self::Generic { message: message.into() }
+    }
 }
 
 impl fmt::Display for RuntimeError {

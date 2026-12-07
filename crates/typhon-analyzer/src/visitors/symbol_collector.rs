@@ -95,7 +95,9 @@ impl<'ast> SymbolCollectorVisitor<'ast> {
     }
 
     /// Exits the current scope.
-    fn exit_scope(&mut self) { let _ = self.symbol_table.exit_scope(); }
+    fn exit_scope(&mut self) {
+        let _ = self.symbol_table.exit_scope();
+    }
 
     /// Defines a symbol in the current scope.
     ///

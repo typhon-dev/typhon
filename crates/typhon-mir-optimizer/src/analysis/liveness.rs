@@ -13,8 +13,8 @@
 //!
 //! 2. **Enhanced DCE with liveness** (more precise):
 //!    - Run [`LivenessAnalysis::analyze()`] to compute live-in/live-out sets for all blocks
-//!    - For each instruction producing a value, check if that value appears in the live-out
-//!      set of any successor block
+//!    - For each instruction producing a value, check if that value appears in the live-out set of
+//!      any successor block
 //!    - Remove instructions whose produced values are not live (unless they have side effects)
 //!    - This catches more dead code, especially in loops and complex control flow
 //!

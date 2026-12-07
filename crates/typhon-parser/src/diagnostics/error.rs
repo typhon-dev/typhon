@@ -57,11 +57,15 @@ impl DiagnosticLevel {
 
     /// Returns the ANSI reset code
     #[must_use]
-    pub const fn reset_code() -> &'static str { "\x1b[0m" }
+    pub const fn reset_code() -> &'static str {
+        "\x1b[0m"
+    }
 }
 
 impl fmt::Display for DiagnosticLevel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{}", self.as_str()) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
 }
 
 /// Parser error type
@@ -163,11 +167,15 @@ impl ParseError {
     }
 
     /// Creates a new other error.
-    pub fn other(message: impl Into<String>) -> Self { Self::Other(message.into()) }
+    pub fn other(message: impl Into<String>) -> Self {
+        Self::Other(message.into())
+    }
 }
 
 impl From<io::Error> for ParseError {
-    fn from(err: io::Error) -> Self { Self::Other(err.to_string()) }
+    fn from(err: io::Error) -> Self {
+        Self::Other(err.to_string())
+    }
 }
 
 /// Result type for parser operations
@@ -191,7 +199,9 @@ pub struct ParseErrorBuilder {
 }
 
 impl Default for ParseErrorBuilder {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ParseErrorBuilder {

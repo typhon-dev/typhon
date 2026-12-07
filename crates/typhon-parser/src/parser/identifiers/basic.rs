@@ -1,13 +1,10 @@
-//! Identifier parsing for the Typhon programming language.
-//!
-//! This module handles parsing different types of identifiers,
-//! including variable identifiers, parameter identifiers, and type identifiers.
+//! Basic identifier parsing for the Typhon programming language.
 
-use typhon_ast::nodes::{AnyNode, BasicIdent, NodeID, NodeKind, ParameterIdent, VariableExpr};
+use typhon_ast::nodes::{AnyNode, BasicIdent, NodeID, NodeKind, VariableExpr};
 use typhon_lexer::TokenKind;
 
-use super::{Context, ContextType, Parser};
 use crate::diagnostics::ParseResult;
+use crate::parser::Parser;
 
 impl Parser<'_> {
     /// Parse an identifier (dispatches based on context).
@@ -162,121 +159,6 @@ impl Parser<'_> {
         Ok(node_id)
     }
 
-    /// Parse a parameter identifier (in function declarations).
-    ///
-    /// Parameter identifiers are used in function and method declarations to
-    /// name the parameters. They can include type annotations and default
-    /// values. This method handles the complete parameter syntax including
-    /// optional type hints and defaults.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// parameter_identifier: identifier [`:` type_expression] [`=` expression]
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple parameter:
-    ///
-    /// ```python
-    /// def func(x):
-    ///     pass
-    /// ```
-    ///
-    /// Parameter with type annotation:
-    ///
-    /// ```python
-    /// def func(x: int):
-    ///     pass
-    /// ```
-    ///
-    /// Parameter with default value:
-    ///
-    /// ```python
-    /// def func(x=10):
-    ///     pass
-    /// ```
-    ///
-    /// Parameter with type and default:
-    ///
-    /// ```python
-    /// def func(x: int = 10):
-    ///     pass
-    /// ```
-    ///
-    /// Underscore parameter (ignored):
-    ///
-    /// ```python
-    /// lambda v, _: v * 2
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The current token is not an identifier or underscore
-    /// - The type annotation has syntax errors
-    /// - The default value expression is invalid
-    pub fn parse_parameter_identifier(&mut self) -> ParseResult<NodeID> {
-        // Parse the parameter name
-        // Accept both Identifier and Underscore tokens (e.g. `lambda v, _: ...`)
-        if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
-            return Err(self.error("Expected parameter name"));
-        }
-
-        let token = self.current.clone();
-        let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
-
-        // Consume the parameter name
-        self.skip();
-
-        // Create the parameter node
-        let mut parameter = ParameterIdent::new(name);
-
-        // Check for type annotation
-        if self.check(TokenKind::Colon) {
-            self.skip(); // Skip the colon
-
-            // Push type annotation context
-            self.context_stack.push(Context::new(
-                ContextType::TypeAnnotation,
-                None,
-                self.context_stack.current_indent_level(),
-            ));
-
-            // Parse the type expression
-            let type_annotation = self.parse_type_expression()?;
-            parameter.type_annotation = Some(type_annotation);
-
-            // Pop type annotation context
-            drop(self.context_stack.pop());
-        }
-
-        // Check for default value
-        if self.check(TokenKind::Assign) {
-            self.skip(); // Skip the equals sign
-
-            // Set the in_default_arg flag
-            let old_default = self.context_stack.current_mut().flags.in_default_arg;
-            self.context_stack.current_mut().flags.in_default_arg = true;
-
-            // Parse the default value
-            let default_value = self.parse_expression()?;
-            parameter.default_value = Some(default_value);
-
-            // Restore the flag
-            self.context_stack.current_mut().flags.in_default_arg = old_default;
-        }
-
-        // Allocate the node in the AST
-        let node_id =
-            self.ast.alloc_node(NodeKind::Identifier, AnyNode::ParameterIdent(parameter), span);
-
-        Ok(node_id)
-    }
-
     /// Parse a soft keyword as an identifier.
     ///
     /// Soft keywords like `type`, `match`, and `case` can be used as identifiers
@@ -402,75 +284,6 @@ impl Parser<'_> {
         // Allocate the node in the AST
         let node_id =
             self.ast.alloc_node(NodeKind::Declaration, AnyNode::BasicIdent(identifier), span);
-
-        Ok(node_id)
-    }
-
-    /// Parse a variable identifier (standard name in expressions).
-    ///
-    /// Variable identifiers are the most common identifier type, used to
-    /// reference variables in expressions. They can be simple names or
-    /// underscores for ignored values.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// variable_identifier: identifier | `_`
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple variable:
-    ///
-    /// ```python
-    /// x = 10
-    /// result = x + 5
-    /// ```
-    ///
-    /// Multiple assignment:
-    ///
-    /// ```python
-    /// a, b, c = 1, 2, 3
-    /// ```
-    ///
-    /// Ignoring values with underscore:
-    ///
-    /// ```python
-    /// _, value = get_tuple()
-    /// ```
-    ///
-    /// In expression:
-    ///
-    /// ```python
-    /// total = sum(numbers)
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The current token is not an identifier
-    /// - The current token is not an underscore
-    pub fn parse_variable_identifier(&mut self) -> ParseResult<NodeID> {
-        // Accept both Identifier and Underscore tokens
-        if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
-            return Err(self.error("Expected identifier"));
-        }
-
-        // Get the identifier name and span
-        let token = self.current.clone();
-        let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
-
-        // Consume the identifier token
-        self.skip();
-
-        // Create the variable node
-        let variable = VariableExpr::new(name);
-
-        // Allocate the node in the AST
-        let node_id =
-            self.ast.alloc_node(NodeKind::Expression, AnyNode::VariableExpr(variable), span);
 
         Ok(node_id)
     }

@@ -247,11 +247,15 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets a reference to the AST
     #[must_use]
-    pub const fn ast(&self) -> &'ast AST { self.ast }
+    pub const fn ast(&self) -> &'ast AST {
+        self.ast
+    }
 
     /// Get the MIR module
     #[must_use]
-    pub fn build(self) -> MIRModule { self.module }
+    pub fn build(self) -> MIRModule {
+        self.module
+    }
 
     /// Classifies a name based on symbol information and current context.
     ///
@@ -269,14 +273,20 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Clears the current class
-    pub fn clear_current_class(&mut self) { self.current_class = None; }
+    pub fn clear_current_class(&mut self) {
+        self.current_class = None;
+    }
 
     /// Clears the type cache (useful for testing)
-    pub fn clear_type_cache(&mut self) { self.type_cache.clear(); }
+    pub fn clear_type_cache(&mut self) {
+        self.type_cache.clear();
+    }
 
     /// Gets the current class being lowered
     #[must_use]
-    pub const fn current_class(&self) -> Option<&(String, TypeID)> { self.current_class.as_ref() }
+    pub const fn current_class(&self) -> Option<&(String, TypeID)> {
+        self.current_class.as_ref()
+    }
 
     /// Gets the current function builder
     ///
@@ -405,11 +415,15 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Checks if semantic context is available
     #[must_use]
-    pub const fn has_semantic_context(&self) -> bool { self.analysis_context.is_some() }
+    pub const fn has_semantic_context(&self) -> bool {
+        self.analysis_context.is_some()
+    }
 
     /// Checks if we're currently in a closure
     #[must_use]
-    pub const fn in_closure(&self) -> bool { !self.capture_stack.is_empty() }
+    pub const fn in_closure(&self) -> bool {
+        !self.capture_stack.is_empty()
+    }
 
     /// Checks if the current block is terminated
     #[must_use]
@@ -419,10 +433,14 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets a reference to the MIR module
     #[must_use]
-    pub const fn module(&self) -> &MIRModule { &self.module }
+    pub const fn module(&self) -> &MIRModule {
+        &self.module
+    }
 
     /// Gets a mutable reference to the MIR module
-    pub const fn module_mut(&mut self) -> &mut MIRModule { &mut self.module }
+    pub const fn module_mut(&mut self) -> &mut MIRModule {
+        &mut self.module
+    }
 
     /// Create a new basic block
     ///
@@ -448,13 +466,19 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Pops the current closure scope
-    pub fn pop_closure_scope(&mut self) { drop(self.capture_stack.pop()); }
+    pub fn pop_closure_scope(&mut self) {
+        drop(self.capture_stack.pop());
+    }
 
     /// Pops the exception context
-    pub fn pop_exception_context(&mut self) { self.exception_stack.pop(); }
+    pub fn pop_exception_context(&mut self) {
+        self.exception_stack.pop();
+    }
 
     /// Pops the loop context
-    pub fn pop_loop_context(&mut self) { self.loop_stack.pop(); }
+    pub fn pop_loop_context(&mut self) {
+        self.loop_stack.pop();
+    }
 
     /// Pushes a new closure scope with captured variables
     pub fn push_closure_scope(&mut self, captures: &[CaptureInfo]) {
@@ -467,7 +491,9 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Pushes a loop context
-    pub fn push_loop_context(&mut self, ctx: LoopContext) { self.loop_stack.push(ctx); }
+    pub fn push_loop_context(&mut self, ctx: LoopContext) {
+        self.loop_stack.push(ctx);
+    }
 
     /// Queries the type of an expression from the semantic context
     ///
@@ -536,7 +562,9 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets the semantic context if available
     #[must_use]
-    pub const fn semantic_context(&self) -> Option<&AnalysisContext> { self.analysis_context }
+    pub const fn semantic_context(&self) -> Option<&AnalysisContext> {
+        self.analysis_context
+    }
 
     /// Sets the current class being lowered
     pub fn set_current_class(&mut self, class_name: String, type_id: TypeID) {

@@ -106,13 +106,10 @@ fn test_function_with_single_parameter() {
     block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     block.terminator = Terminator::Return(Some(ValueID(0)));
 
-    let mir_func = create_test_function(
-        "identity",
-        vec![("x", MIRType::Int)],
-        MIRType::Int,
-        locals,
-        vec![block],
-    );
+    let mir_func =
+        create_test_function("identity", vec![("x", MIRType::Int)], MIRType::Int, locals, vec![
+            block,
+        ]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
 
     assert_eq!(llvm_func.count_params(), 1);
@@ -214,10 +211,12 @@ fn test_function_with_multiple_locals() {
     //           return x + y
     let context = Context::create();
     let mut ctx = create_test_context(&context);
-    let locals = vec![
-        MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true },
-        MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: true },
-    ];
+    let locals =
+        vec![MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true }, MIRLocal {
+            name: Some("y".to_string()),
+            ty: MIRType::Int,
+            mutable: true,
+        }];
     let mut block = create_block(BasicBlockID(0));
 
     // x = 5
@@ -290,13 +289,10 @@ fn test_function_with_conditional_branch() {
     else_block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     else_block.terminator = Terminator::Return(Some(ValueID(6)));
 
-    let mir_func = create_test_function(
-        "abs",
-        vec![("x", MIRType::Int)],
-        MIRType::Int,
-        locals,
-        vec![entry, then_block, else_block],
-    );
+    let mir_func =
+        create_test_function("abs", vec![("x", MIRType::Int)], MIRType::Int, locals, vec![
+            entry, then_block, else_block,
+        ]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
 
     assert_eq!(llvm_func.count_basic_blocks(), 3); // 3 blocks: entry, then_block, else_block

@@ -63,7 +63,9 @@ impl<'src> Parser<'src> {
     ///
     /// Returns a parse error when the token stream does not match the requested production.
     #[inline]
-    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> { T::parse(self) }
+    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> {
+        T::parse(self)
+    }
 
     /// Create a new parser for the given source code
     #[must_use]
@@ -145,20 +147,28 @@ impl<'src> Parser<'src> {
     /// Get access to the AST arena
     #[inline]
     #[must_use]
-    pub const fn ast(&self) -> &AST { &self.ast }
+    pub const fn ast(&self) -> &AST {
+        &self.ast
+    }
 
     /// Get mutable access to the AST arena
     #[inline]
-    pub const fn ast_mut(&mut self) -> &mut AST { &mut self.ast }
+    pub const fn ast_mut(&mut self) -> &mut AST {
+        &mut self.ast
+    }
 
     /// Check if the current token is of the specified kind
     #[inline]
     #[must_use]
-    pub fn check(&self, kind: TokenKind) -> bool { self.current_token().kind() == &kind }
+    pub fn check(&self, kind: TokenKind) -> bool {
+        self.current_token().kind() == &kind
+    }
 
     /// Returns the lexer's current column number.
     #[must_use]
-    pub const fn column(&self) -> usize { self.lexer.column() }
+    pub const fn column(&self) -> usize {
+        self.lexer.column()
+    }
 
     /// Consume the current token if it matches the expected kind
     ///
@@ -193,7 +203,9 @@ impl<'src> Parser<'src> {
 
     #[inline]
     #[must_use]
-    pub const fn current_token(&self) -> &Token<'src> { &self.current }
+    pub const fn current_token(&self) -> &Token<'src> {
+        &self.current
+    }
 
     /// Returns a reference to the parser's diagnostic reporter.
     ///
@@ -201,7 +213,9 @@ impl<'src> Parser<'src> {
     /// diagnostics produced during parsing without taking ownership of the parser.
     #[inline]
     #[must_use]
-    pub const fn diagnostics(&self) -> &DiagnosticReporter { &self.diagnostics }
+    pub const fn diagnostics(&self) -> &DiagnosticReporter {
+        &self.diagnostics
+    }
 
     /// Report an error with the given message
     #[must_use]
@@ -320,7 +334,8 @@ impl<'src> Parser<'src> {
     /// Safely get the span of a node by its ID
     ///
     /// This is a helper method to replace `.get_node().unwrap()` patterns throughout the parser.
-    /// It returns a `ParseError` if the node ID is invalid, which should never happen in correct code.
+    /// It returns a `ParseError` if the node ID is invalid, which should never happen in correct
+    /// code.
     ///
     /// ## Errors
     ///
@@ -336,7 +351,9 @@ impl<'src> Parser<'src> {
 
     /// Returns the lexer's current line number.
     #[must_use]
-    pub const fn line(&self) -> usize { self.lexer.line() }
+    pub const fn line(&self) -> usize {
+        self.lexer.line()
+    }
 
     /// Match the current token against a set of kinds
     #[inline]
@@ -382,7 +399,9 @@ impl<'src> Parser<'src> {
     /// Look at the next token without consuming it
     #[inline]
     #[must_use]
-    pub const fn peek_token(&self) -> &Token<'src> { &self.peek }
+    pub const fn peek_token(&self) -> &Token<'src> {
+        &self.peek
+    }
 
     /// Report an error to the diagnostic reporter
     pub fn report_error(&mut self, error: ParseError) {
@@ -404,7 +423,9 @@ impl<'src> Parser<'src> {
     /// This is a convenience method for cases where you need to advance
     /// but don't care about the token being consumed.
     #[inline]
-    pub(crate) fn skip(&mut self) { let _ = self.advance(); }
+    pub(crate) fn skip(&mut self) {
+        let _ = self.advance();
+    }
 
     /// Skip the current token without returning it
     /// if it matches one of the expected kinds

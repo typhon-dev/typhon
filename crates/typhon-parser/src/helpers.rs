@@ -14,7 +14,9 @@ pub const TAB_SIZE: usize = 4;
 /// In Typhon, identifiers can start with an underscore or an ASCII letter.
 #[inline]
 #[must_use]
-pub const fn is_id_start(c: char) -> bool { c == '_' || c.is_ascii_alphabetic() }
+pub const fn is_id_start(c: char) -> bool {
+    c == '_' || c.is_ascii_alphabetic()
+}
 
 /// Determines if a character can be part of an identifier.
 ///
@@ -22,7 +24,9 @@ pub const fn is_id_start(c: char) -> bool { c == '_' || c.is_ascii_alphabetic() 
 /// (except at the first position).
 #[inline]
 #[must_use]
-pub const fn is_id_continue(c: char) -> bool { c == '_' || c.is_ascii_alphanumeric() }
+pub const fn is_id_continue(c: char) -> bool {
+    c == '_' || c.is_ascii_alphanumeric()
+}
 
 /// Compute line start offsets for a source string.
 ///

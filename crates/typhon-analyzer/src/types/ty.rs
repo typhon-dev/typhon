@@ -12,15 +12,21 @@ pub struct TypeID(usize);
 impl TypeID {
     /// Creates a new `TypeID` with the given value.
     #[must_use]
-    pub const fn new(id: usize) -> Self { Self(id) }
+    pub const fn new(id: usize) -> Self {
+        Self(id)
+    }
 
     /// Returns the inner value of the `TypeID`.
     #[must_use]
-    pub const fn value(self) -> usize { self.0 }
+    pub const fn value(self) -> usize {
+        self.0
+    }
 }
 
 impl fmt::Display for TypeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "type:{}", self.0) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "type:{}", self.0)
+    }
 }
 
 /// Represents a type in the Typhon type system.
@@ -142,7 +148,9 @@ impl Type {
 
     /// Returns true if this is a numeric type (int or float).
     #[must_use]
-    pub const fn is_numeric(&self) -> bool { matches!(self, Self::Int | Self::Float) }
+    pub const fn is_numeric(&self) -> bool {
+        matches!(self, Self::Int | Self::Float)
+    }
 
     /// Returns true if this is a subtype of the other type.
     ///

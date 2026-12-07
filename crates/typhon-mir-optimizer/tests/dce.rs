@@ -34,10 +34,11 @@ fn test_unused_computation() {
 #[test]
 fn test_keep_side_effects() {
     // Create: call to a function (has side effects, should be kept)
-    let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(42)),
-        MIRInstr::Call { callee: ValueID(0), args: vec![], ty: MIRType::Void },
-    ];
+    let instrs = vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Call {
+        callee: ValueID(0),
+        args: vec![],
+        ty: MIRType::Void,
+    }];
 
     let func = create_function_with_instrs("test_side_effects", instrs);
 
@@ -78,14 +79,11 @@ fn test_dead_branch() {
 #[test]
 fn test_unused_phi() {
     // Create: phi node with no uses
-    let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(1)),
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::Phi {
+    let instrs =
+        vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2)), MIRInstr::Phi {
             incoming: vec![(BasicBlockID(0), ValueID(0)), (BasicBlockID(0), ValueID(1))],
             ty: MIRType::Int,
-        },
-    ];
+        }];
 
     let mut func = create_function_with_instrs("test_unused_phi", instrs);
     let initial_count = count_instrs(&func);

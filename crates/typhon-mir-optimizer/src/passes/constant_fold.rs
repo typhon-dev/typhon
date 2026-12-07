@@ -40,7 +40,9 @@ pub struct ConstantFolder {
 impl ConstantFolder {
     /// Create a new constant folder.
     #[must_use]
-    pub fn new() -> Self { Self { constants: IndexMap::new(), fold_count: 0 } }
+    pub fn new() -> Self {
+        Self { constants: IndexMap::new(), fold_count: 0 }
+    }
 
     /// Fold all constant expressions in the function.
     ///
@@ -257,11 +259,15 @@ impl ConstantFolder {
 
     /// Get the number of constants folded in the last run.
     #[must_use]
-    pub const fn fold_count(&self) -> usize { self.fold_count }
+    pub const fn fold_count(&self) -> usize {
+        self.fold_count
+    }
 }
 
 impl Default for ConstantFolder {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Check if two constants are equal.

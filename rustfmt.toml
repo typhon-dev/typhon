@@ -1,13 +1,27 @@
+# Rust formatting uses the pinned nightly-2026-12-08 toolchain.
+# Builds and tests use the stable compiler selected by rust-toolchain.toml.
+
 edition       = "2024"
 style_edition = "2024"
 
-brace_style              = "PreferSameLine"
-fn_single_line           = true
-group_imports            = "StdExternalCrate"
-imports_granularity      = "Module"
-imports_layout           = "HorizontalVertical"
-reorder_impl_items       = true
-unstable_features        = true
+max_width                = 100
+newline_style            = "Unix"
+reorder_imports          = true
+reorder_modules          = true
+tab_spaces               = 4
 use_field_init_shorthand = true
 use_small_heuristics     = "Max"
-where_single_line        = true
+use_try_shorthand        = true
+
+# Unstable features requiring the pinned nightly toolchain.
+brace_style             = "PreferSameLine"
+comment_width           = 100
+error_on_line_overflow  = true
+group_imports           = "StdExternalCrate"
+imports_granularity     = "Module"
+imports_layout          = "HorizontalVertical"
+overflow_delimited_expr = true
+reorder_impl_items      = true
+unstable_features       = true
+where_single_line       = true
+wrap_comments           = true

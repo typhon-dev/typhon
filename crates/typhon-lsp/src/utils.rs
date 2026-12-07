@@ -89,7 +89,9 @@ pub fn path_to_uri(path: &Path) -> Url {
 }
 
 /// Converts an LSP URI to a file path.
-pub fn uri_to_path(uri: &Url) -> Option<std::path::PathBuf> { uri.to_file_path().ok() }
+pub fn uri_to_path(uri: &Url) -> Option<std::path::PathBuf> {
+    uri.to_file_path().ok()
+}
 
 /// Finds the word at the given position in the text.
 pub fn word_at_position(text: &str, position: &Position) -> Option<(String, Range)> {

@@ -41,14 +41,19 @@ impl AsyncForStmt {
 }
 
 impl ASTNode for AsyncForStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.target, self.iter];
+
         children.extend(&self.body);
+
         if let Some(else_body) = &self.else_body {
             children.extend(else_body);
         }
+
         children
     }
 }
@@ -56,7 +61,9 @@ impl ASTNode for AsyncForStmt {
 impl_visitable!(AsyncForStmt, visit_async_for_stmt);
 
 impl fmt::Display for AsyncForStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "AsyncFor") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "AsyncFor")
+    }
 }
 
 // ============================================================================
@@ -70,19 +77,27 @@ pub struct BreakStmt;
 impl BreakStmt {
     /// Creates a new break statement
     #[must_use]
-    pub const fn new() -> Self { Self }
+    pub const fn new() -> Self {
+        Self
+    }
 }
 
 impl ASTNode for BreakStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
-    fn children(&self) -> Vec<NodeID> { Vec::new() }
+    fn children(&self) -> Vec<NodeID> {
+        Vec::new()
+    }
 }
 
 impl_visitable!(BreakStmt, visit_break_stmt);
 
 impl fmt::Display for BreakStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Break") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Break")
+    }
 }
 
 // ============================================================================
@@ -96,19 +111,27 @@ pub struct ContinueStmt;
 impl ContinueStmt {
     /// Creates a new continue statement
     #[must_use]
-    pub const fn new() -> Self { Self }
+    pub const fn new() -> Self {
+        Self
+    }
 }
 
 impl ASTNode for ContinueStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
-    fn children(&self) -> Vec<NodeID> { Vec::new() }
+    fn children(&self) -> Vec<NodeID> {
+        Vec::new()
+    }
 }
 
 impl_visitable!(ContinueStmt, visit_continue_stmt);
 
 impl fmt::Display for ContinueStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Continue") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Continue")
+    }
 }
 
 // ============================================================================
@@ -144,7 +167,9 @@ impl ForStmt {
 }
 
 impl ASTNode for ForStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.target, self.iter];
@@ -159,7 +184,9 @@ impl ASTNode for ForStmt {
 impl_visitable!(ForStmt, visit_for_stmt);
 
 impl fmt::Display for ForStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "For") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "For")
+    }
 }
 
 // ============================================================================
@@ -193,7 +220,9 @@ impl IfStmt {
 }
 
 impl ASTNode for IfStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -216,9 +245,9 @@ impl ASTNode for IfStmt {
 impl_visitable!(IfStmt, visit_if_stmt);
 
 impl fmt::Display for IfStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
+            formatter,
             "If(elif_branches: {}, has_else: {})",
             self.elif_branches.len(),
             self.else_body.is_some()
@@ -240,20 +269,26 @@ pub struct ReturnStmt {
 impl ReturnStmt {
     /// Creates a new return statement
     #[must_use]
-    pub const fn new(value: Option<NodeID>) -> Self { Self { value } }
+    pub const fn new(value: Option<NodeID>) -> Self {
+        Self { value }
+    }
 }
 
 impl ASTNode for ReturnStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
-    fn children(&self) -> Vec<NodeID> { self.value.map_or_else(Vec::new, |value| vec![value]) }
+    fn children(&self) -> Vec<NodeID> {
+        self.value.map_or_else(Vec::new, |value| vec![value])
+    }
 }
 
 impl_visitable!(ReturnStmt, visit_return_stmt);
 
 impl fmt::Display for ReturnStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Return(has_value: {})", self.value.is_some())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Return(has_value: {})", self.value.is_some())
     }
 }
 
@@ -288,7 +323,9 @@ impl WhileStmt {
 }
 
 impl ASTNode for WhileStmt {
-    fn kind(&self) -> NodeKind { NodeKind::Statement }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.test];
@@ -305,5 +342,7 @@ impl ASTNode for WhileStmt {
 impl_visitable!(WhileStmt, visit_while_stmt);
 
 impl fmt::Display for WhileStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "While") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "While")
+    }
 }

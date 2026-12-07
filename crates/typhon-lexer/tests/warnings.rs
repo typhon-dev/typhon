@@ -9,8 +9,8 @@
 //!
 //! - The `Message` variant fires for tab characters in indentation.
 //! - Multiple offending tabs accumulate independent warnings.
-//! - A tab used *outside* of indentation (for example, between tokens) does
-//!   not produce a warning because logos skips it as whitespace.
+//! - A tab used *outside* of indentation (for example, between tokens) does not produce a warning
+//!   because logos skips it as whitespace.
 //! - The constructor [`LexWarning::message`] preserves its inputs.
 
 use typhon_lexer::LexWarning;

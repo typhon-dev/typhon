@@ -148,7 +148,9 @@ impl FunctionBuilder {
     }
 
     /// Set captured variables for this function (for closures)
-    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) { self.captures = captures; }
+    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) {
+        self.captures = captures;
+    }
 
     /// Switch to building a specific block
     pub const fn switch_to_block(&mut self, block_id: BasicBlockID) {

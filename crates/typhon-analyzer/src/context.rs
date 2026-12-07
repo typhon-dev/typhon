@@ -102,17 +102,25 @@ impl AnalysisContext {
 
     /// Gets a reference to the symbol table.
     #[must_use]
-    pub const fn symbol_table(&self) -> &SymbolTable { &self.symbol_table }
+    pub const fn symbol_table(&self) -> &SymbolTable {
+        &self.symbol_table
+    }
 
     /// Gets a mutable reference to the symbol table.
-    pub const fn symbol_table_mut(&mut self) -> &mut SymbolTable { &mut self.symbol_table }
+    pub const fn symbol_table_mut(&mut self) -> &mut SymbolTable {
+        &mut self.symbol_table
+    }
 
     /// Gets a reference to the type environment.
     #[must_use]
-    pub const fn type_environment(&self) -> &TypeEnvironment { &self.type_env }
+    pub const fn type_environment(&self) -> &TypeEnvironment {
+        &self.type_env
+    }
 
     /// Gets a mutable reference to the type environment.
-    pub const fn type_environment_mut(&mut self) -> &mut TypeEnvironment { &mut self.type_env }
+    pub const fn type_environment_mut(&mut self) -> &mut TypeEnvironment {
+        &mut self.type_env
+    }
 
     /// Validates semantic rules in a module.
     ///
@@ -159,9 +167,13 @@ impl AnalysisContext {
 
     /// Gets a reference to the warnings.
     #[must_use]
-    pub fn warnings(&self) -> &[DeadCodeWarning] { &self.warnings }
+    pub fn warnings(&self) -> &[DeadCodeWarning] {
+        &self.warnings
+    }
 }
 
 impl Default for AnalysisContext {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

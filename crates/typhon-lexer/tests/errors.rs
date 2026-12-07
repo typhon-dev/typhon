@@ -90,10 +90,12 @@ fn invalid_character_constructor_populates_fields() {
 fn invalid_indentation_constructor_populates_fields() {
     let err = LexError::invalid_indentation(2, 1, 4, 2);
 
-    assert!(matches!(
-        err,
-        LexError::InvalidIndentation { line: 2, column: 1, expected: 4, found: 2 }
-    ));
+    assert!(matches!(err, LexError::InvalidIndentation {
+        line: 2,
+        column: 1,
+        expected: 4,
+        found: 2
+    }));
 }
 
 #[test]
@@ -164,10 +166,12 @@ fn builder_kind_invalid_indentation_maps_to_invalid_indentation() {
         .kind(LexErrorKind::InvalidIndentation { expected: 4, found: 2 })
         .build();
 
-    assert!(matches!(
-        err,
-        LexError::InvalidIndentation { line: 3, column: 0, expected: 4, found: 2 }
-    ));
+    assert!(matches!(err, LexError::InvalidIndentation {
+        line: 3,
+        column: 0,
+        expected: 4,
+        found: 2
+    }));
 }
 
 #[test]

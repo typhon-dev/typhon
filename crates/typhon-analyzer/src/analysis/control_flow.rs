@@ -108,7 +108,9 @@ impl ControlFlowGraph {
 
     /// Gets all blocks.
     #[must_use]
-    pub fn blocks(&self) -> &[BasicBlock] { &self.blocks }
+    pub fn blocks(&self) -> &[BasicBlock] {
+        &self.blocks
+    }
 
     /// Computes and returns the set of reachable blocks from entry.
     ///
@@ -140,15 +142,21 @@ impl ControlFlowGraph {
 
     /// Gets the entry block.
     #[must_use]
-    pub fn entry_block(&self) -> &BasicBlock { &self.blocks[self.entry_block] }
+    pub fn entry_block(&self) -> &BasicBlock {
+        &self.blocks[self.entry_block]
+    }
 
     /// Gets exit blocks.
     #[must_use]
-    pub fn exit_blocks(&self) -> &[usize] { &self.exit_blocks }
+    pub fn exit_blocks(&self) -> &[usize] {
+        &self.exit_blocks
+    }
 
     /// Gets a block by ID.
     #[must_use]
-    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> { self.blocks.get(id) }
+    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> {
+        self.blocks.get(id)
+    }
 
     /// Returns true if the given block is reachable from entry.
     pub fn is_reachable(&mut self, block_id: usize) -> bool {
@@ -526,5 +534,7 @@ impl ControlFlowGraph {
 }
 
 impl Default for ControlFlowGraph {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

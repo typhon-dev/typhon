@@ -46,7 +46,9 @@ impl TypeEnvironment {
 
     /// Gets a type by its ID.
     #[must_use]
-    pub fn get_type(&self, type_id: TypeID) -> Option<&Type> { self.types.get(type_id.value()) }
+    pub fn get_type(&self, type_id: TypeID) -> Option<&Type> {
+        self.types.get(type_id.value())
+    }
 
     /// Sets the type for an AST node.
     pub fn set_node_type(&mut self, node_id: NodeID, type_id: TypeID) {
@@ -55,5 +57,7 @@ impl TypeEnvironment {
 }
 
 impl Default for TypeEnvironment {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

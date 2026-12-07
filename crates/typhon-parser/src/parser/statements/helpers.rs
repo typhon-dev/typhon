@@ -100,7 +100,8 @@ impl Parser<'_> {
                 TokenKind::Dot | TokenKind::Identifier | TokenKind::Comma => {
                     offset += 1;
                 }
-                // Inside brackets, allow any tokens (for subscript expressions like dict['key'] or arr[0])
+                // Inside brackets, allow any tokens (for subscript expressions like dict['key'] or
+                // arr[0])
                 _ if bracket_depth > 0 => {
                     offset += 1;
                 }

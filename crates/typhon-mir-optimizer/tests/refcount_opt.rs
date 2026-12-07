@@ -164,10 +164,10 @@ fn test_handle_control_flow() {
     let blocks = vec![
         BasicBlock {
             id: BasicBlockID(0),
-            instrs: vec![
-                MIRInstr::Const(MIRConst::Bool(true)),
-                MIRInstr::AllocObject { type_id: 0, size: 16 },
-            ],
+            instrs: vec![MIRInstr::Const(MIRConst::Bool(true)), MIRInstr::AllocObject {
+                type_id: 0,
+                size: 16,
+            }],
             terminator: Terminator::CondBranch {
                 condition: ValueID(0),
                 then_block: BasicBlockID(1),

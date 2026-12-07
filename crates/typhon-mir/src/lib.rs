@@ -8,7 +8,8 @@
 //! The MIR consists of:
 //!
 //! - **Types** ([`MIRType`](types::MIRType)): A type system representing Typhon types
-//! - **Instructions** ([`MIRInstr`](instr::MIRInstr)): Operations on values (arithmetic, memory, calls)
+//! - **Instructions** ([`MIRInstr`](instr::MIRInstr)): Operations on values (arithmetic, memory,
+//!   calls)
 //! - **Basic Blocks** ([`BasicBlock`](block::BasicBlock)): Single-entry, single-exit code blocks
 //! - **Functions** ([`MIRFunction`](function::MIRFunction)): Complete function definitions
 //! - **Modules** ([`MIRModule`](module::MIRModule)): Compilation units

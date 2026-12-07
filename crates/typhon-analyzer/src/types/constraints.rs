@@ -41,7 +41,9 @@ pub struct ConstraintSolver {
 impl ConstraintSolver {
     /// Creates a new empty constraint solver.
     #[must_use]
-    pub fn new() -> Self { Self { constraints: Vec::new(), substitutions: HashMap::new() } }
+    pub fn new() -> Self {
+        Self { constraints: Vec::new(), substitutions: HashMap::new() }
+    }
 
     /// Adds a constraint to be solved.
     pub fn add_constraint(&mut self, constraint: TypeConstraint) {
@@ -157,5 +159,7 @@ impl ConstraintSolver {
 }
 
 impl Default for ConstraintSolver {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

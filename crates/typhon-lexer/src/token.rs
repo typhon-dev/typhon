@@ -481,15 +481,21 @@ impl<'src> Token<'src> {
 
     /// Returns the token kind.
     #[must_use]
-    pub const fn kind(&self) -> &TokenKind { &self.kind }
+    pub const fn kind(&self) -> &TokenKind {
+        &self.kind
+    }
 
     /// Returns the lexeme.
     #[must_use]
-    pub const fn lexeme(&self) -> &'src str { self.lexeme }
+    pub const fn lexeme(&self) -> &'src str {
+        self.lexeme
+    }
 
     /// Returns the span.
     #[must_use]
-    pub const fn span(&self) -> &Range<usize> { &self.span }
+    pub const fn span(&self) -> &Range<usize> {
+        &self.span
+    }
 
     /// Get the lexeme of the string literals token without surrounding quotes
     #[must_use]
@@ -537,7 +543,9 @@ impl<'src> Token<'src> {
 
     /// Checks if the token is of the specified kind.
     #[must_use]
-    pub fn is(&self, kind: TokenKind) -> bool { self.kind == kind }
+    pub fn is(&self, kind: TokenKind) -> bool {
+        self.kind == kind
+    }
 }
 
 impl Display for Token<'_> {

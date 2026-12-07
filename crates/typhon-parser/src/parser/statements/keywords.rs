@@ -1,4 +1,5 @@
-//! Builtin keyword statement parsing (`assert`, `del`, `global`, `nonlocal`, `pass`, `expression_stmt`, `variable_decl`).
+//! Builtin keyword statement parsing (`assert`, `del`, `global`, `nonlocal`, `pass`,
+//! `expression_stmt`, `variable_decl`).
 //!
 //! This module contains parsers for Python's core statement keywords that match
 //! the statement types defined in `typhon_ast::nodes::statements_core`.

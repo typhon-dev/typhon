@@ -1,7 +1,18 @@
 //! Tests for expression parsing.
 
 use rstest::rstest;
-use typhon_ast::nodes::{AnyNode, NodeKind};
+use typhon_ast::nodes::{
+    AnyNode,
+    BinaryOpExpr,
+    BinaryOpKind,
+    LambdaExpr,
+    LiteralExpr,
+    LiteralValue,
+    NodeKind,
+    ParameterIdent,
+    VariableExpr,
+};
+use typhon_lexer::TokenKind;
 use typhon_parser::parser::Parser;
 
 mod fixtures;
@@ -82,6 +93,116 @@ fn parses_postfix_expressions(
     #[with(source)] mut parser: Parser<'static>,
 ) {
     assert_expression_matches(source, &mut parser, expected);
+}
+
+// Grammar: `lambda_expr` keeps the body colon separate from its unannotated parameters.
+#[rstest]
+#[case::no_parameters("lambda: 42", &[])]
+#[case::single_parameter("lambda value: 42", &["value"])]
+#[case::multiple_parameters("lambda left, right: 42", &["left", "right"])]
+#[case::underscore_parameter("lambda value, _: 42", &["value", "_"])]
+#[case::trailing_comma("lambda value,: 42", &["value"])]
+fn parses_lambda_parameter_lists(
+    #[case] source: &'static str,
+    #[case] expected_names: &[&str],
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("lambda should parse for {source:?}: {error}"));
+    let lambda = parser.ast().get_as::<LambdaExpr>(expr_id).expect("expression should be a lambda");
+
+    assert_eq!(lambda.parameters.len(), expected_names.len());
+
+    for (&parameter_id, &expected_name) in lambda.parameters.iter().zip(expected_names) {
+        let parameter = parser
+            .ast()
+            .get_as::<ParameterIdent>(parameter_id)
+            .expect("lambda parameter should be a ParameterIdent");
+
+        assert_eq!(parser.ast().resolve(parameter.name), Some(expected_name));
+        assert!(parameter.type_annotation.is_none());
+        assert!(parameter.default_value.is_none());
+    }
+
+    let body = parser
+        .ast()
+        .get_as::<LiteralExpr>(lambda.body)
+        .expect("body should remain an integer literal");
+
+    assert!(matches!(body.kind, LiteralValue::Int(42)));
+    assert!(parser.check(TokenKind::EndOfFile));
+}
+
+// Defaults belong to parameters; the following colon still starts the lambda body.
+#[rstest]
+#[case::single_default("lambda value=42: value", &[("value", "42")])]
+#[case::multiple_defaults(
+    "lambda first=1, value=2: value",
+    &[("first", "1"), ("value", "2")]
+)]
+#[case::expression_default("lambda value=1 + 2: value", &[("value", "1 + 2")])]
+fn parses_lambda_parameter_defaults(
+    #[case] source: &'static str,
+    #[case] expected_parameters: &[(&str, &str)],
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("lambda should parse for {source:?}: {error}"));
+    let lambda = parser.ast().get_as::<LambdaExpr>(expr_id).expect("expression should be a lambda");
+
+    assert_eq!(lambda.parameters.len(), expected_parameters.len());
+
+    for (&parameter_id, &(expected_name, expected_default)) in
+        lambda.parameters.iter().zip(expected_parameters)
+    {
+        let parameter = parser
+            .ast()
+            .get_as::<ParameterIdent>(parameter_id)
+            .expect("lambda parameter should be a ParameterIdent");
+        let default_id = parameter.default_value.expect("parameter should have a default");
+        let default_node = parser.ast().get_node(default_id).expect("default should exist");
+
+        assert_eq!(parser.ast().resolve(parameter.name), Some(expected_name));
+        assert!(parameter.type_annotation.is_none());
+        assert_eq!(&source[default_node.span.start..default_node.span.end], expected_default);
+        assert!(matches!(default_node.data, AnyNode::LiteralExpr(_) | AnyNode::BinaryOpExpr(_)));
+    }
+
+    let body = parser
+        .ast()
+        .get_as::<VariableExpr>(lambda.body)
+        .expect("body should remain a variable reference");
+
+    assert_eq!(parser.ast().resolve(body.name), Some("value"));
+    assert!(parser.check(TokenKind::EndOfFile));
+}
+
+#[rstest]
+#[case::single_parameter("lambda value: value + 1", "value", "1")]
+#[case::multiple_parameters("lambda left, right: left + right", "left", "right")]
+fn preserves_lambda_binary_body(
+    #[case] source: &'static str,
+    #[case] expected_left: &str,
+    #[case] expected_right: &str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("lambda should parse for {source:?}: {error}"));
+    let lambda = parser.ast().get_as::<LambdaExpr>(expr_id).expect("expression should be a lambda");
+    let body = parser
+        .ast()
+        .get_as::<BinaryOpExpr>(lambda.body)
+        .expect("lambda body should contain the complete binary expression");
+    let left = parser.ast().get_node(body.left).expect("left operand should exist");
+    let right = parser.ast().get_node(body.right).expect("right operand should exist");
+
+    assert_eq!(body.op, BinaryOpKind::Add);
+    assert_eq!(&source[left.span.start..left.span.end], expected_left);
+    assert_eq!(&source[right.span.start..right.span.end], expected_right);
+    assert!(parser.check(TokenKind::EndOfFile));
 }
 
 fn assert_expression_matches(

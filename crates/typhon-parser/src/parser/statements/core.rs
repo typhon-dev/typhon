@@ -1,4 +1,5 @@
-//! Statement parsing entry points (`parse_statement`, `parse_block`, `parse_statement_list`, `parse_variable_declaration`).
+//! Statement parsing entry points (`parse_statement`, `parse_block`, `parse_statement_list`,
+//! `parse_variable_declaration`).
 
 use typhon_ast::nodes::{
     AnyNode,

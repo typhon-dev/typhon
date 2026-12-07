@@ -4,8 +4,8 @@
 //! [`typhon-mir-optimizer/tests/fixtures/`] layout:
 //!
 //! - [`lexers`]: `#[fixture]` constructors for [`Lexer`] instances.
-//! - [`runners`]: helper functions that drive a [`Lexer`] to completion and
-//!   surface the resulting tokens, errors, and warnings.
+//! - [`runners`]: helper functions that drive a [`Lexer`] to completion and surface the resulting
+//!   tokens, errors, and warnings.
 //! - [`sources`]: canned Typhon source snippets used by multiple test files.
 //!
 //! Each test file shares this module by declaring `mod fixtures;` at the top;

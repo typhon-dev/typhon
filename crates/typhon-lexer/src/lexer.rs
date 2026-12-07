@@ -164,48 +164,68 @@ impl<'src> Lexer<'src> {
 
     /// Returns the current source code being lexed.
     #[must_use]
-    pub const fn source(&self) -> &'src str { self.source }
+    pub const fn source(&self) -> &'src str {
+        self.source
+    }
 
     /// Returns the file ID.
     #[must_use]
-    pub const fn file_id(&self) -> FileID { self.file_id }
+    pub const fn file_id(&self) -> FileID {
+        self.file_id
+    }
 
     /// Drain accumulated lexer errors.
     ///
     /// Consumers (typically [`crate::parser::Parser`]) should call this after
     /// each token (or at end of stream) and forward the returned errors via
     /// `Diagnostic::from(LexError)` to their reporting sink.
-    pub fn take_errors(&mut self) -> Vec<LexError> { std::mem::take(&mut self.errors) }
+    pub fn take_errors(&mut self) -> Vec<LexError> {
+        std::mem::take(&mut self.errors)
+    }
 
     /// Drain accumulated lexer warnings.
     ///
     /// Consumers should call this alongside [`Lexer::take_errors`] and
     /// forward the returned warnings via `Diagnostic::from(LexWarning)`.
-    pub fn take_warnings(&mut self) -> Vec<LexWarning> { std::mem::take(&mut self.warnings) }
+    pub fn take_warnings(&mut self) -> Vec<LexWarning> {
+        std::mem::take(&mut self.warnings)
+    }
 
     /// Returns the current line number
     #[must_use]
-    pub const fn line(&self) -> usize { self.line }
+    pub const fn line(&self) -> usize {
+        self.line
+    }
 
     /// Returns the current column number
     #[must_use]
-    pub const fn column(&self) -> usize { self.column }
+    pub const fn column(&self) -> usize {
+        self.column
+    }
 
     /// Returns the current byte offset
     #[must_use]
-    pub const fn byte_offset(&self) -> usize { self.byte_offset }
+    pub const fn byte_offset(&self) -> usize {
+        self.byte_offset
+    }
 
     /// Returns whether the lexer is currently at the start of a line
     #[must_use]
-    pub const fn is_at_line_start(&self) -> bool { self.at_line_start }
+    pub const fn is_at_line_start(&self) -> bool {
+        self.at_line_start
+    }
 
     /// Returns the current indentation stack
     #[must_use]
-    pub fn indent_stack(&self) -> &[usize] { &self.indent_stack }
+    pub fn indent_stack(&self) -> &[usize] {
+        &self.indent_stack
+    }
 
     /// Returns the number of open brackets
     #[must_use]
-    pub const fn in_brackets(&self) -> usize { self.in_brackets }
+    pub const fn in_brackets(&self) -> usize {
+        self.in_brackets
+    }
 }
 
 impl<'src> Iterator for Lexer<'src> {
@@ -360,12 +380,14 @@ impl<'src> Iterator for Lexer<'src> {
                 {
                     // We're in a template string interpolation context
                     // Continue processing normally, but with awareness of being in interpolation
-                    // This will be used by the parser to know when to parse expressions in template strings
+                    // This will be used by the parser to know when to parse expressions in template
+                    // strings
                 }
 
                 // For union type operator: Type1 | Type2
-                // When we see a pipe in a type annotation context, it should be treated as a union operator
-                // The type annotation context is detected by the parser, not here in the lexer
+                // When we see a pipe in a type annotation context, it should be treated as a union
+                // operator The type annotation context is detected by the parser, not here in the
+                // lexer
             }
 
             // Handle implicit string concatenation

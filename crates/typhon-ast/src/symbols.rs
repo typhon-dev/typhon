@@ -9,11 +9,15 @@ pub struct SymbolID(u32);
 impl SymbolID {
     /// Creates a symbol identifier from its raw index.
     #[must_use]
-    pub const fn new(index: u32) -> Self { Self(index) }
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
 
     /// Returns the raw symbol table index.
     #[must_use]
-    pub const fn index(self) -> u32 { self.0 }
+    pub const fn index(self) -> u32 {
+        self.0
+    }
 }
 
 impl fmt::Display for SymbolID {
@@ -31,7 +35,9 @@ pub struct Interner {
 impl Interner {
     /// Creates an empty string interner.
     #[must_use]
-    pub const fn new() -> Self { Self { strings: vec![] } }
+    pub const fn new() -> Self {
+        Self { strings: vec![] }
+    }
 
     /// Creates an empty string interner with the given capacity.
     #[must_use]
@@ -70,9 +76,13 @@ impl Interner {
 
     /// Returns true if no strings have been interned.
     #[must_use]
-    pub const fn is_empty(&self) -> bool { self.strings.is_empty() }
+    pub const fn is_empty(&self) -> bool {
+        self.strings.is_empty()
+    }
 
     /// Returns the number of interned strings.
     #[must_use]
-    pub const fn len(&self) -> usize { self.strings.len() }
+    pub const fn len(&self) -> usize {
+        self.strings.len()
+    }
 }

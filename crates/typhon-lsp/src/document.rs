@@ -22,14 +22,18 @@ impl Document {
     }
 
     /// Returns the current version of the document.
-    pub(crate) const fn version(&self) -> i32 { self.version }
+    pub(crate) const fn version(&self) -> i32 {
+        self.version
+    }
 
     /// Returns the text of the document as a `String`.
     ///
     /// `ropey::Rope` does not expose a contiguous `&str` accessor (its internal storage is
     /// rope-based), so this allocates a fresh `String` from the rope's chunks. Callers
     /// that need to repeatedly read the same document should cache the returned `String`.
-    pub(crate) fn text(&self) -> String { self.content.to_string() }
+    pub(crate) fn text(&self) -> String {
+        self.content.to_string()
+    }
 
     /// Updates the document with a change at the given range.
     pub(crate) fn update(&mut self, range: Range, text: &str, version: i32) {
@@ -105,7 +109,9 @@ pub(crate) struct DocumentManager {
 
 impl DocumentManager {
     /// Creates a new document manager.
-    pub(crate) fn new() -> Self { Self { documents: HashMap::new() } }
+    pub(crate) fn new() -> Self {
+        Self { documents: HashMap::new() }
+    }
 
     /// Adds a document to the manager.
     pub(crate) fn add_document(&mut self, uri: Url, text: &str, version: i32) {
@@ -113,10 +119,14 @@ impl DocumentManager {
     }
 
     /// Removes a document from the manager.
-    pub(crate) fn remove_document(&mut self, uri: &Url) { self.documents.remove(uri); }
+    pub(crate) fn remove_document(&mut self, uri: &Url) {
+        self.documents.remove(uri);
+    }
 
     /// Gets a document by URI.
-    pub(crate) fn get_document(&self, uri: &Url) -> Option<&Document> { self.documents.get(uri) }
+    pub(crate) fn get_document(&self, uri: &Url) -> Option<&Document> {
+        self.documents.get(uri)
+    }
 
     /// Updates a document with a change at the given range.
     pub(crate) fn update_document(&mut self, uri: &Url, range: Range, text: &str, version: i32) {

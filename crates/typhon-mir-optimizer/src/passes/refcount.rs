@@ -48,15 +48,21 @@ impl RefCountOptimizer {
 
     /// Get the number of incref instructions removed.
     #[must_use]
-    pub const fn incref_removed(&self) -> usize { self.incref_removed }
+    pub const fn incref_removed(&self) -> usize {
+        self.incref_removed
+    }
 
     /// Get the number of decref instructions removed.
     #[must_use]
-    pub const fn decref_removed(&self) -> usize { self.decref_removed }
+    pub const fn decref_removed(&self) -> usize {
+        self.decref_removed
+    }
 
     /// Get the number of incref/decref pairs eliminated.
     #[must_use]
-    pub const fn pairs_eliminated(&self) -> usize { self.pairs_eliminated }
+    pub const fn pairs_eliminated(&self) -> usize {
+        self.pairs_eliminated
+    }
 
     /// Optimize reference counting operations in a function.
     ///

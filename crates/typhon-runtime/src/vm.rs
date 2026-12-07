@@ -86,7 +86,9 @@ impl VM {
     }
 
     /// Push a value onto the stack.
-    pub fn push(&mut self, value: Value) { self.stack.push(value); }
+    pub fn push(&mut self, value: Value) {
+        self.stack.push(value);
+    }
 
     /// Pop a value from the stack.
     pub fn pop(&mut self) -> Result<Value, RuntimeError> {
@@ -95,7 +97,8 @@ impl VM {
 
     /// Execute bytecode.
     pub const fn execute(&mut self, _code: &[u8]) -> Result<Value, RuntimeError> {
-        // TODO: This is a simplified placeholder implementation; need to parse and execute the bytecode
+        // TODO: This is a simplified placeholder implementation; need to parse and execute the
+        // bytecode
         Ok(Value::None)
     }
 
@@ -110,9 +113,13 @@ impl VM {
     }
 
     /// Run the garbage collector.
-    pub const fn collect_garbage(&mut self) { self.memory.collect_garbage(); }
+    pub const fn collect_garbage(&mut self) {
+        self.memory.collect_garbage();
+    }
 }
 
 impl Default for VM {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

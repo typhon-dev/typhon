@@ -1,11 +1,10 @@
-//! Collection node types
+//! Comprehension expression node types.
 //!
-//! This file contains container types (List, Dict, Set, Tuple) and their
-//! comprehension variants, along with shared comprehension structures.
+//! This module contains comprehension expressions and their shared generator clauses.
 
 use std::fmt;
 
-use super::{ASTNode, NodeID, NodeKind};
+use crate::nodes::{ASTNode, NodeID, NodeKind};
 
 // ============================================================================
 // Comprehension Base Types
@@ -56,44 +55,6 @@ pub trait Comprehension: ASTNode {
 }
 
 // ============================================================================
-// Dictionary
-// ============================================================================
-
-/// Represents a dictionary expression in the AST (e.g. `{key: value, ...}`)
-#[derive(Debug, Clone)]
-pub struct DictExpr {
-    /// The dictionary entries (key-value pairs)
-    pub entries: Vec<(NodeID, NodeID)>,
-}
-
-impl DictExpr {
-    /// Creates a new dictionary expression
-    #[must_use]
-    pub const fn new(entries: Vec<(NodeID, NodeID)>) -> Self { Self { entries } }
-}
-
-impl ASTNode for DictExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::with_capacity(self.entries.len() * 2);
-        for (key, value) in &self.entries {
-            children.push(*key);
-            children.push(*value);
-        }
-        children
-    }
-}
-
-impl_visitable!(DictExpr, visit_dict_expr);
-
-impl fmt::Display for DictExpr {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Dict(entries: {})", self.entries.len())
-    }
-}
-
-// ============================================================================
 // Dictionary Comprehension
 // ============================================================================
 
@@ -118,7 +79,9 @@ impl DictComprehensionExpr {
 }
 
 impl ASTNode for DictComprehensionExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Expression
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.key, self.value];
@@ -130,9 +93,13 @@ impl ASTNode for DictComprehensionExpr {
 }
 
 impl Comprehension for DictComprehensionExpr {
-    fn element(&self) -> NodeID { self.key }
+    fn element(&self) -> NodeID {
+        self.key
+    }
 
-    fn generators(&self) -> &[ComprehensionFor] { &self.generators }
+    fn generators(&self) -> &[ComprehensionFor] {
+        &self.generators
+    }
 }
 
 impl_visitable!(DictComprehensionExpr, visit_dict_comprehension_expr);
@@ -166,7 +133,9 @@ impl GeneratorExpr {
 }
 
 impl ASTNode for GeneratorExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Expression
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -178,9 +147,13 @@ impl ASTNode for GeneratorExpr {
 }
 
 impl Comprehension for GeneratorExpr {
-    fn element(&self) -> NodeID { self.element }
+    fn element(&self) -> NodeID {
+        self.element
+    }
 
-    fn generators(&self) -> &[ComprehensionFor] { &self.generators }
+    fn generators(&self) -> &[ComprehensionFor] {
+        &self.generators
+    }
 }
 
 impl_visitable!(GeneratorExpr, visit_generator_expr);
@@ -188,37 +161,6 @@ impl_visitable!(GeneratorExpr, visit_generator_expr);
 impl fmt::Display for GeneratorExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Generator(generators: {})", self.generators.len())
-    }
-}
-
-// ============================================================================
-// List
-// ============================================================================
-
-/// Represents a list expression in the AST (e.g. `[1, 2, 3]`)
-#[derive(Debug, Clone)]
-pub struct ListExpr {
-    /// The elements of the list
-    pub elements: Vec<NodeID>,
-}
-
-impl ListExpr {
-    /// Creates a new list expression
-    #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
-}
-
-impl ASTNode for ListExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn children(&self) -> Vec<NodeID> { self.elements.clone() }
-}
-
-impl_visitable!(ListExpr, visit_list_expr);
-
-impl fmt::Display for ListExpr {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "List(elements: {})", self.elements.len())
     }
 }
 
@@ -245,7 +187,9 @@ impl ListComprehensionExpr {
 }
 
 impl ASTNode for ListComprehensionExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Expression
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -257,9 +201,13 @@ impl ASTNode for ListComprehensionExpr {
 }
 
 impl Comprehension for ListComprehensionExpr {
-    fn element(&self) -> NodeID { self.element }
+    fn element(&self) -> NodeID {
+        self.element
+    }
 
-    fn generators(&self) -> &[ComprehensionFor] { &self.generators }
+    fn generators(&self) -> &[ComprehensionFor] {
+        &self.generators
+    }
 }
 
 impl_visitable!(ListComprehensionExpr, visit_list_comprehension_expr);
@@ -267,37 +215,6 @@ impl_visitable!(ListComprehensionExpr, visit_list_comprehension_expr);
 impl fmt::Display for ListComprehensionExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "ListComprehension(generators: {})", self.generators.len())
-    }
-}
-
-// ============================================================================
-// Set
-// ============================================================================
-
-/// Represents a set expression in the AST (e.g. `{1, 2, 3}`)
-#[derive(Debug, Clone)]
-pub struct SetExpr {
-    /// The elements of the set
-    pub elements: Vec<NodeID>,
-}
-
-impl SetExpr {
-    /// Creates a new set expression
-    #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
-}
-
-impl ASTNode for SetExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn children(&self) -> Vec<NodeID> { self.elements.clone() }
-}
-
-impl_visitable!(SetExpr, visit_set_expr);
-
-impl fmt::Display for SetExpr {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Set(elements: {})", self.elements.len())
     }
 }
 
@@ -324,7 +241,9 @@ impl SetComprehensionExpr {
 }
 
 impl ASTNode for SetComprehensionExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
+    fn kind(&self) -> NodeKind {
+        NodeKind::Expression
+    }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -336,9 +255,13 @@ impl ASTNode for SetComprehensionExpr {
 }
 
 impl Comprehension for SetComprehensionExpr {
-    fn element(&self) -> NodeID { self.element }
+    fn element(&self) -> NodeID {
+        self.element
+    }
 
-    fn generators(&self) -> &[ComprehensionFor] { &self.generators }
+    fn generators(&self) -> &[ComprehensionFor] {
+        &self.generators
+    }
 }
 
 impl_visitable!(SetComprehensionExpr, visit_set_comprehension_expr);
@@ -346,36 +269,5 @@ impl_visitable!(SetComprehensionExpr, visit_set_comprehension_expr);
 impl fmt::Display for SetComprehensionExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "SetComprehension(generators: {})", self.generators.len())
-    }
-}
-
-// ============================================================================
-// Tuple
-// ============================================================================
-
-/// Represents a tuple expression in the AST (e.g. `(1, 2, 3)`)
-#[derive(Debug, Clone)]
-pub struct TupleExpr {
-    /// The elements of the tuple
-    pub elements: Vec<NodeID>,
-}
-
-impl TupleExpr {
-    /// Creates a new tuple expression
-    #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
-}
-
-impl ASTNode for TupleExpr {
-    fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn children(&self) -> Vec<NodeID> { self.elements.clone() }
-}
-
-impl_visitable!(TupleExpr, visit_tuple_expr);
-
-impl fmt::Display for TupleExpr {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Tuple(elements: {})", self.elements.len())
     }
 }

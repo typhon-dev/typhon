@@ -39,13 +39,19 @@ struct ValidationContext {
 
 impl ValidationContext {
     /// Creates a new validation context.
-    const fn new() -> Self { Self { loop_depth: 0, function_depth: 0 } }
+    const fn new() -> Self {
+        Self { loop_depth: 0, function_depth: 0 }
+    }
 
     /// Enters a function context.
-    const fn enter_function(&mut self) { self.function_depth += 1; }
+    const fn enter_function(&mut self) {
+        self.function_depth += 1;
+    }
 
     /// Enters a loop context.
-    const fn enter_loop(&mut self) { self.loop_depth += 1; }
+    const fn enter_loop(&mut self) {
+        self.loop_depth += 1;
+    }
 
     /// Exits a function context.
     const fn exit_function(&mut self) {
@@ -62,10 +68,14 @@ impl ValidationContext {
     }
 
     /// Returns true if currently in a function.
-    const fn in_function(&self) -> bool { self.function_depth > 0 }
+    const fn in_function(&self) -> bool {
+        self.function_depth > 0
+    }
 
     /// Returns true if currently in a loop.
-    const fn in_loop(&self) -> bool { self.loop_depth > 0 }
+    const fn in_loop(&self) -> bool {
+        self.loop_depth > 0
+    }
 }
 
 /// Semantic validator visitor.
@@ -100,7 +110,9 @@ impl<'ast> SemanticValidatorVisitor<'ast> {
 
     /// Consumes the validator and returns collected errors.
     #[must_use]
-    pub fn into_errors(self) -> Vec<SemanticError> { self.errors }
+    pub fn into_errors(self) -> Vec<SemanticError> {
+        self.errors
+    }
 
     /// Consumes the validator and returns collected errors and warnings.
     #[must_use]

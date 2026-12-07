@@ -1,7 +1,7 @@
 mod assignments;
-mod context_managers;
-mod control_flow;
+mod context;
+mod control;
 mod core;
-mod error_handling;
+mod error;
 mod helpers;
 mod keywords;

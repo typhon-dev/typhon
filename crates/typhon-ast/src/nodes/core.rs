@@ -96,7 +96,9 @@ pub struct NodeID {
 impl NodeID {
     /// Creates a new `NodeID` with the given index and generation.
     #[must_use]
-    pub const fn new(index: u32, generation: u32) -> Self { Self { index, generation } }
+    pub const fn new(index: u32, generation: u32) -> Self {
+        Self { index, generation }
+    }
 
     /// Creates a placeholder `NodeID` for struct initialization.
     ///
@@ -104,26 +106,34 @@ impl NodeID {
     /// before being allocated. The actual `NodeID` returned by `alloc_node()`
     /// should be used for references.
     #[must_use]
-    pub const fn placeholder() -> Self { Self { index: 0, generation: 0 } }
+    pub const fn placeholder() -> Self {
+        Self { index: 0, generation: 0 }
+    }
 
     /// Returns the index of this node.
     #[must_use]
-    pub const fn index(&self) -> u32 { self.index }
+    pub const fn index(&self) -> u32 {
+        self.index
+    }
 
     /// Returns the generation of this node.
     #[must_use]
-    pub const fn generation(&self) -> u32 { self.generation }
+    pub const fn generation(&self) -> u32 {
+        self.generation
+    }
 }
 
 // Display implementation for NodeID
 impl fmt::Display for NodeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "NodeID({}, {})", self.index, self.generation)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "NodeID({}, {})", self.index, self.generation)
     }
 }
 
 impl process::Termination for NodeID {
-    fn report(self) -> process::ExitCode { process::ExitCode::SUCCESS }
+    fn report(self) -> process::ExitCode {
+        process::ExitCode::SUCCESS
+    }
 }
 
 /// Main AST node type - discriminated union with all node variants
@@ -284,7 +294,9 @@ pub trait ASTNode: fmt::Display {
     fn kind(&self) -> NodeKind;
 
     /// Returns the children of this node.
-    fn children(&self) -> Vec<NodeID> { vec![] }
+    fn children(&self) -> Vec<NodeID> {
+        vec![]
+    }
 }
 
 // Generate ASTNode trait implementation using macro

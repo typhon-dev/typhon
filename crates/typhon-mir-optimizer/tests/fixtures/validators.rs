@@ -9,7 +9,9 @@ pub fn count_binop_instrs(func: &MIRFunction) -> usize {
 }
 
 /// Helper to count basic blocks in a function.
-pub fn count_blocks(func: &MIRFunction) -> usize { func.blocks.len() }
+pub fn count_blocks(func: &MIRFunction) -> usize {
+    func.blocks.len()
+}
 
 /// Helper to count Const instructions in a function.
 pub fn count_const_instrs(func: &MIRFunction) -> usize {

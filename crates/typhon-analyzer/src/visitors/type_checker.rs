@@ -422,7 +422,8 @@ impl<'ast> TypeCheckerVisitor<'ast> {
         Ok(self.type_env.add_type(result_type))
     }
 
-    /// Infers the type of a variable expression by looking it up in the symbol table and type environment.
+    /// Infers the type of a variable expression by looking it up in the symbol table and type
+    /// environment.
     ///
     /// # Errors
     ///

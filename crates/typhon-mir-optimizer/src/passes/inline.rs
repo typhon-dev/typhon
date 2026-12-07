@@ -37,15 +37,21 @@ impl FunctionInliner {
 
     /// Get the number of call sites inlined.
     #[must_use]
-    pub const fn call_sites_inlined(&self) -> usize { self.call_sites_inlined }
+    pub const fn call_sites_inlined(&self) -> usize {
+        self.call_sites_inlined
+    }
 
     /// Get the number of functions inlined.
     #[must_use]
-    pub const fn functions_inlined(&self) -> usize { self.functions_inlined }
+    pub const fn functions_inlined(&self) -> usize {
+        self.functions_inlined
+    }
 
     /// Get the number of instructions added.
     #[must_use]
-    pub const fn instructions_added(&self) -> usize { self.instructions_added }
+    pub const fn instructions_added(&self) -> usize {
+        self.instructions_added
+    }
 
     /// Inline functions in the module.
     ///
@@ -255,7 +261,9 @@ impl FunctionInliner {
 }
 
 impl Default for FunctionInliner {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Represents a call site in a function.
@@ -287,7 +295,9 @@ pub struct CallGraph {
 impl CallGraph {
     /// Create a new empty call graph.
     #[must_use]
-    pub fn new() -> Self { Self { graph: DiGraph::new(), name_to_node: FxHashMap::default() } }
+    pub fn new() -> Self {
+        Self { graph: DiGraph::new(), name_to_node: FxHashMap::default() }
+    }
 
     /// Add an edge from caller to callee.
     #[allow(clippy::similar_names)]
@@ -345,5 +355,7 @@ impl CallGraph {
 }
 
 impl Default for CallGraph {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

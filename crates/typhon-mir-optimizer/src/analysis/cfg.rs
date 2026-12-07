@@ -28,11 +28,15 @@ pub struct ControlFlowGraph {
 impl ControlFlowGraph {
     /// Check if a block has multiple successors (is a branch point).
     #[must_use]
-    pub fn is_branch_point(&self, block: BasicBlockID) -> bool { self.successors(block).len() >= 2 }
+    pub fn is_branch_point(&self, block: BasicBlockID) -> bool {
+        self.successors(block).len() >= 2
+    }
 
     /// Check if a block has multiple predecessors (is a join point).
     #[must_use]
-    pub fn is_join_point(&self, block: BasicBlockID) -> bool { self.predecessors(block).len() >= 2 }
+    pub fn is_join_point(&self, block: BasicBlockID) -> bool {
+        self.predecessors(block).len() >= 2
+    }
 
     /// Get blocks in postorder.
     ///
@@ -55,7 +59,9 @@ impl ControlFlowGraph {
     /// RPO is useful for forward dataflow analysis as it processes
     /// a block after most of its predecessors.
     #[must_use]
-    pub fn reverse_postorder(&self) -> &[BasicBlockID] { &self.reverse_postorder }
+    pub fn reverse_postorder(&self) -> &[BasicBlockID] {
+        &self.reverse_postorder
+    }
 
     /// Get successors of a block.
     #[must_use]

@@ -9,10 +9,14 @@ pub struct RefCounter {
 impl RefCounter {
     /// Create a new reference counter with a count of 1.
     #[must_use]
-    pub const fn new() -> Self { Self { count: 1 } }
+    pub const fn new() -> Self {
+        Self { count: 1 }
+    }
 
     /// Increment the reference count.
-    pub const fn inc(&mut self) { self.count += 1; }
+    pub const fn inc(&mut self) {
+        self.count += 1;
+    }
 
     /// Decrement the reference count and return true if the count reached zero.
     pub const fn dec(&mut self) -> bool {
@@ -24,11 +28,15 @@ impl RefCounter {
 
     /// Get the current reference count.
     #[must_use]
-    pub const fn count(&self) -> usize { self.count }
+    pub const fn count(&self) -> usize {
+        self.count
+    }
 }
 
 impl Default for RefCounter {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Memory manager for Typhon objects.
@@ -40,7 +48,9 @@ pub struct MemoryManager {
 impl MemoryManager {
     /// Create a new memory manager.
     #[must_use]
-    pub const fn new() -> Self { Self {} }
+    pub const fn new() -> Self {
+        Self {}
+    }
 
     /// Allocate memory for an object.
     pub const fn allocate(&mut self, _size: usize) -> *mut u8 {
@@ -55,5 +65,7 @@ impl MemoryManager {
 }
 
 impl Default for MemoryManager {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

@@ -100,7 +100,8 @@ pub trait Visitable {
     ///
     /// - `NodeNotFound`: The node with the given ID does not exist in the AST arena
     /// - `TypeMismatch`: The node exists but is not of the expected type for this visitor method
-    /// - `Custom`: A custom error occurred during the visit operation, with details in the error message
+    /// - `Custom`: A custom error occurred during the visit operation, with details in the error
+    ///   message
     fn accept<T>(&self, visitor: &mut dyn Visitor<T>, node_id: NodeID) -> VisitorResult<T>;
 
     /// Accept a mutable visitor and dispatch to the appropriate visit method
@@ -120,7 +121,8 @@ pub trait Visitable {
     ///
     /// - `NodeNotFound`: The node with the given ID does not exist in the AST arena
     /// - `TypeMismatch`: The node exists but is not of the expected type for this visitor method
-    /// - `Custom`: A custom error occurred during the visit operation, with details in the error message
+    /// - `Custom`: A custom error occurred during the visit operation, with details in the error
+    ///   message
     fn accept_mut<T>(&self, visitor: &mut dyn MutVisitor<T>, node_id: NodeID) -> VisitorResult<T>;
 }
 
@@ -156,8 +158,8 @@ macro_rules! visit_default {
 /// Generic Visitor trait for AST nodes
 ///
 /// This trait defines the interface for visitors that traverse the AST.
-/// It includes a generic `visit` method that takes a `NodeID` and returns an optional value of type `T`.
-/// The generic method dispatches to specialized methods based on the node type.
+/// It includes a generic `visit` method that takes a `NodeID` and returns an optional value of type
+/// `T`. The generic method dispatches to specialized methods based on the node type.
 pub trait Visitor<T> {
     /// Helper method to try visiting a node
     ///
@@ -177,7 +179,8 @@ pub trait Visitor<T> {
     ///
     /// - `NodeNotFound`: The node with the given ID does not exist in the AST arena
     /// - `TypeMismatch`: The node exists but is not of the expected type for this visitor method
-    /// - `Custom`: A custom error occurred during the visit operation, with details in the error message
+    /// - `Custom`: A custom error occurred during the visit operation, with details in the error
+    ///   message
     fn try_visit(&mut self, node_id: NodeID) -> VisitorResult<T> {
         self.visit(node_id)
             .ok_or_else(|| VisitorError::Custom(format!("Failed to visit node {node_id}")))
@@ -202,7 +205,8 @@ pub trait Visitor<T> {
     ///
     /// - `NodeNotFound`: The node with the given ID does not exist in the AST arena
     /// - `TypeMismatch`: The node exists but is not of the expected type for this visitor method
-    /// - `Custom`: A custom error occurred during the visit operation, with details in the error message
+    /// - `Custom`: A custom error occurred during the visit operation, with details in the error
+    ///   message
     fn try_visit_opt(&mut self, node_id_opt: Option<NodeID>) -> VisitorResult<Option<T>> {
         node_id_opt.map_or_else(|| Ok(None), |node_id| self.try_visit(node_id).map(Some))
     }

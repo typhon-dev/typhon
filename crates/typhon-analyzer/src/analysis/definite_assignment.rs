@@ -87,7 +87,9 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
     /// Gets the collected errors.
     #[must_use]
-    pub fn errors(&self) -> &[SemanticError] { &self.errors }
+    pub fn errors(&self) -> &[SemanticError] {
+        &self.errors
+    }
 
     /// Checks if a variable is definitely assigned at a given block.
     #[must_use]
@@ -176,8 +178,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                     self.check_uses_in_statement_impl(aug_assign.target, ast, assigned, skip_node);
                     self.check_uses_in_statement_impl(aug_assign.value, ast, assigned, skip_node);
                 } else if let Ok(for_stmt) = ast.get_as::<ForStmt>(node_id) {
-                    // For for-loops, check the iterable but NOT the target (it's assigned by the loop)
-                    // Skip the target node when checking the iterable
+                    // For for-loops, check the iterable but NOT the target (it's assigned by the
+                    // loop) Skip the target node when checking the iterable
                     self.check_uses_in_statement_impl(
                         for_stmt.iter,
                         ast,
@@ -193,7 +195,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                         self.check_uses_in_statement_impl(body_stmt, ast, &loop_assigned, None);
                     }
 
-                    // Check else_body clause with original assigned set (target not assigned if loop didn't run)
+                    // Check else_body clause with original assigned set (target not assigned if
+                    // loop didn't run)
                     if let Some(else_body) = &for_stmt.else_body {
                         for &else_stmt in else_body {
                             self.check_uses_in_statement_impl(else_stmt, ast, assigned, None);

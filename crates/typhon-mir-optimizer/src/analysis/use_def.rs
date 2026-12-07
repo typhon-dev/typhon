@@ -45,10 +45,11 @@ impl UseDefChains {
             // Initialize with parameter definitions (entry block only)
             if block.id == func.blocks[0].id {
                 for param in &func.params {
-                    current_defs.insert(
-                        param.local,
-                        DefSite { block: block.id, instr_index: 0, local: param.local },
-                    );
+                    current_defs.insert(param.local, DefSite {
+                        block: block.id,
+                        instr_index: 0,
+                        local: param.local,
+                    });
                 }
             }
 
@@ -66,10 +67,11 @@ impl UseDefChains {
                         }
 
                         // This instruction defines the local
-                        current_defs.insert(
-                            *local,
-                            DefSite { block: block.id, instr_index: instr_idx, local: *local },
-                        );
+                        current_defs.insert(*local, DefSite {
+                            block: block.id,
+                            instr_index: instr_idx,
+                            local: *local,
+                        });
                     }
                     MIRInstr::Load { local, .. } => {
                         // Record use of the local being loaded

@@ -1,10 +1,10 @@
 mod context;
 mod core;
-mod declaration;
+mod declarations;
 mod expressions;
-mod identifier;
-mod module;
-mod pattern;
+mod identifiers;
+mod modules;
+mod patterns;
 mod statements;
 mod types;
 

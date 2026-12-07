@@ -6,13 +6,12 @@
 //!
 //! - Simple INDENT after a colon-introduced block
 //! - Multi-level nested INDENT/DEDENT pairing
-//! - DEDENT generation at end of file when the indent stack still has
-//!   pending levels (no trailing newline)
+//! - DEDENT generation at end of file when the indent stack still has pending levels (no trailing
+//!   newline)
 //! - Blank lines and comment-only lines do *not* affect the indent stack
-//! - Indentation tokens are suppressed inside brackets (implicit
-//!   continuation)
-//! - The [`calculate_indentation`](typhon_lexer::calculate_indentation) helper
-//!   reports tab-vs-space mixing
+//! - Indentation tokens are suppressed inside brackets (implicit continuation)
+//! - The [`calculate_indentation`](typhon_lexer::calculate_indentation) helper reports tab-vs-space
+//!   mixing
 
 use typhon_lexer::{TokenKind, calculate_indentation};
 

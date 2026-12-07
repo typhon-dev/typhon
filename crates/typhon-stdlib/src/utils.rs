@@ -4,15 +4,21 @@ use std::fmt::Display;
 use std::num::{ParseFloatError, ParseIntError};
 
 /// Convert a value to a string representation.
-pub fn to_string<T: Display>(value: T) -> String { format!("{value}") }
+pub fn to_string<T: Display>(value: T) -> String {
+    format!("{value}")
+}
 
 /// Check if a string contains a substring.
 #[must_use]
-pub fn contains(s: &str, substr: &str) -> bool { s.contains(substr) }
+pub fn contains(s: &str, substr: &str) -> bool {
+    s.contains(substr)
+}
 
 /// Split a string by a delimiter.
 #[must_use]
-pub fn split<'a>(s: &'a str, delimiter: &str) -> Vec<&'a str> { s.split(delimiter).collect() }
+pub fn split<'a>(s: &'a str, delimiter: &str) -> Vec<&'a str> {
+    s.split(delimiter).collect()
+}
 
 /// Join a collection of strings with a delimiter.
 pub fn join<T: AsRef<str>>(items: &[T], delimiter: &str) -> String {
@@ -21,29 +27,43 @@ pub fn join<T: AsRef<str>>(items: &[T], delimiter: &str) -> String {
 
 /// Trim whitespace from the beginning and end of a string.
 #[must_use]
-pub fn trim(s: &str) -> &str { s.trim() }
+pub fn trim(s: &str) -> &str {
+    s.trim()
+}
 
 /// Get the length of a string.
 #[must_use]
-pub const fn len(s: &str) -> usize { s.len() }
+pub const fn len(s: &str) -> usize {
+    s.len()
+}
 
 /// Check if a string is empty.
 #[must_use]
-pub const fn is_empty(s: &str) -> bool { s.is_empty() }
+pub const fn is_empty(s: &str) -> bool {
+    s.is_empty()
+}
 
 /// Convert a string to lowercase.
 #[must_use]
-pub fn to_lowercase(s: &str) -> String { s.to_lowercase() }
+pub fn to_lowercase(s: &str) -> String {
+    s.to_lowercase()
+}
 
 /// Convert a string to uppercase.
 #[must_use]
-pub fn to_uppercase(s: &str) -> String { s.to_uppercase() }
+pub fn to_uppercase(s: &str) -> String {
+    s.to_uppercase()
+}
 
 /// Parse a string to an integer.
-pub fn parse_int(s: &str) -> Result<i64, ParseIntError> { s.parse() }
+pub fn parse_int(s: &str) -> Result<i64, ParseIntError> {
+    s.parse()
+}
 
 /// Parse a string to a floating-point number.
-pub fn parse_float(s: &str) -> Result<f64, ParseFloatError> { s.parse() }
+pub fn parse_float(s: &str) -> Result<f64, ParseFloatError> {
+    s.parse()
+}
 
 /// Range generator function.
 #[must_use]
