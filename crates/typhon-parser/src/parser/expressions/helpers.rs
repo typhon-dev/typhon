@@ -29,8 +29,10 @@ impl Parser<'_> {
         start: usize,
     ) -> NodeID {
         // Get end position
-        let end =
-            self.ast.get_node(rhs).map_or(self.current_token().span().end, |node| node.span.end);
+        let end = self
+            .ast
+            .get_node(rhs)
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
         let binary_op = BinaryOpExpr::new(op, lhs, rhs, NodeID::new(0, 0), span);
 
@@ -114,7 +116,7 @@ impl Parser<'_> {
             let first = elements[0];
             self.ast
                 .get_node(first)
-                .map_or(self.current_token().span().start, |node| node.span.start)
+                .map_or_else(|| self.current_token().span().start, |node| node.span.start)
         };
 
         let end = if elements.is_empty() {
@@ -122,7 +124,9 @@ impl Parser<'_> {
         } else {
             // Get the span of the last element
             let last = *elements.last().unwrap();
-            self.ast.get_node(last).map_or(self.current_token().span().end, |node| node.span.end)
+            self.ast
+                .get_node(last)
+                .map_or_else(|| self.current_token().span().end, |node| node.span.end)
         };
 
         let span = Span::new(start, end);

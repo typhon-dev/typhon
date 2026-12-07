@@ -410,12 +410,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
-name = "cute"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45e700c2d1c3feea9b695e79b2dfeeb93040556a58c556fae23f71b1e6b449fd"
-
-[[package]]
 name = "dashmap"
 version = "5.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2081,10 +2075,7 @@ dependencies = [
 name = "typhon-parser"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "bumpalo",
  "criterion",
- "cute",
  "rstest",
  "thiserror 2.0.19",
  "typhon-ast",

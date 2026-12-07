@@ -96,7 +96,7 @@ impl Parser<'_> {
         let start = self
             .ast
             .get_node(lhs)
-            .map_or(self.current_token().span().start, |node| node.span.start);
+            .map_or_else(|| self.current_token().span().start, |node| node.span.start);
 
         // Convert token to binary operator kind and advance
         let bin_op = self.token_to_binary_op()?;
@@ -121,7 +121,7 @@ impl Parser<'_> {
         let start = self
             .ast
             .get_node(lhs)
-            .map_or(self.current_token().span().start, |node| node.span.start);
+            .map_or_else(|| self.current_token().span().start, |node| node.span.start);
 
         // Convert token to binary operator kind and advance
         let bin_op = self.token_to_binary_op()?;
@@ -144,7 +144,7 @@ impl Parser<'_> {
         let start = self
             .ast
             .get_node(value)
-            .map_or(self.current_token().span().start, |node| node.span.start);
+            .map_or_else(|| self.current_token().span().start, |node| node.span.start);
 
         self.expect(TokenKind::If)?; // consume 'if'
 
@@ -167,7 +167,7 @@ impl Parser<'_> {
         let end = self
             .ast
             .get_node(else_value)
-            .map_or(self.current_token().span().end, |node| node.span.end);
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
         let ternary = TernaryExpr::new(value, condition, else_value, NodeID::new(0, 0), span);
@@ -208,7 +208,7 @@ impl Parser<'_> {
         let end = self
             .ast
             .get_node(operand)
-            .map_or(self.current_token().span().end, |node| node.span.end);
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
         let unary_op = UnaryOpExpr::new(op, operand, NodeID::new(0, 0), span);
@@ -247,7 +247,7 @@ impl Parser<'_> {
         let end = self
             .ast
             .get_node(operand)
-            .map_or(self.current_token().span().end, |node| node.span.end);
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
         let unary_op = UnaryOpExpr::new(UnaryOpKind::Not, operand, NodeID::new(0, 0), span);

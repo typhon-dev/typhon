@@ -17,8 +17,8 @@ use typhon_ast::nodes::{
 use typhon_lexer::TokenKind;
 use typhon_source::types::Span;
 
-use super::Parser;
 use super::context::{Context, ContextFlags, ContextType, FunctionModifiers};
+use super::{Parse, Parser};
 use crate::diagnostics::ParseResult;
 
 impl Parser<'_> {
@@ -112,157 +112,6 @@ impl Parser<'_> {
         Ok(bases)
     }
 
-    /// Parse a class declaration.
-    ///
-    /// Classes define new types with methods and attributes. They support
-    /// single and multiple inheritance through base classes, and can be
-    /// decorated with decorator expressions.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// class_def: [decorators] `class` identifier [`(` [base_classes] `)`] `:` suite
-    /// base_classes: expression (`,` expression)* [`,`]
-    /// decorators: (`@` expression NEWLINE)+
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple class definition:
-    ///
-    /// ```python
-    /// class Point:
-    ///     x: int
-    ///     y: int
-    /// ```
-    ///
-    /// Class with single inheritance:
-    ///
-    /// ```python
-    /// class Student(Person):
-    ///     student_id: str
-    /// ```
-    ///
-    /// Class with multiple inheritance:
-    ///
-    /// ```python
-    /// class Employee(Person, Worker):
-    ///     employee_id: int
-    /// ```
-    ///
-    /// Class with methods:
-    ///
-    /// ```python
-    /// class Circle:
-    ///     def __init__(self, radius: float):
-    ///         self.radius = radius
-    ///
-    ///     def area(self) -> float:
-    ///         return 3.14159 * self.radius ** 2
-    /// ```
-    ///
-    /// Decorated class:
-    ///
-    /// ```python
-    /// @dataclass
-    /// @frozen
-    /// class Config:
-    ///     host: str
-    ///     port: int
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The `class` keyword is missing or misplaced
-    /// - The class name (identifier) is missing
-    /// - The base class list has syntax errors
-    /// - The colon `:` before the body is missing
-    /// - The class body is malformed
-    pub(super) fn parse_class_declaration(&mut self) -> ParseResult<NodeID> {
-        // Get the start position
-        let start_pos = self.current_token().span.start;
-
-        // Expect the 'class' keyword
-        self.expect(TokenKind::Class)?;
-
-        // Create a context for the class declaration
-        self.context_stack.push(Context::new(
-            ContextType::Class,
-            None,
-            self.context_stack.current_indent_level(),
-        ));
-
-        // Parse the class name (identifier)
-        let name = if self.check(TokenKind::Identifier) {
-            self.current_token().lexeme.to_string()
-        } else {
-            return Err(self.error("Expected class name"));
-        };
-        self.skip(); // Consume the identifier
-
-        // Parse optional base classes
-        let bases = if self.check(TokenKind::LeftParen) {
-            self.skip(); // Consume '('
-            self.parse_base_classes()?
-        } else {
-            Vec::new()
-        };
-
-        // Parse the class body
-        let body = self.parse_block()?;
-
-        // Get the end position
-        let end_pos = if body.is_empty() {
-            // If no body, use the end of the class signature
-            self.current_token().span.end
-        } else {
-            // Use the end of the last statement in the body
-            let last_stmt = body.last().unwrap();
-
-            self.get_node_span(*last_stmt)?.end
-        };
-
-        // Create the span for the class declaration
-        let span = Span::new(start_pos, end_pos);
-
-        // Get any pending decorators
-        let decorators = std::mem::take(&mut self.context_stack.current_mut().decorator_stack);
-
-        // Create the ClassDef node
-        let mut class_def =
-            ClassDecl::new(name, bases.clone(), body.clone(), NodeID::placeholder(), span);
-
-        // Apply decorators if any
-        if !decorators.is_empty() {
-            class_def = class_def.with_decorators(decorators.clone());
-        }
-
-        // Allocate the node in the AST
-        let node_id =
-            self.ast.alloc_node(NodeKind::Declaration, AnyNode::ClassDecl(class_def), span);
-
-        // Set parent-child relationships
-        for base in &bases {
-            self.set_parent(*base, node_id);
-        }
-
-        for stmt in &body {
-            self.set_parent(*stmt, node_id);
-        }
-
-        // Set parent relationship for decorators
-        for decorator in &decorators {
-            self.set_parent(*decorator, node_id);
-        }
-
-        // Pop the class context
-        drop(self.context_stack.pop());
-
-        Ok(node_id)
-    }
-
     /// Parse a declaration.
     ///
     /// This is the main entry point for parsing declarations. It handles
@@ -327,8 +176,8 @@ impl Parser<'_> {
 
         // Check the current token to determine the type of declaration
         let result = match self.current_token().kind {
-            TokenKind::Def => self.parse_function_declaration(),
-            TokenKind::Class => self.parse_class_declaration(),
+            TokenKind::Def => self.parse::<FunctionDecl>(),
+            TokenKind::Class => self.parse::<ClassDecl>(),
             TokenKind::Identifier
                 if self.current_token().lexeme == "type"
                     && self.peek_token().kind == TokenKind::Identifier =>
@@ -338,7 +187,7 @@ impl Parser<'_> {
                     return Err(self.error("Type declarations cannot have decorators"));
                 }
 
-                self.parse_type_declaration()
+                self.parse::<TypeDecl>()
             }
             _ => {
                 // If there are decorators but no valid declaration, report an error
@@ -441,215 +290,6 @@ impl Parser<'_> {
         self.expect_statement_end()?;
 
         Ok(decorator)
-    }
-
-    /// Parse a function declaration.
-    ///
-    /// Functions can be synchronous or asynchronous, have parameters with
-    /// type annotations and defaults, return type annotations, decorators,
-    /// and a body of statements.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// function_def: [decorators] [`async`] `def` identifier `(` [parameters] `)` [`->` expression] `:` suite
-    /// parameters: parameter (`,` parameter)* [`,`]
-    ///           | `*` [identifier] [`,` parameter]* [`,` `**` identifier]
-    ///           | `**` identifier
-    /// parameter: identifier [`:` expression] [`=` expression]
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple function:
-    ///
-    /// ```python
-    /// def add(a: int, b: int) -> int:
-    ///     return a + b
-    /// ```
-    ///
-    /// Function with default parameters:
-    ///
-    /// ```python
-    /// def greet(name: str, prefix: str = "Hello") -> str:
-    ///     return f"{prefix}, {name}!"
-    /// ```
-    ///
-    /// Async function:
-    ///
-    /// ```python
-    /// async def fetch_data(url: str) -> dict:
-    ///     response = await client.get(url)
-    ///     return await response.json()
-    /// ```
-    ///
-    /// Function with *args and **kwargs:
-    ///
-    /// ```python
-    /// def process(*args: int, **kwargs: str) -> None:
-    ///     print(args, kwargs)
-    /// ```
-    ///
-    /// Decorated function:
-    ///
-    /// ```python
-    /// @property
-    /// @cache
-    /// def expensive_property(self) -> int:
-    ///     return self.compute()
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The `def` keyword is missing
-    /// - The function name (identifier) is missing
-    /// - The parameter list has syntax errors
-    /// - The return type annotation has syntax errors
-    /// - The colon `:` before the body is missing
-    /// - The function body is malformed
-    pub(super) fn parse_function_declaration(&mut self) -> ParseResult<NodeID> {
-        // Get the start position
-        let start_pos = self.current_token().span.start;
-
-        // Check for async keyword
-        let is_async = if self.check(TokenKind::Async) {
-            self.skip(); // Consume 'async'
-            true
-        } else {
-            false
-        };
-
-        // Expect the 'def' keyword
-        self.expect(TokenKind::Def)?;
-
-        // Create a context for the function declaration
-        let function_modifiers = FunctionModifiers { is_async, ..Default::default() };
-
-        let context_flags = ContextFlags { fn_modifiers: function_modifiers, ..Default::default() };
-
-        self.context_stack.push(
-            Context::new(ContextType::Function, None, self.context_stack.current_indent_level())
-                .with_flags(context_flags),
-        );
-
-        // Parse the function name (identifier)
-        let name = if self.check(TokenKind::Identifier) {
-            self.current_token().lexeme.to_string()
-        } else {
-            return Err(self.error("Expected function name"));
-        };
-        self.skip(); // Consume the identifier
-
-        // Parse the parameter list
-        self.expect(TokenKind::LeftParen)?;
-        let parameters = self.parse_parameter_list()?;
-        self.expect(TokenKind::RightParen)?;
-
-        // Parse optional return type annotation
-        let return_type = if self.check(TokenKind::Arrow) {
-            self.skip(); // Consume '->'
-            Some(self.parse_expression()?)
-        } else {
-            None
-        };
-
-        // Parse the function body
-        let body = self.parse_block()?;
-
-        // Get the end position
-        let end_pos = if body.is_empty() {
-            // If no body, use the end of the function signature
-            if let Some(rt) = return_type {
-                self.get_node_span(rt)?.end
-            } else {
-                self.current_token().span.end
-            }
-        } else {
-            // Use the end of the last statement in the body
-            let last_stmt = body.last().unwrap();
-
-            self.get_node_span(*last_stmt)?.end
-        };
-
-        // Create the span for the function declaration
-        let span = Span::new(start_pos, end_pos);
-
-        // Get any pending decorators
-        let decorators = std::mem::take(&mut self.context_stack.current_mut().decorator_stack);
-
-        // Create the appropriate function node based on the async flag
-        let node_id = if is_async {
-            // Create an AsyncFunctionDef node for async functions
-            let mut async_function_def = AsyncFunctionDecl::new(
-                name,
-                parameters.clone(),
-                body.clone(),
-                NodeID::placeholder(),
-                span,
-            );
-
-            if let Some(rt) = return_type {
-                async_function_def = async_function_def.with_return_type(rt);
-            }
-
-            // Apply decorators if any
-            if !decorators.is_empty() {
-                async_function_def = async_function_def.with_decorators(decorators.clone());
-            }
-
-            // Allocate the node in the AST
-            self.ast.alloc_node(
-                NodeKind::Declaration,
-                AnyNode::AsyncFunctionDecl(async_function_def),
-                span,
-            )
-        } else {
-            // Create a regular FunctionDef node for non-async functions
-            let mut function_def = FunctionDecl::new(
-                name,
-                parameters.clone(),
-                body.clone(),
-                NodeID::placeholder(),
-                span,
-            );
-
-            if let Some(rt) = return_type {
-                function_def = function_def.with_return_type(rt);
-            }
-
-            // Apply decorators if any
-            if !decorators.is_empty() {
-                function_def = function_def.with_decorators(decorators.clone());
-            }
-
-            // Allocate the node in the AST
-            self.ast.alloc_node(NodeKind::Declaration, AnyNode::FunctionDecl(function_def), span)
-        };
-
-        // Set parent-child relationships
-        for param in &parameters {
-            self.set_parent(*param, node_id);
-        }
-
-        if let Some(rt) = return_type {
-            self.set_parent(rt, node_id);
-        }
-
-        for stmt in &body {
-            self.set_parent(*stmt, node_id);
-        }
-
-        // Set parent relationship for decorators
-        for decorator in &decorators {
-            self.set_parent(*decorator, node_id);
-        }
-
-        // Pop the function context
-        drop(self.context_stack.pop());
-
-        Ok(node_id)
     }
 
     /// Parse a parameter list for a function declaration.
@@ -902,112 +542,6 @@ impl Parser<'_> {
         Ok(parameters)
     }
 
-    /// Parse a type declaration (type alias).
-    ///
-    /// Type declarations create aliases for existing types, making code
-    /// more readable and maintainable. They are similar to `typedef` in C
-    /// or type aliases in TypeScript.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// type_def: `type` identifier `=` expression
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple type alias:
-    ///
-    /// ```python
-    /// type Vector = list[float]
-    /// ```
-    ///
-    /// Complex type alias:
-    ///
-    /// ```python
-    /// type Callback = Callable[[int, str], bool]
-    /// ```
-    ///
-    /// Union type alias:
-    ///
-    /// ```python
-    /// type Result = Success | Error
-    /// ```
-    ///
-    /// Generic type alias:
-    ///
-    /// ```python
-    /// type OptionalList[T] = list[T] | None
-    /// ```
-    ///
-    /// Nested type alias:
-    ///
-    /// ```python
-    /// type Matrix = list[list[float]]
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The `type` keyword is missing
-    /// - The type name (identifier) is missing
-    /// - The `=` assignment operator is missing
-    /// - The type expression is invalid
-    /// - The statement terminator is missing
-    pub(super) fn parse_type_declaration(&mut self) -> ParseResult<NodeID> {
-        // Get the start position
-        let start_pos = self.current_token().span.start;
-
-        // Consume the 'type' keyword (which is an identifier)
-        self.skip();
-
-        // Parse the type name (identifier)
-        let name = if self.check(TokenKind::Identifier) {
-            self.current_token().lexeme.to_string()
-        } else {
-            return Err(self.error("Expected type name"));
-        };
-
-        self.skip(); // Consume the identifier
-
-        // Expect the '=' token
-        self.expect(TokenKind::Assign)?;
-
-        // Push type annotation context
-        self.context_stack.push(Context::new(
-            ContextType::TypeAnnotation,
-            None,
-            self.context_stack.current_indent_level(),
-        ));
-
-        // Parse the original type expression
-        let original_type = self.parse_expression()?;
-
-        // Pop type annotation context
-        drop(self.context_stack.pop());
-
-        // Get the end position
-        let end_pos = self.get_node_span(original_type)?.end;
-
-        // Create the span for the type declaration
-        let span = Span::new(start_pos, end_pos);
-
-        // Create the TypeDef node
-        let type_def = TypeDecl::new(name, original_type, NodeID::placeholder(), span);
-
-        // Allocate the node in the AST
-        let node_id = self.ast.alloc_node(NodeKind::Declaration, AnyNode::TypeDecl(type_def), span);
-
-        // Set parent-child relationship
-        self.set_parent(original_type, node_id);
-
-        // Expect a newline or semicolon after the statement
-        self.expect_statement_end()?;
-
-        Ok(node_id)
-    }
-
     /// Parse a `**kwargs` parameter (variable keyword arguments).
     ///
     /// Variable keyword parameters capture all remaining keyword arguments
@@ -1210,5 +744,286 @@ impl Parser<'_> {
         }
 
         Ok(param_id)
+    }
+}
+
+impl Parse for ClassDecl {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        // Get the start position
+        let start_pos = parser.current_token().span.start;
+
+        // Expect the 'class' keyword
+        parser.expect(TokenKind::Class)?;
+
+        // Create a context for the class declaration
+        parser.context_stack.push(Context::new(
+            ContextType::Class,
+            None,
+            parser.context_stack.current_indent_level(),
+        ));
+
+        // Parse the class name (identifier)
+        let name = if parser.check(TokenKind::Identifier) {
+            parser.current_token().lexeme.to_string()
+        } else {
+            return Err(parser.error("Expected class name"));
+        };
+        parser.skip(); // Consume the identifier
+
+        // Parse optional base classes
+        let bases = if parser.check(TokenKind::LeftParen) {
+            parser.skip(); // Consume '('
+            parser.parse_base_classes()?
+        } else {
+            Vec::new()
+        };
+
+        // Parse the class body
+        let body = parser.parse_block()?;
+
+        // Get the end position
+        let end_pos = if body.is_empty() {
+            // If no body, use the end of the class signature
+            parser.current_token().span.end
+        } else {
+            // Use the end of the last statement in the body
+            let last_stmt = body.last().unwrap();
+
+            parser.get_node_span(*last_stmt)?.end
+        };
+
+        // Create the span for the class declaration
+        let span = Span::new(start_pos, end_pos);
+
+        // Get any pending decorators
+        let decorators = std::mem::take(&mut parser.context_stack.current_mut().decorator_stack);
+
+        // Create the ClassDef node
+        let mut class_def =
+            Self::new(name, bases.clone(), body.clone(), NodeID::placeholder(), span);
+
+        // Apply decorators if any
+        if !decorators.is_empty() {
+            class_def = class_def.with_decorators(decorators.clone());
+        }
+
+        // Allocate the node in the AST
+        let node_id =
+            parser.ast.alloc_node(NodeKind::Declaration, AnyNode::ClassDecl(class_def), span);
+
+        // Set parent-child relationships
+        for base in &bases {
+            parser.set_parent(*base, node_id);
+        }
+
+        for stmt in &body {
+            parser.set_parent(*stmt, node_id);
+        }
+
+        // Set parent relationship for decorators
+        for decorator in &decorators {
+            parser.set_parent(*decorator, node_id);
+        }
+
+        // Pop the class context
+        drop(parser.context_stack.pop());
+
+        Ok(node_id)
+    }
+}
+
+impl Parse for FunctionDecl {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        // Get the start position
+        let start_pos = parser.current_token().span.start;
+
+        // Check for async keyword
+        let is_async = if parser.check(TokenKind::Async) {
+            parser.skip(); // Consume 'async'
+            true
+        } else {
+            false
+        };
+
+        // Expect the 'def' keyword
+        parser.expect(TokenKind::Def)?;
+
+        // Create a context for the function declaration
+        let function_modifiers = FunctionModifiers { is_async, ..Default::default() };
+
+        let context_flags = ContextFlags { fn_modifiers: function_modifiers, ..Default::default() };
+
+        parser.context_stack.push(
+            Context::new(ContextType::Function, None, parser.context_stack.current_indent_level())
+                .with_flags(context_flags),
+        );
+
+        // Parse the function name (identifier)
+        let name = if parser.check(TokenKind::Identifier) {
+            parser.current_token().lexeme.to_string()
+        } else {
+            return Err(parser.error("Expected function name"));
+        };
+        parser.skip(); // Consume the identifier
+
+        // Parse the parameter list
+        parser.expect(TokenKind::LeftParen)?;
+        let parameters = parser.parse_parameter_list()?;
+        parser.expect(TokenKind::RightParen)?;
+
+        // Parse optional return type annotation
+        let return_type = if parser.check(TokenKind::Arrow) {
+            parser.skip(); // Consume '->'
+            Some(parser.parse_expression()?)
+        } else {
+            None
+        };
+
+        // Parse the function body
+        let body = parser.parse_block()?;
+
+        // Get the end position
+        let end_pos = if body.is_empty() {
+            // If no body, use the end of the function signature
+            if let Some(rt) = return_type {
+                parser.get_node_span(rt)?.end
+            } else {
+                parser.current_token().span.end
+            }
+        } else {
+            // Use the end of the last statement in the body
+            let last_stmt = body.last().unwrap();
+
+            parser.get_node_span(*last_stmt)?.end
+        };
+
+        // Create the span for the function declaration
+        let span = Span::new(start_pos, end_pos);
+
+        // Get any pending decorators
+        let decorators = std::mem::take(&mut parser.context_stack.current_mut().decorator_stack);
+
+        // Create the appropriate function node based on the async flag
+        let node_id = if is_async {
+            // Create an AsyncFunctionDef node for async functions
+            let mut async_function_def = AsyncFunctionDecl::new(
+                name,
+                parameters.clone(),
+                body.clone(),
+                NodeID::placeholder(),
+                span,
+            );
+
+            if let Some(rt) = return_type {
+                async_function_def = async_function_def.with_return_type(rt);
+            }
+
+            // Apply decorators if any
+            if !decorators.is_empty() {
+                async_function_def = async_function_def.with_decorators(decorators.clone());
+            }
+
+            // Allocate the node in the AST
+            parser.ast.alloc_node(
+                NodeKind::Declaration,
+                AnyNode::AsyncFunctionDecl(async_function_def),
+                span,
+            )
+        } else {
+            // Create a regular FunctionDef node for non-async functions
+            let mut function_def =
+                Self::new(name, parameters.clone(), body.clone(), NodeID::placeholder(), span);
+
+            if let Some(rt) = return_type {
+                function_def = function_def.with_return_type(rt);
+            }
+
+            // Apply decorators if any
+            if !decorators.is_empty() {
+                function_def = function_def.with_decorators(decorators.clone());
+            }
+
+            // Allocate the node in the AST
+            parser.ast.alloc_node(NodeKind::Declaration, AnyNode::FunctionDecl(function_def), span)
+        };
+
+        // Set parent-child relationships
+        for param in &parameters {
+            parser.set_parent(*param, node_id);
+        }
+
+        if let Some(rt) = return_type {
+            parser.set_parent(rt, node_id);
+        }
+
+        for stmt in &body {
+            parser.set_parent(*stmt, node_id);
+        }
+
+        // Set parent relationship for decorators
+        for decorator in &decorators {
+            parser.set_parent(*decorator, node_id);
+        }
+
+        // Pop the function context
+        drop(parser.context_stack.pop());
+
+        Ok(node_id)
+    }
+}
+
+impl Parse for TypeDecl {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        // Get the start position
+        let start_pos = parser.current_token().span.start;
+
+        // Consume the 'type' keyword (which is an identifier)
+        parser.skip();
+
+        // Parse the type name (identifier)
+        let name = if parser.check(TokenKind::Identifier) {
+            parser.current_token().lexeme.to_string()
+        } else {
+            return Err(parser.error("Expected type name"));
+        };
+
+        parser.skip(); // Consume the identifier
+
+        // Expect the '=' token
+        parser.expect(TokenKind::Assign)?;
+
+        // Push type annotation context
+        parser.context_stack.push(Context::new(
+            ContextType::TypeAnnotation,
+            None,
+            parser.context_stack.current_indent_level(),
+        ));
+
+        // Parse the original type expression
+        let original_type = parser.parse_expression()?;
+
+        // Pop type annotation context
+        drop(parser.context_stack.pop());
+
+        // Get the end position
+        let end_pos = parser.get_node_span(original_type)?.end;
+
+        // Create the span for the type declaration
+        let span = Span::new(start_pos, end_pos);
+
+        // Create the TypeDef node
+        let type_def = Self::new(name, original_type, NodeID::placeholder(), span);
+
+        // Allocate the node in the AST
+        let node_id =
+            parser.ast.alloc_node(NodeKind::Declaration, AnyNode::TypeDecl(type_def), span);
+
+        // Set parent-child relationship
+        parser.set_parent(original_type, node_id);
+
+        // Expect a newline or semicolon after the statement
+        parser.expect_statement_end()?;
+
+        Ok(node_id)
     }
 }

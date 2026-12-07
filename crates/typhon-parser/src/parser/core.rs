@@ -1,42 +1,29 @@
-//! Parser module for the Typhon programming language.
-//!
-//! This module provides the core parsing functionality for converting token streams
-//! into an Abstract Syntax Tree (AST). It uses an arena-based memory allocation strategy
-//! for efficient node storage and traversal.
-//!
-//! The parser is responsible for:
-//!
-//! - Converting tokens from the lexer into an AST
-//! - Reporting syntax errors with helpful diagnostics
-//! - Managing memory efficiently using an arena allocator
-//! - Providing a clean API for the compiler pipeline
-
-mod context;
-mod declaration;
-mod expressions;
-mod identifier;
-mod module;
-mod pattern;
-mod statements;
-mod types;
+//! Parser core state, cursor helpers, and typed parse entry point.
 
 use std::sync::Arc;
 
-pub use context::{
-    Context,
-    ContextFlags,
-    ContextStack,
-    ContextType,
-    FunctionModifiers,
-    IdentifierType,
-    StringType,
-};
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{AnyNode, NodeID, NodeKind};
 use typhon_lexer::{Lexer, Token, TokenKind};
 use typhon_source::types::{FileID, Position, SourceManager, SourceSpan, Span};
 
+use super::context::ContextStack;
 use crate::diagnostics::{DiagnosticReporter, ParseError, ParseErrorBuilder, ParseResult};
+
+/// Parses one AST grammar production from a [`Parser`].
+///
+/// This mirrors `syn::parse::Parse`: each grammar production implements the
+/// trait once, and callers use [`Parser::parse`] to request the production by
+/// type. Implementations should contain the grammar logic for their production
+/// rather than exposing a large public surface of `parse_*` methods.
+pub trait Parse {
+    /// Parse this production from `parser` and return the allocated AST node ID.
+    ///
+    /// ## Errors
+    ///
+    /// Returns a parse error when the token stream does not match this production.
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID>;
+}
 
 /// The Parser struct is responsible for converting a stream of tokens
 /// into an Abstract Syntax Tree (AST).
@@ -46,17 +33,17 @@ use crate::diagnostics::{DiagnosticReporter, ParseError, ParseErrorBuilder, Pars
 #[derive(Debug)]
 pub struct Parser<'src> {
     /// Source code being parsed
-    source: &'src str,
+    pub(crate) source: &'src str,
     /// File identifier
-    file_id: FileID,
+    pub(crate) file_id: FileID,
     /// Source manager for file information
-    source_manager: Arc<SourceManager>,
+    pub(crate) source_manager: Arc<SourceManager>,
     /// AST instance for node allocation
-    ast: AST,
+    pub(crate) ast: AST,
     /// Lexer providing tokens
     lexer: Lexer<'src>,
     /// Current token
-    current: Token<'src>,
+    pub(crate) current: Token<'src>,
     /// Lookahead token
     peek: Token<'src>,
     /// Additional lookahead buffer for `peek_nth()`
@@ -64,12 +51,20 @@ pub struct Parser<'src> {
     /// Diagnostic reporter for error messages
     diagnostics: DiagnosticReporter,
     /// Track indentation for Python-style blocks
-    indent_stack: Vec<usize>,
+    pub(crate) indent_stack: Vec<usize>,
     /// Context stack for tracking parsing context
     pub context_stack: ContextStack,
 }
 
 impl<'src> Parser<'src> {
+    /// Parse a grammar production by type.
+    ///
+    /// ## Errors
+    ///
+    /// Returns a parse error when the token stream does not match the requested production.
+    #[inline]
+    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> { T::parse(self) }
+
     /// Create a new parser for the given source code
     #[must_use]
     pub fn new(source: &'src str, file_id: FileID, source_manager: Arc<SourceManager>) -> Self {
@@ -398,7 +393,7 @@ impl<'src> Parser<'src> {
     /// This is a convenience method for cases where you need to advance
     /// but don't care about the token being consumed.
     #[inline]
-    fn skip(&mut self) { let _ = self.advance(); }
+    pub(crate) fn skip(&mut self) { let _ = self.advance(); }
 
     /// Skip the current token without returning it
     /// if it matches one of the expected kinds

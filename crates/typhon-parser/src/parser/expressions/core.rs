@@ -3,7 +3,16 @@
 //! This module contains the main Pratt parser implementation for handling
 //! operator precedence and associativity correctly.
 
-use typhon_ast::nodes::NodeID;
+use typhon_ast::nodes::{
+    AwaitExpr,
+    FmtStringExpr,
+    LambdaExpr,
+    LiteralExpr,
+    NodeID,
+    TemplateStringExpr,
+    VariableExpr,
+    YieldExpr,
+};
 use typhon_lexer::TokenKind;
 
 use super::operators::infix_binding_power;
@@ -373,10 +382,10 @@ impl Parser<'_> {
             | TokenKind::True
             | TokenKind::False
             | TokenKind::None
-            | TokenKind::Ellipsis => self.parse_literal(),
+            | TokenKind::Ellipsis => self.parse::<LiteralExpr>(),
 
             // Identifiers
-            TokenKind::Identifier => self.parse_identifier_expr(),
+            TokenKind::Identifier => self.parse::<VariableExpr>(),
 
             // Soft keywords that can be used as identifiers in expressions
             TokenKind::Type | TokenKind::Match | TokenKind::Case => {
@@ -428,13 +437,13 @@ impl Parser<'_> {
             TokenKind::LeftBrace => self.parse_set_or_dict_literal(),
 
             // Lambda
-            TokenKind::Lambda => self.parse_lambda_expr(),
+            TokenKind::Lambda => self.parse::<LambdaExpr>(),
 
             // Await
-            TokenKind::Await => self.parse_await_expr(),
+            TokenKind::Await => self.parse::<AwaitExpr>(),
 
             // Yield
-            TokenKind::Yield => self.parse_yield_expr(),
+            TokenKind::Yield => self.parse::<YieldExpr>(),
 
             // Starred expressions
             TokenKind::Star => {
@@ -448,10 +457,10 @@ impl Parser<'_> {
 
             // F-strings and template strings
             TokenKind::FmtStringLiteral | TokenKind::MultilineFmtStringLiteral => {
-                self.parse_fmt_string()
+                self.parse::<FmtStringExpr>()
             }
             TokenKind::TmplStringLiteral | TokenKind::MultilineTmplStringLiteral => {
-                self.parse_template_string()
+                self.parse::<TemplateStringExpr>()
             }
 
             _ => Err(ParseErrorBuilder::new()

@@ -1,30 +1,8 @@
-//! Diagnostics and error reporting module.
-//!
-//! This module provides types and functions for reporting and formatting
-//! diagnostic messages, such as errors, warnings, and notes. It includes:
-//!
-//! - `DiagnosticLevel`: Enum for categorizing diagnostics by severity
-//! - `Diagnostic`: Struct representing a diagnostic message with source location
-//! - `DiagnosticReporter`: Struct for collecting and formatting diagnostics
-//! - `ParserError`: Error types that can occur during parsing
-//!
-//! The diagnostics system is designed to provide rich, contextual error messages
-//! similar to those produced by rustc, with source code snippets, underlines,
-//! and helpful suggestions.
+//! Diagnostic convenience constructors.
 
-mod error;
-mod reporter;
-
-// Re-export public types.
-//
-// Note: lexer error/warning types (`LexError`, `LexErrorBuilder`,
-// `LexErrorKind`, `LexWarning`) intentionally live in the `lexer` module so
-// that the lexer has no dependency on `diagnostics`. Consumers that need the
-// `Diagnostic` view of those types use the `From` impls defined in
-// [`error`] and access the source types via [`typhon_lexer`].
-pub use error::{Diagnostic, DiagnosticLevel, ParseError, ParseErrorBuilder, ParseResult};
-pub use reporter::{DiagnosticReporter, format_error_context, format_with_line_numbers};
 use typhon_source::types::SourceSpan;
+
+use super::Diagnostic;
 
 /// Creates an "expected X, found Y" diagnostic
 #[must_use]
