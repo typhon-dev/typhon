@@ -26,7 +26,9 @@ description: A comprehensive map of the Typhon programming language codebase
 
 ## Project Overview
 
-Typhon is a statically typed programming language based on Python 3 syntax, implemented in Rust with LLVM as the backend. It combines Python's elegant syntax with the benefits of static type checking and compiled performance.
+Typhon is a statically typed programming language based on Python 3 syntax, implemented in Rust with
+LLVM as the backend. It combines Python's elegant syntax with the benefits of static type checking
+and compiled performance.
 
 ## System Components
 
@@ -39,7 +41,8 @@ The Typhon system consists of these primary components:
 
 ## Architecture Overview
 
-The compiler follows a traditional pipeline architecture with modifications to support static typing of a Python-derived language:
+The compiler follows a traditional pipeline architecture with modifications to support static typing
+of a Python-derived language:
 
 ```mermaid
 graph TD
@@ -183,7 +186,8 @@ graph TD
 
 Here's a detailed breakdown of crate-level dependencies:
 
-- **typhon-cli**: Depends on typhon-parser, typhon-mir, typhon-mir-builder, typhon-mir-optimizer, typhon-codegen-llvm
+- **typhon-cli**: Depends on typhon-parser, typhon-mir, typhon-mir-builder, typhon-mir-optimizer,
+  typhon-codegen-llvm
 - **typhon-codegen-llvm**: Depends on typhon-mir, LLVM (via inkwell)
 - **typhon-lexer**: Depends on typhon-source (logos-based, no parser dependencies — kept acyclic)
 - **typhon-lsp**: Depends on typhon-parser, typhon-lexer, typhon-analyzer, typhon-ast

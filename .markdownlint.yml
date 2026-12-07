@@ -15,14 +15,16 @@ ul-indent:
 # MD009/no-trailing-spaces - No trailing spaces
 no-trailing-spaces: true
 
+# MD010/no-hard-tabs - No hard tabs
+no-hard-tabs:
+  ignore_code_languages: [go, golang, makefile]
+  spaces_per_tab: 4
+
 # MD013/line-length - Line length
 line-length:
   code_blocks: false
   line_length: 100
   tables: false
-
-# MD014/commands-show-output - Dollar signs used before commands without showing output
-commands-show-output: false
 
 # MD022/blanks-around-headings - Headings should be surrounded by blank lines
 blanks-around-headings: true

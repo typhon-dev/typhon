@@ -4,31 +4,33 @@ This directory contains documentation for the Typhon programming language, its c
 
 ## Documentation Structure
 
-- **compiler/**: Documentation for the Typhon compiler architecture and implementation
-  - **frontend/**: Lexer, parser, and syntax handling
-    - **parser.md**: Details on the new parsing approach using ASTParser trait
-  - **typesystem/**: Type system and type checking
-  - **backend/**: Code generation and LLVM integration
-  - **optimization/**: Compiler optimization passes
-- **dev/**: Documentation for Typhon developers
-  - **contributing.md**: Contribution guidelines
-  - **architecture.md**: High-level architecture overview
-  - **testing.md**: Testing guidelines and procedures
-- **language/**: Typhon language documentation
-  - **reference/**: Language reference manual
-  - **tutorials/**: Tutorials and guides
-  - **examples/**: Example programs
-- **lsp/**: Language Server Protocol implementation documentation
-- **tools/**: Documentation for Typhon tools
-  - **formatter/**: Code formatter
-  - **repl/**: Interactive REPL
+- [`language/`](language/): language specification and grammar
+- [`architecture/`](architecture/): compiler architecture, crate boundaries, and testing strategy
+- [`conventions/`](conventions/): shared project conventions for contributors
+- [`tldr/`](tldr/): Typhon language decision records
+- [`images/`](images/): tracked documentation images and branding assets
 
 ## Main Documents
 
-- [Language Specification](./language/specification.md): Complete Typhon language specification
-- [Compiler Architecture](./compiler/architecture.md): Overview of the Typhon compiler design
-- [LSP Implementation Plan](./lsp/implementation-plan.md): Design and implementation plan for Typhon LSP
-- [Parser Implementation](./compiler/frontend/parser.md): Details on the new parsing approach using ASTParser trait
+- [Language Specification](language/SPECIFICATION.md): language semantics and behavior
+- [Grammar](language/GRAMMAR.md): syntax and grammar notation
+- [Architecture Overview](architecture/README.md): architecture documentation index
+- [Compiler Stage Boundaries](architecture/compiler-stage-boundaries.md): crate ownership and
+  dependency direction
+- [AST Node-Family Mirroring](architecture/ast-node-family-mirroring.md): strict node-family
+  structure requirements
+- [Compiler Testing Architecture](architecture/compiler-testing.md): stage-isolated compiler testing
+  rules
+
+## Conventions
+
+- [Version control](conventions/version-control.md)
+- [Documentation](conventions/documentation.md)
+- [Diagrams](conventions/diagrams.md)
+- [Rust](conventions/rust.md)
+- [Shell](conventions/shell.md)
+- [TOML](conventions/toml.md)
+- [YAML](conventions/yaml.md)
 
 ## Contributing to Documentation
 
@@ -36,5 +38,6 @@ When adding new documentation:
 
 1. Place documents in the appropriate subdirectory
 2. Use clear, descriptive file names
-3. Include diagrams when they help clarify concepts
+3. Include diagrams when they clarify architecture or workflows
 4. Link related documents to create a cohesive documentation structure
+5. Follow [documentation conventions](conventions/documentation.md)

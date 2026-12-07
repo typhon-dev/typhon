@@ -1,0 +1,119 @@
+# Dependency policy for Typhon, including compiler-stage isolation advisories.
+# Use `cargo deny check --warn banned bans` for the focused stage advisory report,
+# or `cargo deny check --warn banned` for all checks. Only matched stage bans are
+# downgraded; unrelated license, advisory, source, and wildcard errors still fail.
+
+[advisories]
+  # Check the full dependency graph, including unmaintained transitive crates.
+  # Keep public-registry yank checks enabled and require review of each advisory.
+  disable-yank-checking   = false
+  ignore                  = []
+  unmaintained            = "all"
+  unused-ignored-advisory = "deny"
+  version                 = 2
+
+[bans]
+  # Path wildcards are permitted only for unpublished crates by cargo-deny.
+  allow-wildcard-paths       = true
+  external-default-features  = "allow"
+  highlight                  = "all"
+  multiple-versions          = "warn"
+  wildcards                  = "deny"
+  workspace-default-features = "allow"
+
+  [bans.workspace-dependencies]
+    duplicates                = "allow"
+    include-path-dependencies = true
+    unused                    = "allow"
+
+  [[bans.deny]]
+    crate    = "typhon-analyzer"
+    reason   = "Stage isolation advisory: analyzer execution belongs in analyzer, tooling, or MIR-builder composition, not lower-stage tests."
+    wrappers = ["typhon-cli", "typhon-lsp", "typhon-mir-builder"]
+
+  [[bans.deny]]
+    crate    = "typhon-ast"
+    reason   = "Stage isolation advisory: AST dependencies are limited to parser output, analyzer inputs, MIR-builder lowering, and CLI orchestration."
+    wrappers = ["typhon-analyzer", "typhon-cli", "typhon-mir-builder", "typhon-parser"]
+
+  [[bans.deny]]
+    crate    = "typhon-codegen-llvm"
+    reason   = "Stage isolation advisory: LLVM codegen belongs in codegen or CLI orchestration, not frontend, analyzer, MIR, runtime, or LSP tests."
+    wrappers = ["typhon-cli"]
+
+  [[bans.deny]]
+    crate    = "typhon-lexer"
+    reason   = "Stage isolation advisory: lexer execution belongs in lexer, parser-owned source APIs, or LSP document handling."
+    wrappers = ["typhon-lsp", "typhon-parser"]
+
+  [[bans.deny]]
+    crate    = "typhon-mir"
+    reason   = "Stage isolation advisory: MIR dependencies are limited to MIR builder, optimizer, codegen, and CLI orchestration."
+    wrappers = ["typhon-cli", "typhon-codegen-llvm", "typhon-mir-builder", "typhon-mir-optimizer"]
+
+  [[bans.deny]]
+    crate    = "typhon-mir-builder"
+    reason   = "Stage isolation advisory: MIR-builder execution should not leak into parser, analyzer, optimizer, codegen, runtime, or LSP tests."
+    wrappers = ["typhon-cli"]
+
+  [[bans.deny]]
+    crate    = "typhon-mir-optimizer"
+    reason   = "Stage isolation advisory: optimizer execution belongs in optimizer or CLI orchestration, not upstream compiler-stage tests."
+    wrappers = ["typhon-cli"]
+
+  [[bans.deny]]
+    crate    = "typhon-parser"
+    reason   = "Stage isolation advisory: parser execution is allowed in parser-owned APIs and tooling composition, but not analyzer, MIR-builder, optimizer, codegen, or runtime tests."
+    wrappers = ["typhon-cli", "typhon-lsp"]
+
+  [[bans.deny]]
+    crate    = "typhon-repl"
+    reason   = "Stage isolation advisory: REPL behavior belongs in REPL or CLI orchestration."
+    wrappers = ["typhon-cli"]
+
+  [[bans.deny]]
+    crate    = "typhon-runtime"
+    reason   = "Stage isolation advisory: runtime dependencies belong in runtime, codegen ABI coordination, REPL, or CLI orchestration."
+    wrappers = ["typhon-cli", "typhon-codegen-llvm", "typhon-repl"]
+
+  [[bans.deny]]
+    crate    = "typhon-stdlib"
+    reason   = "Stage isolation advisory: standard-library runtime behavior should stay behind the runtime boundary."
+    wrappers = ["typhon-runtime"]
+
+[graph]
+  # Include dev-dependencies so stage-local tests remain visible. An empty target
+  # filter covers all target graphs, including Linux, rather than only the host.
+  all-features = true
+  exclude-dev  = false
+  targets      = []
+
+[licenses]
+  # SPDX allow-list: additions require review, not per-crate blanket exemptions.
+  allow = [
+    "Apache-2.0 WITH LLVM-exception",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+  ]
+  confidence-threshold = 0.9
+  version = 2
+
+  [licenses.private]
+    # Unpublished workspace crates must satisfy the same license policy.
+    ignore = false
+
+[sources]
+  # Trust the public crates.io registry only; Git dependencies require review.
+  allow-git        = []
+  allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
+  unknown-git      = "deny"
+  unknown-registry = "deny"

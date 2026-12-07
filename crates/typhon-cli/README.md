@@ -2,12 +2,14 @@
 
 Command-line interface for the Typhon programming language.
 
-This crate provides the `typhon` command-line tool for compiling, running, and managing Typhon projects.
+This crate provides the `typhon` command-line tool for compiling, running, and managing Typhon
+projects.
 
 ## Table of Contents
 
 - [Typhon CLI](#typhon-cli)
   - [Table of Contents](#table-of-contents)
+  - [Local Invariants](#local-invariants)
   - [Architecture](#architecture)
   - [Command Structure Overview](#command-structure-overview)
     - [Top-Level Command](#top-level-command)
@@ -33,11 +35,28 @@ This crate provides the `typhon` command-line tool for compiling, running, and m
       - [`typhon version`](#typhon-version)
       - [`typhon help`](#typhon-help)
 
+## Local Invariants
+
+This crate owns the `typhon` command-line interface and toolchain user experience.
+
+- Keep CLI code as an application and composition boundary
+- Apply compiler-stage boundaries instead of implementing language semantics in command handlers
+- Keep command modules focused on argument handling, orchestration, output formatting, and exit
+  behavior
+- Preserve Cargo-style subcommands and avoid project setup boilerplate
+- REPL behavior belongs in `typhon-repl`; the CLI may invoke it but should not duplicate it
+- `typhon fmt` should preserve semantics through parser and AST round trips
+- Formatter goals use Python-like four-space indentation and an 88-character line length
+- Documentation generation should support Python-style docstrings, type signatures from annotations,
+  and examples from docstrings
+
+See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
+
 ## Architecture
 
 The CLI is organized into:
 
-```shell
+```text
 typhon-cli/
 └── src/
     ├── main.rs              # Main entry point with argument parsing and command routing
@@ -109,21 +128,21 @@ graph TD
 
 ### Quick Reference Table
 
-| Command         | Category        | Phase    | Description                         |
-| --------------- | --------------- | -------- | ----------------------------------- |
-| `build`         | Compilation     | MVP      | Compile to executable               |
-| `run`           | Compilation     | MVP      | Compile and run                     |
-| `check`         | Compilation     | MVP      | Fast type checking only             |
-| `clean`         | Compilation     | Essential| Remove build artifacts              |
-| `watch`         | Development     | Essential| Auto-recompile on changes           |
-| `test`          | Development     | Essential| Run test suite                      |
-| `fmt`           | Quality         | Essential| Format code                         |
-| `lint`          | Quality         | Essential| Check code quality                  |
-| `doc`           | Quality         | Advanced | Generate documentation              |
-| `new`           | Project         | Essential| Create new project                  |
-| `init`          | Project         | Essential| Initialize in existing directory    |
-| `version`       | Utility         | MVP      | Show version information            |
-| `help`          | Utility         | MVP      | Show help                           |
+| Command   | Category    | Phase     | Description                      |
+| --------- | ----------- | --------- | -------------------------------- |
+| `build`   | Compilation | MVP       | Compile to executable            |
+| `run`     | Compilation | MVP       | Compile and run                  |
+| `check`   | Compilation | MVP       | Fast type checking only          |
+| `clean`   | Compilation | Essential | Remove build artifacts           |
+| `watch`   | Development | Essential | Auto-recompile on changes        |
+| `test`    | Development | Essential | Run test suite                   |
+| `fmt`     | Quality     | Essential | Format code                      |
+| `lint`    | Quality     | Essential | Check code quality               |
+| `doc`     | Quality     | Advanced  | Generate documentation           |
+| `new`     | Project     | Essential | Create new project               |
+| `init`    | Project     | Essential | Initialize in existing directory |
+| `version` | Utility     | MVP       | Show version information         |
+| `help`    | Utility     | MVP       | Show help                        |
 
 **Notes:**
 
@@ -241,7 +260,8 @@ typhon run -O 2 benchmark.ty
 
 #### `typhon check`
 
-Perform fast type checking without code generation. This is the fastest way to validate code correctness.
+Perform fast type checking without code generation. This is the fastest way to validate code
+correctness.
 
 **Syntax:**
 
@@ -332,7 +352,9 @@ typhon clean --dry-run
 
 ### Development Commands
 
-**Note on REPL:** The interactive REPL is accessed by running `typhon` without arguments, not as an explicit subcommand. This mimics Python's behavior and provides the most ergonomic experience for interactive exploration.
+**Note on REPL:** The interactive REPL is accessed by running `typhon` without arguments, not as an
+explicit subcommand. This mimics Python's behavior and provides the most ergonomic experience for
+interactive exploration.
 
 ---
 
@@ -626,7 +648,7 @@ typhon new --vcs none project
 
 **Generated Structure (Binary):**
 
-```shell
+```text
 myapp/
 ├── typhon.toml           # Project manifest
 ├── .gitignore
@@ -637,7 +659,7 @@ myapp/
 
 **Generated Structure (Library):**
 
-```shell
+```text
 mylib/
 ├── typhon.toml
 ├── .gitignore

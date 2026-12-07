@@ -2,14 +2,16 @@
 
 Mid-level Intermediate Representation (MIR) for the Typhon compiler.
 
-MIR is a typed, SSA-form IR that preserves Typhon semantics while being low-level enough for optimization and efficient code generation.
+MIR is a typed, SSA-form IR that preserves Typhon semantics while being low-level enough for
+optimization and efficient code generation.
 
 ## Architecture
 
 The crate is organized into the following modules:
 
 - **[`types`](src/types.rs)**: MIR type system
-  - [`MIRType`](src/types.rs): 13-variant type enum (Int, Float, Bool, Str, None, Object, Function, Closure, Tuple, List, Dict, Ref, Void)
+  - [`MIRType`](src/types.rs): 13-variant type enum (Int, Float, Bool, Str, None, Object, Function,
+    Closure, Tuple, List, Dict, Ref, Void)
   - [`TypeID`](src/types.rs): Unique identifier for class types
 
 - **[`instr`](src/instr.rs)**: MIR instructions and identifiers
@@ -22,7 +24,8 @@ The crate is organized into the following modules:
     - Type operations (Cast, InstanceOf)
     - Closure operations (CreateClosure, GetCapture, SetCapture)
     - SSA (Phi nodes)
-  - [`Terminator`](src/instr.rs): Control flow terminators (Branch, CondBranch, Invoke, Raise, Return, Unreachable)
+  - [`Terminator`](src/instr.rs): Control flow terminators (Branch, CondBranch, Invoke, Raise,
+    Return, Unreachable)
   - [`MIRConst`](src/instr.rs): Constant values (Bool, Int, Float, Str, None)
   - [`ValueID`](src/instr.rs): Unique identifier for SSA values
   - [`LocalID`](src/instr.rs): Unique identifier for local variables
@@ -63,10 +66,28 @@ The crate is organized into the following modules:
   - Human-readable MIR output for debugging
   - Display implementations for all MIR types
 
+## Local Invariants
+
+This crate owns the Mid-level Intermediate Representation data model.
+
+- Keep MIR independent from parser details and LLVM implementation details
+- Preserve explicit control-flow graph structure: basic blocks must have valid terminators
+- Preserve SSA-related invariants expected by validators and optimization passes
+- Prefer builders or focused constructors for MIR mutation rather than ad hoc field mutation
+- Keep pretty-printer output deterministic and suitable for snapshots
+- Changes to MIR shape affect analyzer lowering, optimizer, and codegen; update all consumers
+- Keep external APIs one clear module segment deep where practical
+- Avoid root-level `lib.rs` re-exports that hide MIR module ownership
+- Document public MIR types, IDs, instructions, terminators, and module/function structures
+
+See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
+
 ## MIR Design Principles
 
 - **SSA Form**: Static Single Assignment enables powerful dataflow optimizations
 - **Typed**: All values have explicit types for validation and optimization
 - **Explicit Control Flow**: Basic blocks with explicit terminators form Control Flow Graph (CFG)
-- **Typhon Semantics**: Direct representation of Typhon operations (attribute access, method calls, object model)
-- **Optimization Substrate**: Suitable for constant folding, dead code elimination, inlining, and escape analysis
+- **Typhon Semantics**: Direct representation of Typhon operations (attribute access, method calls,
+  object model)
+- **Optimization Substrate**: Suitable for constant folding, dead code elimination, inlining, and
+  escape analysis

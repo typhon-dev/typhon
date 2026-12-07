@@ -1,74 +1,90 @@
----
-title: AGENTS.md
-description: Main guidance for AI assistants working with the typhon repository
-author: https://github.com/typhon-dev/typhon
-version: 1.0
-tags: [agents, guidance]
----
+# AGENTS.md
 
-This file provides guidance to agents when working with code in this repository.
+Typhon is a statically typed programming language based on Python 3, implemented in Rust with LLVM
+as its backend.
 
-## Project Overview
+## Quick Reference
 
-Typhon is a statically typed programming language based on Python 3, implemented in Rust with LLVM as the backend.
+- **Package Manager:** Cargo
+- **Build:** `cargo build --workspace`
+- **Run CLI:** `cargo run --package typhon-cli --bin typhon -- --help`
+- **Run REPL:** `cargo run --package typhon-cli --bin typhon`
+- **Typecheck:** `cargo check --workspace`
+- **Test:** `cargo test --workspace`
+- **Rust Format Check:** `cargo +nightly-2026-12-08 fmt --all -- --check`
+- **Rust Lint:** `cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings`
 
-## Coding Standards, Patterns, and Conventions
+Run Cargo commands from the workspace root; use `--package <crate>` for targeted checks. Builds use
+stable Rust and LLVM 18.1; nightly is needed only for configured unstable rustfmt options. Strict
+workspace lint debt remains; do not describe the lint command as a passing full gate. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md#development-commands) for non-Rust checks.
 
-### Rust Style Guide
+## Response Format
 
-See the [Rust standards documentation](CONVENTIONS.md#rust-standards).
+- Every response MUST begin with one sentence stating the immediate next action or the result just
+  achieved. This applies even to tool-only turns and short responses
+- If a user message contradicts or corrects a prior plan, the next response MUST acknowledge that
+  correction in its first sentence before taking any further action
+- Do not make architectural or scope decisions unilaterally. When intent is unclear, ask before
+  editing
 
-### Markdown Style Guide
+Bad (silent tool execution):
 
-See the [Markdown standards documentation](CONVENTIONS.md#markdown-standards).
+> [No message text; agent calls five tools]
 
-### TOML Style Guide
+Good (announces intent):
 
-See the [TOML standards documentation](CONVENTIONS.md#toml-standards).
+> "Reading the three config files to find the mismatch."
+>
+> [Agent calls tools]
 
-### YAML Style Guide
+## Detailed Instructions
 
-See the [YAML standards documentation](CONVENTIONS.md#yaml-standards).
+If the execution environment exposes any available skills that clearly apply to the task, load the
+most specific applicable skill before editing or analysis. Do not assume any project-tracked skills
+exist.
 
-## Testing Patterns
+When instructions conflict, prefer actual repository configuration and the nearest local README over
+broader convention documents. Ask the user before changing scope or architecture.
 
-See the [test organization guidelines documentation](CONVENTIONS.md#test-organization-guidelines).
+Read the durable project context before non-trivial work:
 
-## Non-obvious Implementation Details
+1. [`README.md`](README.md)
+2. [`CONTRIBUTING.md`](CONTRIBUTING.md)
+3. [`docs/README.md`](docs/README.md)
 
-- Hybrid memory management: reference counting, cycle detection, escape analysis
-- LSP implementation uses document manager and analyzer engine for incremental analysis
-- Type system is central and separates inference from checking
-- LLVM pipeline for code generation with custom optimizations
+For specific guidelines, see:
 
-## Build Commands
+- [Version Control](docs/conventions/version-control.md)
+- [Documentation](docs/conventions/documentation.md)
+- [Diagrams](docs/conventions/diagrams.md)
+- [Rust](docs/conventions/rust.md)
+- [Shell](docs/conventions/shell.md)
+- [TOML](docs/conventions/toml.md)
+- [YAML](docs/conventions/yaml.md)
+- [Compiler Architecture](docs/architecture/README.md)
+- [Language Grammar](docs/language/GRAMMAR.md)
+- [Language Specification](docs/language/SPECIFICATION.md)
 
-⚠️ **CRITICAL**: Run all `cargo` commands from the workspace root (use `--package <crate name>` for targeted commands). **DO NOT** attempt to `cd` into sub-packages. ⚠️
+## Subtree Instructions
 
-- `cargo clippy` - Checks all packages to catch common mistakes and improve Rust code
-- `cargo clippy --package typhon-cli` - Checks a specific package to catch common mistakes and improve Rust code
-- `cargo check` - Analyze all packages and report errors, but don't build object files
-- `cargo check --package typhon-lsp` - Analyze a specific package and report errors, but don't build object files
-- `cargo build` - Build project
-- `cargo build --package typhon-repl` - Build a specific package
-- `cargo test --package typhon-runtime` - Run tests for a specific component
-- `cargo test -- --nocapture` - Run tests with stdout/stderr output
+Read the nearest tracked `README.md` before editing under that path when local context exists.
 
-## Project Structure
+Use these trigger rules to load only the smallest relevant durable context for the task:
 
-```shell
-typhon/
-└── crates/
-    ├── typhon-analyzer/      # Semantic analysis infrastructure
-    ├── typhon-ast/           # Abstract Syntax Tree (AST) definitions
-    ├── typhon-cli/           # Command-line interface
-    ├── typhon-lexer/         # Tokenizer (logos-based, decoupled from parser)
-    ├── typhon-lsp/           # Language Server Protocol implementation
-    ├── typhon-mir/           # Mid-level Intermediate Representation (MIR)
-    ├── typhon-mir-builder/   # AST to MIR lowering
-    ├── typhon-parser/        # Lexer, parser
-    ├── typhon-repl/          # Interactive REPL
-    ├── typhon-runtime/       # Runtime support
-    ├── typhon-source/        # Source file handling and position tracking
-    └── typhon-stdlib/        # Standard library
-```
+- Rust source, crate manifests, or Cargo work — read
+  [`docs/conventions/rust.md`](docs/conventions/rust.md)
+- Git state, commits, branches, or review flows — read
+  [`docs/conventions/version-control.md`](docs/conventions/version-control.md)
+- Markdown, README files, or documentation edits — read
+  [`docs/conventions/documentation.md`](docs/conventions/documentation.md)
+- Diagrams or architecture visualization — read
+  [`docs/conventions/diagrams.md`](docs/conventions/diagrams.md)
+- Shell scripts or embedded shell — read [`docs/conventions/shell.md`](docs/conventions/shell.md)
+- TOML configuration — read [`docs/conventions/toml.md`](docs/conventions/toml.md)
+- YAML or GitHub configuration — read [`docs/conventions/yaml.md`](docs/conventions/yaml.md)
+- Compiler architecture or crate boundaries — read
+  [`docs/architecture/README.md`](docs/architecture/README.md)
+- Language syntax or semantics — read [`docs/language/GRAMMAR.md`](docs/language/GRAMMAR.md) and
+  [`docs/language/SPECIFICATION.md`](docs/language/SPECIFICATION.md)
+- Language decision records — read [`docs/tldr/README.md`](docs/tldr/README.md)

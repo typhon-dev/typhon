@@ -2,7 +2,9 @@
 
 MIR optimization passes for the Typhon compiler.
 
-This crate transforms raw MIR from `typhon-mir-builder` into optimized SSA-form MIR for code generation, achieving significant performance improvements through dataflow analysis and optimization passes.
+This crate transforms raw MIR from `typhon-mir-builder` into optimized SSA-form MIR for code
+generation, achieving significant performance improvements through dataflow analysis and
+optimization passes.
 
 ## Optimization Pipeline
 

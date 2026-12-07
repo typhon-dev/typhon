@@ -53,9 +53,9 @@ strategy than incremental reshaping. Do not preserve awkward test shapes solely 
 
 ## Canonical Serialized Parser Fixtures
 
-Canonical serialized parser fixtures are not currently present in this crate. The existing parser
-fixtures are Typhon source inputs plus Rust assertions, not serialized AST, diagnostic, or recovery
-payload contracts.
+The current parser fixtures are Typhon source inputs, Rust assertions, and reviewed text snapshots
+of AST outlines and diagnostics. These snapshots are not a versioned machine-readable AST,
+diagnostic, or recovery payload contract.
 
 Schema versioning is therefore not yet applicable. It becomes required when the parser crate
 introduces any canonical serialized parser fixture, such as:
@@ -78,11 +78,11 @@ Schema changes must be reviewed separately from unrelated parser behavior change
 
 ## Parser Snapshot Review Fields
 
-Parser snapshots are not currently present in this crate. Do not introduce snapshots solely to
-satisfy governance; prefer direct assertions when parser output is small and stable enough to read
-in Rust tests.
+The [snapshot harness](../snapshots.rs) checks AST outlines and diagnostics against
+[tracked baselines](../snapshots/). Prefer direct assertions when parser output is small and stable
+enough to read in Rust tests; do not add snapshots solely to satisfy governance.
 
-If parser snapshots are added later, snapshot update notes must include these fields:
+Snapshot update notes must include these fields:
 
 - Parser layer: the syntax family, diagnostic family, or recovery behavior covered.
 - Fixture input: the static `*.ty` fixture path or justified inline token/expression input.

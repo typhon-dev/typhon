@@ -1,15 +1,38 @@
 {
+  "[dockerfile][dotenv][editorconfig][ignore][properties][shellscript]": {
+    "editor.defaultFormatter": "foxundermoon.shell-format",
+    "editor.tabSize": 2
+  },
+
   "[json][jsonc]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.tabSize": 2
   },
 
+  "[markdown]": {
+    "editor.codeActionsOnSave": {
+      "source.fixAll.markdownlint": "explicit"
+    },
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true,
+    "editor.wordWrap": "off"
+  },
+
+  "[python]": {
+    "editor.tabSize": 4
+  },
+
   "[rust]": {
-    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.tabSize": 4
   },
 
   "[toml]": {
     "editor.defaultFormatter": "tamasfe.even-better-toml"
+  },
+
+  "[yaml]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
 
   // Coverage
@@ -18,16 +41,22 @@
   "coverage-gutters.coverageReportFileName": "**/target/llvm-cov/html/index.html",
 
   // Formatting
+  "editor.detectIndentation": false,
+  "editor.formatOnPaste": false,
   "editor.formatOnSave": true,
+  "editor.insertSpaces": true,
+  "editor.quickSuggestions": { "strings": "on" },
   "editor.rulers": [100],
+  "editor.tabSize": 2,
 
-  // Tweaking TOML style
-  "evenBetterToml.formatter.alignEntries": true,
-  "evenBetterToml.formatter.indentTables": true,
-  "evenBetterToml.formatter.reorderKeys": true,
+  "evenBetterToml.taplo.configFile.enabled": true,
+  "evenBetterToml.taplo.configFile.path": ".taplo.toml",
+
+  "explorer.fileNesting.enabled": true,
 
   "files.associations": {
-    "*.ty": "python"
+    "*.ty": "python",
+    ".yamllint": "yaml"
   },
   "files.readonlyInclude": {
     "**/.cargo/git/checkouts/**/*.rs": true,
@@ -35,26 +64,39 @@
     "**/lib/rustlib/src/rust/library/**/*.rs": true
   },
 
+  "json.schemaDownload.enable": true,
+
   "lldb.evaluationTimeout": 30,
 
-  "roo-cline.allowedCommands": [
-    "cargo check",
-    "cargo clippy",
-    "git diff",
-    "git log",
-    "git show",
-    "git status"
-  ],
-  "roo-cline.newTaskRequireTodos": true,
+  "markdown-preview-enhanced.frontMatterRenderingOption": "code block",
 
+  "markdownlint.configFile": ".markdownlint.yml",
+
+  "prettier.configPath": ".prettierrc.toml",
+  "prettier.enable": true,
+
+  "rust-analyzer.cargo.buildScripts.enable": true,
+  "rust-analyzer.cargo.buildScripts.invocationStrategy": "per_workspace",
   "rust-analyzer.check.command": "clippy",
   "rust-analyzer.check.allTargets": false,
-  "rust-analyzer.check.extraArgs": ["--", "-W", "clippy::all"],
+  "rust-analyzer.check.extraArgs": ["--no-deps", "--", "--deny", "warnings"],
   "rust-analyzer.checkOnSave": true,
   "rust-analyzer.diagnostics.previewRustcOutput": true,
+  "rust-analyzer.diagnostics.styleLints.enable": true,
+  "rust-analyzer.hover.show.enumVariants": 10,
+  "rust-analyzer.hover.show.fields": 10,
+  "rust-analyzer.hover.show.traitAssocItems": 5,
   "rust-analyzer.imports.granularity.enforce": true,
+  "rust-analyzer.imports.preferNoStd": true,
   "rust-analyzer.lens.enable": true,
-  "rust-analyzer.rustfmt.extraArgs": ["+nightly"],
+  "rust-analyzer.rustfmt.extraArgs": ["+nightly-2026-12-08"],
 
-  "shellformat.useEditorConfig": true
+  "search.exclude": {
+    "**/.worktrees": true,
+    "**/target": true
+  },
+
+  "shellformat.useEditorConfig": true,
+
+  "yaml.format.enable": false
 }

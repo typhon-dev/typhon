@@ -159,7 +159,11 @@
     unescaped_backticks          = "warn"
 
   [workspace.lints.clippy]
+    # Helps keep consistent ordering throughout the codebase
+    arbitrary_source_item_ordering = "deny"
+
     # Elevate certain lints to deny level
+    absolute_paths                 = "deny"
     derive_partial_eq_without_eq   = "deny"
     missing_safety_doc             = "deny"
     suspicious_operation_groupings = "deny"

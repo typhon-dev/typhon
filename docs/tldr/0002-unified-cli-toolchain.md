@@ -8,24 +8,35 @@ Proposed
 
 ## Context
 
-Typhon is implementing a unified CLI toolchain to replace its minimal, non-functional implementation. The language currently has separate binaries for different functionality (`typhon-cli`, `typhon-repl`, `typhon-lsp`). This fragmented approach creates several problems:
+Typhon is implementing a unified CLI toolchain to replace its minimal, non-functional
+implementation. The language currently has separate binaries for different functionality
+(`typhon-cli`, `typhon-repl`, `typhon-lsp`). This fragmented approach creates several problems:
 
-1. **Installation Complexity**: Users must install and manage multiple binaries, increasing friction for adoption
-2. **Inconsistent UX**: Each tool may have different argument parsing, error formatting, and behavior patterns
+1. **Installation Complexity**: Users must install and manage multiple binaries, increasing friction
+   for adoption
+2. **Inconsistent UX**: Each tool may have different argument parsing, error formatting, and
+   behavior patterns
 3. **Version Skew**: Separate binaries can get out of sync, leading to compatibility issues
-4. **Missing Developer Tools**: No built-in formatter, linter, test runner, or watch mode, forcing users to install external tools
-5. **Slow Feedback Loops**: Full compilation is required even for simple type checking, slowing iterative development
-6. **Python Developer Expectations**: Python developers expect integrated tooling (like Rye) but get fragmented utilities
+4. **Missing Developer Tools**: No built-in formatter, linter, test runner, or watch mode, forcing
+   users to install external tools
+5. **Slow Feedback Loops**: Full compilation is required even for simple type checking, slowing
+   iterative development
+6. **Python Developer Expectations**: Python developers expect integrated tooling (like Rye) but get
+   fragmented utilities
 7. **Compilation Bugs**: Current CLI has broken compilation path preventing basic usage
 
-Modern language toolchains (Cargo for Rust, Deno for TypeScript, Go toolchain, Rye for Python) demonstrate that unified, single-binary approaches with subcommands provide superior developer experience. Research shows key patterns:
+Modern language toolchains (Cargo for Rust, Deno for TypeScript, Go toolchain, Rye for Python)
+demonstrate that unified, single-binary approaches with subcommands provide superior developer
+experience. Research shows key patterns:
 
-- **Cargo**: Single entry point, fast feedback (`cargo check`), built-in quality tools, intuitive subcommands
+- **Cargo**: Single entry point, fast feedback (`cargo check`), built-in quality tools, intuitive
+  subcommands
 - **Rye**: Python ecosystem familiarity, project management, zero-config start
 - **Deno**: Built-in formatter/linter/test runner, no external dependencies needed
 - **Go**: Integrated tooling, fast compilation, simple command structure
 
-Typhon needs to evolve from a simple compiler into a complete development toolchain to compete with established languages and meet modern developer expectations.
+Typhon needs to evolve from a simple compiler into a complete development toolchain to compete with
+established languages and meet modern developer expectations.
 
 ## Decision
 
@@ -33,7 +44,8 @@ We will redesign the Typhon CLI as a unified toolchain with the following archit
 
 ### 1. Unified CLI with Subcommands (Except LSP)
 
-Replace fragmented binaries with one `typhon` executable containing core development functionality as subcommands:
+Replace fragmented binaries with one `typhon` executable containing core development functionality
+as subcommands:
 
 ```shell
 typhon          # Launch REPL (default behavior)
@@ -50,7 +62,8 @@ typhon new      # Create new project
 typhon init     # Initialize existing directory
 ```
 
-**Note:** The Language Server Protocol (LSP) implementation remains a separate `typhon-lsp` binary for deployment flexibility, binary size optimization, and separation of concerns.
+**Note:** The Language Server Protocol (LSP) implementation remains a separate `typhon-lsp` binary
+for deployment flexibility, binary size optimization, and separation of concerns.
 
 ### 2. Three-Phase Implementation
 
@@ -81,15 +94,18 @@ typhon init     # Initialize existing directory
 
 ### 3. Fast Check Command
 
-Implement `typhon check` that performs type checking without LLVM code generation, providing 10-100x faster feedback for iterative development. This addresses the critical need for fast feedback loops.
+Implement `typhon check` that performs type checking without LLVM code generation, providing 10-100x
+faster feedback for iterative development. This addresses the critical need for fast feedback loops.
 
 ### 4. Built-in Quality Tools
 
-Include formatter, linter, test runner, and documentation generator without requiring external dependencies. This eliminates tool fragmentation and ensures consistent experience.
+Include formatter, linter, test runner, and documentation generator without requiring external
+dependencies. This eliminates tool fragmentation and ensures consistent experience.
 
 ### 5. Project Management
 
-Add `typhon new` and `typhon init` commands with standard project structure and `typhon.toml` manifest, following Cargo's model for familiar, zero-config project setup.
+Add `typhon new` and `typhon init` commands with standard project structure and `typhon.toml`
+manifest, following Cargo's model for familiar, zero-config project setup.
 
 ### 6. Design Principles
 
@@ -123,9 +139,11 @@ The LSP server remains a separate `typhon-lsp` binary because:
 2. **Consistent UX**: Uniform argument parsing, error messages, and behavior across all commands
 3. **Version Coherence**: All tools guaranteed compatible, shipped together
 4. **Fast Feedback**: `check` command provides near-instant type checking for iterative development
-5. **Complete Toolchain**: All essential tools built-in (fmt, lint, test, doc) without external dependencies
+5. **Complete Toolchain**: All essential tools built-in (fmt, lint, test, doc) without external
+   dependencies
 6. **Better Onboarding**: `typhon new` creates working projects with best practices out of the box
-7. **Familiar Patterns**: Cargo-style commands feel natural to Rust devs, project structure familiar to Python devs
+7. **Familiar Patterns**: Cargo-style commands feel natural to Rust devs, project structure familiar
+   to Python devs
 8. **Watch Mode**: Auto-recompilation eliminates manual rebuild steps during development
 9. **Improved Marketing**: "Complete toolchain in one binary" is compelling for adoption
 10. **Future-Proof**: Architecture supports adding new commands as needs emerge
@@ -133,14 +151,19 @@ The LSP server remains a separate `typhon-lsp` binary because:
 ### Negative Consequences
 
 1. **Initial Development Effort**: Significant work to implement full toolchain (6-10 weeks total)
-2. **Maintenance Burden**: We own all tools rather than relying on ecosystem (but ensures quality and integration)
-3. **Learning Curve**: Users need to learn subcommand structure (mitigated by familiar Cargo patterns and Python-like defaults)
-4. **LSP Separate Binary**: Users must install two binaries if using IDE features (mitigated by package managers)
+2. **Maintenance Burden**: We own all tools rather than relying on ecosystem (but ensures quality
+   and integration)
+3. **Learning Curve**: Users need to learn subcommand structure (mitigated by familiar Cargo
+   patterns and Python-like defaults)
+4. **LSP Separate Binary**: Users must install two binaries if using IDE features (mitigated by
+   package managers)
 
 ### Neutral Consequences
 
-1. **Configuration Format**: TOML chosen over Python-native formats (can add `pyproject.toml` compatibility later)
-2. **Black-Style Formatting**: Opinionated formatter reduces configurability but eliminates style debates
+1. **Configuration Format**: TOML chosen over Python-native formats (can add `pyproject.toml`
+   compatibility later)
+2. **Black-Style Formatting**: Opinionated formatter reduces configurability but eliminates style
+   debates
 3. **Built-in Test Framework**: Less flexibility than ecosystem approach but ensures consistency
 4. **Crate Structure**: New crates needed (`typhon-fmt`, `typhon-lint`, `typhon-doc`, `typhon-test`)
 
@@ -155,8 +178,10 @@ The LSP server remains a separate `typhon-lsp` binary because:
 
 ### What Becomes More Difficult
 
-- **LSP Installation**: Separate binary means two things to install (but common in language ecosystems)
-- **Third-Party Tools**: Harder to replace built-in tools with alternatives (can add plugin system later)
+- **LSP Installation**: Separate binary means two things to install (but common in language
+  ecosystems)
+- **Third-Party Tools**: Harder to replace built-in tools with alternatives (can add plugin system
+  later)
 - **Initial Implementation**: More upfront work than maintaining minimal compiler
 - **Binary Size**: Including all dev tools increases binary size (acceptable trade-off)
 
