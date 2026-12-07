@@ -20,14 +20,14 @@ use crate::error::{OptimizerError, OptimizerResult};
 /// Escape state classification for an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EscapeState {
-    /// Object does not escape - stays in stack frame.
-    NoEscape,
     /// Object escapes via function argument.
     ArgEscape,
-    /// Object escapes via return value.
-    ReturnEscape,
     /// Object escapes to global scope or heap.
     GlobalEscape,
+    /// Object does not escape - stays in stack frame.
+    NoEscape,
+    /// Object escapes via return value.
+    ReturnEscape,
 }
 
 /// Function summary tracking parameter escape information.
@@ -43,10 +43,10 @@ struct FunctionSummary {
 /// through the program and identifying escape points.
 #[derive(Debug)]
 pub struct EscapeAnalysis {
-    /// Escape state for each value.
-    escape_map: IndexMap<ValueID, EscapeState>,
     /// Fixed-point iteration flag.
     changed: bool,
+    /// Escape state for each value.
+    escape_map: IndexMap<ValueID, EscapeState>,
     /// Function summaries for interprocedural analysis.
     function_summaries: IndexMap<String, FunctionSummary>,
     /// Points-to graph: which values point to which objects.
@@ -58,8 +58,8 @@ impl EscapeAnalysis {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            escape_map: IndexMap::new(),
             changed: false,
+            escape_map: IndexMap::new(),
             function_summaries: IndexMap::new(),
             points_to: IndexMap::new(),
         }
@@ -70,7 +70,7 @@ impl EscapeAnalysis {
     /// This performs interprocedural dataflow analysis to determine which objects
     /// can be stack-allocated.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if the analysis encounters invalid MIR structure.
     pub fn analyze_module(&mut self, module: &MIRModule) -> OptimizerResult<()> {

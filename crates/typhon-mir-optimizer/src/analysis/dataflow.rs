@@ -9,15 +9,15 @@ use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::BasicBlockID;
 
 use crate::analysis::ControlFlowGraph;
-use crate::error::OptimizerResult;
+use crate::error::{OptimizerError, OptimizerResult};
 
 /// Direction of dataflow analysis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataflowDirection {
-    /// Forward analysis (entry to exit).
-    Forward,
     /// Backward analysis (exit to entry).
     Backward,
+    /// Forward analysis (entry to exit).
+    Forward,
 }
 
 /// Generic dataflow analysis trait.
@@ -27,14 +27,17 @@ pub trait DataflowAnalysis {
     /// The type of dataflow facts being computed.
     type Fact: Clone + Eq;
 
+    /// Bottom value (⊥) for the lattice.
+    fn bottom(&self) -> Self::Fact;
+
     /// Direction of the analysis.
     fn direction(&self) -> DataflowDirection;
 
     /// Initial fact for the entry/exit block.
     fn initial_fact(&self) -> Self::Fact;
 
-    /// Bottom value (⊥) for the lattice.
-    fn bottom(&self) -> Self::Fact;
+    /// Meet operator: combine facts from multiple predecessors/successors.
+    fn meet(&self, facts: &[Self::Fact]) -> Self::Fact;
 
     /// Transfer function: compute output fact from input fact for a block.
     fn transfer(
@@ -43,9 +46,6 @@ pub trait DataflowAnalysis {
         func: &MIRFunction,
         input: &Self::Fact,
     ) -> Self::Fact;
-
-    /// Meet operator: combine facts from multiple predecessors/successors.
-    fn meet(&self, facts: &[Self::Fact]) -> Self::Fact;
 }
 
 /// Dataflow analysis results.
@@ -98,7 +98,7 @@ pub fn run_dataflow<A: DataflowAnalysis>(
     while let Some(block_id) = worklist.pop() {
         iteration_count += 1;
         if iteration_count > MAX_ITERATIONS {
-            return Err(crate::error::OptimizerError::AnalysisFailed(
+            return Err(OptimizerError::AnalysisFailed(
                 "Dataflow analysis did not converge".to_string(),
             ));
         }

@@ -27,23 +27,23 @@ use crate::passes::EscapeAnalysis;
 /// Eliminates redundant incref/decref operations using escape analysis and liveness information.
 #[derive(Debug)]
 pub struct RefCountOptimizer {
-    /// Number of incref instructions removed.
-    incref_removed: usize,
     /// Number of decref instructions removed.
     decref_removed: usize,
-    /// Number of incref/decref pairs eliminated.
-    pairs_eliminated: usize,
-    /// Liveness analysis results.
-    liveness: LivenessAnalysis,
     /// Escape analysis results.
     escape: EscapeAnalysis,
+    /// Number of incref instructions removed.
+    incref_removed: usize,
+    /// Liveness analysis results.
+    liveness: LivenessAnalysis,
+    /// Number of incref/decref pairs eliminated.
+    pairs_eliminated: usize,
 }
 
 impl RefCountOptimizer {
     /// Create a new reference count optimizer.
     #[must_use]
     pub const fn new(liveness: LivenessAnalysis, escape: EscapeAnalysis) -> Self {
-        Self { incref_removed: 0, decref_removed: 0, pairs_eliminated: 0, liveness, escape }
+        Self { decref_removed: 0, escape, incref_removed: 0, liveness, pairs_eliminated: 0 }
     }
 
     /// Get the number of incref instructions removed.
@@ -71,7 +71,7 @@ impl RefCountOptimizer {
     /// 2. Remove adjacent incref/decref pairs
     /// 3. Coalesce redundant operations
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if the function has invalid structure.
     pub fn optimize_refcounts(&mut self, func: &mut MIRFunction) -> OptimizerResult<usize> {
@@ -119,21 +119,19 @@ impl RefCountOptimizer {
         // Find values with redundant operations
         let mut ops_to_remove: IndexSet<(BasicBlockID, ValueID, RefCountOp)> = IndexSet::new();
 
-        for (value, ops) in &value_refcounts {
-            if ops.len() > 1 {
-                // Check if we can eliminate redundant operations
-                // For now, we look for simple patterns across blocks
-                for i in 0..ops.len().saturating_sub(1) {
-                    let (block1, op1) = ops[i];
-                    let (block2, op2) = ops[i + 1];
+        for (value, ops) in value_refcounts.iter().filter(|(_, ops)| ops.len() > 1) {
+            // Check if we can eliminate redundant operations
+            // For now, we look for simple patterns across blocks
+            for i in 0..ops.len().saturating_sub(1) {
+                let (block1, op1) = ops[i];
+                let (block2, op2) = ops[i + 1];
 
-                    // If same operation type appears in successor blocks, may be redundant
-                    if op1 == op2 && block1 != block2 {
-                        // Check if value is not used between the operations
-                        if !self.value_used_between(func, *value, block1, block2) {
-                            // Mark first operation for removal
-                            ops_to_remove.insert((block1, *value, op1));
-                        }
+                // If same operation type appears in successor blocks, may be redundant
+                if op1 == op2 && block1 != block2 {
+                    // Check if value is not used between the operations
+                    if !self.value_used_between(func, *value, block1, block2) {
+                        // Mark first operation for removal
+                        ops_to_remove.insert((block1, *value, op1));
                     }
                 }
             }
@@ -239,10 +237,10 @@ impl RefCountOptimizer {
 /// Reference count operation type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum RefCountOp {
-    /// Increment reference count.
-    Inc,
     /// Decrement reference count.
     Dec,
+    /// Increment reference count.
+    Inc,
 }
 
 #[cfg(test)]

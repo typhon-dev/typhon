@@ -1,5 +1,6 @@
 //! Tests for dead code elimination optimization pass.
 
+use typhon_mir::block::BasicBlock;
 use typhon_mir::instr::{BasicBlockID, BinOpKind, MIRConst, MIRInstr, Terminator, ValueID};
 use typhon_mir::types::MIRType;
 use typhon_mir_optimizer::passes::DeadCodeEliminator;
@@ -56,7 +57,7 @@ fn test_dead_branch() {
     let mut func = create_function_with_instrs("test_dead_branch", instrs);
 
     // Manually add an unreachable block
-    func.blocks.push(typhon_mir::block::BasicBlock {
+    func.blocks.push(BasicBlock {
         id: BasicBlockID(1),
         instrs: vec![MIRInstr::Const(MIRConst::Int(999))],
         terminator: Terminator::Return(None),

@@ -19,10 +19,10 @@ pub struct ControlFlowGraph {
     pub entry: BasicBlockID,
     /// Map from block ID to its predecessors
     pub predecessors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
-    /// Map from block ID to its successors
-    pub successors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
     /// Blocks in reverse postorder (RPO)
     pub reverse_postorder: Vec<BasicBlockID>,
+    /// Map from block ID to its successors
+    pub successors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
 }
 
 impl ControlFlowGraph {
@@ -76,8 +76,8 @@ impl ControlFlowGraph {
             return Self {
                 entry: BasicBlockID(0),
                 predecessors: FxHashMap::default(),
-                successors: FxHashMap::default(),
                 reverse_postorder: Vec::new(),
+                successors: FxHashMap::default(),
             };
         }
 
@@ -98,7 +98,7 @@ impl ControlFlowGraph {
         // Compute reverse postorder
         let reverse_postorder = compute_reverse_postorder(entry, &successors);
 
-        Self { entry, predecessors, successors, reverse_postorder }
+        Self { entry, predecessors, reverse_postorder, successors }
     }
 }
 

@@ -44,7 +44,7 @@ impl DeadCodeEliminator {
     ///
     /// Returns `(blocks_removed, instrs_removed)`.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if DCE analysis fails.
     pub fn eliminate_dead_code(

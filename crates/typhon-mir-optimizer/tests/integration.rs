@@ -15,7 +15,9 @@ use typhon_mir::instr::{
 };
 use typhon_mir::types::MIRType;
 use typhon_mir_optimizer::analysis::{ControlFlowGraph, DominatorTree};
+use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::pass_manager::PassManager;
+use typhon_mir_optimizer::passes::{ConstantFolder, DeadCodeEliminator};
 use typhon_mir_optimizer::validation::{CFGValidator, SSAValidator};
 use typhon_source::types::Span;
 
@@ -120,8 +122,8 @@ fn test_constant_folding() {
         span: Span::default(),
     };
 
-    let pass = ConstantFolding;
-    let result = pass.run(&mut func);
+    let mut pass = ConstantFolder::new();
+    let result = pass.fold_constants(&mut func);
 
     assert!(result.is_ok());
     // After constant folding, the multiplication should be replaced with a constant
@@ -155,8 +157,8 @@ fn test_dead_code_elimination() {
         span: Span::default(),
     };
 
-    let pass = DeadCodeElimination;
-    let result = pass.run(&mut func);
+    let mut pass = DeadCodeEliminator::new();
+    let result = pass.eliminate_dead_code(&mut func);
 
     assert!(result.is_ok());
     // After DCE, unused instructions should be removed
@@ -165,14 +167,11 @@ fn test_dead_code_elimination() {
 #[test]
 fn test_pass_manager() {
     let mut func = create_test_function();
-    let mut manager = PassManager::default();
-
-    // Add passes to the manager
-    manager.add_pass(Box::new(ConstantFolding));
-    manager.add_pass(Box::new(DeadCodeElimination));
+    // Level 1 enables exactly the constant-folding and DCE passes under test.
+    let mut manager = PassManager::new(OptimizerConfig::level1());
 
     // Run all passes
-    let result = manager.run(&mut func);
+    let result = manager.run_on_function(&mut func);
     assert!(result.is_ok());
 }
 

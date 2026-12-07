@@ -136,7 +136,7 @@ impl CFGValidator {
 mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::function::MIRFunction;
-    use typhon_mir::instr::MIRConst;
+    use typhon_mir::instr::{MIRConst, MIRInstr};
     use typhon_mir::types::MIRType;
     use typhon_source::types::Span;
 
@@ -196,7 +196,7 @@ mod tests {
             blocks: vec![
                 BasicBlock {
                     id: BasicBlockID(0),
-                    instrs: vec![typhon_mir::instr::MIRInstr::Const(MIRConst::Bool(true))],
+                    instrs: vec![MIRInstr::Const(MIRConst::Bool(true))],
                     terminator: Terminator::Branch(BasicBlockID(1)),
                     landing_pad: None,
                     predecessors: vec![],

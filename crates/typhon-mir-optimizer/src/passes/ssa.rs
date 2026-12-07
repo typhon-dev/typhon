@@ -21,7 +21,7 @@ use crate::error::OptimizerResult;
 /// 2. Insert phi nodes at dominance frontiers
 /// 3. Rename variables to enforce SSA property
 ///
-/// # Errors
+/// ## Errors
 ///
 /// Returns an error if SSA construction fails.
 pub fn construct_ssa(func: &mut MIRFunction) -> OptimizerResult<()> {

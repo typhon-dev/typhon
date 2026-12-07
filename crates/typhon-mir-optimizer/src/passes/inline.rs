@@ -55,7 +55,7 @@ impl FunctionInliner {
 
     /// Inline functions in the module.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if inlining fails.
     pub fn inline_functions(
@@ -172,7 +172,7 @@ impl FunctionInliner {
 
     /// Find all call sites in a function.
     fn find_call_sites(&self, func: &MIRFunction) -> Vec<CallSite> {
-        let mut sites = Vec::new();
+        let mut sites = vec![];
 
         for (block_idx, block) in func.blocks.iter().enumerate() {
             for (instr_idx, instr) in block.instrs.iter().enumerate() {
@@ -269,16 +269,16 @@ impl Default for FunctionInliner {
 /// Represents a call site in a function.
 #[derive(Debug, Clone)]
 struct CallSite {
+    /// Call arguments.
+    args: Vec<ValueID>,
     /// Block containing the call.
     block_id: BasicBlockID,
     /// Index of block in function.
     block_idx: usize,
-    /// Index of instruction in block.
-    instr_idx: usize,
     /// Callee value.
     callee: ValueID,
-    /// Call arguments.
-    args: Vec<ValueID>,
+    /// Index of instruction in block.
+    instr_idx: usize,
     /// Return type.
     return_ty: MIRType,
 }

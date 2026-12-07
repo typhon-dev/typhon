@@ -13,11 +13,11 @@ use typhon_mir::instr::BasicBlockID;
 /// Dominance tree computed using Lengauer-Tarjan algorithm.
 #[derive(Debug, Clone)]
 pub struct DominatorTree {
+    /// All dominators for each block (transitive closure).
+    all_doms: IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
     /// Immediate dominators for each block.
     /// `idom[block]` is the immediate dominator of `block`, or `None` for the entry block.
     idom: IndexMap<BasicBlockID, Option<BasicBlockID>>,
-    /// All dominators for each block (transitive closure).
-    all_doms: IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
 }
 
 impl DominatorTree {
@@ -121,7 +121,7 @@ impl DominatorTree {
             all_doms.insert(block.id, doms);
         }
 
-        Self { idom, all_doms }
+        Self { all_doms, idom }
     }
 }
 
@@ -177,42 +177,49 @@ impl DominanceFrontiers {
 
         // For each block Y with predecessors
         for block in &func.blocks {
-            let y = block.id;
-
-            // If Y has multiple predecessors, it's a join point
-            if block.predecessors.len() >= 2 {
-                // For each predecessor P of Y
-                for &pred_id in &block.predecessors {
-                    let mut runner = pred_id;
-
-                    // Walk up the dominator tree from P
-                    // Add Y to the frontier of all blocks from P up to (but not including) Y's idom
-                    loop {
-                        // Add Y to runner's dominance frontier
-                        frontiers.entry(runner).or_default().insert(y);
-
-                        // If runner is Y's immediate dominator, stop
-                        if let Some(y_idom) = dom_tree.immediate_dominator(y) {
-                            if runner == y_idom {
-                                break;
-                            }
-                        } else {
-                            // Y is entry block, stop
-                            break;
-                        }
-
-                        // Move up to runner's immediate dominator
-                        if let Some(runner_idom) = dom_tree.immediate_dominator(runner) {
-                            runner = runner_idom;
-                        } else {
-                            // Reached entry block
-                            break;
-                        }
-                    }
-                }
+            if block.predecessors.len() < 2 {
+                continue;
             }
+
+            Self::add_join_frontiers(block.id, &block.predecessors, dom_tree, &mut frontiers);
         }
 
         Self { frontiers }
+    }
+
+    fn add_join_frontiers(
+        join_block: BasicBlockID,
+        predecessors: &[BasicBlockID],
+        dom_tree: &DominatorTree,
+        frontiers: &mut IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+    ) {
+        for &pred_id in predecessors {
+            Self::add_predecessor_frontier(join_block, pred_id, dom_tree, frontiers);
+        }
+    }
+
+    fn add_predecessor_frontier(
+        join_block: BasicBlockID,
+        mut runner: BasicBlockID,
+        dom_tree: &DominatorTree,
+        frontiers: &mut IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+    ) {
+        let Some(join_idom) = dom_tree.immediate_dominator(join_block) else {
+            return;
+        };
+
+        loop {
+            frontiers.entry(runner).or_default().insert(join_block);
+
+            if runner == join_idom {
+                return;
+            }
+
+            let Some(runner_idom) = dom_tree.immediate_dominator(runner) else {
+                return;
+            };
+
+            runner = runner_idom;
+        }
     }
 }

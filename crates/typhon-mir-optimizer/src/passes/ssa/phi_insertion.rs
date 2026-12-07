@@ -6,7 +6,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr};
+use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
 use typhon_mir::types::MIRType;
 
 use crate::analysis::DominanceFrontiers;
@@ -17,7 +17,7 @@ use crate::error::OptimizerResult;
 /// This implements the algorithm from Cytron et al., placing phi nodes
 /// at join points where multiple definitions of a variable converge.
 ///
-/// # Errors
+/// ## Errors
 ///
 /// Returns an error if the function structure is invalid.
 pub fn insert_phi_nodes(
@@ -55,11 +55,8 @@ pub fn insert_phi_nodes(
                 if num_preds >= 2 {
                     // Create phi node with placeholders for each predecessor
                     // The actual values will be filled in during variable renaming
-                    let incoming = block
-                        .predecessors
-                        .iter()
-                        .map(|&pred_id| (pred_id, typhon_mir::instr::ValueID(0)))
-                        .collect();
+                    let incoming =
+                        block.predecessors.iter().map(|&pred_id| (pred_id, ValueID(0))).collect();
 
                     let phi_instr = MIRInstr::Phi { incoming, ty: local_type.clone() };
 

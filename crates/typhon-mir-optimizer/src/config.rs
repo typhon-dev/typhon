@@ -24,14 +24,14 @@ bitflags! {
 /// Configuration for the MIR optimizer.
 #[derive(Clone, Copy, Debug)]
 pub struct OptimizerConfig {
-    /// Optimization level (0-3).
-    pub level: u8,
-    /// Maximum iterations for iterative passes.
-    pub max_iterations: usize,
-    /// Maximum function size to inline (default: 20 instructions).
-    pub max_inline_size: usize,
     /// Cost/benefit threshold for inlining (default: 10).
     pub inline_threshold: usize,
+    /// Optimization level (0-3).
+    pub level: u8,
+    /// Maximum function size to inline (default: 20 instructions).
+    pub max_inline_size: usize,
+    /// Maximum iterations for iterative passes.
+    pub max_iterations: usize,
     /// Enabled optimization passes.
     pub passes: PassFlags,
 }
@@ -77,10 +77,10 @@ impl OptimizerConfig {
     #[must_use]
     pub const fn level0() -> Self {
         Self {
-            level: 0,
-            max_iterations: 1,
-            max_inline_size: 20,
             inline_threshold: 10,
+            level: 0,
+            max_inline_size: 20,
+            max_iterations: 1,
             passes: PassFlags::empty(),
         }
     }
@@ -89,10 +89,10 @@ impl OptimizerConfig {
     #[must_use]
     pub const fn level1() -> Self {
         Self {
-            level: 1,
-            max_iterations: 5,
-            max_inline_size: 20,
             inline_threshold: 10,
+            level: 1,
+            max_inline_size: 20,
+            max_iterations: 5,
             passes: PassFlags::CONSTANT_FOLDING.union(PassFlags::DEAD_CODE),
         }
     }
