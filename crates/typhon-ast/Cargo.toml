@@ -1,8 +1,6 @@
 lints.workspace = true
 
 [dependencies]
-  bumpalo.workspace = true
-
   typhon-source.workspace = true
 
 [package]

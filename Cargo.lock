@@ -1962,7 +1962,6 @@ dependencies = [
 name = "typhon-ast"
 version = "0.1.0"
 dependencies = [
- "bumpalo",
  "typhon-source",
 ]
 

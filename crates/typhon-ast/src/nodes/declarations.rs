@@ -4,9 +4,8 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
 use super::{ASTNode, NodeID, NodeKind};
+use crate::symbols::SymbolID;
 
 // ============================================================================
 // AsyncFunctionDef
@@ -15,8 +14,8 @@ use super::{ASTNode, NodeID, NodeKind};
 /// Async function definition in the AST (e.g. `async def func(params): body`).
 #[derive(Debug, Clone)]
 pub struct AsyncFunctionDecl {
-    /// The function name
-    pub name: String,
+    /// The ID of the interned function name
+    pub name: SymbolID,
     /// The function parameters
     pub parameters: Vec<NodeID>,
     /// The function body statements
@@ -25,34 +24,13 @@ pub struct AsyncFunctionDecl {
     pub return_type: Option<NodeID>,
     /// Optional function decorators
     pub decorators: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AsyncFunctionDecl {
     /// Creates a new async function definition
     #[must_use]
-    pub const fn new(
-        name: String,
-        parameters: Vec<NodeID>,
-        body: Vec<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self {
-            name,
-            parameters,
-            body,
-            return_type: None,
-            decorators: Vec::new(),
-            id,
-            parent: None,
-            span,
-        }
+    pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+        Self { name, parameters, body, return_type: None, decorators: vec![] }
     }
 
     /// Sets the return type of this async function
@@ -71,18 +49,7 @@ impl AsyncFunctionDecl {
 }
 
 impl ASTNode for AsyncFunctionDecl {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Declaration }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -99,8 +66,8 @@ impl ASTNode for AsyncFunctionDecl {
 impl_visitable!(AsyncFunctionDecl, visit_async_function_decl);
 
 impl fmt::Display for AsyncFunctionDecl {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "async def {}(...)", self.name)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "async def {}(...)", self.name)
     }
 }
 
@@ -111,33 +78,21 @@ impl fmt::Display for AsyncFunctionDecl {
 /// Class definition in the AST (e.g. `class Name[(bases])]: body`).
 #[derive(Debug, Clone)]
 pub struct ClassDecl {
-    /// The class name
-    pub name: String,
+    /// The ID of the interned class name
+    pub name: SymbolID,
     /// The base classes (if any)
     pub bases: Vec<NodeID>,
     /// The class body statements (methods, class variables, etc.)
     pub body: Vec<NodeID>,
     /// Optional class decorators
     pub decorators: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ClassDecl {
     /// Creates a new class definition
     #[must_use]
-    pub const fn new(
-        name: String,
-        bases: Vec<NodeID>,
-        body: Vec<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { name, bases, body, decorators: Vec::new(), id, parent: None, span }
+    pub const fn new(name: SymbolID, bases: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+        Self { name, bases, body, decorators: vec![] }
     }
 
     /// Adds decorators to this class
@@ -149,24 +104,15 @@ impl ClassDecl {
 }
 
 impl ASTNode for ClassDecl {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Declaration }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
+
         children.extend(&self.decorators);
         children.extend(&self.bases);
         children.extend(&self.body);
+
         children
     }
 }
@@ -174,8 +120,8 @@ impl ASTNode for ClassDecl {
 impl_visitable!(ClassDecl, visit_class_decl);
 
 impl fmt::Display for ClassDecl {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "class {}(...)", self.name)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "class {}(...)", self.name)
     }
 }
 
@@ -186,8 +132,8 @@ impl fmt::Display for ClassDecl {
 /// Function definition in the AST (e.g. `def func(params): ...`).
 #[derive(Debug, Clone)]
 pub struct FunctionDecl {
-    /// The function name
-    pub name: String,
+    /// The ID of the interned function name
+    pub name: SymbolID,
     /// The function parameters
     pub parameters: Vec<NodeID>,
     /// The function body statements
@@ -198,35 +144,13 @@ pub struct FunctionDecl {
     pub decorators: Vec<NodeID>,
     /// Whether the function is async
     pub is_async: bool,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl FunctionDecl {
     /// Creates a new function definition
     #[must_use]
-    pub const fn new(
-        name: String,
-        parameters: Vec<NodeID>,
-        body: Vec<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self {
-            name,
-            parameters,
-            body,
-            return_type: None,
-            decorators: Vec::new(),
-            is_async: false,
-            id,
-            parent: None,
-            span,
-        }
+    pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+        Self { name, parameters, body, return_type: None, decorators: vec![], is_async: false }
     }
 
     /// Sets the return type of this function
@@ -252,27 +176,20 @@ impl FunctionDecl {
 }
 
 impl ASTNode for FunctionDecl {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Declaration }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
+
         children.extend(&self.decorators);
         children.extend(&self.parameters);
+
         if let Some(return_type) = self.return_type {
             children.push(return_type);
         }
+
         children.extend(&self.body);
+
         children
     }
 }
@@ -280,9 +197,10 @@ impl ASTNode for FunctionDecl {
 impl_visitable!(FunctionDecl, visit_function_decl);
 
 impl fmt::Display for FunctionDecl {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let async_prefix = if self.is_async { "async " } else { "" };
-        write!(f, "{}def {}(...)", async_prefix, self.name)
+
+        write!(formatter, "{}def {}(...)", async_prefix, self.name)
     }
 }
 
@@ -291,41 +209,22 @@ impl fmt::Display for FunctionDecl {
 // ============================================================================
 
 /// Type definition in the AST (e.g. `type Alias = OriginalType`).
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct TypeDecl {
-    /// The type alias name
-    pub name: String,
+    /// The ID of the interned type alias name
+    pub name: SymbolID,
     /// The original type expression
     pub original_type: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl TypeDecl {
     /// Creates a new type definition
     #[must_use]
-    pub const fn new(name: String, original_type: NodeID, id: NodeID, span: Span) -> Self {
-        Self { name, original_type, id, parent: None, span }
-    }
+    pub const fn new(name: SymbolID, original_type: NodeID) -> Self { Self { name, original_type } }
 }
 
 impl ASTNode for TypeDecl {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Declaration }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.original_type] }
 }
@@ -333,8 +232,8 @@ impl ASTNode for TypeDecl {
 impl_visitable!(TypeDecl, visit_type_decl);
 
 impl fmt::Display for TypeDecl {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "type {} = <type>", self.name)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "type {} = <type>", self.name)
     }
 }
 
@@ -343,10 +242,10 @@ impl fmt::Display for TypeDecl {
 // ============================================================================
 
 /// Variable definition in the AST (e.g. `x: int = 5`).
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct VariableDecl {
-    /// The variable name
-    pub name: String,
+    /// The ID of the interned variable name
+    pub name: SymbolID,
     /// Optional type annotation
     pub type_annotation: Option<NodeID>,
     /// Optional initial value
@@ -355,28 +254,13 @@ pub struct VariableDecl {
     pub is_final: bool,
     /// Whether the variable is private
     pub is_private: bool,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl VariableDecl {
     /// Creates a new variable definition
     #[must_use]
-    pub const fn new(name: String, id: NodeID, span: Span) -> Self {
-        Self {
-            name,
-            type_annotation: None,
-            value: None,
-            is_private: false,
-            is_final: false,
-            id,
-            parent: None,
-            span,
-        }
+    pub const fn new(name: SymbolID) -> Self {
+        Self { name, type_annotation: None, value: None, is_private: false, is_final: false }
     }
 
     /// Sets the type annotation of this variable
@@ -409,18 +293,7 @@ impl VariableDecl {
 }
 
 impl ASTNode for VariableDecl {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Declaration }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -437,16 +310,16 @@ impl ASTNode for VariableDecl {
 impl_visitable!(VariableDecl, visit_variable_decl);
 
 impl fmt::Display for VariableDecl {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let prefix = if self.is_final { "const " } else { "" };
-        write!(f, "{}{}", prefix, self.name)?;
+        write!(formatter, "{}{}", prefix, self.name)?;
 
         if self.type_annotation.is_some() {
-            write!(f, ": <type>")?;
+            write!(formatter, ": <type>")?;
         }
 
         if self.value.is_some() {
-            write!(f, " = <value>")?;
+            write!(formatter, " = <value>")?;
         }
 
         Ok(())

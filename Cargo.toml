@@ -33,7 +33,6 @@
     # External dependencies
     anyhow            = "1.0"
     bitflags          = "2.4.1"
-    bumpalo           = "3.19.0"
     chumsky           = "0.9.3"
     colored           = "3.0.0"
     criterion         = "0.4"

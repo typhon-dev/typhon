@@ -1,14 +1,14 @@
 //! AST arena allocator for efficient node management.
 //!
-//! This module provides the core AST arena that manages memory allocation
-//! for all AST nodes using a bump allocator with generation-based safety.
+//! This module provides the core AST arena that manages allocation and lookup
+//! for all AST nodes using generation-based safety.
 
 use std::any::type_name;
 
-use bumpalo::Bump;
 use typhon_source::types::Span;
 
 use crate::nodes::{ASTNode, AnyNode, Node, NodeID, NodeKind};
+use crate::symbols::{Interner, SymbolID};
 use crate::visitor::{Visitor, VisitorError, VisitorResult};
 
 /// Metadata for a single slot in the node arena.
@@ -34,13 +34,12 @@ impl SlotMetadata {
 
 /// An arena for allocating AST nodes.
 ///
-/// The `AST` manages memory allocation for all AST nodes using a bump allocator.
-/// It provides methods for allocating and accessing nodes with generation-based
-/// safety to prevent use-after-free bugs.
+/// The `AST` stores nodes in reusable slots and provides methods for allocating
+/// and accessing nodes with generation-based safety to prevent use-after-free bugs.
 #[derive(Debug)]
 pub struct AST {
-    /// The bump allocator for node allocation.
-    allocator: Bump,
+    /// Interned strings used by AST nodes.
+    interner: Interner,
     /// Storage for nodes with associated metadata.
     nodes: Vec<Option<Node>>,
     /// Metadata for each slot (generation counter and occupancy status).
@@ -54,12 +53,12 @@ pub struct AST {
 impl AST {
     /// Creates a new empty AST arena.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            allocator: Bump::new(),
-            nodes: Vec::new(),
-            metadata: Vec::new(),
-            free_list: Vec::new(),
+            interner: Interner::new(),
+            nodes: vec![],
+            metadata: vec![],
+            free_list: vec![],
             root: None,
         }
     }
@@ -68,18 +67,31 @@ impl AST {
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            allocator: Bump::with_capacity(capacity),
+            interner: Interner::new_with_capacity(capacity),
             nodes: Vec::with_capacity(capacity),
             metadata: Vec::with_capacity(capacity),
-            free_list: Vec::new(),
+            free_list: vec![],
             root: None,
         }
     }
+
+    /// Interns a string and returns its symbol identifier.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the interner already contains more strings than can be addressed by a
+    /// [`SymbolID`].
+    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolID { self.interner.intern(value) }
+
+    /// Resolves a symbol identifier to its interned string.
+    #[must_use]
+    pub fn resolve(&self, symbol: SymbolID) -> Option<&str> { self.interner.get(symbol) }
 
     /// Sets the root node of the AST.
     pub const fn set_root(&mut self, root: NodeID) { self.root = Some(root); }
 
     /// Returns the root node of the AST, if any.
+    #[must_use]
     pub const fn root(&self) -> Option<NodeID> { self.root }
 
     /// Allocates a new node in the arena with O(1) slot allocation.
@@ -119,9 +131,11 @@ impl AST {
     ///
     /// Returns None if the node doesn't exist or the generation doesn't match,
     /// preventing access to stale nodes that have been removed and reused.
+    #[must_use]
     pub fn get_node(&self, id: NodeID) -> Option<&Node> {
         // Check bounds
         let index = id.index as usize;
+
         if index >= self.nodes.len() {
             return None;
         }
@@ -156,6 +170,7 @@ impl AST {
     }
 
     /// Checks if a node exists in the arena.
+    #[must_use]
     pub fn node_exists(&self, id: NodeID) -> bool {
         if id.index as usize >= self.nodes.len() {
             return false;
@@ -176,14 +191,13 @@ impl AST {
     }
 
     /// Gets the parent of a node, if any.
+    #[must_use]
     pub fn get_parent(&self, id: NodeID) -> Option<NodeID> {
         self.nodes.get(id.index as usize)?.as_ref()?.parent
     }
 
-    /// Allocates a string in the arena.
-    pub fn alloc_str(&self, s: &str) -> &str { self.allocator.alloc_str(s) }
-
     /// Returns the number of nodes currently stored in the arena.
+    #[must_use]
     pub fn node_count(&self) -> usize { self.nodes.iter().filter(|n| n.is_some()).count() }
 
     /// Removes a node from the arena with proper generation handling.
@@ -290,6 +304,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes of the specified kind.
+    #[must_use]
     pub fn find_nodes_of_kind(&self, start_node: NodeID, node_kind: NodeKind) -> Vec<NodeID> {
         let mut result = Vec::new();
 
@@ -314,6 +329,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes in pre-order traversal.
+    #[must_use]
     pub fn collect_nodes_pre_order(&self, start_node: NodeID) -> Vec<NodeID> {
         let mut result = Vec::new();
 
@@ -334,6 +350,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes in post-order traversal.
+    #[must_use]
     pub fn collect_nodes_post_order(&self, start_node: NodeID) -> Vec<NodeID> {
         let mut result = Vec::new();
 

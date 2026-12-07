@@ -17,14 +17,14 @@ use crate::parser::{Parse, Parser};
 
 impl Parser<'_> {
     /// Parse a dotted name (e.g. `module.submodule.name`).
-    fn parse_dotted_name(&mut self) -> ParseResult<Vec<String>> {
+    fn parse_dotted_name(&mut self) -> ParseResult<Vec<typhon_ast::symbols::SymbolID>> {
         let mut parts = Vec::new();
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
             return Err(self.error("Expected identifier in import statement"));
         }
 
-        parts.push(self.current_token().lexeme.to_string());
+        parts.push(self.ast.intern(self.current_token().lexeme));
         self.skip();
 
         while self.check(TokenKind::Dot) {
@@ -34,7 +34,7 @@ impl Parser<'_> {
                 return Err(self.error("Expected identifier after '.' in import statement"));
             }
 
-            parts.push(self.current_token().lexeme.to_string());
+            parts.push(self.ast.intern(self.current_token().lexeme));
             self.skip();
         }
 
@@ -42,7 +42,10 @@ impl Parser<'_> {
     }
 
     /// Parse a comma-separated list of import names with optional aliases.
-    fn parse_import_names(&mut self) -> ParseResult<Vec<(String, Option<String>)>> {
+    fn parse_import_names(
+        &mut self,
+    ) -> ParseResult<Vec<(typhon_ast::symbols::SymbolID, Option<typhon_ast::symbols::SymbolID>)>>
+    {
         let mut names = Vec::new();
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
@@ -50,7 +53,8 @@ impl Parser<'_> {
         }
 
         loop {
-            let name = self.current_token().lexeme.to_string();
+            let name = self.ast.intern(self.current_token().lexeme);
+
             self.skip();
 
             let alias = if self.check(TokenKind::As) {
@@ -60,7 +64,8 @@ impl Parser<'_> {
                     return Err(self.error("Expected identifier after 'as'"));
                 }
 
-                let alias_name = self.current_token().lexeme.to_string();
+                let alias_name = self.ast.intern(self.current_token().lexeme);
+
                 self.skip();
 
                 Some(alias_name)
@@ -143,7 +148,7 @@ impl Parse for FromImportStmt {
 
         let names = if parser.check(TokenKind::Star) {
             parser.skip();
-            vec![("*".to_string(), None)]
+            vec![(parser.ast.intern("*"), None)]
         } else {
             parser.parse_import_names()?
         };
@@ -154,7 +159,7 @@ impl Parse for FromImportStmt {
 
         let end_pos = parser.current_token().span.start;
         let span = Span::new(start_pos, end_pos);
-        let from_import = Self::new(module_parts, names, level, NodeID::placeholder(), span);
+        let from_import = Self::new(module_parts, names, level);
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::FromImportStmt(from_import), span);
 
@@ -180,7 +185,7 @@ impl Parse for ImportStmt {
                 return Err(parser.error("Expected identifier after 'as'"));
             }
 
-            let alias_name = parser.current_token().lexeme.to_string();
+            let alias_name = parser.ast.intern(parser.current_token().lexeme);
             parser.skip();
 
             Some(alias_name)
@@ -190,7 +195,7 @@ impl Parse for ImportStmt {
 
         let end_pos = parser.current_token().span.start;
         let span = Span::new(start_pos, end_pos);
-        let import_stmt = Self::new(module_parts, alias, NodeID::placeholder(), span);
+        let import_stmt = Self::new(module_parts, alias);
 
         let stmt_node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::ImportStmt(import_stmt), span);
@@ -245,10 +250,10 @@ impl Parse for Module {
         let module_name = Path::new(&file_path)
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .unwrap_or("unnamed_module")
-            .to_string();
+            .unwrap_or("unnamed_module");
+        let module_name = parser.ast.intern(module_name);
 
-        let ast_module = Self::new(module_name, statements.clone(), NodeID::placeholder(), span);
+        let ast_module = Self::new(module_name, statements.clone());
         let node_id = parser.ast.alloc_node(NodeKind::Module, AnyNode::Module(ast_module), span);
 
         for stmt in &statements {

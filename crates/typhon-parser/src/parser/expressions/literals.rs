@@ -40,7 +40,7 @@ impl Parser<'_> {
             .get_node(value)
             .map_or_else(|| self.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
-        let starred = StarredExpr::new(value, NodeID::new(0, 0), span);
+        let starred = StarredExpr::new(value);
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::StarredExpr(starred), span);
 
         Ok(node_id)
@@ -174,7 +174,7 @@ impl Parse for FmtStringExpr {
         }
 
         let span = Span::new(start, parser.current_token().span().start);
-        let fmt_string = Self::new(parts, is_raw, NodeID::new(0, 0), span);
+        let fmt_string = Self::new(parts, is_raw);
         let node_id =
             parser.alloc_node(NodeKind::Expression, AnyNode::FmtStringExpr(fmt_string), span);
 
@@ -193,14 +193,14 @@ impl Parse for VariableExpr {
                 .build());
         }
 
-        let name = parser.current_token().lexeme();
+        let name = parser.ast.intern(parser.current_token().lexeme());
         let start = parser.current_token().span().start;
         let end = parser.current_token().span().end;
         let span = Span::new(start, end);
 
         parser.skip();
 
-        let variable = Self::new(name.to_string(), NodeID::new(0, 0), span);
+        let variable = Self::new(name);
         let node_id =
             parser.alloc_node(NodeKind::Expression, AnyNode::VariableExpr(variable), span);
 
@@ -235,7 +235,7 @@ impl Parse for LambdaExpr {
             .get_node(body)
             .map_or_else(|| parser.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
-        let lambda = Self::new(params, body, NodeID::new(0, 0), span);
+        let lambda = Self::new(params, body);
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::LambdaExpr(lambda), span);
 
         Ok(node_id)
@@ -279,6 +279,8 @@ impl Parse for LiteralExpr {
             | TokenKind::MultilineStringLiteral
             | TokenKind::BytesLiteral => {
                 let content = parser.current_token().lexeme_unquote().to_string();
+                let content = parser.ast.intern(content);
+
                 LiteralValue::String(content)
             }
             TokenKind::True => LiteralValue::Bool(true),
@@ -298,7 +300,8 @@ impl Parse for LiteralExpr {
 
         parser.skip();
 
-        let literal = Self::new(literal_value, lexeme.to_string(), NodeID::new(0, 0), span);
+        let raw_value = parser.ast.intern(lexeme);
+        let literal = Self::new(literal_value, raw_value);
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::LiteralExpr(literal), span);
 
         Ok(node_id)
@@ -361,7 +364,7 @@ impl Parse for TemplateStringExpr {
         }
 
         let span = Span::new(start, parser.current_token().span().start);
-        let template_string = Self::new(parts, NodeID::new(0, 0), span);
+        let template_string = Self::new(parts);
         let node_id = parser.alloc_node(
             NodeKind::Expression,
             AnyNode::TemplateStringExpr(template_string),

@@ -36,8 +36,9 @@ impl LoweringContext<'_, '_> {
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
-                let _ = defined.insert(param_ident.name.clone());
+                let _ = defined.insert(name.to_string());
             }
         }
 
@@ -70,7 +71,9 @@ impl LoweringContext<'_, '_> {
 
         // Check if this is a variable expression (reference)
         if let Ok(var) = node.data.get_as::<VariableExpr>() {
-            let _ = referenced.insert(var.name.clone());
+            if let Some(name) = self.ast().resolve(var.name) {
+                let _ = referenced.insert(name.to_string());
+            }
 
             return Ok(()); // Variable nodes don't have children to recurse on
         }
@@ -80,8 +83,9 @@ impl LoweringContext<'_, '_> {
             // Get the target - if it's a simple variable, mark it as defined
             if let Some(target_node) = self.ast().get_node(assign.target)
                 && let Ok(var) = target_node.data.get_as::<VariableExpr>()
+                && let Some(name) = self.ast().resolve(var.name)
             {
-                let _ = defined.insert(var.name.clone());
+                let _ = defined.insert(name.to_string());
             }
             // Don't recurse on the assignment target, but do recurse on the value
             // (handled below by children() call)
@@ -126,7 +130,6 @@ impl LoweringContext<'_, '_> {
             message: format!("Function node {func_id:?} not found"),
             span: Span::new(0, 0),
         })?;
-
         let func = node
             .data
             .get_as::<FunctionDecl>()
@@ -136,18 +139,26 @@ impl LoweringContext<'_, '_> {
         let captures = self.analyze_captures(func_id)?;
 
         // Create function name (nested functions get mangled with parent name)
+        let source_func_name =
+            self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Function name not found: {func_id:?}"),
+                span: node.span,
+            })?;
         let parent_func = self.module().functions.last().map(|f| f.name.clone());
-        let func_name = parent_func
-            .map_or_else(|| func.name.clone(), |parent| format!("{parent}__{}", func.name));
+        let func_name = parent_func.map_or_else(
+            || source_func_name.to_string(),
+            |parent| format!("{parent}__{source_func_name}"),
+        );
 
         // Build parameter list
         let mut params = Vec::new();
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 let param_ty = self.get_type(*param_id);
-                params.push((param_ident.name.clone(), param_ty));
+                params.push((name.to_string(), param_ty));
             }
         }
 
@@ -170,6 +181,7 @@ impl LoweringContext<'_, '_> {
                 let ty = self.query_captured_type(name);
                 #[allow(clippy::cast_possible_truncation)]
                 let source_local = LocalID(idx as u32);
+
                 MIRCapture { name: name.clone(), ty, source_local }
             })
             .collect();
@@ -201,16 +213,19 @@ impl LoweringContext<'_, '_> {
                 }
             })
             .collect();
+
         self.push_closure_scope(&capture_infos);
 
         // Register parameters as locals
         for (idx, param_id) in func.parameters.iter().enumerate() {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 #[allow(clippy::cast_possible_truncation)]
                 let local_id = LocalID(idx as u32);
-                self.register_local(param_ident.name.clone(), local_id);
+
+                self.register_local(name.to_string(), local_id);
             }
         }
 
@@ -223,6 +238,7 @@ impl LoweringContext<'_, '_> {
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
             let none_val = builder.add_instruction(MIRInstr::Const(MIRConst::None));
+
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
 
@@ -247,6 +263,7 @@ impl LoweringContext<'_, '_> {
                 .filter_map(|name| {
                     let local_id = self.get_local(name).ok()?;
                     let ty = self.get_type_for_local(local_id);
+
                     Some((local_id, ty))
                 })
                 .collect();
@@ -255,7 +272,6 @@ impl LoweringContext<'_, '_> {
             let param_types: Vec<MIRType> = params.iter().map(|(_, ty)| ty.clone()).collect();
             let captured_types: Vec<MIRType> =
                 captures.iter().map(|name| self.query_captured_type(name)).collect();
-
             let closure_ty = MIRType::Closure {
                 params: param_types,
                 return_type: Box::new(return_type_clone),
@@ -292,7 +308,7 @@ impl LoweringContext<'_, '_> {
                 .add_instruction(MIRInstr::Store { local: closure_local, value: closure_val });
 
             // Register the closure local so it can be referenced by name
-            self.register_local(func.name.clone(), closure_local);
+            self.register_local(source_func_name.to_string(), closure_local);
         }
 
         Ok(())

@@ -18,6 +18,7 @@ use crate::parser::{Parse, Parser};
 impl Parse for ExceptHandler {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let start_pos = parser.current_token().span.start;
+
         parser.expect(TokenKind::Except)?;
 
         let exception_type =
@@ -25,10 +26,10 @@ impl Parse for ExceptHandler {
 
         let name = if parser.consume(TokenKind::As).is_ok() {
             if parser.check(TokenKind::Identifier) {
-                let name_token = parser.current_token();
-                let name_str = name_token.lexeme.to_string();
-                let var_span = parser.token_to_span(name_token);
-                let variable = VariableExpr::new(name_str, NodeID::placeholder(), var_span);
+                let name_token = parser.current_token().clone();
+                let name = parser.ast.intern(name_token.lexeme);
+                let var_span = parser.token_to_span(&name_token);
+                let variable = VariableExpr::new(name);
                 let var_node_id = parser.ast.alloc_node(
                     NodeKind::Expression,
                     AnyNode::VariableExpr(variable),
@@ -36,6 +37,7 @@ impl Parse for ExceptHandler {
                 );
 
                 parser.skip();
+
                 Some(var_node_id)
             } else {
                 let token = parser.current_token();
@@ -52,16 +54,14 @@ impl Parse for ExceptHandler {
         };
 
         let body = parser.parse_block()?;
-
         let end_pos = if body.is_empty() {
             parser.current_token().span.start
         } else {
             let last_stmt = body.last().unwrap();
             parser.get_node_span(*last_stmt)?.end
         };
-
         let span = Span::new(start_pos, end_pos);
-        let mut handler = Self::new(NodeID::placeholder(), body.clone(), span);
+        let mut handler = Self::new(body.clone());
 
         if let Some(exc_type) = exception_type {
             handler = handler.with_exception_type(exc_type);
@@ -93,6 +93,7 @@ impl Parse for ExceptHandler {
 impl Parse for RaiseStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let start_pos = parser.current_token().span.start;
+
         parser.skip();
 
         let exception =
@@ -117,9 +118,7 @@ impl Parse for RaiseStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let raise_stmt =
-            Self::new(NodeID::placeholder(), span).with_cause(cause).with_exception(exception);
-
+        let raise_stmt = Self::new().with_cause(cause).with_exception(exception);
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::RaiseStmt(raise_stmt), span);
 
@@ -140,6 +139,7 @@ impl Parse for RaiseStmt {
 impl Parse for TryStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let start_pos = parser.current_token().span.start;
+
         parser.skip();
 
         let body = parser.parse_block()?;
@@ -162,6 +162,7 @@ impl Parse for TryStmt {
 
         while parser.check(TokenKind::Except) {
             let handler = parser.parse::<ExceptHandler>()?;
+
             handlers.push(handler);
 
             parser.skip_if(&[TokenKind::Dedent]);
@@ -170,8 +171,10 @@ impl Parse for TryStmt {
 
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
             let body = parser.parse_block()?;
+
             parser.skip_if(&[TokenKind::Dedent]);
             parser.skip_newlines();
+
             Some(body)
         } else {
             None
@@ -179,7 +182,9 @@ impl Parse for TryStmt {
 
         let finally_body = if parser.consume(TokenKind::Finally).is_ok() {
             let body = parser.parse_block()?;
+
             parser.skip_if(&[TokenKind::Dedent]);
+
             Some(body)
         } else {
             None
@@ -190,6 +195,7 @@ impl Parse for TryStmt {
                 parser.current_token().span.start
             } else {
                 let last_stmt = finally_stmts.last().unwrap();
+
                 parser.get_node_span(*last_stmt)?.end
             }
         } else if let Some(ref else_stmts) = else_body {
@@ -197,21 +203,23 @@ impl Parse for TryStmt {
                 parser.current_token().span.start
             } else {
                 let last_stmt = else_stmts.last().unwrap();
+
                 parser.get_node_span(*last_stmt)?.end
             }
         } else if !handlers.is_empty() {
             let last_handler = handlers.last().unwrap();
+
             parser.get_node_span(*last_handler)?.end
         } else if body.is_empty() {
             parser.current_token().span.start
         } else {
             let last_stmt = body.last().unwrap();
+
             parser.get_node_span(*last_stmt)?.end
         };
 
         let span = Span::new(start_pos, end_pos);
-        let mut try_stmt =
-            Self::new(NodeID::placeholder(), body.clone(), handlers.clone(), span);
+        let mut try_stmt = Self::new(body.clone(), handlers.clone());
 
         if let Some(else_stmts) = else_body.clone() {
             try_stmt = try_stmt.with_else_body(else_stmts);

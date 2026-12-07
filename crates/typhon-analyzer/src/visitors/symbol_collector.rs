@@ -61,6 +61,7 @@ pub struct SymbolCollectorVisitor<'ast> {
 
 impl<'ast> SymbolCollectorVisitor<'ast> {
     /// Creates a new symbol collector visitor.
+    #[must_use]
     pub fn new(ast: &'ast AST) -> Self {
         Self { ast, symbol_table: SymbolTable::new(), errors: Vec::new(), current_module: None }
     }
@@ -128,8 +129,10 @@ impl<'ast> SymbolCollectorVisitor<'ast> {
     fn collect_parameters(&mut self, parameters: &[NodeID]) {
         for &param_id in parameters {
             // Parameters are ParameterIdent nodes
-            if let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id) {
-                self.define_symbol(param.name.clone(), SymbolKind::Parameter, param_id);
+            if let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id)
+                && let Some(name) = self.ast.resolve(param.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Parameter, param_id);
             }
         }
     }
@@ -145,10 +148,14 @@ impl<'ast> SymbolCollectorVisitor<'ast> {
                 && node.kind == NodeKind::Declaration
             {
                 // Check if it's a function or class declaration
-                if let Ok(func) = self.ast.get_as::<FunctionDecl>(stmt_id) {
-                    self.define_symbol(func.name.clone(), SymbolKind::Function, stmt_id);
-                } else if let Ok(class) = self.ast.get_as::<ClassDecl>(stmt_id) {
-                    self.define_symbol(class.name.clone(), SymbolKind::Class, stmt_id);
+                if let Ok(func) = self.ast.get_as::<FunctionDecl>(stmt_id)
+                    && let Some(name) = self.ast.resolve(func.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Function, stmt_id);
+                } else if let Ok(class) = self.ast.get_as::<ClassDecl>(stmt_id)
+                    && let Some(name) = self.ast.resolve(class.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Class, stmt_id);
                 }
             }
         }
@@ -231,7 +238,7 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         let module = self.ast.get_as::<Module>(node_id)?;
 
         // Store module name
-        self.current_module = Some(module.name.clone());
+        self.current_module = self.ast.resolve(module.name).map(str::to_string);
 
         // The module scope was already created in SymbolTable::new()
         // Just hoist declarations and process statements
@@ -310,7 +317,9 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
     fn visit_variable_decl(&mut self, node_id: NodeID) -> VisitorResult<()> {
         let var = self.ast.get_as::<VariableDecl>(node_id)?;
 
-        self.define_symbol(var.name.clone(), SymbolKind::Variable, node_id);
+        if let Some(name) = self.ast.resolve(var.name) {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, node_id);
+        }
 
         // Visit the value expression if present
         if let Some(value_id) = var.value {
@@ -323,7 +332,9 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
     fn visit_type_decl(&mut self, node_id: NodeID) -> VisitorResult<()> {
         let type_decl = self.ast.get_as::<TypeDecl>(node_id)?;
 
-        self.define_symbol(type_decl.name.clone(), SymbolKind::Variable, node_id);
+        if let Some(name) = self.ast.resolve(type_decl.name) {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, node_id);
+        }
 
         Ok(())
     }
@@ -335,15 +346,19 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         // The target might be an identifier, tuple, or other pattern
         // Only define as a new symbol if it doesn't already exist in the scope chain
         // (this allows reassignment while tracking first declarations)
-        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(assign.target) {
+        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(assign.target)
+            && let Some(name) = self.ast.resolve(var_expr.name)
+        {
             // Check if symbol already exists in scope chain
-            if self.symbol_table.lookup_in_scope_chain(&var_expr.name).is_none() {
-                self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, assign.target);
+            if self.symbol_table.lookup_in_scope_chain(name).is_none() {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, assign.target);
             }
-        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(assign.target) {
+        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(assign.target)
+            && let Some(name) = self.ast.resolve(basic_ident.name)
+        {
             // Check if symbol already exists in scope chain
-            if self.symbol_table.lookup_in_scope_chain(&basic_ident.name).is_none() {
-                self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, assign.target);
+            if self.symbol_table.lookup_in_scope_chain(name).is_none() {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, assign.target);
             }
         }
 
@@ -360,10 +375,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         // So we define them in the current scope, not a block scope
 
         // Collect target as a variable (iteration variable)
-        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(for_stmt.target) {
-            self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, for_stmt.target);
-        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(for_stmt.target) {
-            self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, for_stmt.target);
+        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(for_stmt.target)
+            && let Some(name) = self.ast.resolve(var_expr.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, for_stmt.target);
+        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(for_stmt.target)
+            && let Some(name) = self.ast.resolve(basic_ident.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, for_stmt.target);
         }
 
         // Visit the iterable
@@ -388,10 +407,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         let for_stmt = self.ast.get_as::<AsyncForStmt>(node_id)?;
 
         // Similar to regular for loop - no new scope for loop body
-        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(for_stmt.target) {
-            self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, for_stmt.target);
-        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(for_stmt.target) {
-            self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, for_stmt.target);
+        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(for_stmt.target)
+            && let Some(name) = self.ast.resolve(var_expr.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, for_stmt.target);
+        } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(for_stmt.target)
+            && let Some(name) = self.ast.resolve(basic_ident.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, for_stmt.target);
         }
 
         let _ = self.visit(for_stmt.iter);
@@ -471,10 +494,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
 
             // If there's an optional variable (second element of tuple), define it
             if let Some(opt_var_id) = item.1 {
-                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(opt_var_id) {
-                    self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, opt_var_id);
-                } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(opt_var_id) {
-                    self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, opt_var_id);
+                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(opt_var_id)
+                    && let Some(name) = self.ast.resolve(var_expr.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Variable, opt_var_id);
+                } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(opt_var_id)
+                    && let Some(name) = self.ast.resolve(basic_ident.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Variable, opt_var_id);
                 }
             }
         }
@@ -499,10 +526,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
 
             // If there's an optional variable (second element of tuple), define it
             if let Some(opt_var_id) = item.1 {
-                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(opt_var_id) {
-                    self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, opt_var_id);
-                } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(opt_var_id) {
-                    self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, opt_var_id);
+                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(opt_var_id)
+                    && let Some(name) = self.ast.resolve(var_expr.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Variable, opt_var_id);
+                } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(opt_var_id)
+                    && let Some(name) = self.ast.resolve(basic_ident.name)
+                {
+                    self.define_symbol(name.to_string(), SymbolKind::Variable, opt_var_id);
                 }
             }
         }
@@ -537,10 +568,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
 
                 // If there's a name for the exception, define it as a variable
                 if let Some(name_id) = handler.name {
-                    if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(name_id) {
-                        self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, name_id);
-                    } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(name_id) {
-                        self.define_symbol(basic_ident.name.clone(), SymbolKind::Variable, name_id);
+                    if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(name_id)
+                        && let Some(name) = self.ast.resolve(var_expr.name)
+                    {
+                        self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
+                    } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(name_id)
+                        && let Some(name) = self.ast.resolve(basic_ident.name)
+                    {
+                        self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
                     }
                 }
 
@@ -580,8 +615,10 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         let import = self.ast.get_as::<ImportStmt>(node_id)?;
 
         // Define the imported name
-        let name = import.alias.as_ref().unwrap_or(&import.module_parts[0]).clone();
-        self.define_symbol(name, SymbolKind::Import, node_id);
+        let name = import.alias.unwrap_or(import.module_parts[0]);
+        if let Some(name) = self.ast.resolve(name) {
+            self.define_symbol(name.to_string(), SymbolKind::Import, node_id);
+        }
 
         Ok(())
     }
@@ -591,8 +628,10 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
 
         // Define each imported name
         for (name, alias) in &import.names {
-            let symbol_name = alias.as_ref().unwrap_or(name).clone();
-            self.define_symbol(symbol_name, SymbolKind::Import, node_id);
+            let symbol_name = alias.unwrap_or(*name);
+            if let Some(symbol_name) = self.ast.resolve(symbol_name) {
+                self.define_symbol(symbol_name.to_string(), SymbolKind::Import, node_id);
+            }
         }
 
         Ok(())
@@ -626,14 +665,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         // Collect iteration variables from generators
         for generator in &comp.generators {
             // Define the target variable(s)
-            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target) {
-                self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, generator.target);
-            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target) {
-                self.define_symbol(
-                    basic_ident.name.clone(),
-                    SymbolKind::Variable,
-                    generator.target,
-                );
+            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target)
+                && let Some(name) = self.ast.resolve(var_expr.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
+            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target)
+                && let Some(name) = self.ast.resolve(basic_ident.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
             }
 
             // Visit the iterable
@@ -660,14 +699,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         self.symbol_table.associate_node_with_scope(node_id, scope_id);
 
         for generator in &comp.generators {
-            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target) {
-                self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, generator.target);
-            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target) {
-                self.define_symbol(
-                    basic_ident.name.clone(),
-                    SymbolKind::Variable,
-                    generator.target,
-                );
+            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target)
+                && let Some(name) = self.ast.resolve(var_expr.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
+            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target)
+                && let Some(name) = self.ast.resolve(basic_ident.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
             }
 
             let _ = self.visit(generator.iter);
@@ -692,14 +731,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         self.symbol_table.associate_node_with_scope(node_id, scope_id);
 
         for generator in &comp.generators {
-            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target) {
-                self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, generator.target);
-            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target) {
-                self.define_symbol(
-                    basic_ident.name.clone(),
-                    SymbolKind::Variable,
-                    generator.target,
-                );
+            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target)
+                && let Some(name) = self.ast.resolve(var_expr.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
+            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target)
+                && let Some(name) = self.ast.resolve(basic_ident.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
             }
 
             let _ = self.visit(generator.iter);
@@ -722,14 +761,14 @@ impl MutVisitor<()> for SymbolCollectorVisitor<'_> {
         self.symbol_table.associate_node_with_scope(node_id, scope_id);
 
         for generator in &comp.generators {
-            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target) {
-                self.define_symbol(var_expr.name.clone(), SymbolKind::Variable, generator.target);
-            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target) {
-                self.define_symbol(
-                    basic_ident.name.clone(),
-                    SymbolKind::Variable,
-                    generator.target,
-                );
+            if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(generator.target)
+                && let Some(name) = self.ast.resolve(var_expr.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
+            } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(generator.target)
+                && let Some(name) = self.ast.resolve(basic_ident.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Variable, generator.target);
             }
 
             let _ = self.visit(generator.iter);

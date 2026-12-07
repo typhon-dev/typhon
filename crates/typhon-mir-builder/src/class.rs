@@ -46,7 +46,13 @@ impl LoweringContext<'_, '_> {
         let base_type_ids = self.resolve_base_classes(&class_decl.bases);
 
         // Set current class context
-        self.set_current_class(class_decl.name.clone(), type_id);
+        let class_name =
+            self.ast().resolve(class_decl.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Class name not found: {class_id:?}"),
+                span: class_node.span,
+            })?;
+
+        self.set_current_class(class_name.to_string(), type_id);
 
         // Analyze class body to extract fields and methods
         let (fields, methods, constructor, initializer, destructor) =
@@ -54,7 +60,7 @@ impl LoweringContext<'_, '_> {
 
         // Create MIRTypeDef
         let type_def = MIRTypeDef {
-            name: class_decl.name.clone(),
+            name: class_name.to_string(),
             type_id,
             fields,
             methods,
@@ -105,13 +111,18 @@ impl LoweringContext<'_, '_> {
                 // Create method info
                 let method_info =
                     self.create_method_info(func, &self.current_class().unwrap().0, slot_index)?;
+                let method_name =
+                    self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                        message: format!("Method name not found: {stmt_id:?}"),
+                        span: node.span,
+                    })?;
 
                 // Check for special methods
-                if func.name == "__new__" {
+                if method_name == "__new__" {
                     constructor = Some(method_info.function_name.clone());
-                } else if func.name == "__init__" {
+                } else if method_name == "__init__" {
                     initializer = Some(method_info.function_name.clone());
-                } else if func.name == "__del__" {
+                } else if method_name == "__del__" {
                     destructor = Some(method_info.function_name.clone());
                 }
 
@@ -129,7 +140,8 @@ impl LoweringContext<'_, '_> {
                 })?;
 
             if let Ok(func) = node.data.get_as::<FunctionDecl>()
-                && func.name == "__init__"
+                && let Some(name) = self.ast().resolve(func.name)
+                && name == "__init__"
             {
                 fields = self.extract_fields_from_init(func)?;
                 break;
@@ -184,18 +196,24 @@ impl LoweringContext<'_, '_> {
         class_name: &str,
         slot_index: usize,
     ) -> LoweringResult<MethodInfo> {
+        let method_name =
+            self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Method name not found in class {class_name}"),
+                span: Span::default(),
+            })?;
+
         // Mangle method name: ClassName__methodname
-        let function_name = format!("{class_name}__{}", func.name);
+        let function_name = format!("{class_name}__{method_name}");
 
         // Decorator checking not yet implemented - all methods treated as instance methods
         let is_static = false;
         let is_class_method = false;
 
         // Check if method is private (starts with underscore but not dunder)
-        let is_private = func.name.starts_with('_') && !func.name.starts_with("__");
+        let is_private = method_name.starts_with('_') && !method_name.starts_with("__");
 
         Ok(MethodInfo {
-            name: func.name.clone(),
+            name: method_name.to_string(),
             function_name,
             is_static,
             is_class_method,
@@ -237,7 +255,12 @@ impl LoweringContext<'_, '_> {
             .map_err(|e| LoweringError::InternalError { message: e, span: node.span })?;
 
         // Mangle method name
-        let mangled_name = format!("{class_name}__{}", func.name);
+        let method_name =
+            self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Method name not found: {method_id:?}"),
+                span: node.span,
+            })?;
+        let mangled_name = format!("{class_name}__{method_name}");
 
         // Create parameters - self is first, then regular parameters
         let mut params = vec![("self".to_string(), MIRType::Object { type_id: Some(type_id) })];
@@ -245,11 +268,13 @@ impl LoweringContext<'_, '_> {
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 // Skip 'self' parameter (already added)
-                if param_ident.name != "self" {
+                if name != "self" {
                     let param_ty = self.get_type(*param_id);
-                    params.push((param_ident.name.clone(), param_ty));
+
+                    params.push((name.to_string(), param_ty));
                 }
             }
         }
@@ -275,11 +300,13 @@ impl LoweringContext<'_, '_> {
         for (idx, param_id) in func.parameters.iter().enumerate() {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 // Skip self parameter
-                if param_ident.name != "self" {
+                if name != "self" {
                     let local_id = LocalID((idx + 1) as u32);
-                    self.register_local(param_ident.name.clone(), local_id);
+
+                    self.register_local(name.to_string(), local_id);
                 }
             }
         }
@@ -293,12 +320,14 @@ impl LoweringContext<'_, '_> {
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
             let none_val = builder.add_instruction(MIRInstr::Const(MIRConst::None));
+
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
 
         // Build function and add to module
         let builder = self.take_current_function().unwrap();
         let mir_func = builder.build();
+
         self.module_mut().functions.push(mir_func);
 
         Ok(())
@@ -329,7 +358,8 @@ impl LoweringContext<'_, '_> {
             // Get the base class node and extract the class name
             if let Some(node) = self.ast().get_node(base_id)
                 && let Ok(var) = node.data.get_as::<VariableExpr>()
-                && let Some(type_id) = self.resolve_base_class(&var.name)
+                && let Some(name) = self.ast().resolve(var.name)
+                && let Some(type_id) = self.resolve_base_class(name)
             {
                 base_type_ids.push(type_id);
             }
@@ -367,12 +397,17 @@ impl LoweringContext<'_, '_> {
                 })?;
 
                 if let Ok(var) = obj_node.data.get_as::<VariableExpr>()
-                    && var.name == "self"
+                    && let Some(var_name) = self.ast().resolve(var.name)
+                    && var_name == "self"
+                    && let Some(attr_name) = self.ast().resolve(attr.name)
                 {
                     // This is a field assignment!
                     let field_ty = self.get_type(assign.value);
-                    let field = MIRField { name: attr.name.clone(), ty: field_ty, offset: *offset };
+                    let field =
+                        MIRField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
+
                     *offset += 1;
+
                     return Ok(Some(field));
                 }
             }

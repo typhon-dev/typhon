@@ -103,8 +103,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             // Add function parameters - they are ALWAYS assigned when function is called
             // Parameters are ParameterIdent nodes (e.g., `x: int`)
             for param_id in &func.parameters {
-                if let Ok(param) = ast.get_as::<ParameterIdent>(*param_id) {
-                    let _ = assigned.insert(param.name.clone());
+                if let Ok(param) = ast.get_as::<ParameterIdent>(*param_id)
+                    && let Some(name) = ast.resolve(param.name)
+                {
+                    let _ = assigned.insert(name.to_string());
                 }
             }
 
@@ -149,11 +151,12 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             NodeKind::Expression => {
                 // Check for variable uses
                 if let Ok(var_expr) = ast.get_as::<VariableExpr>(node_id)
-                    && !assigned.contains(&var_expr.name)
+                    && let Some(name) = ast.resolve(var_expr.name)
+                    && !assigned.contains(name)
                 {
                     self.errors.push(SemanticError::UseBeforeAssignment {
-                        name: var_expr.name.clone(),
-                        span: var_expr.span,
+                        name: name.to_string(),
+                        span: node.span,
                     });
                 }
 
@@ -224,8 +227,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
         match node.kind {
             NodeKind::Identifier | NodeKind::Expression => {
                 // Try to get as VariableExpr
-                if let Ok(var_expr) = ast.get_as::<VariableExpr>(target_id) {
-                    let _ = assignments.insert(var_expr.name.clone());
+                if let Ok(var_expr) = ast.get_as::<VariableExpr>(target_id)
+                    && let Some(name) = ast.resolve(var_expr.name)
+                {
+                    let _ = assignments.insert(name.to_string());
                 }
 
                 // Also check children (e.g., tuple unpacking)
@@ -253,8 +258,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                     // Only mark as assigned if the variable has an initial value
                     // e.g., `x: int = 5` marks x as assigned
                     // but `x: int` (without value) does NOT mark x as assigned
-                    if var_decl.value.is_some() {
-                        let _ = assignments.insert(var_decl.name.clone());
+                    if var_decl.value.is_some()
+                        && let Some(name) = ast.resolve(var_decl.name)
+                    {
+                        let _ = assignments.insert(name.to_string());
                     }
                 }
 

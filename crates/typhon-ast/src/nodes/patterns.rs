@@ -4,8 +4,6 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
 use super::{ASTNode, NodeID, NodeKind};
 
 // ============================================================================
@@ -13,7 +11,7 @@ use super::{ASTNode, NodeID, NodeKind};
 // ============================================================================
 
 /// The kind of pattern matching pattern
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PatternKind {
     /// An AS pattern (e.g. `case pattern as name:`)
     As,
@@ -46,41 +44,22 @@ pub trait Pattern {
 /// An AS pattern node for pattern matching (e.g. `case pattern as name:`)
 ///
 /// This allows binding the matched value to a name while also matching against a pattern.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct AsPattern {
     /// The pattern to match against
     pub pattern: NodeID,
     /// The name to bind the matched value to
     pub name: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AsPattern {
     /// Creates a new AS pattern
     #[must_use]
-    pub const fn new(pattern: NodeID, name: NodeID, id: NodeID, span: Span) -> Self {
-        Self { pattern, name, id, parent: None, span }
-    }
+    pub const fn new(pattern: NodeID, name: NodeID) -> Self { Self { pattern, name } }
 }
 
 impl ASTNode for AsPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.pattern, self.name] }
 }
@@ -92,8 +71,8 @@ impl Pattern for AsPattern {
 impl_visitable!(AsPattern, visit_as_pattern);
 
 impl fmt::Display for AsPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "AsPattern(pattern: {}, name: {}, id: {})", self.pattern, self.name, self.id)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "AsPattern(pattern: {}, name: {})", self.pattern, self.name)
     }
 }
 
@@ -102,7 +81,7 @@ impl fmt::Display for AsPattern {
 // ============================================================================
 
 /// A keyword argument in a class pattern
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct ClassPatternKeyword {
     /// The keyword name
     pub name: NodeID,
@@ -125,12 +104,6 @@ pub struct ClassPattern {
     pub patterns: Vec<NodeID>,
     /// Keyword patterns
     pub keywords: Vec<ClassPatternKeyword>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ClassPattern {
@@ -140,26 +113,13 @@ impl ClassPattern {
         class_name: NodeID,
         patterns: Vec<NodeID>,
         keywords: Vec<ClassPatternKeyword>,
-        id: NodeID,
-        span: Span,
     ) -> Self {
-        Self { class_name, patterns, keywords, id, parent: None, span }
+        Self { class_name, patterns, keywords }
     }
 }
 
 impl ASTNode for ClassPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::with_capacity(1 + self.patterns.len() + self.keywords.len() * 2);
@@ -180,14 +140,13 @@ impl Pattern for ClassPattern {
 impl_visitable!(ClassPattern, visit_class_pattern);
 
 impl fmt::Display for ClassPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
-            "ClassPattern(class_name: {}, patterns: {}, keywords: {}, id: {})",
+            formatter,
+            "ClassPattern(class_name: {}, patterns: {}, keywords: {})",
             self.class_name,
             self.patterns.len(),
-            self.keywords.len(),
-            self.id
+            self.keywords.len()
         )
     }
 }
@@ -197,39 +156,20 @@ impl fmt::Display for ClassPattern {
 // ============================================================================
 
 /// An identifier pattern node for pattern matching (e.g. `case x:`)
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct IdentifierPattern {
     /// The identifier to bind the value to
     pub name: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl IdentifierPattern {
     /// Creates a new identifier pattern
     #[must_use]
-    pub const fn new(name: NodeID, id: NodeID, span: Span) -> Self {
-        Self { name, id, parent: None, span }
-    }
+    pub const fn new(name: NodeID) -> Self { Self { name } }
 }
 
 impl ASTNode for IdentifierPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.name] }
 }
@@ -241,8 +181,8 @@ impl Pattern for IdentifierPattern {
 impl_visitable!(IdentifierPattern, visit_identifier_pattern);
 
 impl fmt::Display for IdentifierPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "IdentifierPattern(name: {}, id: {})", self.name, self.id)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "IdentifierPattern(name: {})", self.name)
     }
 }
 
@@ -251,39 +191,20 @@ impl fmt::Display for IdentifierPattern {
 // ============================================================================
 
 /// A literal pattern node for pattern matching (e.g. `case 42:`, `case "hello":`)
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct LiteralPattern {
     /// The literal value to match against
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl LiteralPattern {
     /// Creates a new literal pattern
     #[must_use]
-    pub const fn new(value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { value, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID) -> Self { Self { value } }
 }
 
 impl ASTNode for LiteralPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -295,8 +216,8 @@ impl Pattern for LiteralPattern {
 impl_visitable!(LiteralPattern, visit_literal_pattern);
 
 impl fmt::Display for LiteralPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "LiteralPattern(value: {}, id: {})", self.value, self.id)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "LiteralPattern(value: {})", self.value)
     }
 }
 
@@ -305,7 +226,7 @@ impl fmt::Display for LiteralPattern {
 // ============================================================================
 
 /// A key-value pair in a mapping pattern
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct MappingPatternItem {
     /// The key expression
     pub key: NodeID,
@@ -326,40 +247,18 @@ pub struct MappingPattern {
     pub items: Vec<MappingPatternItem>,
     /// Optional double-starred pattern (e.g. `**rest`)
     pub starred: Option<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl MappingPattern {
     /// Creates a new mapping pattern
     #[must_use]
-    pub const fn new(
-        items: Vec<MappingPatternItem>,
-        starred: Option<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { items, starred, id, parent: None, span }
+    pub const fn new(items: Vec<MappingPatternItem>, starred: Option<NodeID>) -> Self {
+        Self { items, starred }
     }
 }
 
 impl ASTNode for MappingPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children =
@@ -382,13 +281,12 @@ impl Pattern for MappingPattern {
 impl_visitable!(MappingPattern, visit_mapping_pattern);
 
 impl fmt::Display for MappingPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
-            "MappingPattern(items: {}, starred: {}, id: {})",
+            formatter,
+            "MappingPattern(items: {}, starred: {})",
             self.items.len(),
-            self.starred.map_or_else(|| "None".to_string(), |s| s.to_string()),
-            self.id
+            self.starred.map_or_else(|| "None".to_string(), |s| s.to_string())
         )
     }
 }
@@ -406,48 +304,28 @@ pub struct MatchCase {
     pub guard: Option<NodeID>,
     /// The body statements to execute if the pattern matches
     pub body: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl MatchCase {
     /// Creates a new case statement
     #[must_use]
-    pub const fn new(
-        pattern: NodeID,
-        guard: Option<NodeID>,
-        body: Vec<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { pattern, guard, body, id, parent: None, span }
+    pub const fn new(pattern: NodeID, guard: Option<NodeID>, body: Vec<NodeID>) -> Self {
+        Self { pattern, guard, body }
     }
 }
 
 impl ASTNode for MatchCase {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.pattern];
+
         if let Some(guard) = self.guard {
             children.push(guard);
         }
+
         children.extend(self.body.clone());
+
         children
     }
 }
@@ -455,14 +333,13 @@ impl ASTNode for MatchCase {
 impl_visitable!(MatchCase, visit_match_case);
 
 impl fmt::Display for MatchCase {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
-            "CaseStmt(pattern: {}, guard: {}, body: {}, id: {})",
+            formatter,
+            "CaseStmt(pattern: {}, guard: {}, body: {})",
             self.pattern,
             self.guard.map_or_else(|| "None".to_string(), |g| g.to_string()),
-            self.body.len(),
-            self.id
+            self.body.len()
         )
     }
 }
@@ -478,35 +355,16 @@ pub struct MatchStmt {
     pub subject: NodeID,
     /// The cases to try to match
     pub cases: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl MatchStmt {
     /// Creates a new match statement
     #[must_use]
-    pub const fn new(subject: NodeID, cases: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { subject, cases, id, parent: None, span }
-    }
+    pub const fn new(subject: NodeID, cases: Vec<NodeID>) -> Self { Self { subject, cases } }
 }
 
 impl ASTNode for MatchStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.subject];
@@ -518,14 +376,8 @@ impl ASTNode for MatchStmt {
 impl_visitable!(MatchStmt, visit_match_stmt);
 
 impl fmt::Display for MatchStmt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "MatchStmt(subject: {}, cases: {}, id: {})",
-            self.subject,
-            self.cases.len(),
-            self.id
-        )
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "MatchStmt(subject: {}, cases: {})", self.subject, self.cases.len())
     }
 }
 
@@ -538,35 +390,16 @@ impl fmt::Display for MatchStmt {
 pub struct OrPattern {
     /// The alternative patterns
     pub patterns: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl OrPattern {
     /// Creates a new OR pattern
     #[must_use]
-    pub const fn new(patterns: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { patterns, id, parent: None, span }
-    }
+    pub const fn new(patterns: Vec<NodeID>) -> Self { Self { patterns } }
 }
 
 impl ASTNode for OrPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.patterns.clone() }
 }
@@ -578,8 +411,8 @@ impl Pattern for OrPattern {
 impl_visitable!(OrPattern, visit_or_pattern);
 
 impl fmt::Display for OrPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "OrPattern(patterns: {}, id: {})", self.patterns.len(), self.id)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "OrPattern(patterns: {})", self.patterns.len())
     }
 }
 
@@ -594,40 +427,18 @@ pub struct SequencePattern {
     pub patterns: Vec<NodeID>,
     /// Optional starred pattern (e.g. `*rest`)
     pub starred: Option<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl SequencePattern {
     /// Creates a new sequence pattern
     #[must_use]
-    pub const fn new(
-        patterns: Vec<NodeID>,
-        starred: Option<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { patterns, starred, id, parent: None, span }
+    pub const fn new(patterns: Vec<NodeID>, starred: Option<NodeID>) -> Self {
+        Self { patterns, starred }
     }
 }
 
 impl ASTNode for SequencePattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = self.patterns.clone();
@@ -645,13 +456,12 @@ impl Pattern for SequencePattern {
 impl_visitable!(SequencePattern, visit_sequence_pattern);
 
 impl fmt::Display for SequencePattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
-            "SequencePattern(patterns: {}, starred: {}, id: {})",
+            formatter,
+            "SequencePattern(patterns: {}, starred: {})",
             self.patterns.len(),
-            self.starred.map_or_else(|| "None".to_string(), |s| s.to_string()),
-            self.id
+            self.starred.map_or_else(|| "None".to_string(), |s| s.to_string())
         )
     }
 }
@@ -661,35 +471,17 @@ impl fmt::Display for SequencePattern {
 // ============================================================================
 
 /// A wildcard pattern node for pattern matching (e.g. `case _:`)
-#[derive(Debug, Clone, Copy)]
-pub struct WildcardPattern {
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
-}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WildcardPattern;
 
 impl WildcardPattern {
     /// Creates a new wildcard pattern
     #[must_use]
-    pub const fn new(id: NodeID, span: Span) -> Self { Self { id, parent: None, span } }
+    pub const fn new() -> Self { Self }
 }
 
 impl ASTNode for WildcardPattern {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Pattern }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![] }
 }
@@ -701,7 +493,7 @@ impl Pattern for WildcardPattern {
 impl_visitable!(WildcardPattern, visit_wildcard_pattern);
 
 impl fmt::Display for WildcardPattern {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "WildcardPattern(id: {})", self.id)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "WildcardPattern")
     }
 }

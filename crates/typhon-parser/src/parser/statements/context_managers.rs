@@ -18,9 +18,9 @@ impl Parse for AsyncWithStmt {
 
         loop {
             let context_expr = parser.parse_expression()?;
-
             let target = if parser.check(TokenKind::As) {
                 parser.skip();
+
                 Some(parser.parse_expression()?)
             } else {
                 None
@@ -30,6 +30,7 @@ impl Parse for AsyncWithStmt {
 
             if parser.check(TokenKind::Comma) {
                 parser.skip();
+
                 continue;
             }
 
@@ -37,17 +38,15 @@ impl Parse for AsyncWithStmt {
         }
 
         let body = parser.parse_block()?;
-
         let end_pos = if body.is_empty() {
             parser.current_token().span.end
         } else {
             let last_stmt = body.last().unwrap();
             parser.get_node_span(*last_stmt)?.end
         };
-
         let span = Span::new(start_pos, end_pos);
         let items_clone = items.clone();
-        let async_with = Self::new(items, body.clone(), NodeID::placeholder(), span);
+        let async_with = Self::new(items, body.clone());
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::AsyncWithStmt(async_with), span);
 
@@ -77,9 +76,9 @@ impl Parse for WithStmt {
 
         loop {
             let context_expr = parser.parse_expression()?;
-
             let target = if parser.check(TokenKind::As) {
                 parser.skip();
+
                 Some(parser.parse_expression()?)
             } else {
                 None
@@ -89,6 +88,7 @@ impl Parse for WithStmt {
 
             if parser.check(TokenKind::Comma) {
                 parser.skip();
+
                 continue;
             }
 
@@ -96,17 +96,15 @@ impl Parse for WithStmt {
         }
 
         let body = parser.parse_block()?;
-
         let end_pos = if body.is_empty() {
             parser.current_token().span.start
         } else {
             let last_stmt = body.last().unwrap();
             parser.get_node_span(*last_stmt)?.end
         };
-
         let span = Span::new(start_pos, end_pos);
         let items_clone = items.clone();
-        let with_stmt = Self::new(items_clone, body.clone(), NodeID::placeholder(), span);
+        let with_stmt = Self::new(items_clone, body.clone());
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::WithStmt(with_stmt), span);
 

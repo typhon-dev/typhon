@@ -131,17 +131,12 @@ macro_rules! for_each_node_variant {
 
 /// Generates the `ASTNode` trait implementation for `AnyNode`.
 ///
-/// This macro creates all six methods of the `ASTNode` trait by generating
-/// match expressions that delegate to the corresponding method on each variant's
-/// inner type.
+/// This macro creates the `ASTNode` methods by generating match expressions that delegate to the
+/// corresponding method on each variant's inner type.
 ///
 /// ## Generated Methods
 ///
-/// - `id(&self) -> NodeID`
-/// - `parent(&self) -> Option<NodeID>`
-/// - `with_parent(self, parent: NodeID) -> Self`
 /// - `kind(&self) -> NodeKind`
-/// - `span(&self) -> Span`
 /// - `children(&self) -> Vec<NodeID>`
 ///
 /// ## Example
@@ -155,33 +150,9 @@ macro_rules! for_each_node_variant {
 macro_rules! impl_astnode_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
         impl $crate::nodes::ASTNode for $crate::nodes::AnyNode {
-            fn id(&self) -> $crate::nodes::NodeID {
-                match self {
-                    $(Self::$variant(node) => node.id(),)*
-                }
-            }
-
-            fn parent(&self) -> Option<$crate::nodes::NodeID> {
-                match self {
-                    $(Self::$variant(node) => node.parent(),)*
-                }
-            }
-
-            fn with_parent(self, parent: $crate::nodes::NodeID) -> Self {
-                match self {
-                    $(Self::$variant(node) => Self::$variant(node.with_parent(parent)),)*
-                }
-            }
-
             fn kind(&self) -> $crate::nodes::NodeKind {
                 match self {
                     $(Self::$variant(node) => node.kind(),)*
-                }
-            }
-
-            fn span(&self) -> typhon_source::types::Span {
-                match self {
-                    $(Self::$variant(node) => node.span(),)*
                 }
             }
 

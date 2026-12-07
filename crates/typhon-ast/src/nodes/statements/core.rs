@@ -5,9 +5,7 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
-use super::{ASTNode, NodeID, NodeKind};
+use crate::nodes::{ASTNode, NodeID, NodeKind};
 
 // ============================================================================
 // Assert Statement
@@ -20,35 +18,18 @@ pub struct AssertStmt {
     pub condition: NodeID,
     /// Optional error message
     pub message: Option<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AssertStmt {
     /// Creates a new assert statement
     #[must_use]
-    pub const fn new(condition: NodeID, message: Option<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { condition, message, id, parent: None, span }
+    pub const fn new(condition: NodeID, message: Option<NodeID>) -> Self {
+        Self { condition, message }
     }
 }
 
 impl ASTNode for AssertStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.condition];
@@ -78,35 +59,16 @@ pub struct AssignmentStmt {
     pub target: NodeID,
     /// The value to assign
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AssignmentStmt {
     /// Creates a new assignment statement
     #[must_use]
-    pub const fn new(target: NodeID, value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { target, value, id, parent: None, span }
-    }
+    pub const fn new(target: NodeID, value: NodeID) -> Self { Self { target, value } }
 }
 
 impl ASTNode for AssignmentStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.target, self.value] }
 }
@@ -177,41 +139,18 @@ pub struct AugmentedAssignmentStmt {
     pub operator: AugmentedAssignmentOp,
     /// The value to use in the augmented assignment
     pub value: NodeID,
-    /// The unique ID for this node
-    pub id: NodeID,
-    /// The parent node ID
-    pub parent: Option<NodeID>,
-    /// The span of source code for this statement
-    pub span: Span,
 }
 
 impl AugmentedAssignmentStmt {
     /// Creates a new augmented assignment statement
     #[must_use]
-    pub const fn new(
-        target: NodeID,
-        operator: AugmentedAssignmentOp,
-        value: NodeID,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { target, operator, value, id, parent: None, span }
+    pub const fn new(target: NodeID, operator: AugmentedAssignmentOp, value: NodeID) -> Self {
+        Self { target, operator, value }
     }
 }
 
 impl ASTNode for AugmentedAssignmentStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.target, self.value] }
 }
@@ -233,35 +172,16 @@ impl fmt::Display for AugmentedAssignmentStmt {
 pub struct DeleteStmt {
     /// The targets to be deleted
     pub targets: Vec<NodeID>,
-    /// The unique ID for this node
-    pub id: NodeID,
-    /// The parent node ID
-    pub parent: Option<NodeID>,
-    /// The span of source code for this statement
-    pub span: Span,
 }
 
 impl DeleteStmt {
     /// Creates a new delete statement
     #[must_use]
-    pub const fn new(targets: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { targets, id, parent: None, span }
-    }
+    pub const fn new(targets: Vec<NodeID>) -> Self { Self { targets } }
 }
 
 impl ASTNode for DeleteStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.targets.clone() }
 }
@@ -290,35 +210,16 @@ impl fmt::Display for DeleteStmt {
 pub struct ExpressionStmt {
     /// The expression being used as a statement
     pub expression: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ExpressionStmt {
     /// Creates a new expression statement
     #[must_use]
-    pub const fn new(expression: NodeID, id: NodeID, span: Span) -> Self {
-        Self { expression, id, parent: None, span }
-    }
+    pub const fn new(expression: NodeID) -> Self { Self { expression } }
 }
 
 impl ASTNode for ExpressionStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.expression] }
 }
@@ -338,35 +239,16 @@ impl fmt::Display for ExpressionStmt {
 pub struct GlobalStmt {
     /// The names being declared as global
     pub names: Vec<NodeID>,
-    /// The unique ID for this node
-    pub id: NodeID,
-    /// The parent node ID
-    pub parent: Option<NodeID>,
-    /// The span of source code for this statement
-    pub span: Span,
 }
 
 impl GlobalStmt {
     /// Creates a new global statement
     #[must_use]
-    pub const fn new(names: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { names, id, parent: None, span }
-    }
+    pub const fn new(names: Vec<NodeID>) -> Self { Self { names } }
 }
 
 impl ASTNode for GlobalStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.names.clone() }
 }
@@ -395,35 +277,16 @@ impl fmt::Display for GlobalStmt {
 pub struct NonlocalStmt {
     /// The names being declared as nonlocal
     pub names: Vec<NodeID>,
-    /// The unique ID for this node
-    pub id: NodeID,
-    /// The parent node ID
-    pub parent: Option<NodeID>,
-    /// The span of source code for this statement
-    pub span: Span,
 }
 
 impl NonlocalStmt {
     /// Creates a new nonlocal statement
     #[must_use]
-    pub const fn new(names: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { names, id, parent: None, span }
-    }
+    pub const fn new(names: Vec<NodeID>) -> Self { Self { names } }
 }
 
 impl ASTNode for NonlocalStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.names.clone() }
 }
@@ -448,35 +311,17 @@ impl fmt::Display for NonlocalStmt {
 // ============================================================================
 
 /// Pass statement (e.g. `pass`).
-#[derive(Debug, Clone, Copy)]
-pub struct PassStmt {
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
-}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PassStmt;
 
 impl PassStmt {
     /// Creates a new pass statement
     #[must_use]
-    pub const fn new(id: NodeID, span: Span) -> Self { Self { id, parent: None, span } }
+    pub const fn new() -> Self { Self }
 }
 
 impl ASTNode for PassStmt {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Statement }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { Vec::new() }
 }

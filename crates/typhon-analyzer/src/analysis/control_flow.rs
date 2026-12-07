@@ -501,9 +501,11 @@ impl ControlFlowGraph {
     ///
     /// This method constructs a control flow graph by analyzing the function's body,
     /// creating basic blocks for sequential code, branches, and loops.
+    #[must_use]
     pub fn build_from_function(ast: &AST, func_id: NodeID) -> Self {
         let mut cfg = Self::new();
         let entry_block = cfg.add_block();
+
         cfg.entry_block = entry_block;
 
         // Get function declaration

@@ -2,30 +2,84 @@
 //!
 //! This module provides the consolidated AST node types organized in a flat structure.
 
-mod collections;
-mod declarations;
-mod expressions;
-mod identifiers;
-mod modules;
-mod patterns;
-mod statements_control;
-mod statements_core;
-mod statements_error;
-mod types;
-
 use std::{fmt, process};
 
-pub use collections::*;
-pub use declarations::*;
-pub use expressions::*;
-pub use identifiers::*;
-pub use modules::*;
-pub use patterns::*;
-pub use statements_control::*;
-pub use statements_core::*;
-pub use statements_error::*;
-pub use types::*;
 use typhon_source::types::Span;
+
+use super::{
+    ArgumentExpr,
+    AsPattern,
+    AssertStmt,
+    AssignmentExpr,
+    AssignmentStmt,
+    AsyncForStmt,
+    AsyncFunctionDecl,
+    AsyncWithStmt,
+    AttributeExpr,
+    AugmentedAssignmentStmt,
+    AwaitExpr,
+    BasicIdent,
+    BinaryOpExpr,
+    BreakStmt,
+    CallExpr,
+    CallableType,
+    ClassDecl,
+    ClassPattern,
+    ContinueStmt,
+    DeleteStmt,
+    DictComprehensionExpr,
+    DictExpr,
+    ExceptHandler,
+    ExpressionStmt,
+    FmtStringExpr,
+    ForStmt,
+    FromImportStmt,
+    FunctionDecl,
+    GeneratorExpr,
+    GenericType,
+    GlobalStmt,
+    GroupingExpr,
+    IdentifierPattern,
+    IfStmt,
+    ImportStmt,
+    LambdaExpr,
+    ListComprehensionExpr,
+    ListExpr,
+    LiteralExpr,
+    LiteralPattern,
+    LiteralType,
+    MappingPattern,
+    MatchCase,
+    MatchStmt,
+    Module,
+    NonlocalStmt,
+    OrPattern,
+    ParameterIdent,
+    PassStmt,
+    RaiseStmt,
+    ReturnStmt,
+    SequencePattern,
+    SetComprehensionExpr,
+    SetExpr,
+    SliceExpr,
+    StarredExpr,
+    SubscriptionExpr,
+    TemplateStringExpr,
+    TernaryExpr,
+    TryStmt,
+    TupleExpr,
+    TupleType,
+    TypeDecl,
+    UnaryOpExpr,
+    UnionType,
+    VariableDecl,
+    VariableExpr,
+    WhileStmt,
+    WildcardPattern,
+    WithStmt,
+    YieldExpr,
+    YieldFromExpr,
+};
 
 /// A type-safe identifier for nodes in the AST arena.
 ///
@@ -229,21 +283,8 @@ pub trait ASTNode: fmt::Display {
     /// Returns the kind of this node.
     fn kind(&self) -> NodeKind;
 
-    /// Returns the span of this node in the source code.
-    fn span(&self) -> Span;
-
     /// Returns the children of this node.
     fn children(&self) -> Vec<NodeID> { vec![] }
-
-    /// Returns the ID of this node.
-    fn id(&self) -> NodeID;
-
-    /// Returns the parent of this node, if it has one.
-    fn parent(&self) -> Option<NodeID>;
-
-    /// Builder pattern method to set the parent of this node.
-    #[must_use]
-    fn with_parent(self, parent: NodeID) -> Self;
 }
 
 // Generate ASTNode trait implementation using macro

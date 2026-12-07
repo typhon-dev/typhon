@@ -170,7 +170,7 @@ impl Parser<'_> {
             .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
-        let ternary = TernaryExpr::new(value, condition, else_value, NodeID::new(0, 0), span);
+        let ternary = TernaryExpr::new(value, condition, else_value);
 
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::TernaryExpr(ternary), span);
 
@@ -211,7 +211,7 @@ impl Parser<'_> {
             .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
-        let unary_op = UnaryOpExpr::new(op, operand, NodeID::new(0, 0), span);
+        let unary_op = UnaryOpExpr::new(op, operand);
 
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::UnaryOpExpr(unary_op), span);
 
@@ -250,7 +250,7 @@ impl Parser<'_> {
             .map_or_else(|| self.current_token().span().end, |node| node.span.end);
 
         let span = Span::new(start, end);
-        let unary_op = UnaryOpExpr::new(UnaryOpKind::Not, operand, NodeID::new(0, 0), span);
+        let unary_op = UnaryOpExpr::new(UnaryOpKind::Not, operand);
 
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::UnaryOpExpr(unary_op), span);
 

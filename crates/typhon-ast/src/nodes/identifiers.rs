@@ -5,9 +5,8 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
 use super::{ASTNode, NodeID, NodeKind};
+use crate::symbols::{Interner, SymbolID};
 
 // ============================================================================
 // Core Identifier Types
@@ -25,70 +24,55 @@ use super::{ASTNode, NodeID, NodeKind};
 /// - Constant: `MAX_SIZE`, `PI`, `DEFAULT_VALUE`
 /// - Private constant: `_MAX_RETRY_COUNT`, `_DEFAULT_TIMEOUT`
 /// - Mangled: `__dunder__`, `__special_method__`
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct BasicIdent {
-    /// The identifier's name as a string
-    pub name: String,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
+    /// The ID of the interned identifier name
+    pub name: SymbolID,
 }
 
 impl BasicIdent {
-    /// Creates a new identifier
+    /// Creates a new identifier.
     #[must_use]
-    pub const fn new(name: String, id: NodeID, span: Span) -> Self {
-        Self { name, id, parent: None, span }
+    pub const fn new(name: SymbolID) -> Self { Self { name } }
+
+    /// Returns true if this is a constant identifier (all uppercase with optional underscores).
+    #[must_use]
+    pub fn is_const_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_const_name)
     }
 
-    /// Returns true if this is a constant identifier (all uppercase with optional underscores)
-    #[must_use]
-    pub fn is_const(&self) -> bool {
-        !self.name.is_empty()
-            && self.name.chars().all(|c| c.is_uppercase() || c == '_' || c.is_numeric())
-            && self.name.chars().any(char::is_alphabetic)
-    }
-
-    /// Returns true if this is a dunder/magic method (starts and ends with `__`)
+    /// Returns true if this is a dunder/magic method (starts and ends with `__`).
     ///
     /// Examples: `__init__`, `__repr__`, `__add__`
     #[must_use]
-    pub fn is_dunder(&self) -> bool {
-        self.name.starts_with("__") && self.name.ends_with("__") && self.name.len() > 4
+    pub fn is_dunder_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_dunder_name)
     }
 
-    /// Returns true if this is a mangled identifier (starts with `__` but doesn't end with `__`)
+    /// Returns true if this is a mangled identifier (starts with `__` but doesn't end with `__`).
     ///
     /// Names starting with `__` (but not ending with `__`) trigger name mangling
     /// in class contexts, becoming `_ClassName__attribute`.
     #[must_use]
-    pub fn is_mangled(&self) -> bool { self.name.starts_with("__") && !self.name.ends_with("__") }
+    pub fn is_mangled_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_mangled_name)
+    }
 
-    /// Returns true if this is a private identifier (starts with single underscore)
+    /// Returns true if this is a private identifier (starts with single underscore).
     #[must_use]
-    pub fn is_private(&self) -> bool { self.name.starts_with('_') && !self.name.starts_with("__") }
+    pub fn is_private_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_private_name)
+    }
 
-    /// Returns true if this is a private constant (private + constant naming)
+    /// Returns true if this is a private constant (private + constant naming).
     #[must_use]
-    pub fn is_private_const(&self) -> bool { self.is_private() && self.is_const() }
+    pub fn is_private_const_with(&self, interner: &Interner) -> bool {
+        self.is_private_with(interner) && self.is_const_with(interner)
+    }
 }
 
 impl ASTNode for BasicIdent {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Identifier }
-
-    fn span(&self) -> Span { self.span }
 }
 
 impl_visitable!(BasicIdent, visit_basic_ident);
@@ -101,27 +85,21 @@ impl fmt::Display for BasicIdent {
 ///
 /// Represents a function parameter with optional type annotation and default value.
 /// This is kept separate from `BasicIdent` due to its unique structure with child nodes.
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct ParameterIdent {
-    /// The parameter name
-    pub name: String,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
+    /// The ID of the interned parameter name
+    pub name: SymbolID,
     /// The type annotation node ID (if any)
     pub type_annotation: Option<NodeID>,
     /// The default value expression node ID (if any)
     pub default_value: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ParameterIdent {
-    /// Creates a new parameter
+    /// Creates a new parameter.
     #[must_use]
-    pub const fn new(name: String, id: NodeID, span: Span) -> Self {
-        Self { name, id, parent: None, type_annotation: None, default_value: None, span }
+    pub const fn new(name: SymbolID) -> Self {
+        Self { name, type_annotation: None, default_value: None }
     }
 
     /// Sets the type annotation of this parameter
@@ -140,18 +118,7 @@ impl ParameterIdent {
 }
 
 impl ASTNode for ParameterIdent {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Identifier }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -183,3 +150,17 @@ impl fmt::Display for ParameterIdent {
         Ok(())
     }
 }
+
+fn is_const_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().all(|c| c.is_uppercase() || c == '_' || c.is_numeric())
+        && name.chars().any(char::is_alphabetic)
+}
+
+fn is_dunder_name(name: &str) -> bool {
+    name.starts_with("__") && name.ends_with("__") && name.len() > 4
+}
+
+fn is_mangled_name(name: &str) -> bool { name.starts_with("__") && !name.ends_with("__") }
+
+fn is_private_name(name: &str) -> bool { name.starts_with('_') && !name.starts_with("__") }

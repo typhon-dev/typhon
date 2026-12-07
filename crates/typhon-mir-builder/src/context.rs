@@ -184,6 +184,7 @@ pub struct LoweringContext<'ast, 'sem> {
 
 impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Creates a new lowering context without semantic analysis
+    #[must_use]
     pub fn new(ast: &'ast AST, module_name: String) -> Self {
         Self {
             ast,
@@ -208,6 +209,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Creates a new lowering context with semantic analysis
+    #[must_use]
     pub fn new_with_semantics(
         ast: &'ast AST,
         module_name: String,

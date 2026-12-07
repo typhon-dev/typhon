@@ -28,8 +28,6 @@ impl Parser<'_> {
     ///
     /// Parses: `for target in iterable [if condition]*`
     pub(crate) fn parse_comprehension_for(&mut self) -> ParseResult<ComprehensionFor> {
-        let start = self.current_token().span().start;
-
         // Parse target (stops at 'in' keyword)
         let target = self.parse_for_target()?;
 
@@ -47,11 +45,8 @@ impl Parser<'_> {
             conditions.push(self.parse_comprehension_condition()?);
         }
 
-        let end = self.current_token().span().end;
-        let span = Span::new(start, end);
-
         // Create the generator
-        Ok(ComprehensionFor::new(target, iterable, conditions, span))
+        Ok(ComprehensionFor::new(target, iterable, conditions))
     }
 
     /// Parse comprehension generators (for clauses)
@@ -62,6 +57,7 @@ impl Parser<'_> {
 
         // Parse the first generator (required)
         let generator = self.parse_comprehension_for()?;
+
         generators.push(generator);
 
         // Parse additional generators (optional)
@@ -103,6 +99,7 @@ impl Parser<'_> {
 
         // Expect closing delimiter
         self.expect(closing_token)?;
+
         let end = self.current_token().span().end;
 
         // Pop comprehension context
@@ -126,9 +123,9 @@ impl Parser<'_> {
         value: NodeID,
         start: usize,
     ) -> ParseResult<NodeID> {
-        self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, span| {
-            let dict_comp =
-                DictComprehensionExpr::new(key, value, generators, NodeID::new(0, 0), span);
+        self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, _| {
+            let dict_comp = DictComprehensionExpr::new(key, value, generators);
+
             (NodeKind::Expression, AnyNode::DictComprehensionExpr(dict_comp))
         })
     }
@@ -141,8 +138,9 @@ impl Parser<'_> {
         expr: NodeID,
         start: usize,
     ) -> ParseResult<NodeID> {
-        self.parse_comprehension_expr(start, TokenKind::RightParen, |_, generators, span| {
-            let generator = GeneratorExpr::new(expr, generators, NodeID::new(0, 0), span);
+        self.parse_comprehension_expr(start, TokenKind::RightParen, |_, generators, _| {
+            let generator = GeneratorExpr::new(expr, generators);
+
             (NodeKind::Expression, AnyNode::GeneratorExpr(generator))
         })
     }
@@ -155,8 +153,9 @@ impl Parser<'_> {
         expr: NodeID,
         start: usize,
     ) -> ParseResult<NodeID> {
-        self.parse_comprehension_expr(start, TokenKind::RightBracket, |_, generators, span| {
-            let list_comp = ListComprehensionExpr::new(expr, generators, NodeID::new(0, 0), span);
+        self.parse_comprehension_expr(start, TokenKind::RightBracket, |_, generators, _| {
+            let list_comp = ListComprehensionExpr::new(expr, generators);
+
             (NodeKind::Expression, AnyNode::ListComprehensionExpr(list_comp))
         })
     }
@@ -169,8 +168,9 @@ impl Parser<'_> {
         expr: NodeID,
         start: usize,
     ) -> ParseResult<NodeID> {
-        self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, span| {
-            let set_comp = SetComprehensionExpr::new(expr, generators, NodeID::new(0, 0), span);
+        self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, _| {
+            let set_comp = SetComprehensionExpr::new(expr, generators);
+
             (NodeKind::Expression, AnyNode::SetComprehensionExpr(set_comp))
         })
     }

@@ -177,21 +177,30 @@ impl<'ast> TypeCheckerVisitor<'ast> {
     }
 
     /// Infers the type of an attribute access.
-    fn infer_attribute_type(&mut self, attr: &AttributeExpr) -> Result<TypeID, SemanticError> {
+    fn infer_attribute_type(
+        &mut self,
+        attr_id: NodeID,
+        attr: &AttributeExpr,
+    ) -> Result<TypeID, SemanticError> {
         // Infer base type
         let base_type_id = self.infer_expr_type(attr.value)?;
         let base_type = self.type_env.get_type(base_type_id).cloned().unwrap_or(Type::Any);
 
+        let name = self.ast.resolve(attr.name).unwrap_or("<unknown>");
+
         // Look up attribute type (try attribute first, then method)
-        let attr_type =
-            base_type.get_attribute(&attr.name).or_else(|| base_type.get_method(&attr.name));
+        let attr_type = base_type.get_attribute(name).or_else(|| base_type.get_method(name));
 
         // If neither attribute nor method exists and type is not Any, error
         if attr_type.is_none() && !matches!(base_type, Type::Any) {
+            let span = self
+                .ast
+                .get_node(attr_id)
+                .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
             return Err(SemanticError::AttributeError {
                 type_name: format!("{base_type}"),
-                attribute: attr.name.clone(),
-                span: attr.span,
+                attribute: name.to_string(),
+                span,
             });
         }
 
@@ -245,7 +254,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
                         operator: format!("{:?}", binary_op.op),
                         left_type: Box::new(left_type),
                         right_type: Box::new(right_type),
-                        span: binary_op.span,
+                        span: typhon_source::types::Span::new(0, 0),
                     });
                 }
                 Type::Int
@@ -269,14 +278,20 @@ impl<'ast> TypeCheckerVisitor<'ast> {
             let base_type_id = self.infer_expr_type(attr_expr.value)?;
             let base_type = self.type_env.get_type(base_type_id).cloned().unwrap_or(Type::Any);
 
+            let name = self.ast.resolve(attr_expr.name).unwrap_or("<unknown>");
+
             // Check if method exists
-            let method_exists = base_type.get_method(&attr_expr.name).is_some();
+            let method_exists = base_type.get_method(name).is_some();
 
             if !method_exists && !matches!(base_type, Type::Any) {
+                let span = self
+                    .ast
+                    .get_node(call.func)
+                    .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
                 return Err(SemanticError::AttributeError {
                     type_name: format!("{base_type}"),
-                    attribute: attr_expr.name.clone(),
-                    span: attr_expr.span,
+                    attribute: name.to_string(),
+                    span,
                 });
             }
         }
@@ -335,7 +350,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
                 if let Ok(literal) = self.ast.get_as::<LiteralExpr>(expr_id) {
                     self.infer_literal_type(literal)?
                 } else if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(expr_id) {
-                    self.infer_variable_type(var_expr)?
+                    self.infer_variable_type(*var_expr)?
                 } else if let Ok(binary_op) = self.ast.get_as::<BinaryOpExpr>(expr_id) {
                     self.infer_binary_op_type(binary_op)?
                 } else if let Ok(unary_op) = self.ast.get_as::<UnaryOpExpr>(expr_id) {
@@ -343,7 +358,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
                 } else if let Ok(call) = self.ast.get_as::<CallExpr>(expr_id) {
                     self.infer_call_type(call)?
                 } else if let Ok(attr) = self.ast.get_as::<AttributeExpr>(expr_id) {
-                    self.infer_attribute_type(attr)?
+                    self.infer_attribute_type(expr_id, attr)?
                 } else {
                     // Default to Any for unknown expression types
                     self.type_env.add_type(Type::Any)
@@ -414,9 +429,11 @@ impl<'ast> TypeCheckerVisitor<'ast> {
     /// Currently always returns `Ok`. The `Result` type is maintained for future
     /// error reporting of undefined variables.
     #[allow(clippy::unnecessary_wraps)]
-    fn infer_variable_type(&mut self, var_expr: &VariableExpr) -> Result<TypeID, SemanticError> {
+    fn infer_variable_type(&mut self, var_expr: VariableExpr) -> Result<TypeID, SemanticError> {
+        let name = self.ast.resolve(var_expr.name).unwrap_or("<unknown>");
+
         // Look up the variable's symbol in the symbol table
-        if let Some(symbol) = self.symbol_table.lookup_in_scope_chain(&var_expr.name) {
+        if let Some(symbol) = self.symbol_table.lookup_in_scope_chain(name) {
             // Get the symbol's definition node
             let def_node_id = symbol.definition_node;
 

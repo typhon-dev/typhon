@@ -110,19 +110,25 @@ impl<'ast> SemanticValidatorVisitor<'ast> {
 
     /// Validates a break statement.
     fn validate_break(&mut self, node_id: NodeID) {
-        if !self.context.in_loop()
-            && let Ok(break_stmt) = self.ast.get_as::<BreakStmt>(node_id)
-        {
-            self.errors.push(SemanticError::BreakOutsideLoop { span: break_stmt.span });
+        let span = self
+            .ast
+            .get_node(node_id)
+            .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+
+        if !self.context.in_loop() && self.ast.get_as::<BreakStmt>(node_id).is_ok() {
+            self.errors.push(SemanticError::BreakOutsideLoop { span });
         }
     }
 
     /// Validates a continue statement.
     fn validate_continue(&mut self, node_id: NodeID) {
-        if !self.context.in_loop()
-            && let Ok(continue_stmt) = self.ast.get_as::<ContinueStmt>(node_id)
-        {
-            self.errors.push(SemanticError::ContinueOutsideLoop { span: continue_stmt.span });
+        let span = self
+            .ast
+            .get_node(node_id)
+            .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+
+        if !self.context.in_loop() && self.ast.get_as::<ContinueStmt>(node_id).is_ok() {
+            self.errors.push(SemanticError::ContinueOutsideLoop { span });
         }
     }
 
@@ -139,10 +145,13 @@ impl<'ast> SemanticValidatorVisitor<'ast> {
             let all_paths = cfg.all_paths_reach_exit();
 
             if !all_paths {
-                self.errors.push(SemanticError::MissingReturn {
-                    function_name: func.name.clone(),
-                    span: func.span,
-                });
+                let function_name = self.ast.resolve(func.name).unwrap_or("<unknown>").to_string();
+                let span = self
+                    .ast
+                    .get_node(func_id)
+                    .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+
+                self.errors.push(SemanticError::MissingReturn { function_name, span });
             }
         }
 
@@ -161,10 +170,13 @@ impl<'ast> SemanticValidatorVisitor<'ast> {
 
     /// Validates a return statement.
     fn validate_return(&mut self, node_id: NodeID) {
-        if !self.context.in_function()
-            && let Ok(return_stmt) = self.ast.get_as::<ReturnStmt>(node_id)
-        {
-            self.errors.push(SemanticError::ReturnOutsideFunction { span: return_stmt.span });
+        let span = self
+            .ast
+            .get_node(node_id)
+            .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+
+        if !self.context.in_function() && self.ast.get_as::<ReturnStmt>(node_id).is_ok() {
+            self.errors.push(SemanticError::ReturnOutsideFunction { span });
         }
     }
 

@@ -23,26 +23,42 @@ use crate::error::{LoweringError, LoweringResult};
 
 impl LoweringContext<'_, '_> {
     /// Lower an assignment statement
-    fn lower_assignment(&mut self, assign: &AssignmentStmt) -> LoweringResult<()> {
+    fn lower_assignment(
+        &mut self,
+        assign_id: NodeID,
+        assign: &AssignmentStmt,
+    ) -> LoweringResult<()> {
         // Lower RHS first
         let value = self.lower_expr(assign.value)?;
+        let assign_span =
+            self.ast().get_node(assign_id).map_or_else(Span::default, |node| node.span);
 
         // Lower LHS - for now, only support simple variable assignments
         let target_node =
             self.ast().get_node(assign.target).ok_or_else(|| LoweringError::InternalError {
                 message: format!("Target node not found: {}", assign.target),
-                span: assign.span,
+                span: assign_span,
             })?;
 
         match &target_node.data {
             AnyNode::VariableExpr(var) => {
                 // Simple variable assignment: x = value
                 // Check if the variable already has a local, if not, allocate one
-                let local = self.get_local(&var.name).unwrap_or_else(|_| {
+                let target_span = target_node.span;
+                let name = self
+                    .ast()
+                    .resolve(var.name)
+                    .ok_or_else(|| LoweringError::InternalError {
+                        message: format!("Variable name not found: {}", var.name),
+                        span: target_span,
+                    })?
+                    .to_string();
+                let local = self.get_local(&name).unwrap_or_else(|_| {
                     // Allocate a new local for this variable
-                    let ty = self.get_type(var.id);
-                    let new_local = self.new_local(Some(var.name.clone()), ty, true);
-                    self.register_local(var.name.clone(), new_local);
+                    let ty = self.get_type(assign.target);
+                    let new_local = self.new_local(Some(name.clone()), ty, true);
+
+                    self.register_local(name.clone(), new_local);
 
                     new_local
                 });
@@ -53,9 +69,15 @@ impl LoweringContext<'_, '_> {
             }
             AnyNode::AttributeExpr(attr) => {
                 // Attribute assignment: obj.attr = value
+                let target_span = target_node.span;
                 let object = self.lower_expr(attr.value)?;
+                let name =
+                    self.ast().resolve(attr.name).ok_or_else(|| LoweringError::InternalError {
+                        message: "Attribute name not found".to_string(),
+                        span: target_span,
+                    })?;
 
-                self.emit(MIRInstr::SetAttr { object, attr: attr.name.clone(), value });
+                self.emit(MIRInstr::SetAttr { object, attr: name.to_string(), value });
 
                 Ok(())
             }
@@ -68,15 +90,16 @@ impl LoweringContext<'_, '_> {
 
                 Ok(())
             }
-            _ => Err(LoweringError::InvalidAssignmentTarget { span: assign.span }),
+            _ => Err(LoweringError::InvalidAssignmentTarget { span: assign_span }),
         }
     }
 
     /// Lower a break statement
-    fn lower_break(&mut self, stmt: &BreakStmt) -> LoweringResult<()> {
+    fn lower_break(&mut self, stmt_id: NodeID, _stmt: &BreakStmt) -> LoweringResult<()> {
+        let span = self.ast().get_node(stmt_id).map_or_else(Span::default, |node| node.span);
+
         // Get the current loop context
-        let loop_ctx =
-            self.current_loop().map_err(|_| LoweringError::BreakOutsideLoop { span: stmt.span })?;
+        let loop_ctx = self.current_loop().map_err(|_| LoweringError::BreakOutsideLoop { span })?;
 
         // Branch to the break block
         let break_block = loop_ctx.break_block;
@@ -88,15 +111,17 @@ impl LoweringContext<'_, '_> {
     }
 
     /// Lower a continue statement
-    fn lower_continue(&mut self, stmt: &ContinueStmt) -> LoweringResult<()> {
+    fn lower_continue(&mut self, stmt_id: NodeID, _stmt: &ContinueStmt) -> LoweringResult<()> {
+        let span = self.ast().get_node(stmt_id).map_or_else(Span::default, |node| node.span);
+
         // Get the current loop context
-        let loop_ctx = self
-            .current_loop()
-            .map_err(|_| LoweringError::ContinueOutsideLoop { span: stmt.span })?;
+        let loop_ctx =
+            self.current_loop().map_err(|_| LoweringError::ContinueOutsideLoop { span })?;
 
         // Branch to the continue block
         let continue_block = loop_ctx.continue_block;
         let builder = self.current_function()?;
+
         builder.set_terminator(Terminator::Branch(continue_block));
 
         Ok(())
@@ -146,11 +171,13 @@ impl LoweringContext<'_, '_> {
     ///
     /// Currently returns [`LoweringError::UnsupportedNode`] as the required infrastructure
     /// is not yet available.
-    fn lower_for(&self, for_stmt: &ForStmt) -> LoweringResult<()> {
+    fn lower_for(&self, for_id: NodeID, _for_stmt: &ForStmt) -> LoweringResult<()> {
+        let span = self.ast().get_node(for_id).map_or_else(Span::default, |node| node.span);
+
         // TODO: For loops are not yet supported - requires iterator protocol and exception handling
         Err(LoweringError::UnsupportedNode {
             node_kind: "For loop (requires iterator protocol and exception handling)".to_string(),
-            span: for_stmt.span,
+            span,
         })
     }
 
@@ -166,13 +193,16 @@ impl LoweringContext<'_, '_> {
 
         // Emit conditional branch
         let builder = self.current_function()?;
+
         builder.set_terminator(Terminator::CondBranch { condition, then_block, else_block });
 
         // Lower then branch
         builder.switch_to_block(then_block);
+
         for stmt_id in &if_stmt.body {
             self.lower_stmt(*stmt_id)?;
         }
+
         // If not already terminated, branch to continue
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
@@ -181,6 +211,7 @@ impl LoweringContext<'_, '_> {
 
         // Lower elif branches and else branch
         let builder = self.current_function()?;
+
         builder.switch_to_block(else_block);
 
         if !if_stmt.elif_branches.is_empty() {
@@ -189,8 +220,8 @@ impl LoweringContext<'_, '_> {
                 let elif_cond_val = self.lower_expr(*elif_cond)?;
                 let elif_then = self.new_block();
                 let next_elif_or_else = self.new_block();
-
                 let builder = self.current_function()?;
+
                 builder.set_terminator(Terminator::CondBranch {
                     condition: elif_cond_val,
                     then_block: elif_then,
@@ -199,6 +230,7 @@ impl LoweringContext<'_, '_> {
 
                 // Lower elif body
                 builder.switch_to_block(elif_then);
+
                 for stmt_id in elif_body {
                     self.lower_stmt(*stmt_id)?;
                 }
@@ -210,6 +242,7 @@ impl LoweringContext<'_, '_> {
 
                 // Move to next elif or final else
                 let builder = self.current_function()?;
+
                 builder.switch_to_block(next_elif_or_else);
 
                 // If this is the last elif and there's an else, lower it
@@ -231,11 +264,13 @@ impl LoweringContext<'_, '_> {
         // If not already terminated, branch to continue
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
+
             builder.set_terminator(Terminator::Branch(continue_block));
         }
 
         // Continue after if
         let builder = self.current_function()?;
+
         builder.switch_to_block(continue_block);
 
         Ok(())
@@ -245,8 +280,8 @@ impl LoweringContext<'_, '_> {
     fn lower_return(&mut self, ret: &ReturnStmt) -> LoweringResult<()> {
         let value =
             if let Some(val_id) = ret.value { Some(self.lower_expr(val_id)?) } else { None };
-
         let builder = self.current_function()?;
+
         builder.set_terminator(Terminator::Return(value));
 
         Ok(())
@@ -269,11 +304,11 @@ impl LoweringContext<'_, '_> {
         })?;
 
         match &node.data {
-            AnyNode::AssignmentStmt(stmt) => self.lower_assignment(stmt),
-            AnyNode::BreakStmt(stmt) => self.lower_break(stmt),
-            AnyNode::ContinueStmt(stmt) => self.lower_continue(stmt),
+            AnyNode::AssignmentStmt(stmt) => self.lower_assignment(node_id, stmt),
+            AnyNode::BreakStmt(stmt) => self.lower_break(node_id, stmt),
+            AnyNode::ContinueStmt(stmt) => self.lower_continue(node_id, stmt),
             AnyNode::ExpressionStmt(stmt) => self.lower_expression_stmt(stmt),
-            AnyNode::ForStmt(stmt) => self.lower_for(stmt),
+            AnyNode::ForStmt(stmt) => self.lower_for(node_id, stmt),
             // Nested function declaration - handle as a closure
             AnyNode::FunctionDecl(_) => self.lower_nested_function(node_id),
             AnyNode::IfStmt(stmt) => self.lower_if(stmt),
@@ -300,12 +335,15 @@ impl LoweringContext<'_, '_> {
 
         // Branch to header
         let builder = self.current_function()?;
+
         builder.set_terminator(Terminator::Branch(header_block));
 
         // Lower header (condition)
         builder.switch_to_block(header_block);
+
         let condition = self.lower_expr(while_stmt.test)?;
         let builder = self.current_function()?;
+
         builder.set_terminator(Terminator::CondBranch {
             condition,
             then_block: body_block,
@@ -314,9 +352,11 @@ impl LoweringContext<'_, '_> {
 
         // Lower body
         builder.switch_to_block(body_block);
+
         for stmt_id in &while_stmt.body {
             self.lower_stmt(*stmt_id)?;
         }
+
         // If not already terminated (e.g., by break), loop back to header
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
@@ -328,6 +368,7 @@ impl LoweringContext<'_, '_> {
 
         // Continue after loop
         let builder = self.current_function()?;
+
         builder.switch_to_block(exit_block);
 
         Ok(())

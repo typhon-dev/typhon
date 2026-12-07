@@ -124,8 +124,9 @@ impl<'ctx> DeadCodeDetector<'ctx> {
         // Check if this is a variable use
         if node.kind == NodeKind::Expression
             && let Ok(var_expr) = ast.get_as::<VariableExpr>(node_id)
+            && let Some(name) = ast.resolve(var_expr.name)
         {
-            let _ = uses.insert(var_expr.name.clone());
+            let _ = uses.insert(name.to_string());
         }
 
         // Recursively check children
@@ -145,8 +146,9 @@ impl<'ctx> DeadCodeDetector<'ctx> {
         // Check if this is a variable declaration
         if node.kind == NodeKind::Declaration
             && let Ok(var_decl) = ast.get_as::<VariableDecl>(node_id)
+            && let Some(name) = ast.resolve(var_decl.name)
         {
-            let _ = declarations.insert(var_decl.name.clone(), var_decl.span);
+            let _ = declarations.insert(name.to_string(), node.span);
         }
 
         // Recursively check children

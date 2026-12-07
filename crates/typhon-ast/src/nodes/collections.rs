@@ -5,8 +5,6 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
 use super::{ASTNode, NodeID, NodeKind};
 
 // ============================================================================
@@ -22,29 +20,29 @@ pub struct ComprehensionFor {
     pub iter: NodeID,
     /// The condition expressions (e.g. `z` in `for x in y if z`)
     pub ifs: Vec<NodeID>,
-    /// The span of this for clause
-    pub span: Span,
 }
 
 impl ComprehensionFor {
     /// Creates a new for clause for a comprehension
     #[must_use]
-    pub const fn new(target: NodeID, iter: NodeID, ifs: Vec<NodeID>, span: Span) -> Self {
-        Self { target, iter, ifs, span }
+    pub const fn new(target: NodeID, iter: NodeID, ifs: Vec<NodeID>) -> Self {
+        Self { target, iter, ifs }
     }
 
     /// Returns a list of children nodes
     #[must_use]
     pub fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.target, self.iter];
+
         children.extend_from_slice(&self.ifs);
+
         children
     }
 }
 
 impl fmt::Display for ComprehensionFor {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "for _ in _ with {} conditions", self.ifs.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "for _ in _ with {} conditions", self.ifs.len())
     }
 }
 
@@ -66,35 +64,16 @@ pub trait Comprehension: ASTNode {
 pub struct DictExpr {
     /// The dictionary entries (key-value pairs)
     pub entries: Vec<(NodeID, NodeID)>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl DictExpr {
     /// Creates a new dictionary expression
     #[must_use]
-    pub const fn new(entries: Vec<(NodeID, NodeID)>, id: NodeID, span: Span) -> Self {
-        Self { entries, id, parent: None, span }
-    }
+    pub const fn new(entries: Vec<(NodeID, NodeID)>) -> Self { Self { entries } }
 }
 
 impl ASTNode for DictExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::with_capacity(self.entries.len() * 2);
@@ -109,8 +88,8 @@ impl ASTNode for DictExpr {
 impl_visitable!(DictExpr, visit_dict_expr);
 
 impl fmt::Display for DictExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Dict(entries: {})", self.entries.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Dict(entries: {})", self.entries.len())
     }
 }
 
@@ -128,41 +107,18 @@ pub struct DictComprehensionExpr {
     pub value: NodeID,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl DictComprehensionExpr {
     /// Creates a new dictionary comprehension expression
     #[must_use]
-    pub const fn new(
-        key: NodeID,
-        value: NodeID,
-        generators: Vec<ComprehensionFor>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { key, value, generators, id, parent: None, span }
+    pub const fn new(key: NodeID, value: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+        Self { key, value, generators }
     }
 }
 
 impl ASTNode for DictComprehensionExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.key, self.value];
@@ -182,8 +138,8 @@ impl Comprehension for DictComprehensionExpr {
 impl_visitable!(DictComprehensionExpr, visit_dict_comprehension_expr);
 
 impl fmt::Display for DictComprehensionExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "DictComprehension(generators: {})", self.generators.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "DictComprehension(generators: {})", self.generators.len())
     }
 }
 
@@ -199,40 +155,18 @@ pub struct GeneratorExpr {
     pub element: NodeID,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl GeneratorExpr {
     /// Creates a new generator expression
     #[must_use]
-    pub const fn new(
-        element: NodeID,
-        generators: Vec<ComprehensionFor>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { element, generators, id, parent: None, span }
+    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+        Self { element, generators }
     }
 }
 
 impl ASTNode for GeneratorExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -252,8 +186,8 @@ impl Comprehension for GeneratorExpr {
 impl_visitable!(GeneratorExpr, visit_generator_expr);
 
 impl fmt::Display for GeneratorExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Generator(generators: {})", self.generators.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Generator(generators: {})", self.generators.len())
     }
 }
 
@@ -266,35 +200,16 @@ impl fmt::Display for GeneratorExpr {
 pub struct ListExpr {
     /// The elements of the list
     pub elements: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ListExpr {
     /// Creates a new list expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { elements, id, parent: None, span }
-    }
+    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
 }
 
 impl ASTNode for ListExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.elements.clone() }
 }
@@ -302,8 +217,8 @@ impl ASTNode for ListExpr {
 impl_visitable!(ListExpr, visit_list_expr);
 
 impl fmt::Display for ListExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "List(elements: {})", self.elements.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "List(elements: {})", self.elements.len())
     }
 }
 
@@ -319,40 +234,18 @@ pub struct ListComprehensionExpr {
     pub element: NodeID,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ListComprehensionExpr {
     /// Creates a new list comprehension expression
     #[must_use]
-    pub const fn new(
-        element: NodeID,
-        generators: Vec<ComprehensionFor>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { element, generators, id, parent: None, span }
+    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+        Self { element, generators }
     }
 }
 
 impl ASTNode for ListComprehensionExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -372,8 +265,8 @@ impl Comprehension for ListComprehensionExpr {
 impl_visitable!(ListComprehensionExpr, visit_list_comprehension_expr);
 
 impl fmt::Display for ListComprehensionExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ListComprehension(generators: {})", self.generators.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ListComprehension(generators: {})", self.generators.len())
     }
 }
 
@@ -386,35 +279,16 @@ impl fmt::Display for ListComprehensionExpr {
 pub struct SetExpr {
     /// The elements of the set
     pub elements: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl SetExpr {
     /// Creates a new set expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { elements, id, parent: None, span }
-    }
+    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
 }
 
 impl ASTNode for SetExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.elements.clone() }
 }
@@ -422,8 +296,8 @@ impl ASTNode for SetExpr {
 impl_visitable!(SetExpr, visit_set_expr);
 
 impl fmt::Display for SetExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Set(elements: {})", self.elements.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Set(elements: {})", self.elements.len())
     }
 }
 
@@ -439,40 +313,18 @@ pub struct SetComprehensionExpr {
     pub element: NodeID,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl SetComprehensionExpr {
     /// Creates a new set comprehension expression
     #[must_use]
-    pub const fn new(
-        element: NodeID,
-        generators: Vec<ComprehensionFor>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { element, generators, id, parent: None, span }
+    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+        Self { element, generators }
     }
 }
 
 impl ASTNode for SetComprehensionExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = vec![self.element];
@@ -492,8 +344,8 @@ impl Comprehension for SetComprehensionExpr {
 impl_visitable!(SetComprehensionExpr, visit_set_comprehension_expr);
 
 impl fmt::Display for SetComprehensionExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SetComprehension(generators: {})", self.generators.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "SetComprehension(generators: {})", self.generators.len())
     }
 }
 
@@ -506,35 +358,16 @@ impl fmt::Display for SetComprehensionExpr {
 pub struct TupleExpr {
     /// The elements of the tuple
     pub elements: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl TupleExpr {
     /// Creates a new tuple expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { elements, id, parent: None, span }
-    }
+    pub const fn new(elements: Vec<NodeID>) -> Self { Self { elements } }
 }
 
 impl ASTNode for TupleExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.elements.clone() }
 }
@@ -542,7 +375,7 @@ impl ASTNode for TupleExpr {
 impl_visitable!(TupleExpr, visit_tuple_expr);
 
 impl fmt::Display for TupleExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Tuple(elements: {})", self.elements.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Tuple(elements: {})", self.elements.len())
     }
 }

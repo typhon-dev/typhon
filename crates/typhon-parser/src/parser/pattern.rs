@@ -47,7 +47,7 @@ impl Parse for MatchCase {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let case_stmt = Self::new(pattern, guard, body.clone(), NodeID::placeholder(), span);
+        let case_stmt = Self::new(pattern, guard, body.clone());
         let node_id = parser.ast.alloc_node(NodeKind::Pattern, AnyNode::MatchCase(case_stmt), span);
 
         parser.set_parent(pattern, node_id);
@@ -70,7 +70,7 @@ impl Parse for LiteralPattern {
         let value = parser.parse_expression()?;
         let end_pos = parser.get_node_span(value)?.end;
         let span = Span::new(start_pos, end_pos);
-        let literal_pattern = Self::new(value, NodeID::placeholder(), span);
+        let literal_pattern = Self::new(value);
         let node_id = parser.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::LiteralPattern(literal_pattern),
@@ -89,7 +89,7 @@ impl Parse for IdentifierPattern {
         let name = parser.parse_identifier()?;
         let end_pos = parser.get_node_span(name)?.end;
         let span = Span::new(start_pos, end_pos);
-        let identifier_pattern = Self::new(name, NodeID::placeholder(), span);
+        let identifier_pattern = Self::new(name);
         let node_id = parser.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::IdentifierPattern(identifier_pattern),
@@ -107,7 +107,7 @@ impl Parse for WildcardPattern {
         let token = parser.current_token().clone();
         let span = parser.token_to_span(&token);
         parser.skip();
-        let wildcard_pattern = Self::new(NodeID::placeholder(), span);
+        let wildcard_pattern = Self::new();
         let node_id = parser.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::WildcardPattern(wildcard_pattern),
@@ -180,7 +180,7 @@ impl Parse for SequencePattern {
 
         let end_pos = parser.current_token().span().end;
         let span = Span::new(start_pos, end_pos);
-        let sequence_pattern = Self::new(patterns.clone(), starred, NodeID::placeholder(), span);
+        let sequence_pattern = Self::new(patterns.clone(), starred);
         let node_id = parser.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::SequencePattern(sequence_pattern),
@@ -245,7 +245,7 @@ impl Parse for MappingPattern {
         parser.expect(TokenKind::RightBrace)?;
         let end_pos = parser.current_token().span().end;
         let span = Span::new(start_pos, end_pos);
-        let mapping_pattern = Self::new(items.clone(), starred, NodeID::placeholder(), span);
+        let mapping_pattern = Self::new(items.clone(), starred);
         let node_id = parser.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::MappingPattern(mapping_pattern),
@@ -269,6 +269,7 @@ impl Parse for ClassPattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let start_pos = parser.current_token().span.start;
         let class_name = parser.parse_identifier()?;
+
         parser.expect(TokenKind::LeftParen)?;
 
         let mut patterns = Vec::new();
@@ -283,8 +284,8 @@ impl Parse for ClassPattern {
                     seen_keyword = true;
                     let name_token = parser.current_token();
                     let name_span = parser.token_to_span(name_token);
-                    let name_str = name_token.lexeme.to_string();
-                    let variable = VariableExpr::new(name_str, NodeID::placeholder(), name_span);
+                    let name_str = parser.ast.intern(name_token.lexeme);
+                    let variable = VariableExpr::new(name_str);
                     let name_node_id = parser.ast.alloc_node(
                         NodeKind::Expression,
                         AnyNode::VariableExpr(variable),
@@ -293,7 +294,9 @@ impl Parse for ClassPattern {
 
                     parser.skip();
                     parser.skip();
+
                     let pattern = parser.parse_pattern()?;
+
                     keywords.push(ClassPatternKeyword::new(name_node_id, pattern));
                 } else if !seen_keyword {
                     patterns.push(parser.parse_pattern()?);
@@ -323,8 +326,7 @@ impl Parse for ClassPattern {
         parser.expect(TokenKind::RightParen)?;
         let end_pos = parser.current_token().span().end;
         let span = Span::new(start_pos, end_pos);
-        let class_pattern =
-            Self::new(class_name, patterns.clone(), keywords.clone(), NodeID::placeholder(), span);
+        let class_pattern = Self::new(class_name, patterns.clone(), keywords.clone());
         let node_id =
             parser.ast.alloc_node(NodeKind::Pattern, AnyNode::ClassPattern(class_pattern), span);
 
@@ -380,7 +382,7 @@ impl Parse for MatchStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let match_stmt = Self::new(subject, cases.clone(), NodeID::placeholder(), span);
+        let match_stmt = Self::new(subject, cases.clone());
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::MatchStmt(match_stmt), span);
 
@@ -405,7 +407,7 @@ impl Parser<'_> {
             let name = self.parse_identifier()?;
             let end_pos = self.get_node_span(name)?.end;
             let span = Span::new(start_pos, end_pos);
-            let as_pattern = AsPattern::new(pattern, name, NodeID::placeholder(), span);
+            let as_pattern = AsPattern::new(pattern, name);
             let node_id =
                 self.ast.alloc_node(NodeKind::Pattern, AnyNode::AsPattern(as_pattern), span);
 

@@ -4,50 +4,30 @@
 
 use std::fmt;
 
-use typhon_source::types::Span;
-
 use super::{ASTNode, NodeID, NodeKind};
+use crate::symbols::{Interner, SymbolID};
 
 // ============================================================================
 // Function Call Arguments
 // ============================================================================
 
 /// Represents a function call argument in the AST (e.g. `name=value`).
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct ArgumentExpr {
-    /// The argument name (if keyword argument)
-    pub name: String,
+    /// The ID of the interned argument name (if keyword argument)
+    pub name: SymbolID,
     /// The argument value
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl ArgumentExpr {
     /// Creates a new function call argument
     #[must_use]
-    pub const fn new(name: String, value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { name, value, id, parent: None, span }
-    }
+    pub const fn new(name: SymbolID, value: NodeID) -> Self { Self { name, value } }
 }
 
 impl ASTNode for ArgumentExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -55,8 +35,8 @@ impl ASTNode for ArgumentExpr {
 impl_visitable!(ArgumentExpr, visit_argument_expr);
 
 impl fmt::Display for ArgumentExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Argument({})", self.name)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Argument({})", self.name)
     }
 }
 
@@ -71,35 +51,16 @@ pub struct AssignmentExpr {
     pub target: NodeID,
     /// The value being assigned
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AssignmentExpr {
     /// Creates a new assignment expression
     #[must_use]
-    pub const fn new(target: NodeID, value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { target, value, id, parent: None, span }
-    }
+    pub const fn new(target: NodeID, value: NodeID) -> Self { Self { target, value } }
 }
 
 impl ASTNode for AssignmentExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.target, self.value] }
 }
@@ -107,7 +68,9 @@ impl ASTNode for AssignmentExpr {
 impl_visitable!(AssignmentExpr, visit_assignment_expr);
 
 impl fmt::Display for AssignmentExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Assignment") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Assignment")
+    }
 }
 
 // ============================================================================
@@ -115,41 +78,22 @@ impl fmt::Display for AssignmentExpr {
 // ============================================================================
 
 /// Represents an attribute access in the AST (e.g. `obj.attr`).
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct AttributeExpr {
     /// The object being accessed
     pub value: NodeID,
-    /// The attribute name
-    pub name: String,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
+    /// The ID of the interned attribute name
+    pub name: SymbolID,
 }
 
 impl AttributeExpr {
     /// Creates a new attribute access
     #[must_use]
-    pub const fn new(value: NodeID, name: String, id: NodeID, span: Span) -> Self {
-        Self { value, name, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID, name: SymbolID) -> Self { Self { value, name } }
 }
 
 impl ASTNode for AttributeExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -157,8 +101,8 @@ impl ASTNode for AttributeExpr {
 impl_visitable!(AttributeExpr, visit_attribute_expr);
 
 impl fmt::Display for AttributeExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Attribute({})", self.name)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Attribute({})", self.name)
     }
 }
 
@@ -171,35 +115,16 @@ impl fmt::Display for AttributeExpr {
 pub struct AwaitExpr {
     /// The expression being awaited
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl AwaitExpr {
     /// Creates a new await expression
     #[must_use]
-    pub const fn new(value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { value, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID) -> Self { Self { value } }
 }
 
 impl ASTNode for AwaitExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -207,7 +132,7 @@ impl ASTNode for AwaitExpr {
 impl_visitable!(AwaitExpr, visit_await_expr);
 
 impl fmt::Display for AwaitExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Await") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result { write!(formatter, "Await") }
 }
 
 // ============================================================================
@@ -223,12 +148,6 @@ pub struct BinaryOpExpr {
     pub left: NodeID,
     /// The right operand (expression)
     pub right: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 /// Represents the type of binary operation.
@@ -273,30 +192,13 @@ pub enum BinaryOpKind {
 impl BinaryOpExpr {
     /// Creates a new binary operation
     #[must_use]
-    pub const fn new(
-        op: BinaryOpKind,
-        left: NodeID,
-        right: NodeID,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { op, left, right, id, parent: None, span }
+    pub const fn new(op: BinaryOpKind, left: NodeID, right: NodeID) -> Self {
+        Self { op, left, right }
     }
 }
 
 impl ASTNode for BinaryOpExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.left, self.right] }
 }
@@ -304,7 +206,9 @@ impl ASTNode for BinaryOpExpr {
 impl_visitable!(BinaryOpExpr, visit_binary_op_expr);
 
 impl fmt::Display for BinaryOpExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Binary({:?})", self.op) }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Binary({:?})", self.op)
+    }
 }
 
 // ============================================================================
@@ -320,41 +224,18 @@ pub struct CallExpr {
     pub args: Vec<NodeID>,
     /// The keyword arguments passed to the function
     pub keywords: Vec<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl CallExpr {
     /// Creates a new function call
     #[must_use]
-    pub const fn new(
-        func: NodeID,
-        args: Vec<NodeID>,
-        keywords: Vec<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { func, args, keywords, id, parent: None, span }
+    pub const fn new(func: NodeID, args: Vec<NodeID>, keywords: Vec<NodeID>) -> Self {
+        Self { func, args, keywords }
     }
 }
 
 impl ASTNode for CallExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::with_capacity(1 + self.args.len() + self.keywords.len());
@@ -368,8 +249,8 @@ impl ASTNode for CallExpr {
 impl_visitable!(CallExpr, visit_call_expr);
 
 impl fmt::Display for CallExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Call(args: {}, keywords: {})", self.args.len(), self.keywords.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Call(args: {}, keywords: {})", self.args.len(), self.keywords.len())
     }
 }
 
@@ -394,35 +275,16 @@ pub struct FmtStringExpr {
     pub parts: Vec<FmtStringPart>,
     /// Whether this is a raw f-string (rf-string or fr-string)
     pub is_raw: bool,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl FmtStringExpr {
     /// Creates a new formatted string expression
     #[must_use]
-    pub const fn new(parts: Vec<FmtStringPart>, is_raw: bool, id: NodeID, span: Span) -> Self {
-        Self { parts, is_raw, id, parent: None, span }
-    }
+    pub const fn new(parts: Vec<FmtStringPart>, is_raw: bool) -> Self { Self { parts, is_raw } }
 }
 
 impl ASTNode for FmtStringExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -440,9 +302,9 @@ impl ASTNode for FmtStringExpr {
 impl_visitable!(FmtStringExpr, visit_fmt_string_expr);
 
 impl fmt::Display for FmtStringExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let prefix = if self.is_raw { "rf" } else { "f" };
-        write!(f, "{prefix}\"...\"")
+        write!(formatter, "{prefix}\"...\"")
     }
 }
 
@@ -458,35 +320,16 @@ impl fmt::Display for FmtStringExpr {
 pub struct GroupingExpr {
     /// The expression inside the parentheses
     pub expression: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl GroupingExpr {
     /// Creates a new grouping expression
     #[must_use]
-    pub const fn new(expression: NodeID, id: NodeID, span: Span) -> Self {
-        Self { expression, id, parent: None, span }
-    }
+    pub const fn new(expression: NodeID) -> Self { Self { expression } }
 }
 
 impl ASTNode for GroupingExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.expression] }
 }
@@ -494,7 +337,9 @@ impl ASTNode for GroupingExpr {
 impl_visitable!(GroupingExpr, visit_grouping_expr);
 
 impl fmt::Display for GroupingExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Grouping") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Grouping")
+    }
 }
 
 // ============================================================================
@@ -508,35 +353,16 @@ pub struct LambdaExpr {
     pub parameters: Vec<NodeID>,
     /// The body expression of the lambda
     pub body: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl LambdaExpr {
     /// Creates a new lambda expression
     #[must_use]
-    pub const fn new(parameters: Vec<NodeID>, body: NodeID, id: NodeID, span: Span) -> Self {
-        Self { parameters, body, id, parent: None, span }
-    }
+    pub const fn new(parameters: Vec<NodeID>, body: NodeID) -> Self { Self { parameters, body } }
 }
 
 impl ASTNode for LambdaExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = self.parameters.clone();
@@ -548,8 +374,8 @@ impl ASTNode for LambdaExpr {
 impl_visitable!(LambdaExpr, visit_lambda_expr);
 
 impl fmt::Display for LambdaExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Lambda(params: {})", self.parameters.len())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Lambda(params: {})", self.parameters.len())
     }
 }
 
@@ -572,8 +398,8 @@ pub enum LiteralValue {
     Int(i64),
     /// None literal
     None,
-    /// String literal
-    String(String),
+    /// Interned string literal
+    String(SymbolID),
 }
 
 /// Represents a literal value in the AST (e.g. `42`, `"hello"`, `True`).
@@ -581,37 +407,18 @@ pub enum LiteralValue {
 pub struct LiteralExpr {
     /// The literal kind
     pub kind: LiteralValue,
-    /// The raw value as a string
-    pub raw_value: String,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
+    /// The ID of the interned raw literal text
+    pub raw_value: SymbolID,
 }
 
 impl LiteralExpr {
     /// Creates a new literal
     #[must_use]
-    pub const fn new(kind: LiteralValue, raw_value: String, id: NodeID, span: Span) -> Self {
-        Self { kind, raw_value, id, parent: None, span }
-    }
+    pub const fn new(kind: LiteralValue, raw_value: SymbolID) -> Self { Self { kind, raw_value } }
 }
 
 impl ASTNode for LiteralExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     // Literals have no children
     fn children(&self) -> Vec<NodeID> { vec![] }
@@ -620,15 +427,15 @@ impl ASTNode for LiteralExpr {
 impl_visitable!(LiteralExpr, visit_literal_expr);
 
 impl fmt::Display for LiteralExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.kind {
-            LiteralValue::Bytes(val) => write!(f, "{val:?}"),
-            LiteralValue::Int(val) => write!(f, "{val}"),
-            LiteralValue::Float(val) => write!(f, "{val}"),
-            LiteralValue::String(val) => write!(f, "{val:?}"),
-            LiteralValue::Bool(val) => write!(f, "{val}"),
-            LiteralValue::None => write!(f, "None"),
-            LiteralValue::Ellipsis => write!(f, "..."),
+            LiteralValue::Bytes(val) => write!(formatter, "{val:?}"),
+            LiteralValue::Int(val) => write!(formatter, "{val}"),
+            LiteralValue::Float(val) => write!(formatter, "{val}"),
+            LiteralValue::String(val) => write!(formatter, "{val:?}"),
+            LiteralValue::Bool(val) => write!(formatter, "{val}"),
+            LiteralValue::None => write!(formatter, "None"),
+            LiteralValue::Ellipsis => write!(formatter, "..."),
         }
     }
 }
@@ -664,42 +471,19 @@ pub struct SliceExpr {
     pub stop: Option<NodeID>,
     /// The step value (optional)
     pub step: Option<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl SliceExpr {
     /// Creates a new slice expression
     #[must_use]
     #[allow(clippy::similar_names)]
-    pub const fn new(
-        start: Option<NodeID>,
-        stop: Option<NodeID>,
-        step: Option<NodeID>,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { start, stop, step, id, parent: None, span }
+    pub const fn new(start: Option<NodeID>, stop: Option<NodeID>, step: Option<NodeID>) -> Self {
+        Self { start, stop, step }
     }
 }
 
 impl ASTNode for SliceExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -719,9 +503,9 @@ impl ASTNode for SliceExpr {
 impl_visitable!(SliceExpr, visit_slice_expr);
 
 impl fmt::Display for SliceExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f,
+            formatter,
             "Slice({}:{}:{})",
             if self.start.is_some() { "start" } else { "" },
             if self.stop.is_some() { "stop" } else { "" },
@@ -744,35 +528,16 @@ impl fmt::Display for SliceExpr {
 pub struct StarredExpr {
     /// The expression being starred
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl StarredExpr {
     /// Creates a new starred expression
     #[must_use]
-    pub const fn new(value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { value, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID) -> Self { Self { value } }
 }
 
 impl ASTNode for StarredExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -780,7 +545,9 @@ impl ASTNode for StarredExpr {
 impl_visitable!(StarredExpr, visit_starred_expr);
 
 impl fmt::Display for StarredExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Starred") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Starred")
+    }
 }
 
 // ============================================================================
@@ -794,35 +561,16 @@ pub struct SubscriptionExpr {
     pub value: NodeID,
     /// The index/slice expression
     pub index: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl SubscriptionExpr {
     /// Creates a new subscription operation
     #[must_use]
-    pub const fn new(value: NodeID, index: NodeID, id: NodeID, span: Span) -> Self {
-        Self { value, index, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID, index: NodeID) -> Self { Self { value, index } }
 }
 
 impl ASTNode for SubscriptionExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value, self.index] }
 }
@@ -830,7 +578,9 @@ impl ASTNode for SubscriptionExpr {
 impl_visitable!(SubscriptionExpr, visit_subscription_expr);
 
 impl fmt::Display for SubscriptionExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Subscription") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Subscription")
+    }
 }
 
 // ============================================================================
@@ -854,35 +604,16 @@ pub enum TemplateStringPart {
 pub struct TemplateStringExpr {
     /// The parts that make up the template string
     pub parts: Vec<TemplateStringPart>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl TemplateStringExpr {
     /// Creates a new template string
     #[must_use]
-    pub const fn new(parts: Vec<TemplateStringPart>, id: NodeID, span: Span) -> Self {
-        Self { parts, id, parent: None, span }
-    }
+    pub const fn new(parts: Vec<TemplateStringPart>) -> Self { Self { parts } }
 }
 
 impl ASTNode for TemplateStringExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = Vec::new();
@@ -900,7 +631,7 @@ impl ASTNode for TemplateStringExpr {
 impl_visitable!(TemplateStringExpr, visit_template_string_expr);
 
 impl fmt::Display for TemplateStringExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "`...`") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result { write!(formatter, "`...`") }
 }
 
 // ============================================================================
@@ -919,42 +650,19 @@ pub struct TernaryExpr {
     pub condition: NodeID,
     /// The alternative value expression to be returned if the condition is false
     pub else_value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl TernaryExpr {
     /// Creates a new ternary conditional expression.
     #[must_use]
-    pub const fn new(
-        value: NodeID,
-        condition: NodeID,
-        else_value: NodeID,
-        id: NodeID,
-        span: Span,
-    ) -> Self {
-        Self { value, condition, else_value, id, parent: None, span }
+    pub const fn new(value: NodeID, condition: NodeID, else_value: NodeID) -> Self {
+        Self { value, condition, else_value }
     }
 }
 
 impl ASTNode for TernaryExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     // Ternary is categorized as a BinaryExpression like Conditional
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value, self.condition, self.else_value] }
 }
@@ -962,7 +670,9 @@ impl ASTNode for TernaryExpr {
 impl_visitable!(TernaryExpr, visit_ternary_expr);
 
 impl fmt::Display for TernaryExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Ternary(value-if-else)") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Ternary(value-if-else)")
+    }
 }
 
 // ============================================================================
@@ -976,12 +686,6 @@ pub struct UnaryOpExpr {
     pub op: UnaryOpKind,
     /// The operand (expression)
     pub operand: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 /// Represents the type of unary operation.
@@ -996,24 +700,11 @@ pub enum UnaryOpKind {
 impl UnaryOpExpr {
     /// Creates a new unary operation
     #[must_use]
-    pub const fn new(op: UnaryOpKind, operand: NodeID, id: NodeID, span: Span) -> Self {
-        Self { op, operand, id, parent: None, span }
-    }
+    pub const fn new(op: UnaryOpKind, operand: NodeID) -> Self { Self { op, operand } }
 }
 
 impl ASTNode for UnaryOpExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.operand] }
 }
@@ -1021,7 +712,9 @@ impl ASTNode for UnaryOpExpr {
 impl_visitable!(UnaryOpExpr, visit_unary_op_expr);
 
 impl fmt::Display for UnaryOpExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Unary({:?})", self.op) }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Unary({:?})", self.op)
+    }
 }
 
 // ============================================================================
@@ -1033,68 +726,67 @@ impl fmt::Display for UnaryOpExpr {
 /// Represents a reference to a variable in an expression context.
 /// This is kept separate from `BasicIdent` because it has a different `NodeKind`
 /// (`Expression` instead of `Identifier`) to distinguish usage context.
-#[derive(Debug, Clone)]
+#[derive(Copy, Debug, Clone)]
 pub struct VariableExpr {
-    /// The variable name
-    pub name: String,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
+    /// The ID of the interned variable name
+    pub name: SymbolID,
 }
 
 impl VariableExpr {
     /// Creates a new variable reference
     #[must_use]
-    pub const fn new(name: String, id: NodeID, span: Span) -> Self {
-        Self { name, id, parent: None, span }
+    pub const fn new(name: SymbolID) -> Self { Self { name } }
+
+    /// Returns true if this is a private variable (starts with single underscore).
+    #[must_use]
+    pub fn is_private_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_private_name)
     }
 
-    /// Returns true if this is a private variable (starts with single underscore)
+    /// Returns true if this is a constant variable (all uppercase with optional underscores).
     #[must_use]
-    pub fn is_private(&self) -> bool { self.name.starts_with('_') && !self.name.starts_with("__") }
-
-    /// Returns true if this is a constant variable (all uppercase with optional underscores)
-    #[must_use]
-    pub fn is_const(&self) -> bool {
-        !self.name.is_empty()
-            && self.name.chars().all(|c| c.is_uppercase() || c == '_' || c.is_numeric())
-            && self.name.chars().any(char::is_alphabetic)
+    pub fn is_const_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_const_name)
     }
 
-    /// Returns true if this is a mangled variable (starts with `__` but doesn't end with `__`)
+    /// Returns true if this is a mangled variable (starts with `__` but doesn't end with `__`).
     #[must_use]
-    pub fn is_mangled(&self) -> bool { self.name.starts_with("__") && !self.name.ends_with("__") }
+    pub fn is_mangled_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_mangled_name)
+    }
 
-    /// Returns true if this is a dunder/magic method reference (starts and ends with `__`)
+    /// Returns true if this is a dunder/magic method reference (starts and ends with `__`).
     #[must_use]
-    pub fn is_dunder(&self) -> bool {
-        self.name.starts_with("__") && self.name.ends_with("__") && self.name.len() > 4
+    pub fn is_dunder_with(&self, interner: &Interner) -> bool {
+        interner.get(self.name).is_some_and(is_dunder_name)
     }
 }
 
 impl ASTNode for VariableExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 }
 
 impl_visitable!(VariableExpr, visit_variable_expr);
 
 impl fmt::Display for VariableExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{}", self.name) }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.name)
+    }
 }
+
+fn is_const_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().all(|c| c.is_uppercase() || c == '_' || c.is_numeric())
+        && name.chars().any(char::is_alphabetic)
+}
+
+fn is_dunder_name(name: &str) -> bool {
+    name.starts_with("__") && name.ends_with("__") && name.len() > 4
+}
+
+fn is_mangled_name(name: &str) -> bool { name.starts_with("__") && !name.ends_with("__") }
+
+fn is_private_name(name: &str) -> bool { name.starts_with('_') && !name.starts_with("__") }
 
 // ============================================================================
 // Yield Expressions
@@ -1108,35 +800,16 @@ impl fmt::Display for VariableExpr {
 pub struct YieldExpr {
     /// The value being yielded (optional - can be None for bare `yield`)
     pub value: Option<NodeID>,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl YieldExpr {
     /// Creates a new yield expression
     #[must_use]
-    pub const fn new(value: Option<NodeID>, id: NodeID, span: Span) -> Self {
-        Self { value, id, parent: None, span }
-    }
+    pub const fn new(value: Option<NodeID>) -> Self { Self { value } }
 }
 
 impl ASTNode for YieldExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { self.value.map_or_else(Vec::new, |v| vec![v]) }
 }
@@ -1144,7 +817,7 @@ impl ASTNode for YieldExpr {
 impl_visitable!(YieldExpr, visit_yield_expr);
 
 impl fmt::Display for YieldExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "Yield") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result { write!(formatter, "Yield") }
 }
 
 // ============================================================================
@@ -1159,35 +832,16 @@ impl fmt::Display for YieldExpr {
 pub struct YieldFromExpr {
     /// The iterable being yielded from
     pub value: NodeID,
-    /// The ID of this node in the AST arena
-    pub id: NodeID,
-    /// The ID of the parent node in the AST arena (if any)
-    pub parent: Option<NodeID>,
-    /// The span of this node in the source code
-    pub span: Span,
 }
 
 impl YieldFromExpr {
     /// Creates a new yield from expression
     #[must_use]
-    pub const fn new(value: NodeID, id: NodeID, span: Span) -> Self {
-        Self { value, id, parent: None, span }
-    }
+    pub const fn new(value: NodeID) -> Self { Self { value } }
 }
 
 impl ASTNode for YieldFromExpr {
-    fn id(&self) -> NodeID { self.id }
-
-    fn parent(&self) -> Option<NodeID> { self.parent }
-
-    fn with_parent(mut self, parent: NodeID) -> Self {
-        self.parent = Some(parent);
-        self
-    }
-
     fn kind(&self) -> NodeKind { NodeKind::Expression }
-
-    fn span(&self) -> Span { self.span }
 
     fn children(&self) -> Vec<NodeID> { vec![self.value] }
 }
@@ -1195,5 +849,7 @@ impl ASTNode for YieldFromExpr {
 impl_visitable!(YieldFromExpr, visit_yield_from_expr);
 
 impl fmt::Display for YieldFromExpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "YieldFrom") }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "YieldFrom")
+    }
 }

@@ -79,7 +79,7 @@ impl Parser<'_> {
     /// - Commas are missing between base classes
     /// - The closing parenthesis `)` is missing
     fn parse_base_classes(&mut self) -> ParseResult<Vec<NodeID>> {
-        let mut bases = Vec::new();
+        let mut bases = vec![];
 
         // Empty base class list
         if self.check(TokenKind::RightParen) {
@@ -361,7 +361,7 @@ impl Parser<'_> {
     /// - Default value expressions are invalid
     /// - The parameter list structure is malformed
     fn parse_parameter_list(&mut self) -> ParseResult<Vec<NodeID>> {
-        let mut parameters = Vec::new();
+        let mut parameters = vec![];
 
         // Skip any leading newlines (implicit line continuation in parentheses)
         self.skip_newlines();
@@ -499,7 +499,8 @@ impl Parser<'_> {
             let span = Span::new(start_pos, end_pos);
 
             // Create the parameter node
-            let mut param = ParameterIdent::new(name, NodeID::placeholder(), span);
+            let name = self.ast.intern(name);
+            let mut param = ParameterIdent::new(name);
 
             if let Some(typ) = type_annotation {
                 param = param.with_type(typ);
@@ -628,8 +629,8 @@ impl Parser<'_> {
         };
         let span = Span::new(double_star.span().start, end_pos);
 
-        let mut param =
-            ParameterIdent::new(ident.lexeme().to_string(), NodeID::placeholder(), span);
+        let name = self.ast.intern(ident.lexeme());
+        let mut param = ParameterIdent::new(name);
         if let Some(typ) = type_annotation {
             param = param.with_type(typ);
         }
@@ -729,9 +730,9 @@ impl Parser<'_> {
             None => self.current_token().span.start,
         };
         let span = Span::new(star.span().start, end_pos);
+        let name = self.ast.intern(ident.lexeme());
+        let mut param = ParameterIdent::new(name);
 
-        let mut param =
-            ParameterIdent::new(ident.lexeme().to_string(), NodeID::placeholder(), span);
         if let Some(typ) = type_annotation {
             param = param.with_type(typ);
         }
@@ -764,7 +765,7 @@ impl Parse for ClassDecl {
 
         // Parse the class name (identifier)
         let name = if parser.check(TokenKind::Identifier) {
-            parser.current_token().lexeme.to_string()
+            parser.ast.intern(parser.current_token().lexeme)
         } else {
             return Err(parser.error("Expected class name"));
         };
@@ -775,7 +776,7 @@ impl Parse for ClassDecl {
             parser.skip(); // Consume '('
             parser.parse_base_classes()?
         } else {
-            Vec::new()
+            vec![]
         };
 
         // Parse the class body
@@ -799,8 +800,7 @@ impl Parse for ClassDecl {
         let decorators = std::mem::take(&mut parser.context_stack.current_mut().decorator_stack);
 
         // Create the ClassDef node
-        let mut class_def =
-            Self::new(name, bases.clone(), body.clone(), NodeID::placeholder(), span);
+        let mut class_def = Self::new(name, bases.clone(), body.clone());
 
         // Apply decorators if any
         if !decorators.is_empty() {
@@ -850,7 +850,6 @@ impl Parse for FunctionDecl {
 
         // Create a context for the function declaration
         let function_modifiers = FunctionModifiers { is_async, ..Default::default() };
-
         let context_flags = ContextFlags { fn_modifiers: function_modifiers, ..Default::default() };
 
         parser.context_stack.push(
@@ -860,15 +859,18 @@ impl Parse for FunctionDecl {
 
         // Parse the function name (identifier)
         let name = if parser.check(TokenKind::Identifier) {
-            parser.current_token().lexeme.to_string()
+            parser.ast.intern(parser.current_token().lexeme)
         } else {
             return Err(parser.error("Expected function name"));
         };
+
         parser.skip(); // Consume the identifier
 
         // Parse the parameter list
         parser.expect(TokenKind::LeftParen)?;
+
         let parameters = parser.parse_parameter_list()?;
+
         parser.expect(TokenKind::RightParen)?;
 
         // Parse optional return type annotation
@@ -906,13 +908,8 @@ impl Parse for FunctionDecl {
         // Create the appropriate function node based on the async flag
         let node_id = if is_async {
             // Create an AsyncFunctionDef node for async functions
-            let mut async_function_def = AsyncFunctionDecl::new(
-                name,
-                parameters.clone(),
-                body.clone(),
-                NodeID::placeholder(),
-                span,
-            );
+            let mut async_function_def =
+                AsyncFunctionDecl::new(name, parameters.clone(), body.clone());
 
             if let Some(rt) = return_type {
                 async_function_def = async_function_def.with_return_type(rt);
@@ -931,8 +928,7 @@ impl Parse for FunctionDecl {
             )
         } else {
             // Create a regular FunctionDef node for non-async functions
-            let mut function_def =
-                Self::new(name, parameters.clone(), body.clone(), NodeID::placeholder(), span);
+            let mut function_def = Self::new(name, parameters.clone(), body.clone());
 
             if let Some(rt) = return_type {
                 function_def = function_def.with_return_type(rt);
@@ -982,7 +978,7 @@ impl Parse for TypeDecl {
 
         // Parse the type name (identifier)
         let name = if parser.check(TokenKind::Identifier) {
-            parser.current_token().lexeme.to_string()
+            parser.ast.intern(parser.current_token().lexeme)
         } else {
             return Err(parser.error("Expected type name"));
         };
@@ -1012,7 +1008,7 @@ impl Parse for TypeDecl {
         let span = Span::new(start_pos, end_pos);
 
         // Create the TypeDef node
-        let type_def = Self::new(name, original_type, NodeID::placeholder(), span);
+        let type_def = Self::new(name, original_type);
 
         // Allocate the node in the AST
         let node_id =

@@ -78,14 +78,14 @@ impl Parser<'_> {
 
         // Get the identifier name and span
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the identifier token
         self.skip();
 
         // Create the basic identifier node
-        let identifier = BasicIdent::new(name, NodeID::placeholder(), span);
+        let identifier = BasicIdent::new(name);
 
         // Allocate the node in the AST
         let node_id =
@@ -146,14 +146,14 @@ impl Parser<'_> {
 
         // Get the identifier name and span
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the module name
         self.skip();
 
         // Create the identifier node
-        let identifier = BasicIdent::new(name, NodeID::placeholder(), span);
+        let identifier = BasicIdent::new(name);
 
         // Allocate the node in the AST
         let node_id =
@@ -226,21 +226,14 @@ impl Parser<'_> {
         }
 
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the parameter name
         self.skip();
 
         // Create the parameter node
-        let mut parameter = ParameterIdent {
-            name,
-            id: NodeID::placeholder(),
-            parent: None,
-            type_annotation: None,
-            default_value: None,
-            span,
-        };
+        let mut parameter = ParameterIdent::new(name);
 
         // Check for type annotation
         if self.check(TokenKind::Colon) {
@@ -330,14 +323,14 @@ impl Parser<'_> {
 
         // Get the keyword name and span
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the soft keyword token
         self.skip();
 
         // Create the variable identifier node (soft keywords act as regular names in expressions)
-        let variable = VariableExpr::new(name, NodeID::placeholder(), span);
+        let variable = VariableExpr::new(name);
 
         // Allocate the node in the AST
         let node_id =
@@ -397,14 +390,14 @@ impl Parser<'_> {
 
         // Get the identifier name and span
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the identifier token
         self.skip();
 
         // Create the identifier node
-        let identifier = BasicIdent::new(name, NodeID::placeholder(), span);
+        let identifier = BasicIdent::new(name);
 
         // Allocate the node in the AST
         let node_id =
@@ -466,14 +459,14 @@ impl Parser<'_> {
 
         // Get the identifier name and span
         let token = self.current.clone();
-        let name = token.lexeme.to_string();
+        let name = self.ast.intern(token.lexeme);
         let span = self.token_to_span(&token);
 
         // Consume the identifier token
         self.skip();
 
         // Create the variable node
-        let variable = VariableExpr { name, id: NodeID::placeholder(), parent: None, span };
+        let variable = VariableExpr::new(name);
 
         // Allocate the node in the AST
         let node_id =

@@ -42,11 +42,18 @@ impl LoweringContext<'_, '_> {
                 let param_node =
                     self.ast().get_node(*param_id).ok_or_else(|| LoweringError::InternalError {
                         message: format!("Parameter node not found: {param_id}"),
-                        span: func.span,
+                        span: node.span,
                     })?;
 
                 let param_name = match &param_node.data {
-                    AnyNode::ParameterIdent(param) => param.name.clone(),
+                    AnyNode::ParameterIdent(param) => self
+                        .ast()
+                        .resolve(param.name)
+                        .ok_or_else(|| LoweringError::InternalError {
+                            message: format!("Parameter name not found: {param_id}"),
+                            span: param_node.span,
+                        })?
+                        .to_string(),
                     _ => {
                         return Err(LoweringError::InternalError {
                             message: format!("Parameter is not a ParameterIdent: {param_id}"),
@@ -68,10 +75,16 @@ impl LoweringContext<'_, '_> {
             .map_or(MIRType::None, |return_annotation| self.get_type(return_annotation));
 
         // Create function builder
-        let mut builder = FunctionBuilder::new(func.name.clone(), params, return_type);
+        let function_name =
+            self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Function name not found: {func_id}"),
+                span: node.span,
+            })?;
+        let mut builder = FunctionBuilder::new(function_name.to_string(), params, return_type);
 
         // Create entry block
         let entry_block = builder.create_block();
+
         builder.switch_to_block(entry_block);
 
         // Register parameter locals by creating a mapping
@@ -82,8 +95,9 @@ impl LoweringContext<'_, '_> {
             // Get the parameter name to register it
             if let Some(param_node) = self.ast().get_node(param_id)
                 && let AnyNode::ParameterIdent(param_ident) = &param_node.data
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
-                self.register_local(param_ident.name.clone(), local_id);
+                self.register_local(name.to_string(), local_id);
             }
         }
 
@@ -100,16 +114,17 @@ impl LoweringContext<'_, '_> {
             let builder = self.current_function()?;
             let none_val =
                 builder.add_instruction(typhon_mir::instr::MIRInstr::Const(MIRConst::None));
+
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
 
         // Build the MIR function and add it to the module
         let builder = self.take_current_function().ok_or_else(|| LoweringError::InternalError {
             message: "No current function set".to_string(),
-            span: func.span,
+            span: node.span,
         })?;
-
         let mir_func = builder.build();
+
         self.module_mut().functions.push(mir_func);
 
         Ok(())

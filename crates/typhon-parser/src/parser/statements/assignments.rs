@@ -36,7 +36,7 @@ impl Parse for AssignmentStmt {
             let value = parser.parse_expression()?;
             let end_pos = parser.get_node_span(value)?.end;
             let span = Span::new(start_pos, end_pos);
-            let assignment = Self::new(target, value, NodeID::placeholder(), span);
+            let assignment = Self::new(target, value);
             let node_id = parser.ast.alloc_node(
                 NodeKind::Statement,
                 AnyNode::AssignmentStmt(assignment),
@@ -94,8 +94,7 @@ impl Parse for AssignmentStmt {
 
         let end_pos = parser.get_node_span(value)?.end;
         let span = Span::new(start_pos, end_pos);
-        let assignment = Self::new(target, value, NodeID::placeholder(), span);
-
+        let assignment = Self::new(target, value);
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::AssignmentStmt(assignment), span);
 
@@ -142,8 +141,7 @@ impl Parse for AugmentedAssignmentStmt {
         let value = parser.parse_expression()?;
         let end_pos = parser.get_node_span(value)?.end;
         let span = Span::new(start_pos, end_pos);
-        let stmt = Self::new(target, op, value, NodeID::placeholder(), span);
-
+        let stmt = Self::new(target, op, value);
         let node_id = parser.ast.alloc_node(
             NodeKind::Statement,
             AnyNode::AugmentedAssignmentStmt(stmt),

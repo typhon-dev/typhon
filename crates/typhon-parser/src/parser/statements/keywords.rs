@@ -51,7 +51,7 @@ impl Parse for AssertStmt {
         let span = Span::new(start_pos, end_pos);
 
         // Create an Assert node
-        let assert = Self::new(condition, message, NodeID::placeholder(), span);
+        let assert = Self::new(condition, message);
 
         // Allocate the node in the AST
         let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::AssertStmt(assert), span);
@@ -110,7 +110,7 @@ impl Parse for DeleteStmt {
         let span = Span::new(start_pos, end_pos);
 
         // Create a DeleteStmt node
-        let delete = Self::new(targets.clone(), NodeID::placeholder(), span);
+        let delete = Self::new(targets.clone());
 
         // Allocate the node in the AST
         let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::DeleteStmt(delete), span);
@@ -143,7 +143,7 @@ impl Parse for ExpressionStmt {
         let span = Span::new(start_pos, end_pos);
 
         // Create an ExpressionStmt node
-        let expr_stmt = Self::new(expression, NodeID::placeholder(), span);
+        let expr_stmt = Self::new(expression);
 
         // Allocate the node in the AST
         let node_id =
@@ -174,12 +174,12 @@ impl Parse for GlobalStmt {
         loop {
             // Parse the name as an identifier
             if parser.check(TokenKind::Identifier) {
-                let name_token = parser.current_token();
-                let name = name_token.lexeme.to_string();
-                let var_span = parser.token_to_span(name_token);
+                let name_token = parser.current_token().clone();
+                let name = parser.ast.intern(name_token.lexeme);
+                let var_span = parser.token_to_span(&name_token);
 
                 // Create a Variable node for each name
-                let variable = VariableExpr::new(name, NodeID::placeholder(), var_span);
+                let variable = VariableExpr::new(name);
 
                 // Add the variable node to the AST
                 let var_node_id = parser.ast.alloc_node(
@@ -219,7 +219,7 @@ impl Parse for GlobalStmt {
         let span = Span::new(start_pos, end_pos);
 
         // Create the global statement
-        let global = Self::new(variable_ids, NodeID::placeholder(), span);
+        let global = Self::new(variable_ids);
 
         // Allocate the node in the AST
         let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::GlobalStmt(global), span);
@@ -246,12 +246,12 @@ impl Parse for NonlocalStmt {
         loop {
             // Parse the name as an identifier
             if parser.check(TokenKind::Identifier) {
-                let name_token = parser.current_token();
-                let name = name_token.lexeme.to_string();
-                let var_span = parser.token_to_span(name_token);
+                let name_token = parser.current_token().clone();
+                let name = parser.ast.intern(name_token.lexeme);
+                let var_span = parser.token_to_span(&name_token);
 
                 // Create a Variable node for each name
-                let variable = VariableExpr::new(name, NodeID::placeholder(), var_span);
+                let variable = VariableExpr::new(name);
 
                 // Add the variable node to the AST
                 let var_node_id = parser.ast.alloc_node(
@@ -298,7 +298,7 @@ impl Parse for NonlocalStmt {
         let span = Span::new(start_pos, end_pos);
 
         // Create the NonlocalStmt with the variable IDs
-        let nonlocal = Self::new(variable_ids, NodeID::placeholder(), span);
+        let nonlocal = Self::new(variable_ids);
 
         // Allocate the node in the AST
         let node_id =
@@ -322,7 +322,7 @@ impl Parse for PassStmt {
         parser.skip();
 
         // Create the Pass node
-        let pass = Self::new(NodeID::placeholder(), span);
+        let pass = Self::new();
 
         // Allocate the node in the AST
         let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::PassStmt(pass), span);

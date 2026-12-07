@@ -231,13 +231,11 @@ impl<'ast> NameResolverVisitor<'ast> {
                                     return Ok(Type::Dict(Box::new(key_type), Box::new(val_type)));
                                 }
                             }
-                            "set" | "Set" => {
-                                if generic_type.arg_ids.len() == 1 {
-                                    let elem_type =
-                                        self.resolve_type_annotation(generic_type.arg_ids[0])?;
+                            "set" | "Set" if generic_type.arg_ids.len() == 1 => {
+                                let elem_type =
+                                    self.resolve_type_annotation(generic_type.arg_ids[0])?;
 
-                                    return Ok(Type::Set(Box::new(elem_type)));
-                                }
+                                return Ok(Type::Set(Box::new(elem_type)));
                             }
                             _ => {}
                         }
@@ -247,9 +245,11 @@ impl<'ast> NameResolverVisitor<'ast> {
                 if let Ok(callable_type) = self.ast.get_as::<CallableType>(type_node_id) {
                     // Function type
                     let mut param_types = Vec::new();
+
                     for &param_id in &callable_type.param_ids {
                         param_types.push(self.resolve_type_annotation(param_id)?);
                     }
+
                     let return_type = self.resolve_type_annotation(callable_type.return_type_id)?;
 
                     return Ok(Type::Function {
@@ -263,16 +263,21 @@ impl<'ast> NameResolverVisitor<'ast> {
             }
             NodeKind::Identifier => {
                 // Simple type name like "int", "str", etc.
-                if let Ok(ident) = self.ast.get_as::<BasicIdent>(type_node_id) {
-                    return Ok(Self::type_name_to_type(&ident.name));
+                if let Ok(ident) = self.ast.get_as::<BasicIdent>(type_node_id)
+                    && let Some(name) = self.ast.resolve(ident.name)
+                {
+                    return Ok(Self::type_name_to_type(name));
                 }
+
                 Ok(Type::Any)
             }
             NodeKind::Expression => {
                 // Handle variable expressions for simple type names (e.g., "str", "int")
                 // or base types in subscriptions (e.g., "list" in "list[int]")
-                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(type_node_id) {
-                    return Ok(Self::type_name_to_type(&var_expr.name));
+                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(type_node_id)
+                    && let Some(name) = self.ast.resolve(var_expr.name)
+                {
+                    return Ok(Self::type_name_to_type(name));
                 }
 
                 // Type annotations can be subscription expressions like list[int]
@@ -412,7 +417,9 @@ impl MutVisitor<()> for NameResolverVisitor<'_> {
         let var_expr = self.ast.get_as::<VariableExpr>(node_id)?;
 
         // Resolve the variable name
-        if let Err(err) = self.resolve_name(&var_expr.name, node_id) {
+        if let Some(name) = self.ast.resolve(var_expr.name)
+            && let Err(err) = self.resolve_name(name, node_id)
+        {
             self.errors.push(err);
         }
 
@@ -649,8 +656,11 @@ impl MutVisitor<()> for NameResolverVisitor<'_> {
         // Mark each name as global in the symbol table
         for &name_id in &global_stmt.names {
             // Get the name string from the identifier node
-            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id) {
-                let _ = self.modify_symbol(&ident.name, |sym| {
+            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id)
+                && let Some(name) = self.ast.resolve(ident.name)
+            {
+                let name = name.to_string();
+                let _ = self.modify_symbol(&name, |sym| {
                     sym.set_global(true);
                 });
             }
@@ -665,8 +675,11 @@ impl MutVisitor<()> for NameResolverVisitor<'_> {
         // Mark each name as nonlocal in the symbol table
         for &name_id in &nonlocal_stmt.names {
             // Get the name string from the identifier node
-            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id) {
-                let _ = self.modify_symbol(&ident.name, |sym| {
+            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id)
+                && let Some(name) = self.ast.resolve(ident.name)
+            {
+                let name = name.to_string();
+                let _ = self.modify_symbol(&name, |sym| {
                     sym.set_nonlocal(true);
                 });
             }

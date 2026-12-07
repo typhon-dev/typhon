@@ -62,7 +62,7 @@ impl Parse for AsyncForStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let mut async_for_stmt = Self::new(NodeID::placeholder(), target, iter, body.clone(), span);
+        let mut async_for_stmt = Self::new(target, iter, body.clone());
 
         if let Some(else_stmts) = else_body.clone() {
             async_for_stmt = async_for_stmt.with_else_body(else_stmts);
@@ -97,7 +97,7 @@ impl Parse for BreakStmt {
 
         parser.skip();
 
-        let break_stmt = Self::new(NodeID::placeholder(), span);
+        let break_stmt = Self::new();
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::BreakStmt(break_stmt), span);
 
@@ -114,7 +114,7 @@ impl Parse for ContinueStmt {
 
         parser.skip();
 
-        let continue_stmt = Self::new(NodeID::placeholder(), span);
+        let continue_stmt = Self::new();
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::ContinueStmt(continue_stmt), span);
 
@@ -166,7 +166,7 @@ impl Parse for ForStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let mut for_stmt = Self::new(NodeID::placeholder(), target, iter, body.clone(), span);
+        let mut for_stmt = Self::new(target, iter, body.clone());
 
         if let Some(else_stmts) = else_body.clone() {
             for_stmt = for_stmt.with_else_body(else_stmts);
@@ -261,14 +261,7 @@ impl Parse for IfStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let if_stmt = Self::new(
-            condition,
-            body.clone(),
-            elif_branches.clone(),
-            else_body.clone(),
-            NodeID::placeholder(),
-            span,
-        );
+        let if_stmt = Self::new(condition, body.clone(), elif_branches.clone(), else_body.clone());
 
         let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::IfStmt(if_stmt), span);
 
@@ -317,7 +310,7 @@ impl Parse for ReturnStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let return_stmt = Self::new(value, NodeID::placeholder(), span);
+        let return_stmt = Self::new(value);
 
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::ReturnStmt(return_stmt), span);
@@ -372,7 +365,7 @@ impl Parse for WhileStmt {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let mut while_stmt = Self::new(NodeID::placeholder(), condition, body.clone(), span);
+        let mut while_stmt = Self::new(condition, body.clone());
 
         if let Some(else_stmts) = else_body.clone() {
             while_stmt = while_stmt.with_else_body(else_stmts);

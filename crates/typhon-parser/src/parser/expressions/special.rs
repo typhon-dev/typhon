@@ -54,13 +54,13 @@ impl Parser<'_> {
                 .build());
         }
 
-        let attr_name = self.current_token().lexeme().to_string();
+        let attr_name = self.ast.intern(self.current_token().lexeme());
         let end = self.current_token().span().end;
 
         self.skip();
 
         let span = Span::new(start, end);
-        let attribute = AttributeExpr::new(object, attr_name, NodeID::new(0, 0), span);
+        let attribute = AttributeExpr::new(object, attr_name);
         let node_id =
             self.alloc_node(NodeKind::Expression, AnyNode::AttributeExpr(attribute), span);
 
@@ -93,7 +93,7 @@ impl Parser<'_> {
 
                 let name = if let Some(node) = self.ast.get_node(arg) {
                     if let AnyNode::VariableExpr(var) = &node.data {
-                        var.name.clone()
+                        var.name
                     } else {
                         return Err(ParseErrorBuilder::new()
                             .message("Expected identifier for keyword argument")
@@ -114,7 +114,7 @@ impl Parser<'_> {
                         .map_or_else(|| self.current_token().span().end, |node| node.span.end),
                 );
 
-                let argument = ArgumentExpr::new(name, value, NodeID::new(0, 0), span);
+                let argument = ArgumentExpr::new(name, value);
                 let arg_id =
                     self.alloc_node(NodeKind::Expression, AnyNode::ArgumentExpr(argument), span);
                 keywords.push(arg_id);
@@ -143,7 +143,7 @@ impl Parser<'_> {
                     })?;
 
                     let name = if let AnyNode::VariableExpr(var) = arg_node.data.clone() {
-                        var.name.clone()
+                        var.name
                     } else {
                         return Err(ParseErrorBuilder::new()
                             .message("Expected identifier for keyword argument")
@@ -158,7 +158,7 @@ impl Parser<'_> {
                             .map_or_else(|| self.current_token().span().end, |node| node.span.end),
                     );
 
-                    let argument = ArgumentExpr::new(name, value, NodeID::new(0, 0), span);
+                    let argument = ArgumentExpr::new(name, value);
                     let arg_id = self.alloc_node(
                         NodeKind::Expression,
                         AnyNode::ArgumentExpr(argument),
@@ -174,7 +174,7 @@ impl Parser<'_> {
         self.expect(TokenKind::RightParen)?;
         let end = self.current_token().span().end;
         let span = Span::new(start, end);
-        let call = CallExpr::new(func, args, keywords, NodeID::new(0, 0), span);
+        let call = CallExpr::new(func, args, keywords);
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::CallExpr(call), span);
         Ok(node_id)
     }
@@ -234,7 +234,8 @@ impl Parser<'_> {
 
         let end = self.current_token().span().end;
         let span = Span::new(start_pos, end);
-        let slice = SliceExpr::new(None, stop, step, NodeID::new(0, 0), span);
+        let slice = SliceExpr::new(None, stop, step);
+
         Ok(self.alloc_node(NodeKind::Expression, AnyNode::SliceExpr(slice), span))
     }
 
@@ -267,7 +268,7 @@ impl Parser<'_> {
 
         let end = self.current_token().span().end;
         let span = Span::new(start_pos, end);
-        let slice = SliceExpr::new(Some(start_expr), stop, step, NodeID::new(0, 0), span);
+        let slice = SliceExpr::new(Some(start_expr), stop, step);
         Ok(self.alloc_node(NodeKind::Expression, AnyNode::SliceExpr(slice), span))
     }
 
@@ -309,7 +310,8 @@ impl Parser<'_> {
                     self.ast.get_node(first_expr).map_or(start, |node| node.span.start),
                     tuple_end,
                 );
-                let tuple = TupleExpr::new(elements, NodeID::new(0, 0), tuple_span);
+                let tuple = TupleExpr::new(elements);
+
                 self.alloc_node(NodeKind::Expression, AnyNode::TupleExpr(tuple), tuple_span)
             } else {
                 first_expr
@@ -320,7 +322,7 @@ impl Parser<'_> {
 
         let end = self.current_token().span().end;
         let span = Span::new(start, end);
-        let subscription = SubscriptionExpr::new(object, index, NodeID::new(0, 0), span);
+        let subscription = SubscriptionExpr::new(object, index);
         let node_id =
             self.alloc_node(NodeKind::Expression, AnyNode::SubscriptionExpr(subscription), span);
 
@@ -344,7 +346,7 @@ impl Parser<'_> {
             .get_node(expr)
             .map_or_else(|| self.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
-        let yield_from = YieldFromExpr::new(expr, NodeID::new(0, 0), span);
+        let yield_from = YieldFromExpr::new(expr);
         let node_id =
             self.alloc_node(NodeKind::Expression, AnyNode::YieldFromExpr(yield_from), span);
         Ok(node_id)
@@ -361,7 +363,7 @@ impl Parse for AwaitExpr {
             .get_node(value)
             .map_or_else(|| parser.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
-        let await_expr = Self::new(value, NodeID::new(0, 0), span);
+        let await_expr = Self::new(value);
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::AwaitExpr(await_expr), span);
         Ok(node_id)
     }
@@ -401,7 +403,7 @@ impl Parse for YieldExpr {
         };
 
         let span = Span::new(start, end);
-        let yield_expr = Self::new(value, NodeID::new(0, 0), span);
+        let yield_expr = Self::new(value);
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::YieldExpr(yield_expr), span);
         Ok(node_id)
     }

@@ -304,7 +304,7 @@ impl Parse for VariableDecl {
         let start_pos = parser.current_token().span.start;
 
         let name = if parser.check(TokenKind::Identifier) {
-            parser.current_token().lexeme.to_string()
+            parser.ast.intern(parser.current_token().lexeme)
         } else {
             return Err(parser.error("Expected variable name"));
         };
@@ -334,7 +334,7 @@ impl Parse for VariableDecl {
         };
 
         let span = Span::new(start_pos, end_pos);
-        let mut var_decl = Self::new(name, NodeID::placeholder(), span);
+        let mut var_decl = Self::new(name);
 
         var_decl = var_decl.with_type(type_annotation);
 

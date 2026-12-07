@@ -144,6 +144,7 @@ impl<'src> Parser<'src> {
 
     /// Get access to the AST arena
     #[inline]
+    #[must_use]
     pub const fn ast(&self) -> &AST { &self.ast }
 
     /// Get mutable access to the AST arena
@@ -152,9 +153,11 @@ impl<'src> Parser<'src> {
 
     /// Check if the current token is of the specified kind
     #[inline]
+    #[must_use]
     pub fn check(&self, kind: TokenKind) -> bool { self.current_token().kind() == &kind }
 
     /// Returns the lexer's current column number.
+    #[must_use]
     pub const fn column(&self) -> usize { self.lexer.column() }
 
     /// Consume the current token if it matches the expected kind
@@ -172,6 +175,7 @@ impl<'src> Parser<'src> {
     /// Look at the current token without consuming it
     /// Create a source span from start and end positions
     #[inline]
+    #[must_use]
     pub fn create_source_span(&self, start: usize, end: usize) -> SourceSpan {
         // Use unwrap_or instead of unwrap_or_else to avoid closure allocation
         let start_pos = self
@@ -188,6 +192,7 @@ impl<'src> Parser<'src> {
     }
 
     #[inline]
+    #[must_use]
     pub const fn current_token(&self) -> &Token<'src> { &self.current }
 
     /// Returns a reference to the parser's diagnostic reporter.
@@ -195,9 +200,11 @@ impl<'src> Parser<'src> {
     /// Useful for downstream tools (LSP, REPL) that want to enumerate or display
     /// diagnostics produced during parsing without taking ownership of the parser.
     #[inline]
+    #[must_use]
     pub const fn diagnostics(&self) -> &DiagnosticReporter { &self.diagnostics }
 
     /// Report an error with the given message
+    #[must_use]
     pub fn error(&self, message: &str) -> ParseError {
         let span = self.create_source_span(self.current.span.start, self.current.span.end);
 
@@ -205,6 +212,7 @@ impl<'src> Parser<'src> {
     }
 
     /// Create a diagnostic error with recovery information
+    #[must_use]
     pub fn error_with_recovery(&self, message: &str, expected_tokens: &[TokenKind]) -> ParseError {
         // If there are expected tokens, include them in the error message
         if !expected_tokens.is_empty() {
@@ -327,10 +335,12 @@ impl<'src> Parser<'src> {
     }
 
     /// Returns the lexer's current line number.
+    #[must_use]
     pub const fn line(&self) -> usize { self.lexer.line() }
 
     /// Match the current token against a set of kinds
     #[inline]
+    #[must_use]
     pub fn matches(&self, kinds: &[TokenKind]) -> bool {
         kinds.contains(self.current_token().kind())
     }
@@ -371,6 +381,7 @@ impl<'src> Parser<'src> {
 
     /// Look at the next token without consuming it
     #[inline]
+    #[must_use]
     pub const fn peek_token(&self) -> &Token<'src> { &self.peek }
 
     /// Report an error to the diagnostic reporter
@@ -465,11 +476,13 @@ impl<'src> Parser<'src> {
 
     /// Convert a token's span to a source span
     #[inline]
+    #[must_use]
     pub const fn token_to_span(&self, token: &Token<'src>) -> Span {
         Span::new(token.span.start, token.span.end)
     }
 
     /// Create an unexpected token error
+    #[must_use]
     pub fn unexpected_token(&self, expected: TokenKind) -> ParseError {
         let span = self.create_source_span(self.current.span.start, self.current.span.end);
 
