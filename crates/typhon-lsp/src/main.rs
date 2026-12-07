@@ -8,14 +8,15 @@ mod handlers;
 mod server;
 mod utils;
 
-use std::error::Error;
+use std::error;
 
 use tower_lsp::{LspService, Server};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error + Sync + Send>> {
+async fn main() -> Result<(), Box<dyn error::Error + Sync + Send>> {
     // Initialize logging
     env_logger::init();
+
     log::info!("Starting Typhon Language Server");
 
     let stdin = tokio::io::stdin();

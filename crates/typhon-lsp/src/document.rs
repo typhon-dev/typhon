@@ -9,16 +9,16 @@ use tower_lsp::lsp_types::{Position, Range, Url};
 /// Represents a text document in the editor.
 #[derive(Debug)]
 pub(crate) struct Document {
-    /// Version of the document
-    version: i32,
     /// Document content as a rope data structure for efficient editing
     content: Rope,
+    /// Version of the document
+    version: i32,
 }
 
 impl Document {
     /// Creates a new document with the given URI, text, and version.
     pub(crate) fn new(text: &str, version: i32) -> Self {
-        Self { version, content: Rope::from_str(text) }
+        Self { content: Rope::from_str(text), version }
     }
 
     /// Returns the current version of the document.

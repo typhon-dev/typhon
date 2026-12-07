@@ -25,26 +25,26 @@ use crate::error::{CodegenError, CodegenResult};
 /// - Runtime function declarations
 #[derive(Debug)]
 pub struct CodegenContext<'ctx> {
-    /// LLVM context reference
-    pub context: &'ctx Context,
-    /// LLVM module being generated
-    pub module: Module<'ctx>,
-    /// LLVM instruction builder
-    pub builder: Builder<'ctx>,
-    /// Cache of translated MIR types to LLVM types
-    pub type_cache: FxHashMap<MIRType, BasicTypeEnum<'ctx>>,
-    /// Cache of named struct types (e.g. `TyphonInt`, `TyphonList`)
-    pub struct_types: FxHashMap<String, StructType<'ctx>>,
-    /// Mapping from MIR `ValueID`s to LLVM values (SSA values)
-    pub values: FxHashMap<ValueID, BasicValueEnum<'ctx>>,
-    /// Mapping from MIR `LocalID`s to LLVM stack allocations
-    pub locals: FxHashMap<LocalID, PointerValue<'ctx>>,
     /// Mapping from MIR `BasicBlockID`s to LLVM basic blocks
     pub blocks: FxHashMap<BasicBlockID, BasicBlock<'ctx>>,
-    /// Cache of runtime function declarations
-    pub runtime_functions: FxHashMap<String, FunctionValue<'ctx>>,
+    /// LLVM instruction builder
+    pub builder: Builder<'ctx>,
+    /// LLVM context reference
+    pub context: &'ctx Context,
     /// Currently active function being generated
     pub current_function: Option<FunctionValue<'ctx>>,
+    /// Mapping from MIR `LocalID`s to LLVM stack allocations
+    pub locals: FxHashMap<LocalID, PointerValue<'ctx>>,
+    /// LLVM module being generated
+    pub module: Module<'ctx>,
+    /// Cache of runtime function declarations
+    pub runtime_functions: FxHashMap<String, FunctionValue<'ctx>>,
+    /// Cache of named struct types (e.g. `TyphonInt`, `TyphonList`)
+    pub struct_types: FxHashMap<String, StructType<'ctx>>,
+    /// Cache of translated MIR types to LLVM types
+    pub type_cache: FxHashMap<MIRType, BasicTypeEnum<'ctx>>,
+    /// Mapping from MIR `ValueID`s to LLVM values (SSA values)
+    pub values: FxHashMap<ValueID, BasicValueEnum<'ctx>>,
 }
 
 impl<'ctx> CodegenContext<'ctx> {
@@ -57,16 +57,16 @@ impl<'ctx> CodegenContext<'ctx> {
     /// - `builder` - LLVM instruction builder
     pub fn new(context: &'ctx Context, module: Module<'ctx>, builder: Builder<'ctx>) -> Self {
         Self {
-            context,
-            module,
-            builder,
-            type_cache: FxHashMap::default(),
-            struct_types: FxHashMap::default(),
-            values: FxHashMap::default(),
-            locals: FxHashMap::default(),
             blocks: FxHashMap::default(),
-            runtime_functions: FxHashMap::default(),
+            builder,
+            context,
             current_function: None,
+            locals: FxHashMap::default(),
+            module,
+            runtime_functions: FxHashMap::default(),
+            struct_types: FxHashMap::default(),
+            type_cache: FxHashMap::default(),
+            values: FxHashMap::default(),
         }
     }
 

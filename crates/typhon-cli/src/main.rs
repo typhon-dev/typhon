@@ -2,7 +2,7 @@
 //!
 //! Command-line interface for the Typhon programming language.
 
-use std::path::PathBuf;
+use std::path;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -18,18 +18,18 @@ mod commands;
     long_about = None
 )]
 struct CLI {
-    /// Show verbose output
-    #[clap(short, long, global = true)]
-    verbose: bool,
-    /// Module path in dotted syntax (e.g., path.to.module)
-    #[clap(short, long, global = true)]
-    module: Option<String>,
     /// Subcommand to execute (defaults to REPL if none provided)
     #[clap(subcommand)]
     command: Option<Command>,
     /// Input file to run (alternative to using 'run' subcommand)
     #[clap(value_parser)]
-    file: Option<PathBuf>,
+    file: Option<path::PathBuf>,
+    /// Module path in dotted syntax (e.g., path.to.module)
+    #[clap(short, long, global = true)]
+    module: Option<String>,
+    /// Show verbose output
+    #[clap(short, long, global = true)]
+    verbose: bool,
 }
 
 #[derive(Subcommand, Debug)]
@@ -38,10 +38,10 @@ enum Command {
     Build {
         /// Input file or directory to build
         #[clap(value_parser)]
-        input: Option<PathBuf>,
+        input: Option<path::PathBuf>,
         /// Output file
         #[clap(short, long, value_parser)]
-        output: Option<PathBuf>,
+        output: Option<path::PathBuf>,
         /// Emit LLVM IR
         #[clap(long)]
         emit_llvm: bool,
@@ -57,7 +57,7 @@ enum Command {
     Check {
         /// Input file or directory to check
         #[clap(value_parser)]
-        input: Option<PathBuf>,
+        input: Option<path::PathBuf>,
         /// Check all files in workspace
         #[clap(long)]
         all: bool,
@@ -77,7 +77,7 @@ enum Command {
     Fmt {
         /// Files or directories to format
         #[clap(value_parser)]
-        paths: Vec<PathBuf>,
+        paths: Vec<path::PathBuf>,
         /// Check if files are formatted without modifying
         #[clap(long)]
         check: bool,
@@ -94,7 +94,7 @@ enum Command {
     Lint {
         /// Files or directories to lint
         #[clap(value_parser)]
-        paths: Vec<PathBuf>,
+        paths: Vec<path::PathBuf>,
         /// Automatically fix issues where possible
         #[clap(long)]
         fix: bool,
@@ -114,7 +114,7 @@ enum Command {
     Run {
         /// Input file to run
         #[clap(value_parser)]
-        file: PathBuf,
+        file: path::PathBuf,
         /// Arguments to pass to the program
         #[clap(value_parser)]
         args: Vec<String>,

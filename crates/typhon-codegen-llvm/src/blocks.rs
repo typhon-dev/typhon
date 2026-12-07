@@ -62,7 +62,11 @@ pub fn create_basic_blocks<'ctx>(
 /// 3. Translates the terminator instruction
 ///
 /// Instructions that produce values are stored in the context with their `ValueID`.
-/// Each instruction in a block is assigned a sequential `ValueID` starting from 0.
+/// IDs start at zero for the function and continue across blocks in stored order.
+/// Every instruction consumes an ID, including side-effect-only instructions such as
+/// `Store`, matching [`FunctionBuilder::add_instruction`]. Terminators do not consume IDs.
+///
+/// [`FunctionBuilder::add_instruction`]: typhon_mir::builder::FunctionBuilder::add_instruction
 ///
 /// ## Arguments
 ///
@@ -103,8 +107,9 @@ pub fn translate_blocks(
             if let Some(value) = translate_instruction(ctx, instr)? {
                 // Store the value with its sequential ID
                 ctx.set_value(ValueID(next_value_id), value);
-                next_value_id += 1;
             }
+
+            next_value_id += 1;
         }
 
         // Translate terminator

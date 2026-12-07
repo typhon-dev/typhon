@@ -1,5 +1,7 @@
 //! Memory management for the Typhon runtime.
 
+use std::ptr;
+
 /// A simple reference counter for tracking object references.
 #[derive(Clone, Copy, Debug)]
 pub struct RefCounter {
@@ -55,7 +57,7 @@ impl MemoryManager {
     /// Allocate memory for an object.
     pub const fn allocate(&mut self, _size: usize) -> *mut u8 {
         // TODO: This is just a placeholder implementation
-        std::ptr::null_mut()
+        ptr::null_mut()
     }
 
     /// Collect garbage (unused objects).

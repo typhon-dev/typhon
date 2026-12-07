@@ -1,7 +1,7 @@
 //! Tests for symbol resolution integration with MIR builder.
 
 use typhon_analyzer::context::AnalysisContext;
-use typhon_analyzer::symbol::{ScopeID, Symbol, SymbolKind, SymbolTable};
+use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::NodeID;
 use typhon_mir_builder::context::LoweringContext;
@@ -246,8 +246,7 @@ fn test_symbol_table_scope_chain() {
 
     // Create a nested scope
     let parent_scope = table.current_scope().unwrap();
-    let child_scope =
-        table.create_scope(typhon_analyzer::symbol::ScopeKind::Function, Some(parent_scope));
+    let child_scope = table.create_scope(ScopeKind::Function, Some(parent_scope));
 
     // Define a symbol in parent scope
     let symbol = create_symbol("parent_var", SymbolKind::Variable);

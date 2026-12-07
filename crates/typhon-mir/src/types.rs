@@ -43,68 +43,46 @@ pub enum MIRType {
 }
 
 impl fmt::Display for MIRType {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Bool => write!(f, "Bool"),
+            Self::Bool => write!(formatter, "Bool"),
             Self::Closure { params, return_type, captured } => {
-                write!(f, "Closure<[")?;
-                for (i, cap) in captured.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-
-                    write!(f, "{cap}")?;
-                }
-                write!(f, "]>(")?;
-                for (i, param) in params.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-
-                    write!(f, "{param}")?;
-                }
-
-                write!(f, ") -> {return_type}>")
+                write!(
+                    formatter,
+                    "Closure<[{}]>({}) -> {return_type}>",
+                    captured.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "),
+                    params.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+                )
             }
-            Self::Dict { key, value } => write!(f, "Dict<{key}, {value}>"),
-            Self::Float => write!(f, "Float"),
+            Self::Dict { key, value } => write!(formatter, "Dict<{key}, {value}>"),
+            Self::Float => write!(formatter, "Float"),
             Self::Function { params, return_type } => {
-                write!(f, "(")?;
-                for (i, param) in params.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-
-                    write!(f, "{param}")?;
-                }
-
-                write!(f, ") -> {return_type}")
+                write!(
+                    formatter,
+                    "({}) -> {return_type}",
+                    params.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+                )
             }
-            Self::Int => write!(f, "Int"),
-            Self::List(elem) => write!(f, "List<{elem}>"),
-            Self::None => write!(f, "None"),
+            Self::Int => write!(formatter, "Int"),
+            Self::List(elem) => write!(formatter, "List<{elem}>"),
+            Self::None => write!(formatter, "None"),
             Self::Object { type_id } => {
                 if let Some(id) = type_id {
-                    write!(f, "Object({id})")
+                    write!(formatter, "Object({id})")
                 } else {
-                    write!(f, "Object")
+                    write!(formatter, "Object")
                 }
             }
-            Self::Ref(inner) => write!(f, "Ref<{inner}>"),
-            Self::Str => write!(f, "Str"),
+            Self::Ref(inner) => write!(formatter, "Ref<{inner}>"),
+            Self::Str => write!(formatter, "Str"),
             Self::Tuple(types) => {
-                write!(f, "(")?;
-                for (i, ty) in types.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-
-                    write!(f, "{ty}")?;
-                }
-
-                write!(f, ")")
+                write!(
+                    formatter,
+                    "({})",
+                    types.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+                )
             }
-            Self::Void => write!(f, "Void"),
+            Self::Void => write!(formatter, "Void"),
         }
     }
 }

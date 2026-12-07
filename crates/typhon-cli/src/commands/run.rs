@@ -1,11 +1,11 @@
 //! Run command implementation
 
-use std::path::PathBuf;
+use std::{fs, path};
 
 use anyhow::{Context, Result};
 
 /// Execute a Typhon file
-pub fn execute(file: PathBuf, args: Vec<String>, verbose: bool) -> Result<()> {
+pub fn execute(file: path::PathBuf, args: Vec<String>, verbose: bool) -> Result<()> {
     if verbose {
         println!("Running file: {}", file.display());
 
@@ -15,7 +15,7 @@ pub fn execute(file: PathBuf, args: Vec<String>, verbose: bool) -> Result<()> {
     }
 
     // Read the source file
-    let source = std::fs::read_to_string(&file)
+    let source = fs::read_to_string(&file)
         .with_context(|| format!("Failed to read file: {}", file.display()))?;
 
     if verbose {

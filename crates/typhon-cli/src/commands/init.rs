@@ -1,11 +1,13 @@
 //! Init command implementation
 
+use std::env;
+
 use anyhow::Result;
 
 /// Initialize a new Typhon project in the current directory
 pub fn execute(name: Option<String>, verbose: bool) -> Result<()> {
     let project_name = name.unwrap_or_else(|| {
-        std::env::current_dir()
+        env::current_dir()
             .ok()
             .and_then(|p| p.file_name().map(|s| s.to_string_lossy().to_string()))
             .unwrap_or_else(|| "typhon-project".to_string())
