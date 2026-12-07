@@ -46,7 +46,7 @@ fn lower_module(parser: &Parser<'_>, module_id: NodeID) -> LoweringResult<MIRMod
 #[test]
 fn test_simple_function() {
     let source = r"
-def add(a, b):
+def add(a: int, b: int) -> int:
     return a + b
 ";
 
@@ -68,7 +68,7 @@ def add(a, b):
 #[test]
 fn test_function_with_if_statement() {
     let source = r"
-def max_value(a, b):
+def max_value(a: int, b: int) -> int:
     if a > b:
         return a
     else:
@@ -96,7 +96,7 @@ def max_value(a, b):
 #[test]
 fn test_function_with_while_loop() {
     let source = r"
-def count_down(n):
+def count_down(n: int) -> int:
     while n > 0:
         n = n - 1
     return n
@@ -120,7 +120,7 @@ def count_down(n):
 #[test]
 fn test_recursive_fibonacci() {
     let source = r"
-def fibonacci(n):
+def fibonacci(n: int) -> int:
     if n <= 1:
         return n
     else:
@@ -148,7 +148,7 @@ def fibonacci(n):
 #[test]
 fn test_function_with_multiple_statements() {
     let source = r"
-def calculate(x, y):
+def calculate(x: int, y: int) -> int:
     a = x + y
     b = x - y
     c = a * b

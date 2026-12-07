@@ -1,7 +1,6 @@
 //! Module parsing.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::{fs, path, sync};
 
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{AnyNode, Module, NodeID, NodeKind};
@@ -33,12 +32,13 @@ impl Parser<'_> {
     ///
     /// This function will return a `ParserError` if the file cannot be read or parsed.
     pub fn parse_module_from_file(file_path: &str) -> ParseResult<(AST, NodeID)> {
-        let source = std::fs::read_to_string(file_path)
-            .map_err(|e| ParseError::other(format!("Failed to read file '{file_path}': {e}")))?;
+        let source = fs::read_to_string(file_path).map_err(|error| {
+            ParseError::other(format!("Failed to read file '{file_path}': {error}"))
+        })?;
 
         let mut source_manager = SourceManager::new();
         let file_id = source_manager.add_file(file_path.to_string(), source.clone());
-        let source_manager = Arc::new(source_manager);
+        let source_manager = sync::Arc::new(source_manager);
         let mut parser = Parser::new(&source, file_id, source_manager);
         let module_id = parser.parse::<Module>()?;
 
@@ -83,11 +83,11 @@ impl Parse for Module {
         let span = Span::new(start_pos, end_pos);
 
         let file_path = parser.source_manager.get_file(parser.file_id).map_or_else(
-            || PathBuf::from("unnamed_module"),
-            |file| file.path.clone().unwrap_or_else(|| PathBuf::from("unnamed_module")),
+            || path::PathBuf::from("unnamed_module"),
+            |file| file.path.clone().unwrap_or_else(|| path::PathBuf::from("unnamed_module")),
         );
 
-        let module_name = Path::new(&file_path)
+        let module_name = path::Path::new(&file_path)
             .file_stem()
             .and_then(|stem| stem.to_str())
             .unwrap_or("unnamed_module");

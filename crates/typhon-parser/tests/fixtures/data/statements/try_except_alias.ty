@@ -1,0 +1,4 @@
+try:
+    risky()
+except Exception as error:
+    handle(error)

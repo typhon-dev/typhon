@@ -108,9 +108,8 @@ impl Parser<'_> {
             }
         }
 
-        self.expect(TokenKind::RightParen)?;
-        let end = self.current_token().span().end;
-        let span = Span::new(start, end);
+        let closing_paren = self.consume(TokenKind::RightParen)?;
+        let span = Span::new(start, closing_paren.span().end);
         let call = CallExpr::new(func, args, keywords);
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::CallExpr(call), span);
         Ok(node_id)

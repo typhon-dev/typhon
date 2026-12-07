@@ -1,0 +1,2 @@
+def process(data: list[dict[str, int]]) -> tuple[int, str]:
+    pass

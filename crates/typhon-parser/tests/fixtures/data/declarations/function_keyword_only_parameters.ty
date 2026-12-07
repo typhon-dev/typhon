@@ -1,0 +1,2 @@
+def configure(path: str, *, mode: str, retries: int | None = None) -> None:
+    pass

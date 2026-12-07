@@ -1,0 +1,7 @@
+@decorator
+def foo() -> None:
+    pass
+
+@dataclass
+class Bar:
+    pass

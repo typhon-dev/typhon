@@ -10,6 +10,7 @@ use typhon_ast::nodes::{
     AugmentedAssignmentStmt,
     BreakStmt,
     ClassDecl,
+    ContinueStmt,
     DeleteStmt,
     ExpressionStmt,
     ForStmt,
@@ -95,11 +96,11 @@ impl Parser<'_> {
         self.skip_newlines();
 
         // Expect an indent to start the block
-        self.expect(TokenKind::Indent)?;
+        if !self.check(TokenKind::Indent) {
+            return Err(self.unexpected_token(TokenKind::Indent));
+        }
 
-        // Update indentation level in the context
-        let indent_level = self.context_stack.current_indent_level() + 1;
-        self.context_stack.current_mut().indent_level = indent_level;
+        self.handle_indentation()?;
 
         // Parse the block's statements
         let statements = self.parse_statement_list()?;
@@ -197,7 +198,7 @@ impl Parser<'_> {
             TokenKind::Return => self.parse::<ReturnStmt>(),
             TokenKind::Raise => self.parse::<RaiseStmt>(),
             TokenKind::Break => self.parse::<BreakStmt>(),
-            TokenKind::Continue => self.parse::<typhon_ast::nodes::ContinueStmt>(),
+            TokenKind::Continue => self.parse::<ContinueStmt>(),
             TokenKind::Async if self.peek_token().kind == TokenKind::For => {
                 self.parse::<AsyncForStmt>()
             }
@@ -280,7 +281,19 @@ impl Parser<'_> {
             // Check if we've reached the end of the block (dedent)
             if self.check(TokenKind::Dedent) {
                 // Process the dedent token
-                self.skip();
+                self.handle_indentation()?;
+
+                // Blank lines inside blocks can produce a dedent/newline/re-indent transition.
+                // If indentation returns inside this block, keep parsing the block body.
+                self.skip_newlines();
+
+                if self.check(TokenKind::Indent) {
+                    self.handle_indentation()?;
+
+                    if self.context_stack.current_indent_level() >= start_indent {
+                        continue;
+                    }
+                }
 
                 // If we're back to the original indent level, we're done
                 if self.context_stack.current_indent_level() <= start_indent {

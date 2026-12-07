@@ -41,10 +41,10 @@ pub enum ContextType {
 /// String literal type being parsed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StringType {
-    /// Regular string literal
-    Regular,
     /// Format string literal (f-string)
     Format,
+    /// Regular string literal
+    Regular,
     /// Template string literal (t-string)
     Template,
 }
@@ -52,23 +52,23 @@ pub enum StringType {
 /// Function or method modifiers
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FunctionModifiers {
-    /// Whether the function is async
-    pub is_async: bool,
     /// Whether the function has decorators
     pub has_decorator: bool,
+    /// Whether the function is async
+    pub is_async: bool,
 }
 
 /// Identifier visibility type
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdentifierType {
-    /// Regular identifier (no special prefix/style)
-    Regular,
-    /// Private identifier (single leading underscore)
-    Private,
-    /// Mangled identifier (double leading underscores)
-    Mangled,
     /// Constant identifier (all uppercase)
     Constant,
+    /// Mangled identifier (double leading underscores)
+    Mangled,
+    /// Private identifier (single leading underscore)
+    Private,
+    /// Regular identifier (no special prefix/style)
+    Regular,
 }
 
 /// Context flags to track specific parsing states
@@ -76,12 +76,12 @@ pub enum IdentifierType {
 pub struct ContextFlags {
     /// Function-related modifiers
     pub fn_modifiers: FunctionModifiers,
-    /// Type of string being parsed, if in a string context
-    pub string_type: Option<StringType>,
     /// Type of identifier being parsed, if in an identifier context
     pub ident_type: Option<IdentifierType>,
     /// Whether we're parsing a default argument
     pub in_default_arg: bool,
+    /// Type of string being parsed, if in a string context
+    pub string_type: Option<StringType>,
 }
 
 /// A parsing context tracks state for a specific construct being parsed
@@ -89,14 +89,14 @@ pub struct ContextFlags {
 pub struct Context {
     /// The type of construct being parsed
     pub context_type: ContextType,
-    /// Optional parent node ID
-    pub parent: Option<NodeID>,
+    /// Pending decorators to be applied to the next declaration
+    pub decorator_stack: Vec<NodeID>,
     /// Additional flags for specific parsing conditions
     pub flags: ContextFlags,
     /// Starting indentation level
     pub indent_level: usize,
-    /// Pending decorators to be applied to the next declaration
-    pub decorator_stack: Vec<NodeID>,
+    /// Optional parent node ID
+    pub parent: Option<NodeID>,
 }
 
 impl Context {
@@ -105,10 +105,10 @@ impl Context {
     pub fn new(context_type: ContextType, parent: Option<NodeID>, indent_level: usize) -> Self {
         Self {
             context_type,
-            parent,
+            decorator_stack: vec![],
             flags: ContextFlags::default(),
             indent_level,
-            decorator_stack: vec![],
+            parent,
         }
     }
 

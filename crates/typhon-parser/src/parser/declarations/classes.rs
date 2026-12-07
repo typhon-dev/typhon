@@ -1,5 +1,7 @@
 //! Class declaration parsing.
 
+use std::mem;
+
 use typhon_ast::nodes::{AnyNode, ClassDecl, NodeID, NodeKind};
 use typhon_lexer::TokenKind;
 use typhon_source::types::Span;
@@ -57,7 +59,7 @@ impl Parse for ClassDecl {
         let span = Span::new(start_pos, end_pos);
 
         // Get any pending decorators
-        let decorators = std::mem::take(&mut parser.context_stack.current_mut().decorator_stack);
+        let decorators = mem::take(&mut parser.context_stack.current_mut().decorator_stack);
 
         // Create the ClassDef node
         let mut class_def = Self::new(name, bases.clone(), body.clone());

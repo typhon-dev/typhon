@@ -13,6 +13,7 @@ lints.workspace = true
 
 [dev-dependencies]
   criterion.workspace = true
+  insta.workspace     = true
   rstest.workspace    = true
 
 [package]

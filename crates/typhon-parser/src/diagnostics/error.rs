@@ -24,12 +24,12 @@ use typhon_source::types::SourceSpan;
 pub enum DiagnosticLevel {
     /// An error that prevents successful compilation
     Error,
-    /// A warning about potential issues
-    Warning,
     /// Informational message
     Info,
     /// Additional notes about other diagnostics
     Note,
+    /// A warning about potential issues
+    Warning,
 }
 
 impl DiagnosticLevel {
@@ -38,9 +38,9 @@ impl DiagnosticLevel {
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Error => "error",
-            Self::Warning => "warning",
             Self::Info => "info",
             Self::Note => "note",
+            Self::Warning => "warning",
         }
     }
 
@@ -49,9 +49,9 @@ impl DiagnosticLevel {
     pub const fn color_code(&self) -> &'static str {
         match self {
             Self::Error => "\x1b[31m",   // Red
-            Self::Warning => "\x1b[33m", // Yellow
             Self::Info => "\x1b[36m",    // Cyan
             Self::Note => "\x1b[34m",    // Blue
+            Self::Warning => "\x1b[33m", // Yellow
         }
     }
 
@@ -63,43 +63,33 @@ impl DiagnosticLevel {
 }
 
 impl fmt::Display for DiagnosticLevel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.as_str())
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.as_str())
     }
 }
 
 /// Parser error type
 #[derive(Clone, Debug, Error)]
 pub enum ParseError {
-    /// Unexpected token encountered
-    #[error("Unexpected token '{token_kind}' at {}:{} (expected one of: {:?})", .span.start.line, .span.start.column, .expected)]
-    UnexpectedToken {
-        /// Expected token kinds
-        expected: Vec<TokenKind>,
-        /// Span of the error
-        span: SourceSpan,
-        /// Token kind for display purposes
-        token_kind: String,
-    },
-    /// Unexpected end of file
-    #[error("Unexpected end of file at {span}")]
-    UnexpectedEof {
-        /// Expected token kinds
-        expected: Vec<TokenKind>,
-        /// Span of the error
-        span: SourceSpan,
-    },
-    /// Invalid syntax
-    #[error("Invalid syntax: {message}")]
-    InvalidSyntax {
+    /// Indentation error
+    #[error("Indentation error: {message}")]
+    IndentationError {
         /// Error message
         message: String,
         /// Span of the error
         span: SourceSpan,
     },
-    /// Indentation error
-    #[error("Indentation error: {message}")]
-    IndentationError {
+    /// Invalid literal value
+    #[error("Invalid literal: {message}")]
+    InvalidLiteral {
+        /// Description of the literal error
+        message: String,
+        /// Location of the error
+        span: SourceSpan,
+    },
+    /// Invalid syntax
+    #[error("Invalid syntax: {message}")]
+    InvalidSyntax {
         /// Error message
         message: String,
         /// Span of the error
@@ -113,17 +103,27 @@ pub enum ParseError {
         /// Location of the error
         span: SourceSpan,
     },
-    /// Invalid literal value
-    #[error("Invalid literal: {message}")]
-    InvalidLiteral {
-        /// Description of the literal error
-        message: String,
-        /// Location of the error
-        span: SourceSpan,
-    },
     /// Other error
     #[error("{0}")]
     Other(String),
+    /// Unexpected end of file
+    #[error("Unexpected end of file at {span}")]
+    UnexpectedEof {
+        /// Expected token kinds
+        expected: Vec<TokenKind>,
+        /// Span of the error
+        span: SourceSpan,
+    },
+    /// Unexpected token encountered
+    #[error("Unexpected token '{token_kind}' at {}:{} (expected one of: {:?})", .span.start.line, .span.start.column, .expected)]
+    UnexpectedToken {
+        /// Expected token kinds
+        expected: Vec<TokenKind>,
+        /// Span of the error
+        span: SourceSpan,
+        /// Token kind for display purposes
+        token_kind: String,
+    },
 }
 
 /// Helper functions for creating parse errors
@@ -184,18 +184,18 @@ pub type ParseResult<T> = Result<T, ParseError>;
 /// Builder for parser errors
 #[derive(Clone, Debug)]
 pub struct ParseErrorBuilder {
-    /// Token that was encountered
-    token: Option<Token<'static>>,
+    /// Column number
+    column: Option<usize>,
     /// Expected token kinds
     expected: Vec<TokenKind>,
+    /// Line number
+    line: Option<usize>,
     /// Error message
     message: Option<String>,
     /// Span of the error
     span: Option<SourceSpan>,
-    /// Line number
-    line: Option<usize>,
-    /// Column number
-    column: Option<usize>,
+    /// Token that was encountered
+    token: Option<Token<'static>>,
 }
 
 impl Default for ParseErrorBuilder {
@@ -208,14 +208,7 @@ impl ParseErrorBuilder {
     /// Creates a new parse error builder.
     #[must_use]
     pub const fn new() -> Self {
-        Self {
-            token: None,
-            expected: Vec::new(),
-            message: None,
-            span: None,
-            line: None,
-            column: None,
-        }
+        Self { column: None, expected: vec![], line: None, message: None, span: None, token: None }
     }
 
     /// Sets the token that was encountered.
@@ -301,18 +294,18 @@ impl ParseErrorBuilder {
 /// and optional notes and suggestions.
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
+    /// Optional error code (like E0001)
+    pub code: Option<String>,
     /// The severity level of this diagnostic
     pub level: DiagnosticLevel,
     /// The message describing the issue
     pub message: String,
-    /// Source location of the issue
-    pub span: SourceSpan,
     /// Additional explanatory notes
     pub notes: Vec<String>,
+    /// Source location of the issue
+    pub span: SourceSpan,
     /// Suggested fixes or alternatives
     pub suggestions: Vec<String>,
-    /// Optional error code (like E0001)
-    pub code: Option<String>,
 }
 
 impl Diagnostic {
@@ -320,12 +313,12 @@ impl Diagnostic {
     #[must_use]
     pub const fn error(message: String, span: SourceSpan) -> Self {
         Self {
+            code: None,
             level: DiagnosticLevel::Error,
             message,
+            notes: vec![],
             span,
-            notes: Vec::new(),
-            suggestions: Vec::new(),
-            code: None,
+            suggestions: vec![],
         }
     }
 
@@ -333,12 +326,12 @@ impl Diagnostic {
     #[must_use]
     pub const fn warning(message: String, span: SourceSpan) -> Self {
         Self {
+            code: None,
             level: DiagnosticLevel::Warning,
             message,
+            notes: vec![],
             span,
-            notes: Vec::new(),
-            suggestions: Vec::new(),
-            code: None,
+            suggestions: vec![],
         }
     }
 
@@ -346,12 +339,12 @@ impl Diagnostic {
     #[must_use]
     pub const fn info(message: String, span: SourceSpan) -> Self {
         Self {
+            code: None,
             level: DiagnosticLevel::Info,
             message,
+            notes: vec![],
             span,
-            notes: Vec::new(),
-            suggestions: Vec::new(),
-            code: None,
+            suggestions: vec![],
         }
     }
 
@@ -359,12 +352,12 @@ impl Diagnostic {
     #[must_use]
     pub const fn note(message: String, span: SourceSpan) -> Self {
         Self {
+            code: None,
             level: DiagnosticLevel::Note,
             message,
+            notes: vec![],
             span,
-            notes: Vec::new(),
-            suggestions: Vec::new(),
-            code: None,
+            suggestions: vec![],
         }
     }
 
@@ -496,24 +489,24 @@ impl From<ParseError> for Diagnostic {
 }
 
 impl fmt::Display for Diagnostic {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let color = self.level.color_code();
         let reset = DiagnosticLevel::reset_code();
 
-        write!(f, "{}{}{}: {}", color, self.level, reset, self.message)?;
+        write!(formatter, "{}{}{}: {}", color, self.level, reset, self.message)?;
 
         if let Some(code) = &self.code {
-            write!(f, " [{code}]")?;
+            write!(formatter, " [{code}]")?;
         }
 
-        write!(f, " at {}", self.span)?;
+        write!(formatter, " at {}", self.span)?;
 
         for note in &self.notes {
-            write!(f, "\n  note: {note}")?;
+            write!(formatter, "\n  note: {note}")?;
         }
 
         for suggestion in &self.suggestions {
-            write!(f, "\n  suggestion: {suggestion}")?;
+            write!(formatter, "\n  suggestion: {suggestion}")?;
         }
 
         Ok(())

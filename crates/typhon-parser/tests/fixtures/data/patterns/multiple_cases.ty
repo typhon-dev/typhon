@@ -1,0 +1,7 @@
+match value:
+    case 1:
+        pass
+    case 2:
+        pass
+    case _:
+        pass

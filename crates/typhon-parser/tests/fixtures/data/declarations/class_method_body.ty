@@ -1,0 +1,3 @@
+class Widget:
+    def render(self: Widget) -> None:
+        pass

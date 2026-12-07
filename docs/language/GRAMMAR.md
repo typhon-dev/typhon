@@ -1,6 +1,8 @@
 # Typhon Language Grammar Specification (EBNF)
 
-This document defines the formal grammar of the Typhon programming language using Extended Backus-Naur Form (EBNF). Typhon is a statically typed programming language based on Python 3, combining Python's elegant syntax with compile-time type checking.
+This document defines the formal grammar of the Typhon programming language using Extended
+Backus-Naur Form (EBNF). Typhon is a statically typed language whose surface syntax is derived from
+Python 3 and constrained by compile-time type requirements.
 
 ## EBNF Notation Used in This Document
 
@@ -94,24 +96,35 @@ dotted_name ::= identifier {'.' identifier}
 
 ```ebnf
 # Function declaration
-function_declaration ::= ['async'] 'def' identifier parameters ['->' type_annotation] ':' suite
+function_declaration ::= ['async'] 'def' identifier parameters '->' type_annotation ':' suite
 
 # Parameters for functions
 parameters ::= '(' [parameter_list] ')'
 
 # Parameter list
-parameter_list ::= defparameter {',' defparameter} [',' [varargs [',' kwargs]]] |
-                   varargs [',' kwargs] |
+parameter_list ::= positional_parameters [',' '/']
+                   [',' [keyword_boundary]] [',' [kwargs]] |
+                   keyword_boundary [',' [kwargs]] |
                    kwargs
 
+# Positional or positional-or-keyword parameters
+positional_parameters ::= defparameter {',' defparameter}
+
+# Keyword-only boundary
+keyword_boundary ::= varargs [',' keyword_only_parameters] |
+                     '*' ',' keyword_only_parameters
+
+# Keyword-only parameters
+keyword_only_parameters ::= defparameter {',' defparameter}
+
 # Default parameter
-defparameter ::= identifier [':' type_annotation] ['=' expression]
+defparameter ::= identifier ':' type_annotation ['=' expression]
 
 # Variable arguments parameter
-varargs ::= '*' [identifier [':' type_annotation]]
+varargs ::= '*' identifier ':' type_annotation
 
 # Keyword arguments parameter
-kwargs ::= '**' identifier [':' type_annotation]
+kwargs ::= '**' identifier ':' type_annotation
 
 # Class declaration
 class_declaration ::= 'class' identifier ['(' [expression_list] ')'] ':' suite

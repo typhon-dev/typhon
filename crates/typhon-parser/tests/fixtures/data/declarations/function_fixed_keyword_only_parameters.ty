@@ -1,0 +1,2 @@
+def collect(first: int, args: int, *, flag: bool = False) -> None:
+    pass

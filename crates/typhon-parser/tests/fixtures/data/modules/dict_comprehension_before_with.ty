@@ -1,0 +1,5 @@
+def resource_demo(items: list[int], manager: ResourceManager) -> Result:
+    lookup = {item: item + 1 for item in items}
+
+    with manager as handle:
+        return handle

@@ -9,6 +9,7 @@
 
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{
+    ArgumentExpr,
     AssignmentStmt,
     AttributeExpr,
     BinaryOpExpr,
@@ -21,7 +22,9 @@ use typhon_ast::nodes::{
     Module,
     NodeID,
     NodeKind,
+    ParameterIdent,
     ReturnStmt,
+    StarredExpr,
     UnaryOpExpr,
     UnaryOpKind,
     VariableDecl,
@@ -45,16 +48,16 @@ use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeID};
 pub struct TypeChecker<'ast> {
     /// Reference to the AST being analyzed
     pub(super) ast: &'ast AST,
-    /// The type environment for storing inferred types
-    pub(super) type_env: &'ast mut TypeEnvironment,
-    /// The symbol table for looking up variable declarations
-    pub(super) symbol_table: &'ast mut SymbolTable,
     /// Constraint solver for type inference
     constraint_solver: ConstraintSolver,
-    /// Collected errors during traversal
-    pub(super) errors: Vec<SemanticError>,
     /// Current function return type (for checking return statements)
     pub(super) current_function_return_type: Option<TypeID>,
+    /// Collected errors during traversal
+    pub(super) errors: Vec<SemanticError>,
+    /// The symbol table for looking up variable declarations
+    pub(super) symbol_table: &'ast mut SymbolTable,
+    /// The type environment for storing inferred types
+    pub(super) type_env: &'ast mut TypeEnvironment,
 }
 
 impl<'ast> TypeChecker<'ast> {
@@ -67,11 +70,11 @@ impl<'ast> TypeChecker<'ast> {
     ) -> Self {
         Self {
             ast,
-            type_env,
-            symbol_table,
             constraint_solver: ConstraintSolver::new(),
-            errors: Vec::new(),
             current_function_return_type: None,
+            errors: Vec::new(),
+            symbol_table,
+            type_env,
         }
     }
 
@@ -128,6 +131,105 @@ impl<'ast> TypeChecker<'ast> {
         }
 
         Ok(())
+    }
+
+    fn check_keyword_argument_modes(
+        &self,
+        call: &CallExpr,
+        parameters: &[NodeID],
+    ) -> Result<(), SemanticError> {
+        let captures_keywords = parameters
+            .iter()
+            .any(|&id| self.ast.get_as::<ParameterIdent>(id).is_ok_and(|param| param.var_keyword));
+
+        for &keyword_id in &call.keywords {
+            let keyword = self.ast.get_as::<ArgumentExpr>(keyword_id).map_err(|_| {
+                SemanticError::InvalidScope {
+                    message: "Expected keyword argument node".to_string(),
+                    span: Span::default(),
+                }
+            })?;
+            let Some(keyword_name) = self.ast.resolve(keyword.name) else {
+                continue;
+            };
+
+            for &param_id in parameters {
+                let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id) else {
+                    continue;
+                };
+                let Some(param_name) = self.ast.resolve(param.name) else {
+                    continue;
+                };
+
+                if keyword_name == param_name && param.positional_only && !captures_keywords {
+                    let span =
+                        self.ast.get_node(keyword_id).map_or_else(Span::default, |node| node.span);
+
+                    return Err(SemanticError::ArgumentError {
+                        message: format!("Parameter '{keyword_name}' is positional-only"),
+                        span,
+                    });
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn check_positional_argument_modes(
+        &self,
+        call: &CallExpr,
+        parameters: &[NodeID],
+    ) -> Result<(), SemanticError> {
+        for (index, &arg_id) in call.args.iter().enumerate() {
+            // An expansion is not one positional value. Its cardinality is unknown here,
+            // so only the fixed prefix can be checked; keyword checks still run separately.
+            if self.ast.get_as::<StarredExpr>(arg_id).is_ok() {
+                break;
+            }
+
+            let Some(&param_id) = parameters.get(index) else {
+                continue;
+            };
+            let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id) else {
+                continue;
+            };
+
+            // Remaining positional arguments belong to *args, not later keyword-only parameters.
+            if param.var_positional {
+                break;
+            }
+
+            if param.keyword_only {
+                let param_name = self.ast.resolve(param.name).unwrap_or("<unknown>");
+                let span = self.ast.get_node(arg_id).map_or_else(Span::default, |node| node.span);
+
+                return Err(SemanticError::ArgumentError {
+                    message: format!("Parameter '{param_name}' is keyword-only"),
+                    span,
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    fn check_user_function_call_modes(&self, call: &CallExpr) -> Result<(), SemanticError> {
+        let Ok(function_expr) = self.ast.get_as::<VariableExpr>(call.func) else {
+            return Ok(());
+        };
+        let Some(function_name) = self.ast.resolve(function_expr.name) else {
+            return Ok(());
+        };
+        let Some(symbol) = self.symbol_table.lookup_in_scope_chain(function_name) else {
+            return Ok(());
+        };
+        let Ok(function_decl) = self.ast.get_as::<FunctionDecl>(symbol.definition_node) else {
+            return Ok(());
+        };
+
+        self.check_positional_argument_modes(call, &function_decl.parameters)?;
+        self.check_keyword_argument_modes(call, &function_decl.parameters)
     }
 
     /// Infers the type of an attribute access.
@@ -223,6 +325,8 @@ impl<'ast> TypeChecker<'ast> {
 
     /// Infers the type of a function call.
     fn infer_call_type(&mut self, call: &CallExpr) -> Result<TypeID, SemanticError> {
+        self.check_user_function_call_modes(call)?;
+
         // Check if this is a method call (AttributeExpr)
         if let Ok(attr_expr) = self.ast.get_as::<AttributeExpr>(call.func) {
             // Infer base type

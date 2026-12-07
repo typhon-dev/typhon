@@ -6,50 +6,60 @@ use typhon_parser::parser::Parser;
 
 mod fixtures;
 
-use fixtures::parser;
+use fixtures::{ParserSource, parser, source};
 
+// Grammar: `type_annotation` and `type_expression` alternatives in section 8.
 #[rstest]
-#[case("x: int\n")]
-#[case("name: str\n")]
-#[case("items: list[int]\n")]
-#[case("mapping: dict[str, int]\n")]
-#[case("matrix: list[list[float]]\n")]
-#[case("value: int | str\n")]
-#[case("value: int | None\n")]
-#[case("value: int | str | float | None\n")]
-#[case("coord: tuple[int, int]\n")]
-#[case("values: tuple[int, ...]\n")]
-#[case("func: Callable[[int, str], bool]\n")]
-#[case("func: Callable[[], None]\n")]
-#[case("mode: Literal[\"read\", \"write\"]\n")]
-#[case("value: list[int | str]\n")]
-#[case("factory: Callable[[], Callable[[int], str]]\n")]
+#[case::callable_empty_parameters("variable_callable_empty_parameters")]
+#[case::callable_parameters("variable_callable_parameters")]
+#[case::generic_dict("variable_generic_dict")]
+#[case::generic_list("variable_generic_list")]
+#[case::generic_union("variable_generic_union")]
+#[case::literal_choices("variable_literal_choices")]
+#[case::nested_callable("variable_nested_callable")]
+#[case::nested_generic_list("variable_nested_generic_list")]
+#[case::optional_union("variable_optional_union")]
+#[case::simple_int("variable_simple_int")]
+#[case::simple_str("variable_simple_str")]
+#[case::tuple_pair("variable_tuple_pair")]
+#[case::tuple_variadic("variable_tuple_variadic")]
+#[case::union_chain("variable_union_chain")]
+#[case::union_pair("variable_union_pair")]
 fn parses_variable_type_annotations(
-    #[case] source: &'static str,
-    #[with(source)] mut parser: Parser<'static>,
+    #[case] fixture_name: &'static str,
+    #[with("types", fixture_name)] source: ParserSource,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let decl_id = parser.parse_statement().unwrap_or_else(|error| {
-        panic!("typed variable declaration should parse for {source:?}: {error}")
+        panic!(
+            "typed variable fixture {fixture_name:?} should parse for {:?}: {error}",
+            source.text
+        )
     });
     let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
 
     assert_eq!(node.kind, NodeKind::Declaration);
-    assert!(matches!(node.data, AnyNode::VariableDecl(_)), "unexpected node for {source:?}");
+    assert!(matches!(node.data, AnyNode::VariableDecl(_)), "unexpected node for {fixture_name:?}");
 }
 
+// Grammar: typed function parameters and return annotations.
 #[rstest]
-#[case("def add(a: int, b: int) -> int:\n    return a + b\n")]
-#[case("def print_msg(msg: str) -> None:\n    print(msg)\n")]
-#[case("def process(data: list[dict[str, int]]) -> tuple[int, str]:\n    pass\n")]
+#[case::nested_parameter_and_tuple_return("function_nested_parameter_and_tuple_return")]
+#[case::none_return("function_none_return")]
+#[case::simple_parameters_and_return("function_simple_parameters_and_return")]
 fn parses_function_type_annotations(
-    #[case] source: &'static str,
-    #[with(source)] mut parser: Parser<'static>,
+    #[case] fixture_name: &'static str,
+    #[with("types", fixture_name)] source: ParserSource,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let decl_id = parser.parse_declaration().unwrap_or_else(|error| {
-        panic!("typed function declaration should parse for {source:?}: {error}")
+        panic!(
+            "typed function fixture {fixture_name:?} should parse for {:?}: {error}",
+            source.text
+        )
     });
     let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
 
     assert_eq!(node.kind, NodeKind::Declaration);
-    assert!(matches!(node.data, AnyNode::FunctionDecl(_)), "unexpected node for {source:?}");
+    assert!(matches!(node.data, AnyNode::FunctionDecl(_)), "unexpected node for {fixture_name:?}");
 }

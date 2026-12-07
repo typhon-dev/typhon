@@ -2075,6 +2075,7 @@ name = "typhon-parser"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "insta",
  "rstest",
  "thiserror 2.0.19",
  "typhon-ast",

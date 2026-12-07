@@ -19,13 +19,14 @@ mod fixtures;
 
 use fixtures::parser;
 
+// Grammar: `literal` and atom productions in section 6.
 #[rstest]
-#[case("42")]
-#[case("3.14")]
-#[case("\"hello world\"")]
-#[case("True")]
-#[case("False")]
-#[case("None")]
+#[case::false_literal("False")]
+#[case::float_literal("3.14")]
+#[case::integer_literal("42")]
+#[case::none_literal("None")]
+#[case::string_literal("\"hello world\"")]
+#[case::true_literal("True")]
 fn parses_literal_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
@@ -33,21 +34,22 @@ fn parses_literal_expressions(
     assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::LiteralExpr(_)));
 }
 
+// Grammar: expression precedence productions from comparison through power.
 #[rstest]
-#[case("1 + 2")]
-#[case("5 - 3")]
-#[case("4 * 6")]
-#[case("10 / 2")]
-#[case("10 // 3")]
-#[case("10 % 3")]
-#[case("2 ** 8")]
-#[case("a == b")]
-#[case("a != b")]
-#[case("a < b")]
-#[case("a > b")]
-#[case("a <= b")]
-#[case("a >= b")]
-#[case("x + y")]
+#[case::addition("1 + 2")]
+#[case::division("10 / 2")]
+#[case::equal_comparison("a == b")]
+#[case::floor_division("10 // 3")]
+#[case::greater_equal_comparison("a >= b")]
+#[case::greater_than_comparison("a > b")]
+#[case::identifier_operands("x + y")]
+#[case::less_equal_comparison("a <= b")]
+#[case::less_than_comparison("a < b")]
+#[case::modulo("10 % 3")]
+#[case::multiplication("4 * 6")]
+#[case::not_equal_comparison("a != b")]
+#[case::power("2 ** 8")]
+#[case::subtraction("5 - 3")]
 fn parses_binary_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
@@ -55,11 +57,12 @@ fn parses_binary_expressions(
     assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::BinaryOpExpr(_)));
 }
 
+// Grammar: `factor` unary operator alternatives.
 #[rstest]
-#[case("-42")]
-#[case("+42")]
-#[case("not True")]
-#[case("~42")]
+#[case::bitwise_invert("~42")]
+#[case::logical_not("not True")]
+#[case::negative_number("-42")]
+#[case::positive_number("+42")]
 fn parses_unary_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
@@ -67,15 +70,16 @@ fn parses_unary_expressions(
     assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::UnaryOpExpr(_)));
 }
 
+// Grammar: identifier atoms through `variable_expression` parser behavior.
 #[rstest]
-#[case("x")]
-#[case("_value")]
-#[case("myVariable")]
-#[case("my_variable")]
-#[case("var123")]
-#[case("__init__")]
-#[case("_private")]
-#[case("__mangled")]
+#[case::camel_case("myVariable")]
+#[case::dunder_name("__init__")]
+#[case::leading_underscore("_value")]
+#[case::mangled_name("__mangled")]
+#[case::private_name("_private")]
+#[case::single_letter("x")]
+#[case::snake_case("my_variable")]
+#[case::trailing_digits("var123")]
 fn parses_variable_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
@@ -83,10 +87,11 @@ fn parses_variable_expressions(
     assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::VariableExpr(_)));
 }
 
+// Grammar: `attributeref`, `subscription`, and `call` primary expressions.
 #[rstest]
-#[case("func()", |data: &AnyNode| matches!(data, AnyNode::CallExpr(_)))]
-#[case("obj.attr", |data: &AnyNode| matches!(data, AnyNode::AttributeExpr(_)))]
-#[case("arr[0]", |data: &AnyNode| matches!(data, AnyNode::SubscriptionExpr(_)))]
+#[case::attribute_expression("obj.attr", |data: &AnyNode| matches!(data, AnyNode::AttributeExpr(_)))]
+#[case::call_expression("func()", |data: &AnyNode| matches!(data, AnyNode::CallExpr(_)))]
+#[case::subscription_expression("arr[0]", |data: &AnyNode| matches!(data, AnyNode::SubscriptionExpr(_)))]
 fn parses_postfix_expressions(
     #[case] source: &'static str,
     #[case] expected: fn(&AnyNode) -> bool,
@@ -123,6 +128,8 @@ fn parses_lambda_parameter_lists(
         assert_eq!(parser.ast().resolve(parameter.name), Some(expected_name));
         assert!(parameter.type_annotation.is_none());
         assert!(parameter.default_value.is_none());
+        assert!(!parameter.keyword_only);
+        assert!(!parameter.positional_only);
     }
 
     let body = parser
@@ -203,6 +210,50 @@ fn preserves_lambda_binary_body(
     assert_eq!(&source[left.span.start..left.span.end], expected_left);
     assert_eq!(&source[right.span.start..right.span.end], expected_right);
     assert!(parser.check(TokenKind::EndOfFile));
+}
+
+// Span axis: structural expression checks stay separate from node span checks.
+#[rstest]
+#[case::binary_operator_node_span("1 + 2", 0, 5)]
+#[case::literal_node_span("42", 0, 2)]
+#[case::subscription_delimiter_node_span("arr[0]", 0, 6)]
+fn preserves_expression_node_spans(
+    #[case] source: &'static str,
+    #[case] expected_start: usize,
+    #[case] expected_end: usize,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
+    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
+
+    assert_eq!(node.span.start, expected_start);
+    assert_eq!(node.span.end, expected_end);
+}
+
+// A call ends at its own closing delimiter, not at the next token's end.
+#[rstest]
+#[case::empty_arguments("func()\n", 6)]
+#[case::positional_argument("func(42)\n", 8)]
+#[case::keyword_argument("func(value=42)\n", 14)]
+#[case::multiline_trailing_comma("func(\n    42,\n)\n", 15)]
+#[case::nested_call("outer(inner())\n", 14)]
+#[case::chained_call("func()()\n", 8)]
+fn preserves_call_closing_delimiter_spans(
+    #[case] source: &'static str,
+    #[case] expected_end: usize,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("call should parse for {source:?}: {error}"));
+    let node = parser.ast().get_node(expr_id).expect("call expression node should exist");
+
+    assert!(matches!(node.data, AnyNode::CallExpr(_)));
+    assert_eq!(node.span.start, 0);
+    assert_eq!(node.span.end, expected_end);
+    assert!(parser.check(TokenKind::Newline));
 }
 
 fn assert_expression_matches(

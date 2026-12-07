@@ -1,0 +1,2 @@
+async for item in async_items:
+    await process(item)

@@ -1,0 +1,3 @@
+def resource_demo(manager: ResourceManager) -> Handle:
+    with manager as handle:
+        return handle

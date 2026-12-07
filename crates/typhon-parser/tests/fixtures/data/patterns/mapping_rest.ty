@@ -1,0 +1,3 @@
+match value:
+    case {"key": item, **rest}:
+        pass

@@ -1,0 +1,4 @@
+@decorator_one
+@decorator_two
+def decorated() -> None:
+    pass

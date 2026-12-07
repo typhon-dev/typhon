@@ -3,4 +3,4 @@ pub mod helpers;
 pub mod parser;
 
 #[cfg(test)]
-use rstest as _;
+use {criterion as _, insta as _, rstest as _};

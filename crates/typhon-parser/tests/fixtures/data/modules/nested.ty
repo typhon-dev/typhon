@@ -1,0 +1,3 @@
+def compute() -> int:
+    if True:
+        return 1

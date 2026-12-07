@@ -1,5 +1,7 @@
 //! Function declaration parsing.
 
+use std::mem;
+
 use typhon_ast::nodes::{AnyNode, AsyncFunctionDecl, FunctionDecl, NodeID, NodeKind};
 use typhon_lexer::TokenKind;
 use typhon_source::types::Span;
@@ -50,13 +52,14 @@ impl Parse for FunctionDecl {
 
         parser.expect(TokenKind::RightParen)?;
 
-        // Parse optional return type annotation
-        let return_type = if parser.check(TokenKind::Arrow) {
-            parser.skip(); // Consume '->'
-            Some(parser.parse_expression()?)
-        } else {
-            None
-        };
+        // Parse required return type annotation
+        if !parser.check(TokenKind::Arrow) {
+            return Err(parser.error("Expected return type annotation"));
+        }
+
+        parser.expect(TokenKind::Arrow)?; // Consume '->'
+
+        let return_type = parser.parse_expression()?;
 
         // Parse the function body
         let body = parser.parse_block()?;
@@ -64,11 +67,7 @@ impl Parse for FunctionDecl {
         // Get the end position
         let end_pos = if body.is_empty() {
             // If no body, use the end of the function signature
-            if let Some(rt) = return_type {
-                parser.get_node_span(rt)?.end
-            } else {
-                parser.current_token().span.end
-            }
+            parser.get_node_span(return_type)?.end
         } else {
             // Use the end of the last statement in the body
             let last_stmt = body.last().unwrap();
@@ -80,17 +79,14 @@ impl Parse for FunctionDecl {
         let span = Span::new(start_pos, end_pos);
 
         // Get any pending decorators
-        let decorators = std::mem::take(&mut parser.context_stack.current_mut().decorator_stack);
+        let decorators = mem::take(&mut parser.context_stack.current_mut().decorator_stack);
 
         // Create the appropriate function node based on the async flag
         let node_id = if is_async {
             // Create an AsyncFunctionDef node for async functions
             let mut async_function_def =
-                AsyncFunctionDecl::new(name, parameters.clone(), body.clone());
-
-            if let Some(rt) = return_type {
-                async_function_def = async_function_def.with_return_type(rt);
-            }
+                AsyncFunctionDecl::new(name, parameters.clone(), body.clone())
+                    .with_return_type(return_type);
 
             // Apply decorators if any
             if !decorators.is_empty() {
@@ -105,11 +101,8 @@ impl Parse for FunctionDecl {
             )
         } else {
             // Create a regular FunctionDef node for non-async functions
-            let mut function_def = Self::new(name, parameters.clone(), body.clone());
-
-            if let Some(rt) = return_type {
-                function_def = function_def.with_return_type(rt);
-            }
+            let mut function_def =
+                Self::new(name, parameters.clone(), body.clone()).with_return_type(return_type);
 
             // Apply decorators if any
             if !decorators.is_empty() {
@@ -125,9 +118,7 @@ impl Parse for FunctionDecl {
             parser.set_parent(*param, node_id);
         }
 
-        if let Some(rt) = return_type {
-            parser.set_parent(rt, node_id);
-        }
+        parser.set_parent(return_type, node_id);
 
         for stmt in &body {
             parser.set_parent(*stmt, node_id);

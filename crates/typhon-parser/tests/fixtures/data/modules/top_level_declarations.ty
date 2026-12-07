@@ -1,0 +1,13 @@
+type Vector = list[float]
+
+def foo() -> None:
+    pass
+
+def bar() -> None:
+    pass
+
+class Foo:
+    pass
+
+class Bar:
+    pass

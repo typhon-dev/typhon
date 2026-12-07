@@ -1,6 +1,6 @@
 //! Parser core state, cursor helpers, and typed parse entry point.
 
-use std::sync::Arc;
+use std::{mem, sync};
 
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{AnyNode, NodeID, NodeKind};
@@ -32,28 +32,28 @@ pub trait Parse {
 /// and traversal of the AST nodes.
 #[derive(Debug)]
 pub struct Parser<'src> {
-    /// Source code being parsed
-    pub(crate) source: &'src str,
-    /// File identifier
-    pub(crate) file_id: FileID,
-    /// Source manager for file information
-    pub(crate) source_manager: Arc<SourceManager>,
     /// AST instance for node allocation
     pub(crate) ast: AST,
-    /// Lexer providing tokens
-    lexer: Lexer<'src>,
-    /// Current token
-    pub(crate) current: Token<'src>,
-    /// Lookahead token
-    peek: Token<'src>,
-    /// Additional lookahead buffer for `peek_nth()`
-    lookahead_buffer: Vec<Token<'src>>,
-    /// Diagnostic reporter for error messages
-    diagnostics: DiagnosticReporter,
-    /// Track indentation for Python-style blocks
-    pub(crate) indent_stack: Vec<usize>,
     /// Context stack for tracking parsing context
     pub context_stack: ContextStack,
+    /// Current token
+    pub(crate) current: Token<'src>,
+    /// Diagnostic reporter for error messages
+    diagnostics: DiagnosticReporter,
+    /// File identifier
+    pub(crate) file_id: FileID,
+    /// Track indentation for Python-style blocks
+    pub(crate) indent_stack: Vec<usize>,
+    /// Lexer providing tokens
+    lexer: Lexer<'src>,
+    /// Additional lookahead buffer for `peek_nth()`
+    lookahead_buffer: Vec<Token<'src>>,
+    /// Lookahead token
+    peek: Token<'src>,
+    /// Source code being parsed
+    pub(crate) source: &'src str,
+    /// Source manager for file information
+    pub(crate) source_manager: sync::Arc<SourceManager>,
 }
 
 impl<'src> Parser<'src> {
@@ -69,7 +69,11 @@ impl<'src> Parser<'src> {
 
     /// Create a new parser for the given source code
     #[must_use]
-    pub fn new(source: &'src str, file_id: FileID, source_manager: Arc<SourceManager>) -> Self {
+    pub fn new(
+        source: &'src str,
+        file_id: FileID,
+        source_manager: sync::Arc<SourceManager>,
+    ) -> Self {
         // Create diagnostic reporter
         let diagnostics = DiagnosticReporter::new(source_manager.clone());
 
@@ -82,17 +86,17 @@ impl<'src> Parser<'src> {
 
         // Create the parser
         let mut parser = Self {
-            source,
-            file_id,
-            source_manager,
             ast: AST::new(),
-            lexer,
-            current: default_token.clone(),
-            peek: default_token,
-            lookahead_buffer: Vec::new(),
-            diagnostics,
-            indent_stack: vec![0],
             context_stack: ContextStack::new(),
+            current: default_token.clone(),
+            diagnostics,
+            file_id,
+            indent_stack: vec![0],
+            lexer,
+            lookahead_buffer: vec![],
+            peek: default_token,
+            source,
+            source_manager,
         };
 
         // Initialize current and peek tokens
@@ -109,7 +113,7 @@ impl<'src> Parser<'src> {
     /// warnings) and forwards them to the parser's [`DiagnosticReporter`].
     fn advance(&mut self) -> Token<'src> {
         // Save the current token
-        let previous = std::mem::replace(&mut self.current, self.peek.clone());
+        let previous = mem::replace(&mut self.current, self.peek.clone());
 
         // Get the next token - either from buffer or lexer
         self.peek = if self.lookahead_buffer.is_empty() {

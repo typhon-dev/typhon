@@ -97,10 +97,10 @@ def main() -> int:
 fn test_pipeline_arithmetic_operations() {
     // Test pipeline with arithmetic operations
     let source = r"
-def add(x, y):
+def add(x: int, y: int) -> int:
     return x + y
 
-def multiply(a, b):
+def multiply(a: int, b: int) -> int:
     result = a * b
     return result
 ";
@@ -135,7 +135,7 @@ def multiply(a, b):
 fn test_pipeline_conditional_control_flow() {
     // Test pipeline with conditional control flow (if/else)
     let source = r"
-def max_value(a, b):
+def max_value(a: int, b: int) -> int:
     if a > b:
         return a
     else:
@@ -174,13 +174,13 @@ def max_value(a, b):
 fn test_pipeline_multiple_functions() {
     // Test pipeline with multiple independent functions
     let source = r"
-def func1():
+def func1() -> int:
     return 1
 
-def func2():
+def func2() -> int:
     return 2
 
-def func3():
+def func3() -> int:
     return 3
 ";
 
@@ -214,7 +214,7 @@ def func3():
 fn test_pipeline_with_local_variables() {
     // Test pipeline with local variable assignments
     let source = r"
-def calculate(x, y):
+def calculate(x: int, y: int) -> int:
     a = x + y
     b = x - y
     c = a * b
@@ -254,7 +254,7 @@ def calculate(x, y):
 fn test_pipeline_parameters() {
     // Test pipeline with function parameters
     let source = r"
-def greet(name, age):
+def greet(name: str, age: int) -> str:
     return name
 ";
 

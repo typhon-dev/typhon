@@ -1,6 +1,7 @@
 //! Import statement parsing.
 
 use typhon_ast::nodes::{AnyNode, FromImportStmt, ImportStmt, NodeID, NodeKind};
+use typhon_ast::symbols::SymbolID;
 use typhon_lexer::TokenKind;
 use typhon_source::types::Span;
 
@@ -9,7 +10,7 @@ use crate::parser::{Parse, Parser};
 
 impl Parser<'_> {
     /// Parse a dotted name (e.g. `module.submodule.name`).
-    fn parse_dotted_name(&mut self) -> ParseResult<Vec<typhon_ast::symbols::SymbolID>> {
+    fn parse_dotted_name(&mut self) -> ParseResult<Vec<SymbolID>> {
         let mut parts = Vec::new();
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
@@ -34,10 +35,7 @@ impl Parser<'_> {
     }
 
     /// Parse a comma-separated list of import names with optional aliases.
-    fn parse_import_names(
-        &mut self,
-    ) -> ParseResult<Vec<(typhon_ast::symbols::SymbolID, Option<typhon_ast::symbols::SymbolID>)>>
-    {
+    fn parse_import_names(&mut self) -> ParseResult<Vec<(SymbolID, Option<SymbolID>)>> {
         let mut names = Vec::new();
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {

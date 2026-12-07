@@ -4,8 +4,7 @@
 //! collecting, formatting, and emitting diagnostic messages.
 
 use std::fmt::Write as _;
-use std::io::{self, Write};
-use std::sync::Arc;
+use std::{cmp, io, sync};
 
 use typhon_source::types::{SourceManager, SourceSpan};
 
@@ -18,17 +17,17 @@ use super::error::{Diagnostic, DiagnosticLevel};
 /// presentation to the user.
 #[derive(Debug, Clone)]
 pub struct DiagnosticReporter {
-    /// Source manager for looking up spans
-    source_manager: Arc<SourceManager>,
     /// Collection of diagnostics
     diagnostics: Vec<Diagnostic>,
+    /// Source manager for looking up spans
+    source_manager: sync::Arc<SourceManager>,
 }
 
 impl DiagnosticReporter {
     /// Create a new diagnostic reporter with the given source manager.
     #[must_use]
-    pub const fn new(source_manager: Arc<SourceManager>) -> Self {
-        Self { source_manager, diagnostics: Vec::new() }
+    pub const fn new(source_manager: sync::Arc<SourceManager>) -> Self {
+        Self { diagnostics: Vec::new(), source_manager }
     }
 
     /// Add a diagnostic to the collection.
@@ -107,7 +106,7 @@ impl DiagnosticReporter {
     /// ## Errors
     ///
     /// Returns an I/O error if writing to the output writer fails.
-    pub fn print<W: Write>(&self, writer: &mut W) -> io::Result<()> {
+    pub fn print<W: io::Write>(&self, writer: &mut W) -> io::Result<()> {
         for diagnostic in &self.diagnostics {
             self.print_diagnostic(writer, diagnostic)?;
         }
@@ -195,7 +194,7 @@ impl DiagnosticReporter {
     }
 
     /// Print a single diagnostic to the given writer.
-    fn print_diagnostic<W: Write>(
+    fn print_diagnostic<W: io::Write>(
         &self,
         writer: &mut W,
         diagnostic: &Diagnostic,
@@ -348,7 +347,7 @@ pub fn format_error_context(
     let start_line = span.start.line;
     let end_line = span.end.line;
     let first_line = start_line.saturating_sub(context_lines);
-    let last_line = std::cmp::min(end_line + context_lines, file.line_starts.len());
+    let last_line = cmp::min(end_line + context_lines, file.line_starts.len());
     let mut result = String::new();
 
     // Add header

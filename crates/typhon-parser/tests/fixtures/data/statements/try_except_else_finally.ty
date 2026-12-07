@@ -1,0 +1,8 @@
+try:
+    risky()
+except Exception:
+    handle()
+else:
+    success()
+finally:
+    cleanup()

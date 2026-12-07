@@ -295,59 +295,67 @@ impl Parser<'_> {
     ///
     /// Function parameters can include positional, keyword-only (after `*`),
     /// variable positional (`*args`), and variable keyword (`**kwargs`) parameters.
-    /// Each parameter can have type annotations and default values.
+    /// Each actual parameter requires a type annotation and may have a default value.
     ///
     /// ## Grammar
     ///
     /// ```ebnf
     /// parameter_list: [parameter (`,` parameter)*] [`,`]
-    /// parameter: identifier [`:` type] [`=` default]
-    ///          | `*` identifier [`:` type]
-    ///          | `**` identifier [`:` type]
+    /// parameter: identifier `:` type [`=` default]
+    ///          | `*` identifier `:` type
+    ///          | `**` identifier `:` type
+    ///          | `/`
     ///          | `*` `,` parameter (`,` parameter)*
     /// ```
     ///
     /// ## Examples
     ///
-    /// Simple parameters:
+    /// Empty parameter list:
     ///
     /// ```python
-    /// def func(a, b, c):
+    /// def func() -> None:
     ///     pass
     /// ```
     ///
     /// Parameters with type annotations:
     ///
     /// ```python
-    /// def func(x: int, y: str, z: float):
+    /// def func(x: int, y: str, z: float) -> None:
     ///     pass
     /// ```
     ///
     /// Parameters with defaults:
     ///
     /// ```python
-    /// def func(a, b=10, c="default"):
+    /// def func(a: int, b: int = 10, c: str = "default") -> None:
     ///     pass
+    /// ```
+    ///
+    /// Positional-only parameters (before `/`):
+    ///
+    /// ```python
+    /// def func(x: int, y: int, /, scale: int) -> int:
+    ///     return x + y * scale
     /// ```
     ///
     /// Keyword-only parameters (after `*`):
     ///
     /// ```python
-    /// def func(a, *, b, c=10):
+    /// def func(a: str, *, b: bool, c: int = 10) -> None:
     ///     pass
     /// ```
     ///
     /// Variable parameters:
     ///
     /// ```python
-    /// def func(*args, **kwargs):
+    /// def func(*args: object, **kwargs: object) -> None:
     ///     pass
     /// ```
     ///
     /// Complete example:
     ///
     /// ```python
-    /// def func(a: int, b: str = "default", *args: int, c: bool, **kwargs: str):
+    /// def func(a: int, b: str = "default", *args: int, c: bool, **kwargs: str) -> None:
     ///     pass
     /// ```
     ///
@@ -356,11 +364,14 @@ impl Parser<'_> {
     /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
     ///
     /// - A parameter name is missing or invalid
+    /// - A parameter type annotation is missing
     /// - Type annotations have syntax errors
     /// - Default value expressions are invalid
     /// - The parameter list structure is malformed
     pub(super) fn parse_parameter_list(&mut self) -> ParseResult<Vec<NodeID>> {
         let mut parameters = vec![];
+        let mut keyword_only = false;
+        let mut positional_only_separator_seen = false;
 
         // Skip any leading newlines (implicit line continuation in parentheses)
         self.skip_newlines();
@@ -375,14 +386,56 @@ impl Parser<'_> {
             // Skip newlines (implicit line continuation in parentheses)
             self.skip_newlines();
 
+            // Check for positional-only marker
+            if self.check(TokenKind::Slash) {
+                if positional_only_separator_seen {
+                    return Err(self.error("Duplicate positional-only separator"));
+                }
+
+                if keyword_only || parameters.is_empty() {
+                    return Err(self.error("Invalid positional-only separator position"));
+                }
+
+                positional_only_separator_seen = true;
+
+                self.skip();
+
+                for &param_id in &parameters {
+                    self.mark_parameter_positional_only(param_id)?;
+                }
+
+                self.skip_newlines();
+
+                if self.check(TokenKind::RightParen) {
+                    break;
+                }
+
+                if self.check(TokenKind::Comma) {
+                    self.skip();
+                    self.skip_newlines();
+
+                    if self.check(TokenKind::RightParen) {
+                        break;
+                    }
+                } else {
+                    return Err(self.error("Expected comma after positional-only separator"));
+                }
+
+                continue;
+            }
+
             // Check for *args (variable positional arguments)
             if self.check(TokenKind::Star) && self.peek_token().kind == TokenKind::Identifier {
                 let param_id = self.parse_var_positional_parameter()?;
+
                 parameters.push(param_id);
+
+                keyword_only = true;
 
                 // Check for continuation
                 if self.check(TokenKind::Comma) {
                     self.skip(); // Consume ','
+
                     if self.check(TokenKind::RightParen) {
                         break;
                     }
@@ -417,7 +470,12 @@ impl Parser<'_> {
 
             // Check for bare '*' (keyword-only parameter marker)
             if self.check(TokenKind::Star) {
+                if keyword_only {
+                    return Err(self.error("Duplicate keyword-only separator"));
+                }
+
                 self.skip(); // Consume '*'
+                keyword_only = true;
 
                 // After '*', if there's a comma, continue to next parameter
                 if self.check(TokenKind::Comma) {
@@ -451,26 +509,24 @@ impl Parser<'_> {
 
             self.skip(); // Consume the parameter name
 
-            // Parse optional type annotation
-            let type_annotation = if self.check(TokenKind::Colon) {
-                self.skip(); // Consume ':'
+            // Parse required type annotation
+            if !self.check(TokenKind::Colon) {
+                return Err(self.error("Expected type annotation for parameter"));
+            }
 
-                // Push type annotation context
-                self.context_stack.push(Context::new(
-                    ContextType::TypeAnnotation,
-                    None,
-                    self.context_stack.current_indent_level(),
-                ));
+            self.skip(); // Consume ':'
 
-                let type_expr = self.parse_expression()?;
+            // Push type annotation context
+            self.context_stack.push(Context::new(
+                ContextType::TypeAnnotation,
+                None,
+                self.context_stack.current_indent_level(),
+            ));
 
-                // Pop type annotation context
-                drop(self.context_stack.pop());
+            let type_annotation = self.parse_expression()?;
 
-                Some(type_expr)
-            } else {
-                None
-            };
+            // Pop type annotation context
+            drop(self.context_stack.pop());
 
             // Parse optional default value
             let default_value = if self.check(TokenKind::Assign) {
@@ -491,19 +547,18 @@ impl Parser<'_> {
             };
 
             // Create the span for the parameter
-            let end_pos = match (type_annotation, default_value) {
-                (_, Some(def)) => self.get_node_span(def)?.end,
-                (Some(typ), None) => self.get_node_span(typ)?.end,
-                (None, None) => start_pos + name.len(),
+            let end_pos = match default_value {
+                Some(def) => self.get_node_span(def)?.end,
+                None => self.get_node_span(type_annotation)?.end,
             };
             let span = Span::new(start_pos, end_pos);
 
             // Create the parameter node
             let name = self.ast.intern(name);
-            let mut param = ParameterIdent::new(name);
+            let mut param = ParameterIdent::new(name).with_type(type_annotation);
 
-            if let Some(typ) = type_annotation {
-                param = param.with_type(typ);
+            if keyword_only {
+                param = param.as_keyword_only();
             }
 
             if let Some(def) = default_value {
@@ -515,9 +570,7 @@ impl Parser<'_> {
                 self.ast.alloc_node(NodeKind::Identifier, AnyNode::ParameterIdent(param), span);
 
             // Set parent-child relationships for type annotation and default value
-            if let Some(typ) = type_annotation {
-                self.set_parent(typ, param_id);
-            }
+            self.set_parent(type_annotation, param_id);
 
             if let Some(def) = default_value {
                 self.set_parent(def, param_id);
@@ -560,28 +613,28 @@ impl Parser<'_> {
     /// Simple **kwargs parameter:
     ///
     /// ```python
-    /// def func(**kwargs):
+    /// def func(**kwargs: object) -> None:
     ///     pass
     /// ```
     ///
     /// **kwargs with type annotation:
     ///
     /// ```python
-    /// def func(**kwargs: str):
+    /// def func(**kwargs: str) -> None:
     ///     pass
     /// ```
     ///
     /// Combined with other parameters:
     ///
     /// ```python
-    /// def func(a: int, b: str = "default", *args, **kwargs):
+    /// def func(a: int, b: str = "default", *args: str, **kwargs: object) -> None:
     ///     pass
     /// ```
     ///
     /// **kwargs in async function:
     ///
     /// ```python
-    /// async def fetch(**options: Any):
+    /// async def fetch(**options: Any) -> None:
     ///     pass
     /// ```
     ///
@@ -591,7 +644,7 @@ impl Parser<'_> {
     ///
     /// - The `**` token is missing or malformed
     /// - The parameter name (identifier) is missing
-    /// - The type annotation has syntax errors
+    /// - The type annotation is missing or has syntax errors
     pub(super) fn parse_var_keyword_parameter(&mut self) -> ParseResult<NodeID> {
         // Consume '**'
         let double_star = self.consume(TokenKind::DoubleStar)?;
@@ -599,47 +652,38 @@ impl Parser<'_> {
         // Consume the identifier
         let ident = self.consume(TokenKind::Identifier)?;
 
-        // **kwargs can have type annotations but not defaults
-        let type_annotation = if self.check(TokenKind::Colon) {
-            self.skip(); // Consume ':'
-
-            // Push type annotation context
-            self.context_stack.push(Context::new(
-                ContextType::TypeAnnotation,
-                None,
-                self.context_stack.current_indent_level(),
-            ));
-
-            let type_expr = self.parse_expression()?;
-
-            // Skip newlines after type annotation (implicit line continuation in parentheses)
-            self.skip_newlines();
-
-            // Pop type annotation context
-            drop(self.context_stack.pop());
-
-            Some(type_expr)
-        } else {
-            None
-        };
-
-        let end_pos = match type_annotation {
-            Some(typ) => self.get_node_span(typ)?.end,
-            None => self.current_token().span.start,
-        };
-        let span = Span::new(double_star.span().start, end_pos);
-
-        let name = self.ast.intern(ident.lexeme());
-        let mut param = ParameterIdent::new(name);
-        if let Some(typ) = type_annotation {
-            param = param.with_type(typ);
+        // **kwargs requires a type annotation in Typhon
+        if !self.check(TokenKind::Colon) {
+            return Err(self.error("Expected type annotation for **kwargs parameter"));
         }
+
+        self.skip(); // Consume ':'
+
+        // Push type annotation context
+        self.context_stack.push(Context::new(
+            ContextType::TypeAnnotation,
+            None,
+            self.context_stack.current_indent_level(),
+        ));
+
+        let type_annotation = self.parse_expression()?;
+
+        // Skip newlines after type annotation (implicit line continuation in parentheses)
+        self.skip_newlines();
+
+        // Pop type annotation context
+        drop(self.context_stack.pop());
+
+        let end_pos = self.get_node_span(type_annotation)?.end;
+        let span = Span::new(double_star.span().start, end_pos);
+        let name = self.ast.intern(ident.lexeme());
+        let mut param = ParameterIdent::new(name).with_type(type_annotation);
+        param.var_keyword = true;
 
         let param_id =
             self.ast.alloc_node(NodeKind::Identifier, AnyNode::ParameterIdent(param), span);
-        if let Some(typ) = type_annotation {
-            self.set_parent(typ, param_id);
-        }
+
+        self.set_parent(type_annotation, param_id);
 
         Ok(param_id)
     }
@@ -661,28 +705,28 @@ impl Parser<'_> {
     /// Simple *args parameter:
     ///
     /// ```python
-    /// def func(*args):
+    /// def func(*args: object) -> None:
     ///     pass
     /// ```
     ///
     /// *args with type annotation:
     ///
     /// ```python
-    /// def func(*args: int):
+    /// def func(*args: int) -> None:
     ///     pass
     /// ```
     ///
     /// Combined with other parameters:
     ///
     /// ```python
-    /// def func(a: int, *args: str, b: bool = True):
+    /// def func(a: int, *args: str, b: bool = True) -> None:
     ///     pass
     /// ```
     ///
     /// *args before keyword-only parameters:
     ///
     /// ```python
-    /// def func(*args, kwonly: str):
+    /// def func(*args: object, kwonly: str) -> None:
     ///     pass
     /// ```
     ///
@@ -692,7 +736,7 @@ impl Parser<'_> {
     ///
     /// - The `*` token is missing or malformed
     /// - The parameter name (identifier) is missing
-    /// - The type annotation has syntax errors
+    /// - The type annotation is missing or has syntax errors
     pub(super) fn parse_var_positional_parameter(&mut self) -> ParseResult<NodeID> {
         // Consume '*'
         let star = self.consume(TokenKind::Star)?;
@@ -700,50 +744,55 @@ impl Parser<'_> {
         // Consume the identifier
         let ident = self.consume(TokenKind::Identifier)?;
 
-        // *args can optionally have type annotations in Python 3
-        let type_annotation = if self.check(TokenKind::Colon) {
-            self.skip(); // Consume ':'
+        // *args requires a type annotation in Typhon
+        if !self.check(TokenKind::Colon) {
+            return Err(self.error("Expected type annotation for *args parameter"));
+        }
 
-            // Push type annotation context
-            self.context_stack.push(Context::new(
-                ContextType::TypeAnnotation,
-                None,
-                self.context_stack.current_indent_level(),
-            ));
+        self.skip(); // Consume ':'
 
-            let type_expr = self.parse_expression()?;
+        // Push type annotation context
+        self.context_stack.push(Context::new(
+            ContextType::TypeAnnotation,
+            None,
+            self.context_stack.current_indent_level(),
+        ));
 
-            // Skip newlines after type annotation (implicit line continuation in parentheses)
-            // Do this BEFORE restoring the flag so skip_newlines can use the flag if needed
-            self.skip_newlines();
+        let type_annotation = self.parse_expression()?;
 
-            // Pop type annotation context
-            drop(self.context_stack.pop());
+        // Skip newlines after type annotation (implicit line continuation in parentheses)
+        // Do this BEFORE restoring the flag so skip_newlines can use the flag if needed
+        self.skip_newlines();
 
-            Some(type_expr)
-        } else {
-            None
-        };
+        // Pop type annotation context
+        drop(self.context_stack.pop());
 
-        let end_pos = match type_annotation {
-            Some(typ) => self.get_node_span(typ)?.end,
-            None => self.current_token().span.start,
-        };
+        let end_pos = self.get_node_span(type_annotation)?.end;
         let span = Span::new(star.span().start, end_pos);
         let name = self.ast.intern(ident.lexeme());
-        let mut param = ParameterIdent::new(name);
+        let mut param = ParameterIdent::new(name).with_type(type_annotation);
 
-        if let Some(typ) = type_annotation {
-            param = param.with_type(typ);
-        }
+        param.var_positional = true;
 
         let param_id =
             self.ast.alloc_node(NodeKind::Identifier, AnyNode::ParameterIdent(param), span);
 
-        if let Some(typ) = type_annotation {
-            self.set_parent(typ, param_id);
-        }
+        self.set_parent(type_annotation, param_id);
 
         Ok(param_id)
+    }
+
+    fn mark_parameter_positional_only(&mut self, param_id: NodeID) -> ParseResult<()> {
+        let Some(node) = self.ast.get_node_mut(param_id) else {
+            return Err(self.error("Expected parameter node"));
+        };
+
+        let AnyNode::ParameterIdent(param) = &mut node.data else {
+            return Err(self.error("Expected parameter node"));
+        };
+
+        param.positional_only = true;
+
+        Ok(())
     }
 }
