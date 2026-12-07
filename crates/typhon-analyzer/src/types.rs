@@ -8,8 +8,8 @@
 
 mod constraints;
 mod environment;
-mod ty;
+mod r#type;
 
 pub use constraints::*;
 pub use environment::*;
-pub use ty::*;
+pub use r#type::*;

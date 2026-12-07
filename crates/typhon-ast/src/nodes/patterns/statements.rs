@@ -4,26 +4,22 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// MatchCase
-// ============================================================================
-
 /// A case statement within a match statement (e.g. `case pattern: body`)
 #[derive(Debug, Clone)]
 pub struct MatchCase {
-    /// The pattern to match against
-    pub pattern: NodeID,
-    /// The optional guard expression (e.g. `case pattern if condition:`)
-    pub guard: Option<NodeID>,
     /// The body statements to execute if the pattern matches
     pub body: Vec<NodeID>,
+    /// The optional guard expression (e.g. `case pattern if condition:`)
+    pub guard: Option<NodeID>,
+    /// The pattern to match against
+    pub pattern: NodeID,
 }
 
 impl MatchCase {
     /// Creates a new case statement
     #[must_use]
     pub const fn new(pattern: NodeID, guard: Option<NodeID>, body: Vec<NodeID>) -> Self {
-        Self { pattern, guard, body }
+        Self { body, guard, pattern }
     }
 }
 
@@ -45,8 +41,6 @@ impl ASTNode for MatchCase {
     }
 }
 
-impl_visitable!(MatchCase, visit_match_case);
-
 impl fmt::Display for MatchCase {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -59,24 +53,20 @@ impl fmt::Display for MatchCase {
     }
 }
 
-// ============================================================================
-// MatchStmt
-// ============================================================================
-
 /// A match statement in a program (e.g. `match value: case 1: ...`)
 #[derive(Debug, Clone)]
 pub struct MatchStmt {
-    /// The value being matched against
-    pub subject: NodeID,
     /// The cases to try to match
     pub cases: Vec<NodeID>,
+    /// The value being matched against
+    pub subject: NodeID,
 }
 
 impl MatchStmt {
     /// Creates a new match statement
     #[must_use]
     pub const fn new(subject: NodeID, cases: Vec<NodeID>) -> Self {
-        Self { subject, cases }
+        Self { cases, subject }
     }
 }
 
@@ -91,8 +81,6 @@ impl ASTNode for MatchStmt {
         children
     }
 }
-
-impl_visitable!(MatchStmt, visit_match_stmt);
 
 impl fmt::Display for MatchStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

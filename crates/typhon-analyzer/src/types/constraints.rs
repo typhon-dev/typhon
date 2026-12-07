@@ -5,8 +5,10 @@
 
 use std::collections::HashMap;
 
+use typhon_source::types::Span;
+
 use super::environment::TypeEnvironment;
-use super::ty::TypeID;
+use super::r#type::TypeID;
 use crate::error::SemanticError;
 
 /// Represents a type constraint that must be satisfied during type inference.
@@ -17,12 +19,12 @@ use crate::error::SemanticError;
 pub enum TypeConstraint {
     /// Equality constraint: T1 must equal T2
     Equality(TypeID, TypeID),
-    /// Subtype constraint: T1 must be a subtype of T2 (T1 <: T2)
-    Subtype(TypeID, TypeID),
     /// Attribute constraint: T must have attribute `name` of type T2
     HasAttribute(TypeID, String, TypeID),
     /// Method constraint: T must have method `name` with argument types and return type
     HasMethod(TypeID, String, Vec<TypeID>, TypeID),
+    /// Subtype constraint: T1 must be a subtype of T2 (T1 <: T2)
+    Subtype(TypeID, TypeID),
 }
 
 /// Solves type constraints to determine concrete types.
@@ -97,7 +99,7 @@ impl ConstraintSolver {
                     Err(SemanticError::TypeMismatch {
                         expected: Box::new(expected.clone()),
                         found: Box::new(found.clone()),
-                        span: typhon_source::types::Span::new(0, 0),
+                        span: Span::default(),
                     })
                 }
             }
@@ -149,7 +151,7 @@ impl ConstraintSolver {
                     Err(SemanticError::TypeMismatch {
                         expected: Box::new(expected.clone()),
                         found: Box::new(found.clone()),
-                        span: typhon_source::types::Span::new(0, 0),
+                        span: Span::default(),
                     })
                 }
             }

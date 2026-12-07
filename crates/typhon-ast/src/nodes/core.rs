@@ -87,17 +87,17 @@ use super::{
 /// a generation counter to prevent use-after-free bugs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct NodeID {
-    /// The index of the node in the arena.
-    pub(crate) index: u32,
     /// The generation counter for this node.
     pub(crate) generation: u32,
+    /// The index of the node in the arena.
+    pub(crate) index: u32,
 }
 
 impl NodeID {
     /// Creates a new `NodeID` with the given index and generation.
     #[must_use]
     pub const fn new(index: u32, generation: u32) -> Self {
-        Self { index, generation }
+        Self { generation, index }
     }
 
     /// Creates a placeholder `NodeID` for struct initialization.
@@ -107,19 +107,19 @@ impl NodeID {
     /// should be used for references.
     #[must_use]
     pub const fn placeholder() -> Self {
-        Self { index: 0, generation: 0 }
-    }
-
-    /// Returns the index of this node.
-    #[must_use]
-    pub const fn index(&self) -> u32 {
-        self.index
+        Self { generation: 0, index: 0 }
     }
 
     /// Returns the generation of this node.
     #[must_use]
     pub const fn generation(&self) -> u32 {
         self.generation
+    }
+
+    /// Returns the index of this node.
+    #[must_use]
+    pub const fn index(&self) -> u32 {
+        self.index
     }
 }
 
@@ -137,6 +137,10 @@ impl process::Termination for NodeID {
 }
 
 /// Main AST node type - discriminated union with all node variants
+#[expect(
+    clippy::arbitrary_source_item_ordering,
+    reason = "AST node variants are grouped by node family to mirror module organization"
+)]
 #[derive(Debug, Clone)]
 pub enum AnyNode {
     /// Function argument (e.g. `name=value`)
@@ -290,20 +294,17 @@ for_each_node_variant!(impl_get_as_for_anynode);
 
 /// A trait for AST nodes that can be stored in the arena.
 pub trait ASTNode: fmt::Display {
-    /// Returns the kind of this node.
-    fn kind(&self) -> NodeKind;
-
     /// Returns the children of this node.
     fn children(&self) -> Vec<NodeID> {
         vec![]
     }
+
+    /// Returns the kind of this node.
+    fn kind(&self) -> NodeKind;
 }
 
 // Generate ASTNode trait implementation using macro
 for_each_node_variant!(impl_astnode_for_anynode);
-
-// Generate Visitable trait implementation using macro
-for_each_node_variant!(impl_visitable_for_anynode);
 
 // Generate Display trait implementation using macro
 for_each_node_variant!(impl_display_for_anynode);
@@ -323,12 +324,12 @@ pub enum NodeKind {
 /// The node structure that contains common metadata and node-specific data
 #[derive(Debug, Clone)]
 pub struct Node {
-    /// The kind of node
-    pub kind: NodeKind,
     /// Node-specific data
     pub data: AnyNode,
-    /// Source code span
-    pub span: Span,
+    /// The kind of node
+    pub kind: NodeKind,
     /// Parent node reference
     pub parent: Option<NodeID>,
+    /// Source code span
+    pub span: Span,
 }

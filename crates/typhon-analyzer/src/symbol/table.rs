@@ -15,14 +15,14 @@ use crate::error::SemanticError;
 /// methods for scope management, symbol definition, and name resolution.
 #[derive(Debug)]
 pub struct SymbolTable {
-    /// All scopes indexed by ID.
-    scopes: Vec<Scope>,
-    /// Current scope stack (for traversal).
-    scope_stack: Vec<ScopeID>,
-    /// Map from AST node ID to scope ID.
-    node_to_scope: FxHashMap<NodeID, ScopeID>,
     /// Next scope ID to allocate.
     next_scope_id: u32,
+    /// Map from AST node ID to scope ID.
+    node_to_scope: FxHashMap<NodeID, ScopeID>,
+    /// Current scope stack (for traversal).
+    scope_stack: Vec<ScopeID>,
+    /// All scopes indexed by ID.
+    scopes: Vec<Scope>,
 }
 
 impl SymbolTable {
@@ -30,10 +30,10 @@ impl SymbolTable {
     #[must_use]
     pub fn new() -> Self {
         let mut table = Self {
-            scopes: Vec::new(),
-            scope_stack: Vec::new(),
-            node_to_scope: FxHashMap::default(),
             next_scope_id: 0,
+            node_to_scope: FxHashMap::default(),
+            scope_stack: Vec::new(),
+            scopes: Vec::new(),
         };
 
         // Create the module scope

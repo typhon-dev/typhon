@@ -29,8 +29,8 @@ impl ScopeID {
 }
 
 impl fmt::Display for ScopeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "scope:{}", self.0)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "scope:{}", self.0)
     }
 }
 
@@ -59,6 +59,8 @@ pub enum ScopeKind {
 /// relationships with other scopes to form the scope hierarchy.
 #[derive(Debug, Clone)]
 pub struct Scope {
+    /// Child scope IDs.
+    pub children: Vec<ScopeID>,
     /// Unique identifier for this scope.
     pub id: ScopeID,
     /// The kind of scope.
@@ -67,15 +69,13 @@ pub struct Scope {
     pub parent: Option<ScopeID>,
     /// Symbols defined in this scope.
     pub symbols: FxHashMap<String, Symbol>,
-    /// Child scope IDs.
-    pub children: Vec<ScopeID>,
 }
 
 impl Scope {
     /// Creates a new scope with the given ID, kind, and parent.
     #[must_use]
     pub fn new(id: ScopeID, kind: ScopeKind, parent: Option<ScopeID>) -> Self {
-        Self { id, kind, parent, symbols: FxHashMap::default(), children: Vec::new() }
+        Self { children: Vec::new(), id, kind, parent, symbols: FxHashMap::default() }
     }
 
     /// Returns the child scope IDs.

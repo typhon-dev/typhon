@@ -4,34 +4,30 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// Formatted Strings
-// ============================================================================
-
 /// A part of a formatted string (f-string), which can be either a literal text segment
 /// or an expression to be evaluated and formatted.
 #[derive(Debug, Clone)]
 pub enum FmtStringPart {
-    /// A literal text segment
-    Literal(String),
     /// An expression to be evaluated and formatted
     Expression(NodeID),
+    /// A literal text segment
+    Literal(String),
 }
 
 /// Represents a formatted string expression in the AST (e.g. `f"Hello {name}"`).
 #[derive(Debug, Clone)]
 pub struct FmtStringExpr {
-    /// The parts that make up the formatted string
-    pub parts: Vec<FmtStringPart>,
     /// Whether this is a raw f-string (rf-string or fr-string)
     pub is_raw: bool,
+    /// The parts that make up the formatted string
+    pub parts: Vec<FmtStringPart>,
 }
 
 impl FmtStringExpr {
     /// Creates a new formatted string expression
     #[must_use]
     pub const fn new(parts: Vec<FmtStringPart>, is_raw: bool) -> Self {
-        Self { parts, is_raw }
+        Self { is_raw, parts }
     }
 }
 
@@ -41,7 +37,7 @@ impl ASTNode for FmtStringExpr {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::new();
+        let mut children = vec![];
 
         for part in &self.parts {
             if let FmtStringPart::Expression(expr) = part {
@@ -53,27 +49,22 @@ impl ASTNode for FmtStringExpr {
     }
 }
 
-impl_visitable!(FmtStringExpr, visit_fmt_string_expr);
-
 impl fmt::Display for FmtStringExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let prefix = if self.is_raw { "rf" } else { "f" };
+
         write!(formatter, "{prefix}\"...\"")
     }
 }
-
-// ============================================================================
-// Template Strings
-// ============================================================================
 
 /// A part of a template string, which can be either a literal text segment
 /// or an expression to be evaluated.
 #[derive(Debug, Clone)]
 pub enum TemplateStringPart {
-    /// A literal text segment
-    Literal(String),
     /// An expression to be evaluated
     Expression(NodeID),
+    /// A literal text segment
+    Literal(String),
 }
 
 /// Represents a template string in the AST (e.g. `t"Hello {name}"`).
@@ -99,7 +90,7 @@ impl ASTNode for TemplateStringExpr {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::new();
+        let mut children = vec![];
 
         for part in &self.parts {
             if let TemplateStringPart::Expression(expr) = part {
@@ -110,8 +101,6 @@ impl ASTNode for TemplateStringExpr {
         children
     }
 }
-
-impl_visitable!(TemplateStringExpr, visit_template_string_expr);
 
 impl fmt::Display for TemplateStringExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

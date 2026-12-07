@@ -72,8 +72,6 @@ impl ASTNode for BasicIdent {
     }
 }
 
-impl_visitable!(BasicIdent, visit_basic_ident);
-
 impl fmt::Display for BasicIdent {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}", self.name)

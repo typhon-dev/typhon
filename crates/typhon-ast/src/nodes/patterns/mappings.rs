@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind, Pattern, PatternKind};
 
-// ============================================================================
-// MappingPattern
-// ============================================================================
-
 /// A key-value pair in a mapping pattern
 #[derive(Clone, Copy, Debug)]
 pub struct MappingPatternItem {
@@ -66,8 +62,6 @@ impl Pattern for MappingPattern {
         PatternKind::Mapping
     }
 }
-
-impl_visitable!(MappingPattern, visit_mapping_pattern);
 
 impl fmt::Display for MappingPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

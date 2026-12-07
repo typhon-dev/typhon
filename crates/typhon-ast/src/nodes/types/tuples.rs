@@ -29,8 +29,6 @@ impl ASTNode for TupleType {
     }
 }
 
-impl_visitable!(TupleType, visit_tuple_type);
-
 impl fmt::Display for TupleType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "TupleType")

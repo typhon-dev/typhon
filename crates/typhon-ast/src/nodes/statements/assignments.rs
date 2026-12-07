@@ -31,8 +31,6 @@ impl ASTNode for AssignmentStmt {
     }
 }
 
-impl_visitable!(AssignmentStmt, visit_assignment_stmt);
-
 impl fmt::Display for AssignmentStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "AssignmentStmt")
@@ -93,10 +91,10 @@ impl fmt::Display for AugmentedAssignmentOp {
 /// Augmented assignment statement (e.g. `x += 1`, `y *= 2`).
 #[derive(Debug, Clone, Copy)]
 pub struct AugmentedAssignmentStmt {
-    /// The target of the augmented assignment
-    pub target: NodeID,
     /// The operator used for the augmented assignment
     pub operator: AugmentedAssignmentOp,
+    /// The target of the augmented assignment
+    pub target: NodeID,
     /// The value to use in the augmented assignment
     pub value: NodeID,
 }
@@ -105,7 +103,7 @@ impl AugmentedAssignmentStmt {
     /// Creates a new augmented assignment statement
     #[must_use]
     pub const fn new(target: NodeID, operator: AugmentedAssignmentOp, value: NodeID) -> Self {
-        Self { target, operator, value }
+        Self { operator, target, value }
     }
 }
 
@@ -119,14 +117,8 @@ impl ASTNode for AugmentedAssignmentStmt {
     }
 }
 
-impl_visitable!(AugmentedAssignmentStmt, visit_augmented_assignment_stmt);
-
 impl fmt::Display for AugmentedAssignmentStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} {} {}", self.target, self.operator, self.value)
     }
 }
-
-// ============================================================================
-// Delete Statement
-// ============================================================================

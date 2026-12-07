@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// Yield Expressions
-// ============================================================================
-
 /// Represents a yield expression in the AST (e.g. `yield value`).
 ///
 /// Yield expressions are used in generator functions to produce values
@@ -36,17 +32,11 @@ impl ASTNode for YieldExpr {
     }
 }
 
-impl_visitable!(YieldExpr, visit_yield_expr);
-
 impl fmt::Display for YieldExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Yield")
     }
 }
-
-// ============================================================================
-// Yield From Expressions
-// ============================================================================
 
 /// Represents a yield from expression in the AST (e.g. `yield from iterable`).
 ///
@@ -75,8 +65,6 @@ impl ASTNode for YieldFromExpr {
         vec![self.value]
     }
 }
-
-impl_visitable!(YieldFromExpr, visit_yield_from_expr);
 
 impl fmt::Display for YieldFromExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

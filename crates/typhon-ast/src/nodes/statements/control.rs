@@ -8,28 +8,24 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// Async For Statement
-// ============================================================================
-
 /// Async for loop statement (e.g. `async for i in async_iterable: ...`).
 #[derive(Debug, Clone)]
 pub struct AsyncForStmt {
-    /// The target being assigned to in each iteration
-    pub target: NodeID,
-    /// The async iterable being looped over
-    pub iter: NodeID,
     /// The body of the loop
     pub body: Vec<NodeID>,
     /// The optional else body of the loop (executed when the loop completes normally)
     pub else_body: Option<Vec<NodeID>>,
+    /// The async iterable being looped over
+    pub iter: NodeID,
+    /// The target being assigned to in each iteration
+    pub target: NodeID,
 }
 
 impl AsyncForStmt {
     /// Creates a new async for loop statement
     #[must_use]
     pub const fn new(target: NodeID, iter: NodeID, body: Vec<NodeID>) -> Self {
-        Self { target, iter, body, else_body: None }
+        Self { body, else_body: None, iter, target }
     }
 
     /// Sets the else body of this async for loop statement
@@ -58,17 +54,11 @@ impl ASTNode for AsyncForStmt {
     }
 }
 
-impl_visitable!(AsyncForStmt, visit_async_for_stmt);
-
 impl fmt::Display for AsyncForStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "AsyncFor")
     }
 }
-
-// ============================================================================
-// Break Statement
-// ============================================================================
 
 /// Break statement (e.g. `break`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -88,21 +78,15 @@ impl ASTNode for BreakStmt {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        Vec::new()
+        vec![]
     }
 }
-
-impl_visitable!(BreakStmt, visit_break_stmt);
 
 impl fmt::Display for BreakStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Break")
     }
 }
-
-// ============================================================================
-// Continue Statement
-// ============================================================================
 
 /// Continue statement (e.g. `continue`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -122,11 +106,9 @@ impl ASTNode for ContinueStmt {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        Vec::new()
+        vec![]
     }
 }
-
-impl_visitable!(ContinueStmt, visit_continue_stmt);
 
 impl fmt::Display for ContinueStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -134,28 +116,24 @@ impl fmt::Display for ContinueStmt {
     }
 }
 
-// ============================================================================
-// For Statement
-// ============================================================================
-
 /// For loop statement (e.g. `for i in range(10): ...`).
 #[derive(Debug, Clone)]
 pub struct ForStmt {
-    /// The target being assigned to in each iteration
-    pub target: NodeID,
-    /// The iterable being looped over
-    pub iter: NodeID,
     /// The body of the loop
     pub body: Vec<NodeID>,
     /// The optional else body of the loop (executed when the loop completes normally)
     pub else_body: Option<Vec<NodeID>>,
+    /// The iterable being looped over
+    pub iter: NodeID,
+    /// The target being assigned to in each iteration
+    pub target: NodeID,
 }
 
 impl ForStmt {
     /// Creates a new for loop statement
     #[must_use]
     pub const fn new(target: NodeID, iter: NodeID, body: Vec<NodeID>) -> Self {
-        Self { target, iter, body, else_body: None }
+        Self { body, else_body: None, iter, target }
     }
 
     /// Sets the else body of this for loop statement
@@ -181,25 +159,19 @@ impl ASTNode for ForStmt {
     }
 }
 
-impl_visitable!(ForStmt, visit_for_stmt);
-
 impl fmt::Display for ForStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "For")
     }
 }
 
-// ============================================================================
-// If Statement
-// ============================================================================
-
 /// If statement (e.g. `if condition: ... elif condition: ... else: ...`).
 #[derive(Debug, Clone)]
 pub struct IfStmt {
-    /// The condition expression
-    pub condition: NodeID,
     /// The body statements to execute if the condition is true
     pub body: Vec<NodeID>,
+    /// The condition expression
+    pub condition: NodeID,
     /// Optional elif branches (condition, body pairs)
     pub elif_branches: Vec<(NodeID, Vec<NodeID>)>,
     /// Optional else body statements
@@ -215,7 +187,7 @@ impl IfStmt {
         elif_branches: Vec<(NodeID, Vec<NodeID>)>,
         else_body: Option<Vec<NodeID>>,
     ) -> Self {
-        Self { condition, body, elif_branches, else_body }
+        Self { body, condition, elif_branches, else_body }
     }
 }
 
@@ -225,7 +197,7 @@ impl ASTNode for IfStmt {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        let mut children = Vec::new();
+        let mut children = vec![];
         children.push(self.condition);
         children.extend(&self.body);
 
@@ -242,8 +214,6 @@ impl ASTNode for IfStmt {
     }
 }
 
-impl_visitable!(IfStmt, visit_if_stmt);
-
 impl fmt::Display for IfStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -254,10 +224,6 @@ impl fmt::Display for IfStmt {
         )
     }
 }
-
-// ============================================================================
-// Return Statement
-// ============================================================================
 
 /// Return statement (e.g. `return [expr]`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -280,11 +246,9 @@ impl ASTNode for ReturnStmt {
     }
 
     fn children(&self) -> Vec<NodeID> {
-        self.value.map_or_else(Vec::new, |value| vec![value])
+        self.value.map_or(vec![], |value| vec![value])
     }
 }
-
-impl_visitable!(ReturnStmt, visit_return_stmt);
 
 impl fmt::Display for ReturnStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -292,26 +256,22 @@ impl fmt::Display for ReturnStmt {
     }
 }
 
-// ============================================================================
-// While Statement
-// ============================================================================
-
 /// While loop statement (e.g. `while condition: ...`).
 #[derive(Debug, Clone)]
 pub struct WhileStmt {
-    /// The test condition of the while loop
-    pub test: NodeID,
     /// The body of the while loop
     pub body: Vec<NodeID>,
     /// The optional else body of the while loop (executed when the loop completes normally)
     pub else_body: Option<Vec<NodeID>>,
+    /// The test condition of the while loop
+    pub test: NodeID,
 }
 
 impl WhileStmt {
     /// Creates a new while loop statement
     #[must_use]
     pub const fn new(test: NodeID, body: Vec<NodeID>) -> Self {
-        Self { test, body, else_body: None }
+        Self { body, else_body: None, test }
     }
 
     /// Sets the else body of this while loop statement
@@ -338,8 +298,6 @@ impl ASTNode for WhileStmt {
         children
     }
 }
-
-impl_visitable!(WhileStmt, visit_while_stmt);
 
 impl fmt::Display for WhileStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

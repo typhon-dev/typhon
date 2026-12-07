@@ -29,8 +29,6 @@ impl ASTNode for LiteralType {
     }
 }
 
-impl_visitable!(LiteralType, visit_literal_type);
-
 impl fmt::Display for LiteralType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "LiteralType")

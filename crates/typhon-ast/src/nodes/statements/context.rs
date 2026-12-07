@@ -7,21 +7,21 @@ use crate::nodes::{ASTNode, NodeID, NodeKind};
 /// Async with statement (e.g. `async with aiofiles.open('file.txt') as f: ...`).
 #[derive(Debug, Clone)]
 pub struct AsyncWithStmt {
+    /// The body of the async with statement
+    pub body: Vec<NodeID>,
     /// The context managers for the async with statement.
     ///
     /// Each item is a tuple of (`context_expr`, `optional_var`) where:
     /// - `context_expr` is the expression that evaluates to an async context manager
     /// - `optional_var` is an optional variable to assign the result of __aenter__ to
     pub items: Vec<(NodeID, Option<NodeID>)>,
-    /// The body of the async with statement
-    pub body: Vec<NodeID>,
 }
 
 impl AsyncWithStmt {
     /// Creates a new async with statement
     #[must_use]
     pub const fn new(items: Vec<(NodeID, Option<NodeID>)>, body: Vec<NodeID>) -> Self {
-        Self { items, body }
+        Self { body, items }
     }
 }
 
@@ -45,8 +45,6 @@ impl ASTNode for AsyncWithStmt {
     }
 }
 
-impl_visitable!(AsyncWithStmt, visit_async_with_stmt);
-
 impl fmt::Display for AsyncWithStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "async with ")?;
@@ -67,28 +65,24 @@ impl fmt::Display for AsyncWithStmt {
     }
 }
 
-// ============================================================================
-// Except Handler
-// ============================================================================
-
 /// With statement (e.g. `with open('file.txt') as f: ...`).
 #[derive(Debug, Clone)]
 pub struct WithStmt {
+    /// The body of the with statement
+    pub body: Vec<NodeID>,
     /// The context managers for the with statement.
     ///
     /// Each item is a tuple of (`context_expr`, `optional_var`) where:
     /// - `context_expr` is the expression that evaluates to a context manager
     /// - `optional_var` is an optional variable to assign the result of __enter__ to
     pub items: Vec<(NodeID, Option<NodeID>)>,
-    /// The body of the with statement
-    pub body: Vec<NodeID>,
 }
 
 impl WithStmt {
     /// Creates a new with statement
     #[must_use]
     pub const fn new(items: Vec<(NodeID, Option<NodeID>)>, body: Vec<NodeID>) -> Self {
-        Self { items, body }
+        Self { body, items }
     }
 }
 
@@ -111,8 +105,6 @@ impl ASTNode for WithStmt {
         children
     }
 }
-
-impl_visitable!(WithStmt, visit_with_stmt);
 
 impl fmt::Display for WithStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

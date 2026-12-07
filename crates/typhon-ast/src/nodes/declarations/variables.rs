@@ -5,30 +5,26 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// VariableDecl
-// ============================================================================
-
 /// Variable definition in the AST (e.g. `x: int = 5`).
 #[derive(Copy, Debug, Clone)]
 pub struct VariableDecl {
+    /// Whether the variable is final (const)
+    pub is_final: bool,
+    /// Whether the variable is private
+    pub is_private: bool,
     /// The ID of the interned variable name
     pub name: SymbolID,
     /// Optional type annotation
     pub type_annotation: Option<NodeID>,
     /// Optional initial value
     pub value: Option<NodeID>,
-    /// Whether the variable is final (const)
-    pub is_final: bool,
-    /// Whether the variable is private
-    pub is_private: bool,
 }
 
 impl VariableDecl {
     /// Creates a new variable definition
     #[must_use]
     pub const fn new(name: SymbolID) -> Self {
-        Self { name, type_annotation: None, value: None, is_private: false, is_final: false }
+        Self { is_final: false, is_private: false, name, type_annotation: None, value: None }
     }
 
     /// Sets the type annotation of this variable
@@ -76,8 +72,6 @@ impl ASTNode for VariableDecl {
         children
     }
 }
-
-impl_visitable!(VariableDecl, visit_variable_decl);
 
 impl fmt::Display for VariableDecl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

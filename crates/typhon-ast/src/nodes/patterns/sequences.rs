@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind, Pattern, PatternKind};
 
-// ============================================================================
-// SequencePattern
-// ============================================================================
-
 /// A sequence pattern node for pattern matching (e.g. `case [a, b, *rest]:`)
 #[derive(Debug, Clone)]
 pub struct SequencePattern {
@@ -44,8 +40,6 @@ impl Pattern for SequencePattern {
         PatternKind::Sequence
     }
 }
-
-impl_visitable!(SequencePattern, visit_sequence_pattern);
 
 impl fmt::Display for SequencePattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

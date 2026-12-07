@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind, Pattern, PatternKind};
 
-// ============================================================================
-// ClassPattern
-// ============================================================================
-
 /// A keyword argument in a class pattern
 #[derive(Clone, Copy, Debug)]
 pub struct ClassPatternKeyword {
@@ -30,10 +26,10 @@ impl ClassPatternKeyword {
 pub struct ClassPattern {
     /// The class name to match against
     pub class_name: NodeID,
-    /// Positional patterns
-    pub patterns: Vec<NodeID>,
     /// Keyword patterns
     pub keywords: Vec<ClassPatternKeyword>,
+    /// Positional patterns
+    pub patterns: Vec<NodeID>,
 }
 
 impl ClassPattern {
@@ -44,7 +40,7 @@ impl ClassPattern {
         patterns: Vec<NodeID>,
         keywords: Vec<ClassPatternKeyword>,
     ) -> Self {
-        Self { class_name, patterns, keywords }
+        Self { class_name, keywords, patterns }
     }
 }
 
@@ -70,8 +66,6 @@ impl Pattern for ClassPattern {
         PatternKind::Class
     }
 }
-
-impl_visitable!(ClassPattern, visit_class_pattern);
 
 impl fmt::Display for ClassPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -1,6 +1,6 @@
 //! Type representation for the Typhon type system.
 
-use std::fmt;
+use std::{collections, fmt};
 
 /// Unique identifier for a type.
 ///
@@ -24,8 +24,8 @@ impl TypeID {
 }
 
 impl fmt::Display for TypeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "type:{}", self.0)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "type:{}", self.0)
     }
 }
 
@@ -190,7 +190,7 @@ impl Type {
     /// This is used during type inference to replace type variables with
     /// their inferred concrete types.
     #[must_use]
-    pub fn substitute(&self, substitutions: &std::collections::HashMap<String, Self>) -> Self {
+    pub fn substitute(&self, substitutions: &collections::HashMap<String, Self>) -> Self {
         match self {
             Self::TypeVar(name) => {
                 // Look up the substitution for this type variable
@@ -423,59 +423,65 @@ impl Type {
 }
 
 impl fmt::Display for Type {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Any => write!(f, "Any"),
-            Self::Bool => write!(f, "bool"),
-            Self::Bytes => write!(f, "bytes"),
+            Self::Any => write!(formatter, "Any"),
+            Self::Bool => write!(formatter, "bool"),
+            Self::Bytes => write!(formatter, "bytes"),
             Self::Class { name, type_params } => {
                 if type_params.is_empty() {
-                    write!(f, "{name}")
+                    write!(formatter, "{name}")
                 } else {
                     write!(
-                        f,
+                        formatter,
                         "{name}[{}]",
                         type_params.iter().map(|id| format!("{id}")).collect::<Vec<_>>().join(", ")
                     )
                 }
             }
-            Self::Dict(k, v) => write!(f, "dict[{k}, {v}]"),
-            Self::Float => write!(f, "float"),
+            Self::Dict(k, v) => write!(formatter, "dict[{k}, {v}]"),
+            Self::Float => write!(formatter, "float"),
             Self::Function { params, return_type } => {
-                write!(f, "(")?;
+                write!(formatter, "(")?;
                 for (i, param) in params.iter().enumerate() {
                     if i > 0 {
-                        write!(f, ", ")?;
+                        write!(formatter, ", ")?;
                     }
-                    write!(f, "{param}")?;
+
+                    write!(formatter, "{param}")?;
                 }
-                write!(f, ") -> {return_type}")
+
+                write!(formatter, ") -> {return_type}")
             }
-            Self::Int => write!(f, "int"),
-            Self::List(elem) => write!(f, "list[{elem}]"),
-            Self::Never => write!(f, "Never"),
-            Self::None => write!(f, "None"),
-            Self::Optional(inner) => write!(f, "{inner} | None"),
-            Self::Set(elem) => write!(f, "set[{elem}]"),
-            Self::Str => write!(f, "str"),
+            Self::Int => write!(formatter, "int"),
+            Self::List(elem) => write!(formatter, "list[{elem}]"),
+            Self::Never => write!(formatter, "Never"),
+            Self::None => write!(formatter, "None"),
+            Self::Optional(inner) => write!(formatter, "{inner} | None"),
+            Self::Set(elem) => write!(formatter, "set[{elem}]"),
+            Self::Str => write!(formatter, "str"),
             Self::Tuple(elems) => {
-                write!(f, "(")?;
+                write!(formatter, "(")?;
                 for (i, elem) in elems.iter().enumerate() {
                     if i > 0 {
-                        write!(f, ", ")?;
+                        write!(formatter, ", ")?;
                     }
-                    write!(f, "{elem}")?;
+
+                    write!(formatter, "{elem}")?;
                 }
-                write!(f, ")")
+
+                write!(formatter, ")")
             }
-            Self::TypeVar(name) => write!(f, "{name}"),
+            Self::TypeVar(name) => write!(formatter, "{name}"),
             Self::Union(types) => {
                 for (i, ty) in types.iter().enumerate() {
                     if i > 0 {
-                        write!(f, " | ")?;
+                        write!(formatter, " | ")?;
                     }
-                    write!(f, "{ty}")?;
+
+                    write!(formatter, "{ty}")?;
                 }
+
                 Ok(())
             }
         }

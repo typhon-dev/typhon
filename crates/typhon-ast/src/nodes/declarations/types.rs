@@ -5,10 +5,6 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// TypeDef
-// ============================================================================
-
 /// Type definition in the AST (e.g. `type Alias = OriginalType`).
 #[derive(Copy, Debug, Clone)]
 pub struct TypeDecl {
@@ -35,8 +31,6 @@ impl ASTNode for TypeDecl {
         vec![self.original_type]
     }
 }
-
-impl_visitable!(TypeDecl, visit_type_decl);
 
 impl fmt::Display for TypeDecl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

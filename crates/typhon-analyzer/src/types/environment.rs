@@ -3,7 +3,7 @@
 use rustc_hash::FxHashMap;
 use typhon_ast::nodes::NodeID;
 
-use super::ty::{Type, TypeID};
+use super::r#type::{Type, TypeID};
 
 /// Type environment tracking type information during analysis.
 ///
@@ -11,13 +11,13 @@ use super::ty::{Type, TypeID};
 /// or annotated types, and manages type storage.
 #[derive(Debug, Clone)]
 pub struct TypeEnvironment {
-    /// Storage for all types, indexed by `TypeID`.
-    types: Vec<Type>,
     /// Map from AST node ID to type ID.
     node_types: FxHashMap<NodeID, TypeID>,
     /// Map from type variables to their substituted types.
-    #[allow(dead_code, reason = "TODO: Reserved for future type inference implementation")]
+    #[expect(dead_code, reason = "TODO: Reserved for future type inference implementation")]
     substitutions: FxHashMap<String, TypeID>,
+    /// Storage for all types, indexed by `TypeID`.
+    types: Vec<Type>,
 }
 
 impl TypeEnvironment {
@@ -25,16 +25,18 @@ impl TypeEnvironment {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            types: Vec::new(),
             node_types: FxHashMap::default(),
             substitutions: FxHashMap::default(),
+            types: vec![],
         }
     }
 
     /// Adds a type to the environment and returns its ID.
     pub fn add_type(&mut self, ty: Type) -> TypeID {
         let id = TypeID::new(self.types.len());
+
         self.types.push(ty);
+
         id
     }
 

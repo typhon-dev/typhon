@@ -11,8 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use colored::Colorize;
 use log::{info, warn};
-use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity};
-use typhon_analyzer::analyze_module;
+use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity, analyze_module};
 use typhon_analyzer::error::SemanticError;
 use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, Position, SourceManager};
@@ -177,6 +176,7 @@ fn format_semantic_error(error: &SemanticError, source_manager: &Arc<SourceManag
             let start_pos = Position::new(1, 1, span.start);
             let end_pos = Position::new(1, 1, span.end);
             let _ = writeln!(output, "  --> {}:{}:{}", file.name, start_pos.line, start_pos.column);
+
             output.push_str("   |\n");
 
             // Add the source line
@@ -191,7 +191,6 @@ fn format_semantic_error(error: &SemanticError, source_manager: &Arc<SourceManag
                 } else {
                     line_text.len() - (column - 1)
                 };
-
                 let underline = "^".repeat(underline_length);
                 let _ = writeln!(output, "    | {underline_spaces}{} {error}", underline.red());
             }

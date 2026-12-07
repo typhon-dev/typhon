@@ -55,24 +55,24 @@ bitflags! {
 /// and tracks its type, location, and various properties.
 #[derive(Debug, Clone)]
 pub struct Symbol {
-    /// The symbol's name.
-    pub name: String,
-    /// The kind of symbol.
-    pub kind: SymbolKind,
-    /// Flags indicating symbol properties.
-    pub flags: SymbolFlags,
-    /// The type ID of this symbol (if known).
-    pub type_id: Option<usize>,
-    /// The AST node that defines this symbol.
-    pub definition_node: NodeID,
-    /// The span of the symbol's definition.
-    pub span: Span,
-    /// The scope where this symbol was declared.
-    pub scope_id: ScopeID,
-    /// All AST nodes that reference this symbol.
-    pub references: Vec<NodeID>,
     /// Scopes that capture this variable (for closure analysis).
     pub captured_by: Vec<ScopeID>,
+    /// The AST node that defines this symbol.
+    pub definition_node: NodeID,
+    /// Flags indicating symbol properties.
+    pub flags: SymbolFlags,
+    /// The kind of symbol.
+    pub kind: SymbolKind,
+    /// The symbol's name.
+    pub name: String,
+    /// All AST nodes that reference this symbol.
+    pub references: Vec<NodeID>,
+    /// The scope where this symbol was declared.
+    pub scope_id: ScopeID,
+    /// The span of the symbol's definition.
+    pub span: Span,
+    /// The type ID of this symbol (if known).
+    pub type_id: Option<usize>,
 }
 
 impl Symbol {
@@ -86,15 +86,15 @@ impl Symbol {
         scope_id: ScopeID,
     ) -> Self {
         Self {
-            name,
-            kind,
-            flags: SymbolFlags::empty(),
-            type_id: None,
-            definition_node,
-            span,
-            scope_id,
-            references: Vec::new(),
             captured_by: Vec::new(),
+            definition_node,
+            flags: SymbolFlags::empty(),
+            kind,
+            name,
+            references: Vec::new(),
+            scope_id,
+            span,
+            type_id: None,
         }
     }
 

@@ -5,30 +5,26 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// AsyncFunctionDef
-// ============================================================================
-
 /// Async function definition in the AST (e.g. `async def func(params): body`).
 #[derive(Debug, Clone)]
 pub struct AsyncFunctionDecl {
+    /// The function body statements
+    pub body: Vec<NodeID>,
+    /// Optional function decorators
+    pub decorators: Vec<NodeID>,
     /// The ID of the interned function name
     pub name: SymbolID,
     /// The function parameters
     pub parameters: Vec<NodeID>,
-    /// The function body statements
-    pub body: Vec<NodeID>,
     /// Optional return type annotation
     pub return_type: Option<NodeID>,
-    /// Optional function decorators
-    pub decorators: Vec<NodeID>,
 }
 
 impl AsyncFunctionDecl {
     /// Creates a new async function definition
     #[must_use]
     pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
-        Self { name, parameters, body, return_type: None, decorators: vec![] }
+        Self { body, decorators: vec![], name, parameters, return_type: None }
     }
 
     /// Sets the return type of this async function
@@ -63,40 +59,34 @@ impl ASTNode for AsyncFunctionDecl {
     }
 }
 
-impl_visitable!(AsyncFunctionDecl, visit_async_function_decl);
-
 impl fmt::Display for AsyncFunctionDecl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "async def {}(...)", self.name)
     }
 }
 
-// ============================================================================
-// FunctionDef
-// ============================================================================
-
 /// Function definition in the AST (e.g. `def func(params): ...`).
 #[derive(Debug, Clone)]
 pub struct FunctionDecl {
-    /// The ID of the interned function name
-    pub name: SymbolID,
-    /// The function parameters
-    pub parameters: Vec<NodeID>,
     /// The function body statements
     pub body: Vec<NodeID>,
-    /// Optional return type annotation
-    pub return_type: Option<NodeID>,
     /// Optional function decorators
     pub decorators: Vec<NodeID>,
     /// Whether the function is async
     pub is_async: bool,
+    /// The ID of the interned function name
+    pub name: SymbolID,
+    /// The function parameters
+    pub parameters: Vec<NodeID>,
+    /// Optional return type annotation
+    pub return_type: Option<NodeID>,
 }
 
 impl FunctionDecl {
     /// Creates a new function definition
     #[must_use]
     pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
-        Self { name, parameters, body, return_type: None, decorators: vec![], is_async: false }
+        Self { body, decorators: vec![], is_async: false, name, parameters, return_type: None }
     }
 
     /// Sets the return type of this function
@@ -141,8 +131,6 @@ impl ASTNode for FunctionDecl {
         children
     }
 }
-
-impl_visitable!(FunctionDecl, visit_function_decl);
 
 impl fmt::Display for FunctionDecl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// Pattern Base Types
-// ============================================================================
-
 /// The kind of pattern matching pattern
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PatternKind {
@@ -35,26 +31,22 @@ pub trait Pattern {
     fn pattern_kind(&self) -> PatternKind;
 }
 
-// ============================================================================
-// AsPattern
-// ============================================================================
-
 /// An AS pattern node for pattern matching (e.g. `case pattern as name:`)
 ///
 /// This allows binding the matched value to a name while also matching against a pattern.
 #[derive(Clone, Copy, Debug)]
 pub struct AsPattern {
-    /// The pattern to match against
-    pub pattern: NodeID,
     /// The name to bind the matched value to
     pub name: NodeID,
+    /// The pattern to match against
+    pub pattern: NodeID,
 }
 
 impl AsPattern {
     /// Creates a new AS pattern
     #[must_use]
     pub const fn new(pattern: NodeID, name: NodeID) -> Self {
-        Self { pattern, name }
+        Self { name, pattern }
     }
 }
 
@@ -74,17 +66,11 @@ impl Pattern for AsPattern {
     }
 }
 
-impl_visitable!(AsPattern, visit_as_pattern);
-
 impl fmt::Display for AsPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "AsPattern(pattern: {}, name: {})", self.pattern, self.name)
     }
 }
-
-// ============================================================================
-// IdentifierPattern
-// ============================================================================
 
 /// An identifier pattern node for pattern matching (e.g. `case x:`)
 #[derive(Clone, Copy, Debug)]
@@ -117,17 +103,11 @@ impl Pattern for IdentifierPattern {
     }
 }
 
-impl_visitable!(IdentifierPattern, visit_identifier_pattern);
-
 impl fmt::Display for IdentifierPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "IdentifierPattern(name: {})", self.name)
     }
 }
-
-// ============================================================================
-// LiteralPattern
-// ============================================================================
 
 /// A literal pattern node for pattern matching (e.g. `case 42:`, `case "hello":`)
 #[derive(Clone, Copy, Debug)]
@@ -160,17 +140,11 @@ impl Pattern for LiteralPattern {
     }
 }
 
-impl_visitable!(LiteralPattern, visit_literal_pattern);
-
 impl fmt::Display for LiteralPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "LiteralPattern(value: {})", self.value)
     }
 }
-
-// ============================================================================
-// OrPattern
-// ============================================================================
 
 /// An OR pattern node for pattern matching (e.g. `case 1 | 2 | 3:`)
 #[derive(Debug, Clone)]
@@ -203,17 +177,11 @@ impl Pattern for OrPattern {
     }
 }
 
-impl_visitable!(OrPattern, visit_or_pattern);
-
 impl fmt::Display for OrPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "OrPattern(patterns: {})", self.patterns.len())
     }
 }
-
-// ============================================================================
-// WildcardPattern
-// ============================================================================
 
 /// A wildcard pattern node for pattern matching (e.g. `case _:`)
 #[derive(Clone, Copy, Debug, Default)]
@@ -242,8 +210,6 @@ impl Pattern for WildcardPattern {
         PatternKind::Wildcard
     }
 }
-
-impl_visitable!(WildcardPattern, visit_wildcard_pattern);
 
 impl fmt::Display for WildcardPattern {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

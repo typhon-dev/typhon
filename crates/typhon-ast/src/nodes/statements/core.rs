@@ -35,17 +35,11 @@ impl ASTNode for AssertStmt {
     }
 }
 
-impl_visitable!(AssertStmt, visit_assert_stmt);
-
 impl fmt::Display for AssertStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Assert(has_message: {})", self.message.is_some())
     }
 }
-
-// ============================================================================
-// Assignment Statements
-// ============================================================================
 
 /// Delete statement (e.g. `del x`, `del x, y, z`, `del obj.attr`).
 #[derive(Debug, Clone)]
@@ -72,8 +66,6 @@ impl ASTNode for DeleteStmt {
     }
 }
 
-impl_visitable!(DeleteStmt, visit_delete_stmt);
-
 impl fmt::Display for DeleteStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "del ")?;
@@ -89,10 +81,6 @@ impl fmt::Display for DeleteStmt {
         Ok(())
     }
 }
-
-// ============================================================================
-// Expression Statement
-// ============================================================================
 
 /// Expression statement (an expression used as a statement).
 #[derive(Debug, Clone, Copy)]
@@ -119,17 +107,11 @@ impl ASTNode for ExpressionStmt {
     }
 }
 
-impl_visitable!(ExpressionStmt, visit_expression_stmt);
-
 impl fmt::Display for ExpressionStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "ExpressionStmt")
     }
 }
-
-// ============================================================================
-// Global Statement
-// ============================================================================
 
 /// Global statement (e.g. `global x, y, z`).
 #[derive(Debug, Clone)]
@@ -156,8 +138,6 @@ impl ASTNode for GlobalStmt {
     }
 }
 
-impl_visitable!(GlobalStmt, visit_global_stmt);
-
 impl fmt::Display for GlobalStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "global ")?;
@@ -173,10 +153,6 @@ impl fmt::Display for GlobalStmt {
         Ok(())
     }
 }
-
-// ============================================================================
-// Nonlocal Statement
-// ============================================================================
 
 /// Nonlocal statement (e.g. `nonlocal x, y, z`).
 #[derive(Debug, Clone)]
@@ -203,8 +179,6 @@ impl ASTNode for NonlocalStmt {
     }
 }
 
-impl_visitable!(NonlocalStmt, visit_nonlocal_stmt);
-
 impl fmt::Display for NonlocalStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "nonlocal ")?;
@@ -220,10 +194,6 @@ impl fmt::Display for NonlocalStmt {
         Ok(())
     }
 }
-
-// ============================================================================
-// Pass Statement
-// ============================================================================
 
 /// Pass statement (e.g. `pass`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -246,8 +216,6 @@ impl ASTNode for PassStmt {
         Vec::new()
     }
 }
-
-impl_visitable!(PassStmt, visit_pass_stmt);
 
 impl fmt::Display for PassStmt {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

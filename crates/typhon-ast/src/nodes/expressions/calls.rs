@@ -5,10 +5,6 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// Function Call Arguments
-// ============================================================================
-
 /// Represents a function call argument in the AST (e.g. `name=value`).
 #[derive(Copy, Debug, Clone)]
 pub struct ArgumentExpr {
@@ -36,25 +32,19 @@ impl ASTNode for ArgumentExpr {
     }
 }
 
-impl_visitable!(ArgumentExpr, visit_argument_expr);
-
 impl fmt::Display for ArgumentExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Argument({})", self.name)
     }
 }
 
-// ============================================================================
-// Function Calls
-// ============================================================================
-
 /// Represents a function call in the AST (e.g. `func(a, b)`).
 #[derive(Debug, Clone)]
 pub struct CallExpr {
-    /// The function being called (expression)
-    pub func: NodeID,
     /// The arguments passed to the function
     pub args: Vec<NodeID>,
+    /// The function being called (expression)
+    pub func: NodeID,
     /// The keyword arguments passed to the function
     pub keywords: Vec<NodeID>,
 }
@@ -63,7 +53,7 @@ impl CallExpr {
     /// Creates a new function call
     #[must_use]
     pub const fn new(func: NodeID, args: Vec<NodeID>, keywords: Vec<NodeID>) -> Self {
-        Self { func, args, keywords }
+        Self { args, func, keywords }
     }
 }
 
@@ -80,8 +70,6 @@ impl ASTNode for CallExpr {
         children
     }
 }
-
-impl_visitable!(CallExpr, visit_call_expr);
 
 impl fmt::Display for CallExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

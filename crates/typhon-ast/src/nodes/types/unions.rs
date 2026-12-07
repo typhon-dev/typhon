@@ -29,8 +29,6 @@ impl ASTNode for UnionType {
     }
 }
 
-impl_visitable!(UnionType, visit_union_type);
-
 impl fmt::Display for UnionType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "UnionType")

@@ -4,10 +4,6 @@ use std::fmt;
 
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 
-// ============================================================================
-// Await Expressions
-// ============================================================================
-
 /// Represents an await expression in the AST (e.g. `await coroutine()`).
 #[derive(Debug, Clone, Copy)]
 pub struct AwaitExpr {
@@ -33,17 +29,11 @@ impl ASTNode for AwaitExpr {
     }
 }
 
-impl_visitable!(AwaitExpr, visit_await_expr);
-
 impl fmt::Display for AwaitExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Await")
     }
 }
-
-// ============================================================================
-// Grouping Expressions
-// ============================================================================
 
 /// Represents a parenthesized grouping expression in the AST (e.g. `(expr)`).
 ///
@@ -73,32 +63,26 @@ impl ASTNode for GroupingExpr {
     }
 }
 
-impl_visitable!(GroupingExpr, visit_grouping_expr);
-
 impl fmt::Display for GroupingExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Grouping")
     }
 }
 
-// ============================================================================
-// Lambda Expressions
-// ============================================================================
-
 /// Represents a lambda expression in the AST (e.g. `lambda x, y: x + y`).
 #[derive(Debug, Clone)]
 pub struct LambdaExpr {
-    /// The parameters of the lambda
-    pub parameters: Vec<NodeID>,
     /// The body expression of the lambda
     pub body: NodeID,
+    /// The parameters of the lambda
+    pub parameters: Vec<NodeID>,
 }
 
 impl LambdaExpr {
     /// Creates a new lambda expression
     #[must_use]
     pub const fn new(parameters: Vec<NodeID>, body: NodeID) -> Self {
-        Self { parameters, body }
+        Self { body, parameters }
     }
 }
 
@@ -109,22 +93,18 @@ impl ASTNode for LambdaExpr {
 
     fn children(&self) -> Vec<NodeID> {
         let mut children = self.parameters.clone();
+
         children.push(self.body);
+
         children
     }
 }
-
-impl_visitable!(LambdaExpr, visit_lambda_expr);
 
 impl fmt::Display for LambdaExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Lambda(params: {})", self.parameters.len())
     }
 }
-
-// ============================================================================
-// Starred Expressions
-// ============================================================================
 
 /// Represents a starred expression in the AST (e.g. `*args`).
 ///
@@ -155,8 +135,6 @@ impl ASTNode for StarredExpr {
         vec![self.value]
     }
 }
-
-impl_visitable!(StarredExpr, visit_starred_expr);
 
 impl fmt::Display for StarredExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

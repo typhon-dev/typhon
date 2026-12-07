@@ -1,0 +1,74 @@
+//! Statement semantic validation.
+
+use typhon_ast::nodes::{BreakStmt, ContinueStmt, ForStmt, NodeID, ReturnStmt, WhileStmt};
+use typhon_ast::visitor::{VisitNode, VisitorResult};
+use typhon_source::types::Span;
+
+use super::SemanticValidator;
+use crate::error::SemanticError;
+
+impl VisitNode<BreakStmt> for SemanticValidator<'_> {
+    fn visit_node(&mut self, node_id: NodeID, _break_stmt: &BreakStmt) -> VisitorResult<()> {
+        let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
+
+        if !self.context.in_loop() {
+            self.errors.push(SemanticError::BreakOutsideLoop { span });
+        }
+
+        Ok(())
+    }
+}
+
+impl VisitNode<ContinueStmt> for SemanticValidator<'_> {
+    fn visit_node(&mut self, node_id: NodeID, _continue_stmt: &ContinueStmt) -> VisitorResult<()> {
+        let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
+
+        if !self.context.in_loop() {
+            self.errors.push(SemanticError::ContinueOutsideLoop { span });
+        }
+
+        Ok(())
+    }
+}
+
+impl VisitNode<ForStmt> for SemanticValidator<'_> {
+    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &ForStmt) -> VisitorResult<()> {
+        self.context.enter_loop();
+
+        // Visit loop body
+        for stmt_id in &for_stmt.body {
+            let _ = self.visit(*stmt_id);
+        }
+
+        self.context.exit_loop();
+
+        Ok(())
+    }
+}
+
+impl VisitNode<ReturnStmt> for SemanticValidator<'_> {
+    fn visit_node(&mut self, node_id: NodeID, _return_stmt: &ReturnStmt) -> VisitorResult<()> {
+        let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
+
+        if !self.context.in_function() {
+            self.errors.push(SemanticError::ReturnOutsideFunction { span });
+        }
+
+        Ok(())
+    }
+}
+
+impl VisitNode<WhileStmt> for SemanticValidator<'_> {
+    fn visit_node(&mut self, _node_id: NodeID, while_stmt: &WhileStmt) -> VisitorResult<()> {
+        self.context.enter_loop();
+
+        // Visit loop body
+        for stmt_id in &while_stmt.body {
+            let _ = self.visit(*stmt_id);
+        }
+
+        self.context.exit_loop();
+
+        Ok(())
+    }
+}

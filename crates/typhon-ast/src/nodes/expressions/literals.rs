@@ -5,10 +5,6 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// Literal Expressions
-// ============================================================================
-
 /// Represents the value of a literal in the AST
 #[derive(Debug, Clone)]
 pub enum LiteralValue {
@@ -55,8 +51,6 @@ impl ASTNode for LiteralExpr {
         vec![]
     }
 }
-
-impl_visitable!(LiteralExpr, visit_literal_expr);
 
 impl fmt::Display for LiteralExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

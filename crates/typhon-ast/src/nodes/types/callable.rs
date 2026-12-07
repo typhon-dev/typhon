@@ -36,8 +36,6 @@ impl ASTNode for CallableType {
     }
 }
 
-impl_visitable!(CallableType, visit_callable_type);
-
 impl fmt::Display for CallableType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "CallableType")

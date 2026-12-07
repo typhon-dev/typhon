@@ -5,10 +5,6 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeKind};
 use crate::symbols::{Interner, SymbolID};
 
-// ============================================================================
-// Variable Expressions
-// ============================================================================
-
 /// A variable reference in an expression
 ///
 /// Represents a reference to a variable in an expression context.
@@ -57,8 +53,6 @@ impl ASTNode for VariableExpr {
         NodeKind::Expression
     }
 }
-
-impl_visitable!(VariableExpr, visit_variable_expr);
 
 impl fmt::Display for VariableExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

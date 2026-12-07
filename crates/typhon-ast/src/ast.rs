@@ -9,7 +9,7 @@ use typhon_source::types::Span;
 
 use crate::nodes::{ASTNode, AnyNode, Node, NodeID, NodeKind};
 use crate::symbols::{Interner, SymbolID};
-use crate::visitor::{Visitor, VisitorError, VisitorResult};
+use crate::visitor::{VisitorError, VisitorResult};
 
 /// Metadata for a single slot in the node arena.
 ///
@@ -42,14 +42,14 @@ impl SlotMetadata {
 /// and accessing nodes with generation-based safety to prevent use-after-free bugs.
 #[derive(Debug)]
 pub struct AST {
-    /// Interned strings used by AST nodes.
-    interner: Interner,
-    /// Storage for nodes with associated metadata.
-    nodes: Vec<Option<Node>>,
-    /// Metadata for each slot (generation counter and occupancy status).
-    metadata: Vec<SlotMetadata>,
     /// Free list for O(1) slot reuse (indices of freed slots).
     free_list: Vec<u32>,
+    /// Interned strings used by AST nodes.
+    interner: Interner,
+    /// Metadata for each slot (generation counter and occupancy status).
+    metadata: Vec<SlotMetadata>,
+    /// Storage for nodes with associated metadata.
+    nodes: Vec<Option<Node>>,
     /// The root node of the AST, if any.
     root: Option<NodeID>,
 }
@@ -59,10 +59,10 @@ impl AST {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            interner: Interner::new(),
-            nodes: vec![],
-            metadata: vec![],
             free_list: vec![],
+            interner: Interner::new(),
+            metadata: vec![],
+            nodes: vec![],
             root: None,
         }
     }
@@ -211,7 +211,7 @@ impl AST {
     /// Returns the number of nodes currently stored in the arena.
     #[must_use]
     pub fn node_count(&self) -> usize {
-        self.nodes.iter().filter(|n| n.is_some()).count()
+        self.nodes.iter().filter(|node| node.is_some()).count()
     }
 
     /// Removes a node from the arena with proper generation handling.
@@ -242,12 +242,6 @@ impl AST {
         self.free_list.push(id.index);
 
         true
-    }
-
-    /// Helper method for visitor pattern
-    pub fn visit_as<T>(&mut self, node_id: NodeID) -> Option<T>
-    where Self: Visitor<T> {
-        <Self as Visitor<T>>::visit(self, node_id)
     }
 
     /// Performs a pre-order traversal of the AST starting from the given node.
@@ -472,39 +466,12 @@ impl AST {
 
         // Visit all children
         for child_id in node.data.children() {
-            if !self.visit_with(child_id, |n| visitor(n)) {
+            if !self.visit_with(child_id, |node| visitor(node)) {
                 return false;
             }
         }
 
         true
-    }
-
-    /// Gets a specific node type from the AST by ID, with proper error handling.
-    ///
-    /// This method attempts to get a node of a specific type by ID, returning
-    /// an error result if the node doesn't exist or is of the wrong type.
-    ///
-    /// ## Errors
-    ///
-    /// This method returns a `VisitorError` in the following cases:
-    ///
-    /// - `VisitorError::NodeNotFound`: If the node with the provided ID does not exist in the AST.
-    /// - `VisitorError::TypeMismatch`: If the node exists but is not of the expected type `T`.
-    pub fn get_node_as<T>(&mut self, node_id: NodeID) -> VisitorResult<T>
-    where
-        Self: Visitor<T>,
-        T: 'static, {
-        // Get the node
-        let node = self.get_node(node_id).ok_or(VisitorError::NodeNotFound(node_id))?;
-        let expected = type_name::<T>().to_string();
-        let actual = format!("{:?}", node.kind);
-
-        <Self as Visitor<T>>::visit(self, node_id).ok_or(VisitorError::TypeMismatch {
-            node_id,
-            expected,
-            actual,
-        })
     }
 
     /// Gets a strongly-typed reference to a specific node type from the AST by ID, with proper

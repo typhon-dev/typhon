@@ -5,24 +5,20 @@ use std::fmt;
 use crate::nodes::{ASTNode, NodeID, NodeKind};
 use crate::symbols::SymbolID;
 
-// ============================================================================
-// Attribute Access
-// ============================================================================
-
 /// Represents an attribute access in the AST (e.g. `obj.attr`).
 #[derive(Copy, Debug, Clone)]
 pub struct AttributeExpr {
-    /// The object being accessed
-    pub value: NodeID,
     /// The ID of the interned attribute name
     pub name: SymbolID,
+    /// The object being accessed
+    pub value: NodeID,
 }
 
 impl AttributeExpr {
     /// Creates a new attribute access
     #[must_use]
     pub const fn new(value: NodeID, name: SymbolID) -> Self {
-        Self { value, name }
+        Self { name, value }
     }
 }
 
@@ -36,17 +32,11 @@ impl ASTNode for AttributeExpr {
     }
 }
 
-impl_visitable!(AttributeExpr, visit_attribute_expr);
-
 impl fmt::Display for AttributeExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Attribute({})", self.name)
     }
 }
-
-// ============================================================================
-// Slice Expression
-// ============================================================================
 
 /// Represents a slice expression in the AST (e.g. `start:stop:step`).
 ///
@@ -71,10 +61,10 @@ impl fmt::Display for AttributeExpr {
 pub struct SliceExpr {
     /// The start index (optional)
     pub start: Option<NodeID>,
-    /// The stop index (optional)
-    pub stop: Option<NodeID>,
     /// The step value (optional)
     pub step: Option<NodeID>,
+    /// The stop index (optional)
+    pub stop: Option<NodeID>,
 }
 
 impl SliceExpr {
@@ -82,7 +72,7 @@ impl SliceExpr {
     #[must_use]
     #[allow(clippy::similar_names)]
     pub const fn new(start: Option<NodeID>, stop: Option<NodeID>, step: Option<NodeID>) -> Self {
-        Self { start, stop, step }
+        Self { start, step, stop }
     }
 }
 
@@ -106,8 +96,6 @@ impl ASTNode for SliceExpr {
     }
 }
 
-impl_visitable!(SliceExpr, visit_slice_expr);
-
 impl fmt::Display for SliceExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -120,24 +108,20 @@ impl fmt::Display for SliceExpr {
     }
 }
 
-// ============================================================================
-// Subscription
-// ============================================================================
-
 /// Represents a subscription operation in the AST (e.g. `arr[idx]`).
 #[derive(Debug, Clone, Copy)]
 pub struct SubscriptionExpr {
-    /// The object being subscripted
-    pub value: NodeID,
     /// The index/slice expression
     pub index: NodeID,
+    /// The object being subscripted
+    pub value: NodeID,
 }
 
 impl SubscriptionExpr {
     /// Creates a new subscription operation
     #[must_use]
     pub const fn new(value: NodeID, index: NodeID) -> Self {
-        Self { value, index }
+        Self { index, value }
     }
 }
 
@@ -150,8 +134,6 @@ impl ASTNode for SubscriptionExpr {
         vec![self.value, self.index]
     }
 }
-
-impl_visitable!(SubscriptionExpr, visit_subscription_expr);
 
 impl fmt::Display for SubscriptionExpr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -165,103 +165,6 @@ macro_rules! impl_astnode_for_anynode {
     };
 }
 
-/// Generates the `Visitable` trait implementation for `AnyNode`.
-///
-/// This macro creates both the `accept` and `accept_mut` methods that dispatch
-/// to the appropriate visitor method based on the node's variant type.
-///
-/// ## Generated Methods
-///
-/// - `accept<T>(&self, visitor: &mut dyn Visitor<T>, node_id: NodeID) -> VisitorResult<T>`
-/// - `accept_mut<T>(&self, visitor: &mut dyn MutVisitor<T>, node_id: NodeID) -> VisitorResult<T>`
-///
-/// ## Example
-///
-/// ```ignore
-/// for_each_node_variant!(impl_visitable_for_anynode);
-/// ```
-///
-/// This will generate approximately 160 lines of match arms from ~40 lines of macro code.
-#[macro_export]
-macro_rules! impl_visitable_for_anynode {
-    ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
-        impl $crate::visitor::Visitable for $crate::nodes::AnyNode {
-            fn accept<T>(
-                &self,
-                visitor: &mut dyn $crate::visitor::Visitor<T>,
-                node_id: $crate::nodes::NodeID,
-            ) -> $crate::visitor::VisitorResult<T> {
-                match self {
-                    $(Self::$variant(_) => visitor.$visit(node_id),)*
-                }
-            }
-
-            fn accept_mut<T>(
-                &self,
-                visitor: &mut dyn $crate::visitor::MutVisitor<T>,
-                node_id: $crate::nodes::NodeID,
-            ) -> $crate::visitor::VisitorResult<T> {
-                match self {
-                    $(Self::$variant(_) => visitor.$visit(node_id),)*
-                }
-            }
-        }
-    };
-}
-
-/// Generates a complete `Visitable` trait implementation for a concrete node type.
-///
-/// This macro creates both the `accept` and `accept_mut` methods that call the appropriate
-/// visitor method for the specific node type.
-///
-/// ## Usage
-///
-/// ```ignore
-/// impl_visitable!(TypeName, visit_method_name);
-/// ```
-///
-/// ## Example
-///
-/// ```ignore
-/// impl_visitable!(Variable, visit_variable);
-/// ```
-///
-/// This expands to:
-///
-/// ```ignore
-/// impl Visitable for Variable {
-///     fn accept<T>(&self, visitor: &mut dyn Visitor<T>, node_id: NodeID) -> VisitorResult<T> {
-///         visitor.visit_variable(node_id)
-///     }
-///
-///     fn accept_mut<T>(&self, visitor: &mut dyn MutVisitor<T>, node_id: NodeID) -> VisitorResult<T> {
-///         visitor.visit_variable(node_id)
-///     }
-/// }
-/// ```
-#[macro_export]
-macro_rules! impl_visitable {
-    ($type:ty, $method:ident) => {
-        impl $crate::visitor::Visitable for $type {
-            fn accept<T>(
-                &self,
-                visitor: &mut dyn $crate::visitor::Visitor<T>,
-                node_id: $crate::nodes::NodeID,
-            ) -> $crate::visitor::VisitorResult<T> {
-                visitor.$method(node_id)
-            }
-
-            fn accept_mut<T>(
-                &self,
-                visitor: &mut dyn $crate::visitor::MutVisitor<T>,
-                node_id: $crate::nodes::NodeID,
-            ) -> $crate::visitor::VisitorResult<T> {
-                visitor.$method(node_id)
-            }
-        }
-    };
-}
-
 /// Generates the `Display` trait implementation for `AnyNode`.
 ///
 /// This macro creates the `fmt` method that delegates to the inner type's
@@ -269,7 +172,7 @@ macro_rules! impl_visitable {
 ///
 /// ## Generated Method
 ///
-/// - `fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+/// - `fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result`
 ///
 /// ## Example
 ///
@@ -282,9 +185,9 @@ macro_rules! impl_visitable {
 macro_rules! impl_display_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
         impl std::fmt::Display for $crate::nodes::AnyNode {
-            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 match self {
-                    $(Self::$variant(node) => node.fmt(f),)*
+                    $(Self::$variant(node) => node.fmt(formatter),)*
                 }
             }
         }

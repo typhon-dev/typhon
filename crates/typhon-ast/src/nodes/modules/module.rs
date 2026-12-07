@@ -34,8 +34,6 @@ impl ASTNode for Module {
     }
 }
 
-impl_visitable!(Module, visit_module);
-
 impl fmt::Display for Module {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Module({})", self.name)

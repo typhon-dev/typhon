@@ -8,14 +8,12 @@ use typhon_ast::nodes::NodeID;
 
 use crate::analysis::DeadCodeWarning;
 use crate::error::SemanticError;
+use crate::name_resolver::NameResolver;
+use crate::semantic_validator::SemanticValidator;
 use crate::symbol::SymbolTable;
+use crate::symbol_collector::SymbolCollector;
+use crate::type_checker::TypeChecker;
 use crate::types::TypeEnvironment;
-use crate::visitors::{
-    NameResolverVisitor,
-    SemanticValidatorVisitor,
-    SymbolCollectorVisitor,
-    TypeCheckerVisitor,
-};
 
 /// Main context for semantic analysis.
 ///
@@ -56,7 +54,7 @@ impl AnalysisContext {
     /// Returns semantic errors if any were encountered during type checking,
     /// such as type mismatches or invalid operations.
     pub fn check_types(&mut self, ast: &AST, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
-        let visitor = TypeCheckerVisitor::new(ast, &mut self.type_env, &mut self.symbol_table);
+        let visitor = TypeChecker::new(ast, &mut self.type_env, &mut self.symbol_table);
 
         visitor.check(module_id)
     }
@@ -75,7 +73,7 @@ impl AnalysisContext {
         ast: &AST,
         module_id: NodeID,
     ) -> Result<(), Vec<SemanticError>> {
-        let visitor = SymbolCollectorVisitor::new(ast);
+        let visitor = SymbolCollector::new(ast);
         self.symbol_table = visitor.collect(module_id)?;
 
         Ok(())
@@ -96,7 +94,7 @@ impl AnalysisContext {
         ast: &AST,
         module_id: NodeID,
     ) -> Result<(), Vec<SemanticError>> {
-        let visitor = NameResolverVisitor::new(ast, &mut self.symbol_table, &mut self.type_env);
+        let visitor = NameResolver::new(ast, &mut self.symbol_table, &mut self.type_env);
         visitor.resolve(module_id)
     }
 
@@ -152,7 +150,7 @@ impl AnalysisContext {
         // - missing return statements (via CFG analysis)
         // - definite assignment checking
         // - dead code detection
-        match SemanticValidatorVisitor::validate(ast, &self.symbol_table, module_id) {
+        match SemanticValidator::validate(ast, &self.symbol_table, module_id) {
             Ok(warnings) => {
                 // Validation succeeded, collect warnings
                 self.warnings = warnings;

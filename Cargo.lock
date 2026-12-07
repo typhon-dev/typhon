@@ -1951,10 +1951,10 @@ name = "typhon-analyzer"
 version = "0.1.0"
 dependencies = [
  "bitflags 2.10.0",
+ "rstest",
  "rustc-hash",
  "thiserror 2.0.19",
  "typhon-ast",
- "typhon-parser",
  "typhon-source",
 ]
 

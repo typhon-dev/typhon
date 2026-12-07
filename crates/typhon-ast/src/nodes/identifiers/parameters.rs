@@ -62,8 +62,6 @@ impl ASTNode for ParameterIdent {
     }
 }
 
-impl_visitable!(ParameterIdent, visit_parameter_ident);
-
 impl fmt::Display for ParameterIdent {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}", self.name)?;

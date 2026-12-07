@@ -15,7 +15,7 @@ pub use scope::*;
 pub use table::*;
 pub use types::*;
 
-/// Common Python builtins that are always available.
+/// Common Typhon builtins that are always available.
 pub const BUILTINS: &[&str] = &[
     "abs",
     "all",

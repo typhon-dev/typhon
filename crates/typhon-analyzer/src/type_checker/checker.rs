@@ -9,7 +9,6 @@
 
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{
-    ASTNode,
     AssignmentStmt,
     AttributeExpr,
     BinaryOpExpr,
@@ -19,6 +18,7 @@ use typhon_ast::nodes::{
     FunctionDecl,
     LiteralExpr,
     LiteralValue,
+    Module,
     NodeID,
     NodeKind,
     ReturnStmt,
@@ -27,7 +27,8 @@ use typhon_ast::nodes::{
     VariableDecl,
     VariableExpr,
 };
-use typhon_ast::visitor::{MutVisitor, VisitorResult};
+use typhon_ast::visitor::ASTVisitor;
+use typhon_source::types::Span;
 
 use crate::error::SemanticError;
 use crate::symbol::SymbolTable;
@@ -41,22 +42,22 @@ use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeID};
 /// - Generating constraints for type variables
 /// - Validating operators, calls, and assignments
 #[derive(Debug)]
-pub struct TypeCheckerVisitor<'ast> {
+pub struct TypeChecker<'ast> {
     /// Reference to the AST being analyzed
-    ast: &'ast AST,
+    pub(super) ast: &'ast AST,
     /// The type environment for storing inferred types
-    type_env: &'ast mut TypeEnvironment,
+    pub(super) type_env: &'ast mut TypeEnvironment,
     /// The symbol table for looking up variable declarations
-    symbol_table: &'ast mut SymbolTable,
+    pub(super) symbol_table: &'ast mut SymbolTable,
     /// Constraint solver for type inference
     constraint_solver: ConstraintSolver,
     /// Collected errors during traversal
-    errors: Vec<SemanticError>,
+    pub(super) errors: Vec<SemanticError>,
     /// Current function return type (for checking return statements)
-    current_function_return_type: Option<TypeID>,
+    pub(super) current_function_return_type: Option<TypeID>,
 }
 
-impl<'ast> TypeCheckerVisitor<'ast> {
+impl<'ast> TypeChecker<'ast> {
     /// Creates a new type checker visitor.
     #[must_use]
     pub fn new(
@@ -81,7 +82,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
     /// Returns collected semantic errors if any were found during type checking.
     pub fn check(mut self, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
         // Visit the module to check all types
-        drop(self.visit_module(module_id));
+        self.visit_any(module_id);
 
         // Solve collected constraints
         if let Err(constraint_errors) = self.constraint_solver.solve(self.type_env) {
@@ -97,7 +98,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
     }
 
     /// Checks that an assignment is type-correct.
-    fn check_assignment(
+    pub(super) fn check_assignment(
         &mut self,
         target_id: NodeID,
         value_id: NodeID,
@@ -112,10 +113,8 @@ impl<'ast> TypeCheckerVisitor<'ast> {
 
             // Check compatibility
             if !value_type.is_compatible_with(&target_type) {
-                let span = self
-                    .ast
-                    .get_node(target_id)
-                    .map_or_else(|| typhon_source::types::Span::new(0, 0), |n| n.span);
+                let span =
+                    self.ast.get_node(target_id).map_or_else(Span::default, |node| node.span);
 
                 return Err(SemanticError::TypeMismatch {
                     expected: Box::new(target_type),
@@ -126,51 +125,6 @@ impl<'ast> TypeCheckerVisitor<'ast> {
         } else {
             // No declared type, infer from value
             self.type_env.set_node_type(target_id, value_type_id);
-        }
-
-        Ok(())
-    }
-
-    /// Checks a return statement against the current function's return type.
-    fn check_return(&mut self, return_value_id: Option<NodeID>) -> Result<(), SemanticError> {
-        // Get expected return type
-        let Some(expected_type_id) = self.current_function_return_type else {
-            // Not in a function, can't validate
-            return Ok(());
-        };
-
-        let expected_type = self.type_env.get_type(expected_type_id).cloned().unwrap_or(Type::Any);
-
-        // Infer actual return type (even if no return type annotation, we need to
-        // validate the expression for attribute/method errors)
-        let actual_type = if let Some(value_id) = return_value_id {
-            let type_id = self.infer_expr_type(value_id)?;
-            self.type_env.get_type(type_id).cloned().unwrap_or(Type::Any)
-        } else {
-            Type::None
-        };
-
-        // If expected type is None (no return type annotation), allow any return
-        // but we've already validated the expression above
-        if expected_type == Type::None {
-            return Ok(());
-        }
-
-        // Check compatibility
-        if !actual_type.is_compatible_with(&expected_type) {
-            let span = if let Some(value_id) = return_value_id {
-                self.ast
-                    .get_node(value_id)
-                    .map_or_else(|| typhon_source::types::Span::new(0, 0), |n| n.span)
-            } else {
-                typhon_source::types::Span::new(0, 0)
-            };
-
-            return Err(SemanticError::ReturnTypeMismatch {
-                expected: Box::new(expected_type),
-                found: Box::new(actual_type),
-                span,
-            });
         }
 
         Ok(())
@@ -193,10 +147,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
 
         // If neither attribute nor method exists and type is not Any, error
         if attr_type.is_none() && !matches!(base_type, Type::Any) {
-            let span = self
-                .ast
-                .get_node(attr_id)
-                .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+            let span = self.ast.get_node(attr_id).map_or_else(Span::default, |node| node.span);
             return Err(SemanticError::AttributeError {
                 type_name: format!("{base_type}"),
                 attribute: name.to_string(),
@@ -254,7 +205,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
                         operator: format!("{:?}", binary_op.op),
                         left_type: Box::new(left_type),
                         right_type: Box::new(right_type),
-                        span: typhon_source::types::Span::new(0, 0),
+                        span: Span::default(),
                     });
                 }
                 Type::Int
@@ -284,10 +235,8 @@ impl<'ast> TypeCheckerVisitor<'ast> {
             let method_exists = base_type.get_method(name).is_some();
 
             if !method_exists && !matches!(base_type, Type::Any) {
-                let span = self
-                    .ast
-                    .get_node(call.func)
-                    .map_or_else(|| typhon_source::types::Span::new(0, 0), |node| node.span);
+                let span =
+                    self.ast.get_node(call.func).map_or_else(Span::default, |node| node.span);
                 return Err(SemanticError::AttributeError {
                     type_name: format!("{base_type}"),
                     attribute: name.to_string(),
@@ -331,7 +280,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
     }
 
     /// Infers the type of an expression, returning its type ID.
-    fn infer_expr_type(&mut self, expr_id: NodeID) -> Result<TypeID, SemanticError> {
+    pub(super) fn infer_expr_type(&mut self, expr_id: NodeID) -> Result<TypeID, SemanticError> {
         // Check if type is already inferred
         if let Some(type_id) = self.type_env.get_node_type(expr_id) {
             return Ok(type_id);
@@ -340,7 +289,7 @@ impl<'ast> TypeCheckerVisitor<'ast> {
         // Get the node
         let node = self.ast.get_node(expr_id).ok_or_else(|| SemanticError::InvalidScope {
             message: format!("Expression node {expr_id} not found"),
-            span: typhon_source::types::Span::new(0, 0),
+            span: Span::default(),
         })?;
 
         // Infer type based on expression kind
@@ -518,15 +467,25 @@ impl<'ast> TypeCheckerVisitor<'ast> {
             ) => Ok(Type::Any),
         }
     }
+
+    /// Visits a node by its arena ID.
+    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+        self.visit_any(node_id)
+    }
 }
 
-impl MutVisitor<()> for TypeCheckerVisitor<'_> {
-    fn visit(&mut self, node_id: NodeID) -> Option<()> {
-        // Get node and dispatch based on kind
+impl ASTVisitor for TypeChecker<'_> {
+    type Output = ();
+
+    fn ast(&self) -> &AST {
+        self.ast
+    }
+
+    fn visit_any(&mut self, node_id: NodeID) -> Option<Self::Output> {
         let node = self.ast.get_node(node_id)?;
 
         match node.kind {
-            NodeKind::Module => self.visit_module(node_id).ok(),
+            NodeKind::Module => self.visit_as::<Module>(node_id).ok(),
             NodeKind::Expression => {
                 // Infer expression type
                 if let Err(err) = self.infer_expr_type(node_id) {
@@ -536,146 +495,37 @@ impl MutVisitor<()> for TypeCheckerVisitor<'_> {
                 Some(())
             }
             NodeKind::Statement => {
-                // Try specific statement types
-                if self.visit_assignment_stmt(node_id).is_ok()
-                    || self.visit_for_stmt(node_id).is_ok()
-                    || self.visit_return_stmt(node_id).is_ok()
+                if self
+                    .visit_as::<AssignmentStmt>(node_id)
+                    .or_else(|_| self.visit_as::<ForStmt>(node_id))
+                    .or_else(|_| self.visit_as::<ReturnStmt>(node_id))
+                    == Ok(())
                 {
                     return Some(());
                 }
 
-                // For other statements, visit children
-                for child_id in node.data.children() {
-                    let _ = self.visit(child_id);
-                }
+                self.visit_children(node_id).ok()?;
 
                 Some(())
             }
             NodeKind::Declaration => {
-                // Try specific declaration types
-                if self.visit_function_decl(node_id).is_ok()
-                    || self.visit_variable_decl(node_id).is_ok()
+                if self
+                    .visit_as::<FunctionDecl>(node_id)
+                    .or_else(|_| self.visit_as::<VariableDecl>(node_id))
+                    == Ok(())
                 {
                     return Some(());
                 }
 
-                // For other declarations, visit children
-                for child_id in node.data.children() {
-                    let _ = self.visit(child_id);
-                }
+                self.visit_children(node_id).ok()?;
 
                 Some(())
             }
             _ => {
-                // Visit all children for other node types
-                for child_id in node.data.children() {
-                    let _ = self.visit(child_id);
-                }
+                self.visit_children(node_id).ok()?;
 
                 Some(())
             }
         }
-    }
-
-    fn visit_assignment_stmt(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let assign = self.ast.get_as::<AssignmentStmt>(node_id)?;
-
-        // Check the assignment
-        if let Err(err) = self.check_assignment(assign.target, assign.value) {
-            self.errors.push(err);
-        }
-
-        Ok(())
-    }
-
-    fn visit_for_stmt(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let for_stmt = self.ast.get_as::<ForStmt>(node_id)?;
-
-        // Infer iterable type
-        let _iter_type_id = self.infer_expr_type(for_stmt.iter);
-
-        // Visit loop body
-        for &stmt_id in &for_stmt.body {
-            let _ = self.visit(stmt_id);
-        }
-
-        // Visit else body if present
-        if let Some(else_body) = &for_stmt.else_body {
-            for &stmt_id in else_body {
-                let _ = self.visit(stmt_id);
-            }
-        }
-
-        Ok(())
-    }
-
-    fn visit_function_decl(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let func = self.ast.get_as::<FunctionDecl>(node_id)?;
-
-        // Get return type if annotated
-        let return_type_id = if let Some(return_type_node) = func.return_type {
-            self.type_env.get_node_type(return_type_node)
-        } else {
-            Some(self.type_env.add_type(Type::None))
-        };
-
-        // Save previous return type and set current
-        let prev_return_type = self.current_function_return_type;
-        self.current_function_return_type = return_type_id;
-
-        // Enter the function's scope so variable lookups work correctly
-        if let Some(scope_id) = self.symbol_table.get_node_scope(node_id) {
-            self.symbol_table.enter_scope(scope_id);
-        }
-
-        // Visit function body
-        for &stmt_id in &func.body {
-            let _ = self.visit(stmt_id);
-        }
-
-        // Exit the function's scope
-        if self.symbol_table.get_node_scope(node_id).is_some() {
-            let _ = self.symbol_table.exit_scope();
-        }
-
-        // Restore previous return type
-        self.current_function_return_type = prev_return_type;
-
-        Ok(())
-    }
-
-    fn visit_module(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let module = self.ast.get_as::<typhon_ast::nodes::Module>(node_id)?;
-
-        // Process all statements
-        for &stmt_id in &module.statements {
-            let _ = self.visit(stmt_id);
-        }
-
-        Ok(())
-    }
-
-    fn visit_return_stmt(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let return_stmt = self.ast.get_as::<ReturnStmt>(node_id)?;
-
-        // Check return type
-        if let Err(err) = self.check_return(return_stmt.value) {
-            self.errors.push(err);
-        }
-
-        Ok(())
-    }
-
-    fn visit_variable_decl(&mut self, node_id: NodeID) -> VisitorResult<()> {
-        let var_decl = self.ast.get_as::<VariableDecl>(node_id)?;
-
-        // If there's a value, check the assignment
-        if let Some(value_id) = var_decl.value
-            && let Err(err) = self.check_assignment(node_id, value_id)
-        {
-            self.errors.push(err);
-        }
-
-        Ok(())
     }
 }
