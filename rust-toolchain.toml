@@ -1,5 +1,5 @@
 # Compiler toolchain. Rust formatting separately uses nightly-2026-12-08.
 [toolchain]
-  channel    = "stable"
+  channel    = "1.100.1"
   components = ["clippy", "rust-analyzer", "rustfmt"]
   profile    = "minimal"

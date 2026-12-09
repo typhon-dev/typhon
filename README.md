@@ -38,7 +38,7 @@ See [ROADMAP.md](ROADMAP.md) for milestones and known limitations.
 
 ## Build and Inspect
 
-Install the stable Rust toolchain and LLVM 18.1 dependencies described in
+Install the repository-pinned Rust toolchain and LLVM 18.1 dependencies described in
 [contributor setup](CONTRIBUTING.md#development-setup). Run commands from the workspace root:
 
 ```shell

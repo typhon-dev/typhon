@@ -12,6 +12,7 @@ module-item-order-groupings = [
   ["structs", ["struct", "union", "impl"]],
   ["type_aliases", ["ty_alias"]],
   ["functions", ["fn"]],
+  ["test_constraints", ["test_binder_constraints"]],
 ]
 
 # Keep all items within module groups ordered alphabetically

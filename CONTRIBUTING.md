@@ -7,11 +7,15 @@ conventions, architecture rules, and validation commands used by contributors.
 
 ### Prerequisites
 
-- Stable Rust toolchain with Cargo and Rustup (selected by `rust-toolchain.toml`)
+- Rust 1.100.1 with Cargo and Rustup (selected by [`rust-toolchain.toml`](rust-toolchain.toml))
 - Pinned nightly rustfmt for the unstable options in `rustfmt.toml`
   (`rustup toolchain install nightly-2026-12-08 --profile minimal --component rustfmt`)
 - LLVM 18.1.8 or a compatible LLVM 18.1 release
 - Git
+
+The repository pins the stable compiler used for development, tests, and Clippy. Rustup selects it
+from the toolchain file; changing the global default is unnecessary. This pin is not a separately
+tested minimum supported Rust version.
 
 The formatter pin `nightly-2026-12-08` provides the compiler identity
 `rustc 1.102.0-nightly (0d885462f 2026-12-07)`. Nightly toolchain names use the distribution date;
