@@ -17,8 +17,6 @@ This directory contains documentation for the Typhon programming language, its c
 - [Architecture Overview](architecture/README.md): architecture documentation index
 - [Compiler Stage Boundaries](architecture/compiler-stage-boundaries.md): crate ownership and
   dependency direction
-- [AST Node-Family Mirroring](architecture/ast-node-family-mirroring.md): strict node-family
-  structure requirements
 - [Compiler Testing Architecture](architecture/compiler-testing.md): stage-isolated compiler testing
   rules
 
@@ -28,6 +26,9 @@ This directory contains documentation for the Typhon programming language, its c
 - [Documentation](conventions/documentation.md)
 - [Diagrams](conventions/diagrams.md)
 - [Rust](conventions/rust.md)
+- [Rust structure and layout](conventions/rust-structure.md)
+- [Rust tests and fixtures](conventions/rust-testing.md)
+- [Compiler source conventions](conventions/compiler.md)
 - [Shell](conventions/shell.md)
 - [TOML](conventions/toml.md)
 - [YAML](conventions/yaml.md)

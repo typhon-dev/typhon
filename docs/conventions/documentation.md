@@ -61,18 +61,46 @@ Make documentation understandable in rendered form and through assistive technol
 
 ## Local README Files
 
-Local README files should provide local context, not duplicate every global convention.
+Every workspace crate must have a `README.md`. Begin with a concise summary of its purpose and place
+in the compiler or toolchain, then explain its important concepts, data types, behavior, or APIs at
+a high level. For example, an AST crate should explain the node families it defines and what they
+represent, rather than list every source file.
+
+Local README files describe the implementation that exists, not the structure it should have. Keep
+them useful to contributors and API consumers without duplicating every global convention.
 
 Use local README files for:
 
 - Directory or crate ownership
 - Local invariants and boundaries
-- Public APIs and module maps
+- Public APIs and usage examples
 - Local testing strategy and fixtures when specific to the directory
 - Links to broader conventions and architecture documents
 
+Avoid file-by-file module inventories and directory trees unless they explain a non-obvious design
+that readers need to understand. Prefer a short account of responsibilities and behavior, with
+selective source links where useful. Update factual descriptions alongside implementation changes.
+
+Required crate layouts and agent-specific working instructions belong in applicable scoped
+`AGENTS.md` files. Shared coding and architecture policies remain in their focused convention or
+architecture documents; link to them rather than copying them into every instruction file. Keep task
+sequencing and acceptance checklists in plans, not READMEs.
+
+Write agent instructions as enduring policies: describe the required shape, ownership boundaries,
+and working rules directly. Directory moves, cleanup steps, and other one-off corrective tasks
+belong in plans, not agent instructions.
+
 Do not use local README files for broad copies of Rust style, Git workflow, Markdown formatting, or
 validation rules. Link to the relevant document in [`docs/conventions/`](./) instead.
+
+## Roadmaps and Execution Plans
+
+The project roadmap records the full project scope, feature inventory, and implementation status.
+Preserve feature areas and individual entries when correcting statuses, including work beyond the
+initial release.
+
+MVP execution steps, sequencing, and acceptance checklists belong in ignored local planning files,
+not tracked documentation. Feature descriptions and status inventories are not execution schedules.
 
 ## Frontmatter
 
@@ -105,15 +133,16 @@ Use this shape when a TODO is unavoidable:
      Blocked by TY-123. Contact: compiler-tools maintainers. -->
 ```
 
-Avoid identifiers, helper names, fixtures, comments, or prose that use `fake`, `mock`, `stub`,
-`simulated`, or similar test-double terms. The word `stub` is allowed only in a compliant
-blocked-work TODO that clearly means incomplete future work.
+Test-double terminology follows the scoped
+[advisory Rust policy](rust-testing.md#test-double-terminology), not a blanket prose ban. This does
+not relax confidentiality, fixture redaction, or explicit prohibited-identifier requirements.
 
 ## Rust Code Documentation
 
 Document public Rust modules, types, traits, functions, and important public fields with Rustdoc.
 
-Use Markdown heading level 2 inside Rustdoc for standard sections:
+Use Markdown heading level 2 inside Rustdoc for standard sections. For example, parser API
+documentation can use these sections:
 
 ```rust
 /// Parses a Typhon module.
@@ -125,9 +154,6 @@ Use Markdown heading level 2 inside Rustdoc for standard sections:
 /// ## Panics
 ///
 /// Panics only if internal parser invariants are violated.
-pub fn parse_module(source: &str) -> Result<Module, ParseError> {
-    todo!()
-}
 ```
 
 Rustdoc requirements:
@@ -145,7 +171,7 @@ Use links as navigation, not decoration:
 - Link the first mention of a durable document in a section
 - Prefer relative paths
 - Do not link to generated build artifacts
-- Do not link to files under `agents-copy/` from project documentation
+- Link to tracked project documentation for standing rules and design decisions
 - After moving or renaming documents, update all links in the same change
 
 ## Validation
@@ -157,12 +183,19 @@ prettier --check <file>
 markdownlint-cli2 <file>
 ```
 
-For broad documentation changes, check tracked Markdown from the workspace root:
+Pass every changed or newly created Markdown file explicitly, including untracked additions intended
+for the change. Check that each path was processed; a tool's ignore rules can exclude an explicit
+path. Do not scan unrelated local-only files to compensate for an incomplete inventory.
+
+For broad documentation changes, also check tracked Markdown from the workspace root:
 
 ```shell
 git ls-files -z -- '*.md' | xargs -0 prettier --check
 git ls-files -z -- '*.md' | xargs -0 markdownlint-cli2
 ```
 
-For repository-wide documentation migrations, also run inventory and link checks that verify
-expected files exist and old paths are no longer referenced.
+These tracked-file scans do not include untracked additions and are not a substitute for the
+explicit changed/new-file checks above.
+
+For broad documentation changes, also check file inventories and local links, including heading
+anchors. Verify that every referenced path exists.

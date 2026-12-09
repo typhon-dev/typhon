@@ -11,18 +11,8 @@ YAML linting is defined by [`.yamllint`](../../.yamllint). YAML formatting also 
 [`.prettierrc.toml`](../../.prettierrc.toml), including the YAML override that disables bracket
 spacing.
 
-Important YAML settings:
-
-| Setting             | Value                                |
-| ------------------- | ------------------------------------ |
-| Base rules          | `extends: default`                   |
-| Indentation         | 2 spaces                             |
-| Line length         | Warning at 120 characters            |
-| Quote style         | Double quotes when quotes are needed |
-| Quotes required     | **ONLY** when syntactically required |
-| Braces              | Non-empty inline braces forbidden    |
-| Truthy key checking | Disabled for keys                    |
-| Ignore source       | `.gitignore`                         |
+Use those configuration files for exact option values and ignore behavior rather than a separate
+option inventory in this guide.
 
 ## File Structure
 
@@ -84,17 +74,21 @@ If future work must be recorded in YAML, use a dated blocker comment:
 
 ## Validation
 
-For targeted YAML validation, run:
+Check changed and newly created YAML files by explicit path:
 
 ```shell
 yamllint <file>
 ```
 
-For broad project validation, run:
+For broad project validation, also check tracked files:
 
 ```shell
 git ls-files -z -- '*.yml' '*.yaml' '.yamllint' | xargs -0 yamllint
 ```
+
+The tracked-file scan omits untracked additions. Confirm the linter actually processed each intended
+path; `.yamllint` reads ignore rules from `.gitignore`. Keep unrelated local-only files outside the
+validation scope.
 
 When formatting is in scope, also run:
 

@@ -35,6 +35,12 @@ Requirements:
 - Keep body lines at or under 72 characters
 - Use at most five body bullets
 - Do not use nested body bullets
+- Sign actual commits with the configured cryptographic key and include the committer's regular
+  `Signed-off-by` trailer. For agent-created commits, use the maintainer-authorized identity.
+- Omit the signoff trailer from suggested commit-message text when the maintainer's client adds it
+  automatically. Do not add co-author or other attribution trailers unless requested.
+- Verify signatures and the intended signoff after commit creation and every history rewrite.
+  Low-level commit-object reconstruction is not a substitute for signed Git commit operations.
 
 Allowed types:
 
@@ -55,7 +61,7 @@ Example:
 ```text
 docs: reorganize contributor guidance
 
-- move scoped instructions into README files
+- separate scoped instructions from crate READMEs
 - add shared conventions for docs and tooling
 - document compiler architecture boundaries
 ```

@@ -1,90 +1,50 @@
 # AGENTS.md
 
-Typhon is a statically typed programming language based on Python 3, implemented in Rust with LLVM
-as its backend.
+Typhon is an experimental, statically typed Python-inspired language implemented in Rust with LLVM.
+See [README.md](README.md) for orientation and [ROADMAP.md](ROADMAP.md) for implementation limits.
 
-## Quick Reference
+## Working Rules
 
-- **Package Manager:** Cargo
-- **Build:** `cargo build --workspace`
-- **Run CLI:** `cargo run --package typhon -- --help`
-- **Run REPL:** `cargo run --package typhon`
-- **Typecheck:** `cargo check --workspace`
-- **Test:** `cargo test --workspace`
-- **Rust Format Check:** `cargo +nightly-2026-12-08 fmt --all -- --check`
-- **Rust Lint:** `cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings`
+- Ask before changing architecture or scope.
+- Preserve unrelated work and local-only files. Get authorization before commits, pushes, history
+  rewrites, or destructive cleanup. Follow
+  [version control conventions](docs/conventions/version-control.md).
+- Repository configuration and focused project guidance take precedence over generic style advice;
+  they do not override user instructions or tool safety.
 
-Run Cargo commands from the workspace root; use `--package <crate>` for targeted checks. Builds use
-stable Rust and LLVM 18.1; nightly is needed only for configured unstable rustfmt options. Strict
-workspace lint debt remains; do not describe the lint command as a passing full gate. See
-[`CONTRIBUTING.md`](CONTRIBUTING.md#development-commands) for non-Rust checks.
+## Commands
 
-## Response Format
+Use [CONTRIBUTING.md](CONTRIBUTING.md#development-commands) as the canonical command list for
+building, checking, testing, formatting, linting, and running the CLI. Run Cargo commands from the
+workspace root; use `--package <name>` for targeted checks.
 
-- Every response MUST begin with one sentence stating the immediate next action or the result just
-  achieved. This applies even to tool-only turns and short responses
-- If a user message contradicts or corrects a prior plan, the next response MUST acknowledge that
-  correction in its first sentence before taking any further action
-- Do not make architectural or scope decisions unilaterally. When intent is unclear, ask before
-  editing
+Builds use stable Rust and LLVM 18.1; the pinned nightly is for rustfmt only. Strict lint and
+dependency-policy debt remain. Report actual results, not an assumed passing gate. Validate changed
+and newly created files by explicit path; tracked-file inventories alone omit untracked additions.
 
-Bad (silent tool execution):
+## Load Context by Task
 
-> [No message text; agent calls five tools]
+Follow applicable scoped `AGENTS.md` files for required local structure and workflow. Read the
+nearest applicable README for current implementation context; it is not a specification of the
+required layout. Load only the detail needed for the task:
 
-Good (announces intent):
+| Task                                         | Guidance                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Rust source or Cargo                         | [Rust conventions](docs/conventions/rust.md); [crate context](crates/README.md)                       |
+| Rust layout or declarations                  | [Rust structure](docs/conventions/rust-structure.md)                                                  |
+| Compiler source organization or stage traits | [Compiler source conventions](docs/conventions/compiler.md)                                           |
+| Rust tests or fixtures                       | [Rust testing](docs/conventions/rust-testing.md)                                                      |
+| Compiler-stage tests or pipeline fixtures    | [Compiler testing](docs/architecture/compiler-testing.md)                                             |
+| Compiler or toolchain behavior               | [Stage ownership and coordination](docs/architecture/compiler-stage-boundaries.md#coordination-rules) |
+| Compiler architecture or crate boundaries    | [Architecture index](docs/architecture/README.md)                                                     |
+| Language syntax or semantics                 | [Grammar](docs/language/GRAMMAR.md); [specification](docs/language/SPECIFICATION.md)                  |
+| Language decisions                           | [TLDR index](docs/tldr/README.md)                                                                     |
+| Git operations                               | [Version control](docs/conventions/version-control.md)                                                |
+| Markdown or Rustdoc                          | [Documentation](docs/conventions/documentation.md)                                                    |
+| Diagrams                                     | [Diagrams](docs/conventions/diagrams.md)                                                              |
+| Shell                                        | [Shell](docs/conventions/shell.md)                                                                    |
+| TOML                                         | [TOML](docs/conventions/toml.md)                                                                      |
+| YAML or GitHub configuration                 | [YAML](docs/conventions/yaml.md)                                                                      |
 
-> "Reading the three config files to find the mismatch."
->
-> [Agent calls tools]
-
-## Detailed Instructions
-
-If the execution environment exposes any available skills that clearly apply to the task, load the
-most specific applicable skill before editing or analysis. Do not assume any project-tracked skills
-exist.
-
-When instructions conflict, prefer actual repository configuration and the nearest local README over
-broader convention documents. Ask the user before changing scope or architecture.
-
-Read the durable project context before non-trivial work:
-
-1. [`README.md`](README.md)
-2. [`CONTRIBUTING.md`](CONTRIBUTING.md)
-3. [`docs/README.md`](docs/README.md)
-
-For specific guidelines, see:
-
-- [Version Control](docs/conventions/version-control.md)
-- [Documentation](docs/conventions/documentation.md)
-- [Diagrams](docs/conventions/diagrams.md)
-- [Rust](docs/conventions/rust.md)
-- [Shell](docs/conventions/shell.md)
-- [TOML](docs/conventions/toml.md)
-- [YAML](docs/conventions/yaml.md)
-- [Compiler Architecture](docs/architecture/README.md)
-- [Language Grammar](docs/language/GRAMMAR.md)
-- [Language Specification](docs/language/SPECIFICATION.md)
-
-## Subtree Instructions
-
-Read the nearest tracked `README.md` before editing under that path when local context exists.
-
-Use these trigger rules to load only the smallest relevant durable context for the task:
-
-- Rust source, crate manifests, or Cargo work — read
-  [`docs/conventions/rust.md`](docs/conventions/rust.md)
-- Git state, commits, branches, or review flows — read
-  [`docs/conventions/version-control.md`](docs/conventions/version-control.md)
-- Markdown, README files, or documentation edits — read
-  [`docs/conventions/documentation.md`](docs/conventions/documentation.md)
-- Diagrams or architecture visualization — read
-  [`docs/conventions/diagrams.md`](docs/conventions/diagrams.md)
-- Shell scripts or embedded shell — read [`docs/conventions/shell.md`](docs/conventions/shell.md)
-- TOML configuration — read [`docs/conventions/toml.md`](docs/conventions/toml.md)
-- YAML or GitHub configuration — read [`docs/conventions/yaml.md`](docs/conventions/yaml.md)
-- Compiler architecture or crate boundaries — read
-  [`docs/architecture/README.md`](docs/architecture/README.md)
-- Language syntax or semantics — read [`docs/language/GRAMMAR.md`](docs/language/GRAMMAR.md) and
-  [`docs/language/SPECIFICATION.md`](docs/language/SPECIFICATION.md)
-- Language decision records — read [`docs/tldr/README.md`](docs/tldr/README.md)
+These documents are shared contributor guidance, not a requirement to read the entire collection for
+every task.

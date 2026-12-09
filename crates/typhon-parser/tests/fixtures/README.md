@@ -8,8 +8,11 @@ Use this guidance when adding, reviewing, or rewriting parser fixtures under
 
 ## Fixture Layout
 
-- Keep parser fixture providers in `tests/fixtures.rs` plus grouped provider files under
-  `tests/fixtures/`.
+- Define parser fixture providers in grouped leaf files under `tests/fixtures/`. Use a shared entry
+  file below that directory, such as `support.rs`, only for module routing and member re-exports.
+- Do not create top-level `tests/fixtures.rs`; Cargo discovers it as a separate integration-test
+  executable. Tests can include the shared entry with
+  `#[path = "fixtures/support.rs"] mod fixtures;`.
 - Keep parser Typhon source inputs under `tests/fixtures/data/<family>/` as static `*.ty` files.
 - Name fixture files after the parser behavior they cover, not after bugs, issues, or downstream
   compiler stages.
@@ -17,6 +20,12 @@ Use this guidance when adding, reviewing, or rewriting parser fixtures under
   parser paths.
 - Keep parser tests parser-local; do not involve analyzer, MIR builder, optimizer, codegen, runtime,
   CLI full-pipeline behavior, or E2E behavior.
+
+Follow [Rust test and fixture conventions](../../../../docs/conventions/rust-testing.md) for
+qualified attributes, fixture injection, and provider names. The current top-level fixture file
+routes to provider implementations, but Cargo also discovers it as a test target. Relocating that
+entry file requires updating its consumers and running the affected tests. The advisory scripts do
+not mechanically enforce all review requirements.
 
 ## Fixture Hygiene Checklist
 

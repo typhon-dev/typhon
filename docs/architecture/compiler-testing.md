@@ -2,8 +2,7 @@
 
 This document defines Typhon's compiler pipeline testing architecture.
 
-It captures the accepted testing strategy from the compiler testing plan and language decision
-record while keeping the durable rules in architecture documentation.
+It defines stage isolation, fixture organization, diagnostic contracts, and validation expectations.
 
 ## Core Decision
 
@@ -11,6 +10,21 @@ Compiler-stage tests must isolate the stage they are testing. A stage-local test
 earlier compiler stage unless that execution is part of the stage's own public API boundary.
 
 Full-pipeline behavior belongs only in a dedicated end-to-end tests-only crate.
+
+## Current Coverage and Required Ownership
+
+The current workspace has no dedicated end-to-end tests-only crate. Cross-stage suites remain in the
+[MIR-builder tests](../../crates/typhon-mir-builder/tests/end_to_end.rs) and
+[LLVM pipeline tests](../../crates/typhon-codegen-llvm/tests/pipeline_integration.rs). They stop at
+MIR or LLVM IR rather than establishing linked native execution. A filename containing `end_to_end`
+alone does not make a test full-pipeline: the
+[LLVM backend suite](../../crates/typhon-codegen-llvm/tests/end_to_end.rs) starts with MIR fixtures.
+
+Existing cross-stage suites are test-ownership debt, not a model for new stage-local tests. Preserve
+and run their regression coverage during focused work; do not delete, disable, or weaken tests to
+make isolation appear satisfied. Creating the dedicated crate and relocating coverage require
+separately scoped, tested work and approval for the crate-boundary change. The ownership rule above
+remains the required target.
 
 ## Stage Isolation
 
@@ -22,8 +36,8 @@ Examples:
 - Parser tests may parse source text because parsing is the parser's public boundary
 - MIR-builder tests should prefer typed AST or semantic inputs rather than parsing source text
 - Optimizer tests should operate on MIR fixtures, builders, or canonical MIR inputs
-- Codegen tests should operate on MIR and target configuration rather than parser inputs unless the
-  test is explicitly end-to-end
+- Codegen tests should operate on MIR and target configuration rather than parser inputs;
+  cross-stage coverage follows the dedicated end-to-end ownership rule above
 
 ## Fixtures
 
@@ -31,16 +45,27 @@ A fixture is a named provider in the `rstest` and `pytest` sense. A fixture may 
 data, load static files, provide a canonical renderer, define assertion helpers, or provide
 property-test strategies.
 
-Stage crates should use:
+Shared integration-test infrastructure belongs below the automatically discovered test roots:
 
 ```text
-tests/fixtures.rs
+tests/fixtures/support.rs
 tests/fixtures/<family>.rs
 tests/fixtures/data/<case>.ty
 ```
 
-New `mod.rs` files are not allowed. Follow the Rust module layout conventions in
-[`../conventions/rust.md`](../conventions/rust.md).
+The shared entry file routes modules and exports their members; provider definitions and helper
+implementations live in the leaf files. Actual integration-test roots include the entry module with
+`#[path = "fixtures/support.rs"] mod fixtures;`.
+
+Do not put shared infrastructure in top-level `tests/fixtures.rs`: Cargo treats that file as an
+independent integration-test executable even if it contains no test functions. Current top-level
+fixture targets are source-layout debt requiring scoped, tested relocation. See
+[Rust testing](../conventions/rust-testing.md#fixture-location) for location and Cargo discovery
+details and the injection, qualified-attribute, and provider-naming policies. Ordinary helpers and
+static input files are not automatically annotated fixtures.
+
+New `mod.rs` files are not allowed. Follow
+[Rust structure and layout](../conventions/rust-structure.md).
 
 Typhon source inputs should usually live in static `*.ty` fixture files read by fixture providers or
 test cases. Inline Typhon snippets are reserved for trivial token-level or expression-level cases
@@ -120,8 +145,7 @@ bash tools/compiler-testing-advisory.sh rstest-names
 bash tools/compiler-testing-advisory.sh snapshot-churn
 ```
 
-Parser `rstest` naming is the default scope because parser test organization is the first stabilized
-slice of the accepted strategy. Workspace-wide naming can be inspected when needed:
+The `rstest` naming report defaults to parser tests. Inspect workspace-wide naming with:
 
 ```shell
 bash tools/compiler-testing-advisory.sh rstest-names --scope workspace
@@ -132,7 +156,6 @@ bash tools/compiler-testing-advisory.sh rstest-names --scope workspace
 The stage dependency report uses `cargo-deny` bans in the default [`deny.toml`](../../deny.toml)
 configuration.
 
-This uses the accepted repository dependency tooling instead of a separate dependency-graph parser.
 Both the dependency check (`cargo deny check --warn banned`) and the focused stage report
 (`cargo deny check --warn banned bans`) downgrade matched stage-boundary bans to warnings, so those
 findings do not fail the command. Unrelated errors can still fail dependency validation.
@@ -149,15 +172,14 @@ stage-isolation warning.
 
 `cargo-deny` is practical for dependency graph advisories, but it does not classify a matched edge
 as a Cargo normal dependency, dev-dependency, or fixture-crate dependency in the report output.
-Treat that distinction as a limitation of the accepted tool. Future enforcement can add a manifest
-classifier if maintainers decide the extra dependency-kind annotation is required.
+Treat that distinction as a limitation of the tool. Future enforcement can add a manifest classifier
+if maintainers decide the extra dependency-kind annotation is required.
 
 ### rstest Naming Report
 
 The `rstest` naming report scans Rust test files for case attributes that are anonymous or too
 generic. The default report focuses on parser tests under
-[`../../crates/typhon-parser/tests/`](../../crates/typhon-parser/tests/) because parser case naming
-is the first stabilized discipline.
+[`../../crates/typhon-parser/tests/`](../../crates/typhon-parser/tests/).
 
 Actionable cases should use descriptive names such as:
 
@@ -166,7 +188,9 @@ Actionable cases should use descriptive names such as:
 ```
 
 Anonymous cases such as `#[case(...)]` and generic cases such as `#[case::case(...)]` remain
-warnings while these checks are advisory.
+warnings in this script. The manual review policy requires named cases; the shell script's advisory
+exit behavior is not evidence of blocking source-aware enforcement. Name quality remains a human
+review concern beyond the naming-syntax requirement.
 
 ### Snapshot Churn Report
 

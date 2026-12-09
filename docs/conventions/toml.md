@@ -12,18 +12,8 @@ TOML formatting is defined by [`.taplo.toml`](../../.taplo.toml). The configurat
 If a nearer Taplo-compatible configuration is introduced for a subtree, follow the nearest
 applicable configuration unless project documentation defines a different precedence.
 
-Project formatting settings:
-
-| Setting               | Value  |
-| --------------------- | ------ |
-| Align entries         | `true` |
-| Allowed blank lines   | `1`    |
-| Column width          | `100`  |
-| Indent tables         | `true` |
-| Indent entries        | `true` |
-| Reorder keys          | `true` |
-| Reorder arrays        | `true` |
-| Reorder inline tables | `true` |
+Use the configuration file for exact option values and file-specific overrides rather than a
+separate option inventory in this guide.
 
 Format TOML with:
 
@@ -122,11 +112,20 @@ follow-up.
 
 ## Validation
 
-For TOML-only changes, run:
+For TOML-only changes, check changed and newly created files by explicit path:
+
+```shell
+taplo format --check <file>
+```
+
+Also use the tracked-file scan when broad verification is appropriate:
 
 ```shell
 git ls-files -z -- '*.toml' | xargs -0 taplo format --check
 ```
+
+The tracked-file scan omits untracked additions. Confirm the formatter actually processed every
+intended path, including new files; respect its configured exclusions for unrelated local files.
 
 For Cargo manifest changes, also run an appropriate Cargo check, such as:
 

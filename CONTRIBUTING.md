@@ -13,11 +13,12 @@ conventions, architecture rules, and validation commands used by contributors.
 - LLVM 18.1.8 or a compatible LLVM 18.1 release
 - Git
 
-The formatter pin `nightly-2026-12-08` provides the requested compiler identity
+The formatter pin `nightly-2026-12-08` provides the compiler identity
 `rustc 1.102.0-nightly (0d885462f 2026-12-07)`. Nightly toolchain names use the distribution date;
 this compiler commit is distributed the next day. The pin is for formatting only, not a change to
 the stable toolchain used for builds, tests, and Clippy. See the
-[Rust formatting conventions](docs/conventions/rust.md#formatting) for the configured options.
+[Rust formatting conventions](docs/conventions/rust.md#formatting-and-lints) for the configured
+options.
 
 ### Getting Started
 
@@ -67,10 +68,14 @@ the stable toolchain used for builds, tests, and Clippy. See the
 Read the focused document that matches the change:
 
 - [Rust conventions](docs/conventions/rust.md) for Rust source, Cargo manifests, tests, and examples
+- [Rust structure](docs/conventions/rust-structure.md) for module layout, declaration ordering,
+  imports, and statement whitespace
+- [Rust testing](docs/conventions/rust-testing.md) for test attributes, fixture location and
+  injection, named cases, and advisory opportunities
 - [Compiler stage boundaries](docs/architecture/compiler-stage-boundaries.md) for crate ownership
   and dependency direction
-- [AST node-family mirroring](docs/architecture/ast-node-family-mirroring.md) for AST-consuming
-  compiler stages
+- [Compiler source conventions](docs/conventions/compiler.md) for node-family organization and
+  generic stage traits
 - [Compiler testing architecture](docs/architecture/compiler-testing.md) for stage-local testing,
   fixtures, diagnostics, snapshots, and end-to-end coverage
 - [Documentation conventions](docs/conventions/documentation.md) for Markdown, README files, and
@@ -80,8 +85,8 @@ Read the focused document that matches the change:
 
 ## Development Commands
 
-Run commands directly from the workspace root. There is no project task runner. Use the smallest
-useful validation while iterating:
+This section is the canonical development command list. Run commands directly from the workspace
+root. There is no project task runner. Use the smallest useful validation while iterating:
 
 | Task                  | Command                                                                          |
 | --------------------- | -------------------------------------------------------------------------------- |
@@ -108,6 +113,21 @@ git ls-files -z -- '*.yml' '*.yaml' '.yamllint' | xargs -0 yamllint
 cargo deny check --warn banned
 ```
 
+The `git ls-files` commands cover tracked files only. Validate every changed or newly created file
+by explicit path as well, including untracked additions intended for the change. Choose the relevant
+checks, for example:
+
+```shell
+prettier --check docs/conventions/documentation.md
+markdownlint-cli2 docs/conventions/documentation.md
+taplo format --check Cargo.toml
+yamllint .github/dependabot.yml
+```
+
+Substitute the actual changed paths, including new files, and confirm the tools checked them rather
+than silently ignoring them. Keep unrelated local-only files outside the validation scope. See the
+focused conventions for additional checks such as shell validation.
+
 The generic dependency policy in [`deny.toml`](deny.toml) checks advisories, dependency bans and
 duplicates, licenses, and allowed sources across all features and targets, including development
 dependencies. For a focused compiler-stage isolation report, run
@@ -119,6 +139,21 @@ Strict workspace lint debt and existing compiler-stage graph/dependency-policy d
 commands report that debt; they describe available checks, not a claim that full gates pass. Report
 which checks ran, their results, and any known failures separately. Documentation or policy
 configuration updates alone do not resolve existing graph or dependency issues.
+
+The additional
+[Rust review policies](docs/conventions/rust.md#review-policy-versus-installed-checks) are blocking
+unless explicitly advisory or threshold-based. Current tooling does not mechanically cover all of
+these requirements. Do not equate a successful formatter, compiler, or advisory script with complete
+policy coverage. Requirements without mechanical checks still need manual review.
+
+## Project Guidance
+
+[AGENTS.md](AGENTS.md) is the agent entry point; humans and agents share the linked conventions,
+architecture documents, and crate READMEs. Read the smallest relevant context for a task. Keep
+cross-cutting rules in the shared conventions. Scoped `AGENTS.md` files define required local
+structure and agent workflow; crate READMEs describe current responsibilities, APIs, and
+limitations. Record language design decisions in
+[Typhon language decision records](docs/tldr/README.md).
 
 ## Pull Request Process
 

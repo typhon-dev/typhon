@@ -100,4 +100,4 @@ checking, inference, and semantic validation.
 - Prefer deterministic pass ordering and stable diagnostics
 
 See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md) and
-[AST node-family mirroring](../../docs/architecture/ast-node-family-mirroring.md).
+[AST node-family mirroring](../../docs/conventions/compiler.md).

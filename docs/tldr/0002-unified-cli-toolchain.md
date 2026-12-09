@@ -65,19 +65,18 @@ typhon init     # Initialize existing directory
 **Note:** The Language Server Protocol (LSP) implementation remains a separate `typhon-lsp` binary
 for deployment flexibility, binary size optimization, and separation of concerns.
 
-### 2. Three-Phase Implementation
+### 2. Toolchain Capabilities
 
-**Phase 1 (MVP)**: Core compilation and base structure
+**Compilation and Interaction**:
 
 - Unified CLI with subcommand structure
 - Default REPL behavior (`typhon` launches REPL)
 - File shortcut (`typhon file.ty` runs file)
-- Integrate `typhon-repl` library
-- All command stubs in organized structure
-- Implement `build`, `run`, `check` command logic
-- Fix compilation path
+- REPL backed by the `typhon-repl` library
+- Organized command structure and help for all subcommands
+- Compilation through `build`, `run`, and `check`
 
-**Phase 2 (Essential)**: Developer workflow tools
+**Developer Workflow Tools**:
 
 - Watch mode for auto-recompilation
 - Code formatter (Black-inspired)
@@ -85,7 +84,7 @@ for deployment flexibility, binary size optimization, and separation of concerns
 - Test framework and runner
 - Project scaffolding (`new`, `init`)
 
-**Phase 3 (Advanced)**: Production features
+**Documentation and Distribution**:
 
 - Documentation generator
 - Cross-compilation support
@@ -187,7 +186,7 @@ The LSP server remains a separate `typhon-lsp` binary because:
 
 ### Risk Mitigation
 
-- **Incremental Implementation**: Three phases allow testing and feedback before full completion
+- **Focused Verification**: Validate each tool's behavior through testing and feedback
 - **Clean Slate Advantage**: No existing users means no backward compatibility constraints
 - **Clear Documentation**: Comprehensive help text and examples for every command
 - **Modular Architecture**: Organized command structure enables independent development

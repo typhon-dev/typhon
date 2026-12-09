@@ -131,21 +131,21 @@ graph TD
 
 ### Quick Reference Table
 
-| Command   | Category    | Phase     | Description                      |
-| --------- | ----------- | --------- | -------------------------------- |
-| `build`   | Compilation | MVP       | Compile to executable            |
-| `run`     | Compilation | MVP       | Compile and run                  |
-| `check`   | Compilation | MVP       | Fast type checking only          |
-| `clean`   | Compilation | Essential | Remove build artifacts           |
-| `watch`   | Development | Essential | Auto-recompile on changes        |
-| `test`    | Development | Essential | Run test suite                   |
-| `fmt`     | Quality     | Essential | Format code                      |
-| `lint`    | Quality     | Essential | Check code quality               |
-| `doc`     | Quality     | Advanced  | Generate documentation           |
-| `new`     | Project     | Essential | Create new project               |
-| `init`    | Project     | Essential | Initialize in existing directory |
-| `version` | Utility     | MVP       | Show version information         |
-| `help`    | Utility     | MVP       | Show help                        |
+| Command   | Category    | Description                      |
+| --------- | ----------- | -------------------------------- |
+| `build`   | Compilation | Compile to executable            |
+| `run`     | Compilation | Compile and run                  |
+| `check`   | Compilation | Fast type checking only          |
+| `clean`   | Compilation | Remove build artifacts           |
+| `watch`   | Development | Auto-recompile on changes        |
+| `test`    | Development | Run test suite                   |
+| `fmt`     | Quality     | Format code                      |
+| `lint`    | Quality     | Check code quality               |
+| `doc`     | Quality     | Generate documentation           |
+| `new`     | Project     | Create new project               |
+| `init`    | Project     | Initialize in existing directory |
+| `version` | Utility     | Show version information         |
+| `help`    | Utility     | Show help                        |
 
 **Notes:**
 

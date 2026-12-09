@@ -135,5 +135,5 @@ This crate owns typed AST to MIR lowering.
 - Cover success paths, unsupported forms, symbol-resolution failures, and type-integration failures
 - Use public APIs as downstream code would use them
 
-See [AST node-family mirroring](../../docs/architecture/ast-node-family-mirroring.md) and
+See [AST node-family mirroring](../../docs/conventions/compiler.md) and
 [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
