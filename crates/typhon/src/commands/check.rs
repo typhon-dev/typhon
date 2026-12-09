@@ -65,6 +65,7 @@ fn check_directory(dir_path: &Path, all: bool, verbose: bool) -> Result<(bool, u
                 dir_path.display()
             );
         }
+
         return Ok((true, 0, 0));
     }
 

@@ -90,8 +90,8 @@ useful validation while iterating:
 | Test workspace        | `cargo test --workspace`                                                         |
 | Check Rust formatting | `cargo +nightly-2026-12-08 fmt --all -- --check`                                 |
 | Lint Rust strictly    | `cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings` |
-| Run CLI help          | `cargo run --package typhon-cli --bin typhon -- --help`                          |
-| Run REPL              | `cargo run --package typhon-cli --bin typhon`                                    |
+| Run CLI help          | `cargo run --package typhon -- --help`                                           |
+| Run REPL              | `cargo run --package typhon`                                                     |
 
 Builds and tests use stable Rust and LLVM 18.1; Clippy also remains on stable Rust. Only formatting
 uses the pinned nightly toolchain. For crate-specific work, replace `--workspace` with

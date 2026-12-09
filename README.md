@@ -37,7 +37,7 @@ infrastructure.
 
 - [`typhon-runtime`](crates/typhon-runtime) - Runtime support and memory management
 - [`typhon-stdlib`](crates/typhon-stdlib) - Standard library
-- [`typhon-cli`](crates/typhon-cli) - Command-line interface
+- [`typhon`](crates/typhon) - Command-line interface
 - [`typhon-lsp`](crates/typhon-lsp) - Language Server Protocol implementation
 - [`typhon-source`](crates/typhon-source) - Source file handling
 
@@ -159,7 +159,7 @@ print(f"The average is {result}")
 
    This displays the parser's output; it does not execute the program. Native builds and program
    execution are not implemented yet. For the CLI's available commands, run
-   `cargo run --package typhon-cli --bin typhon -- --help`.
+   `cargo run --package typhon -- --help`.
 
 ## Contributing
 

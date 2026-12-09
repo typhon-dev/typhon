@@ -161,10 +161,10 @@ fn main() -> Result<()> {
         (Some(command), None) => execute_command(command, cli.verbose, cli.module.as_deref()),
 
         // File argument provided without subcommand - run it
-        (None, Some(file)) => commands::run::execute(file, Vec::new(), cli.verbose),
+        (None, Some(file)) => commands::run(file, Vec::new(), cli.verbose),
 
         // No subcommand or file - launch REPL
-        (None, None) => commands::repl::execute(cli.verbose),
+        (None, None) => commands::repl(cli.verbose),
 
         // Both subcommand and file argument provided - error
         (Some(_), Some(_)) => {
@@ -176,23 +176,23 @@ fn main() -> Result<()> {
 fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Result<()> {
     match command {
         Command::Build { input, output, emit_llvm, opt_level, release } => {
-            commands::build::execute(input, output, emit_llvm, opt_level, release, verbose, module)
+            commands::build(input, output, emit_llvm, opt_level, release, verbose, module)
         }
-        Command::Check { input, all } => commands::check::execute(input, all, verbose),
-        Command::Doc { open, no_deps } => commands::doc::execute(open, no_deps, verbose),
-        Command::Fmt { paths, check } => commands::fmt::execute(paths, check, verbose),
-        Command::Init { name } => commands::init::execute(name, verbose),
-        Command::Lint { paths, fix } => commands::lint::execute(paths, fix, verbose),
-        Command::New { name, template } => commands::new::execute(name, template, verbose),
-        Command::Run { file, args } => commands::run::execute(file, args, verbose),
+        Command::Check { input, all } => commands::check(input, all, verbose),
+        Command::Doc { open, no_deps } => commands::doc(open, no_deps, verbose),
+        Command::Fmt { paths, check } => commands::fmt(paths, check, verbose),
+        Command::Init { name } => commands::init(name, verbose),
+        Command::Lint { paths, fix } => commands::lint(paths, fix, verbose),
+        Command::New { name, template } => commands::new(name, template, verbose),
+        Command::Run { file, args } => commands::run(file, args, verbose),
         Command::Test { pattern, release, ignored } => {
-            commands::test::execute(pattern, release, ignored, verbose)
+            commands::test(pattern, release, ignored, verbose)
         }
         Command::Version { detailed } => {
-            commands::version::execute(detailed);
+            commands::version(detailed);
 
             Ok(())
         }
-        Command::Watch { command } => commands::watch::execute(command, verbose),
+        Command::Watch { command } => commands::watch(command, verbose),
     }
 }

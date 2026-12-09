@@ -2,8 +2,12 @@
 
 Command-line interface for the Typhon programming language.
 
-This crate provides the `typhon` command-line tool for compiling, running, and managing Typhon
-projects.
+The `typhon` Cargo package provides the `typhon` command-line tool for compiling, running, and
+managing Typhon projects. Its source directory is `crates/typhon`; Cargo infers the `typhon` binary
+from the package name and `src/main.rs` without an explicit `[[bin]]` table.
+
+From the workspace root, run `cargo run --package typhon -- --help` for CLI help or
+`cargo run --package typhon` to launch the REPL.
 
 ## Table of Contents
 
@@ -57,18 +61,17 @@ See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundarie
 The CLI is organized into:
 
 ```text
-typhon-cli/
+typhon/
 └── src/
+    ├── commands.rs          # Private command modules and crate-visible handler re-exports
     ├── main.rs              # Main entry point with argument parsing and command routing
     └── commands/            # Individual command implementations
         ├── build.rs         # Project building and compilation
         ├── check.rs         # Type checking without code generation
         ├── doc.rs           # Documentation generation
         ├── fmt.rs           # Code formatting
-        ├── help.rs          # Help information display
         ├── init.rs          # Initialize project in existing directory
         ├── lint.rs          # Code quality checking
-        ├── mod.rs           # Commands module definition
         ├── new.rs           # New project creation
         ├── repl.rs          # REPL integration
         ├── run.rs           # File compilation and execution

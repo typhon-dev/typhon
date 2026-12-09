@@ -9,8 +9,8 @@ Proposed
 ## Context
 
 Typhon is implementing a unified CLI toolchain to replace its minimal, non-functional
-implementation. The language currently has separate binaries for different functionality
-(`typhon-cli`, `typhon-repl`, `typhon-lsp`). This fragmented approach creates several problems:
+implementation. The toolchain's CLI, REPL, and language server live in separate Cargo packages
+(`typhon`, `typhon-repl`, `typhon-lsp`). This fragmented approach creates several problems:
 
 1. **Installation Complexity**: Users must install and manage multiple binaries, increasing friction
    for adoption

@@ -1948,26 +1948,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "typhon-analyzer"
-version = "0.1.0"
-dependencies = [
- "bitflags 2.10.0",
- "rstest",
- "rustc-hash",
- "thiserror 2.0.19",
- "typhon-ast",
- "typhon-source",
-]
-
-[[package]]
-name = "typhon-ast"
-version = "0.1.0"
-dependencies = [
- "typhon-source",
-]
-
-[[package]]
-name = "typhon-cli"
+name = "typhon"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -1987,6 +1968,25 @@ dependencies = [
  "typhon-runtime",
  "typhon-source",
  "walkdir",
+]
+
+[[package]]
+name = "typhon-analyzer"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.10.0",
+ "rstest",
+ "rustc-hash",
+ "thiserror 2.0.19",
+ "typhon-ast",
+ "typhon-source",
+]
+
+[[package]]
+name = "typhon-ast"
+version = "0.1.0"
+dependencies = [
+ "typhon-source",
 ]
 
 [[package]]

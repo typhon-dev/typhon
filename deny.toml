@@ -29,17 +29,17 @@
   [[bans.deny]]
     crate    = "typhon-analyzer"
     reason   = "Stage isolation advisory: analyzer execution belongs in analyzer, tooling, or MIR-builder composition, not lower-stage tests."
-    wrappers = ["typhon-cli", "typhon-lsp", "typhon-mir-builder"]
+    wrappers = ["typhon", "typhon-lsp", "typhon-mir-builder"]
 
   [[bans.deny]]
     crate    = "typhon-ast"
     reason   = "Stage isolation advisory: AST dependencies are limited to parser output, analyzer inputs, MIR-builder lowering, and CLI orchestration."
-    wrappers = ["typhon-analyzer", "typhon-cli", "typhon-mir-builder", "typhon-parser"]
+    wrappers = ["typhon", "typhon-analyzer", "typhon-mir-builder", "typhon-parser"]
 
   [[bans.deny]]
     crate    = "typhon-codegen-llvm"
     reason   = "Stage isolation advisory: LLVM codegen belongs in codegen or CLI orchestration, not frontend, analyzer, MIR, runtime, or LSP tests."
-    wrappers = ["typhon-cli"]
+    wrappers = ["typhon"]
 
   [[bans.deny]]
     crate    = "typhon-lexer"
@@ -49,32 +49,32 @@
   [[bans.deny]]
     crate    = "typhon-mir"
     reason   = "Stage isolation advisory: MIR dependencies are limited to MIR builder, optimizer, codegen, and CLI orchestration."
-    wrappers = ["typhon-cli", "typhon-codegen-llvm", "typhon-mir-builder", "typhon-mir-optimizer"]
+    wrappers = ["typhon", "typhon-codegen-llvm", "typhon-mir-builder", "typhon-mir-optimizer"]
 
   [[bans.deny]]
     crate    = "typhon-mir-builder"
     reason   = "Stage isolation advisory: MIR-builder execution should not leak into parser, analyzer, optimizer, codegen, runtime, or LSP tests."
-    wrappers = ["typhon-cli"]
+    wrappers = ["typhon"]
 
   [[bans.deny]]
     crate    = "typhon-mir-optimizer"
     reason   = "Stage isolation advisory: optimizer execution belongs in optimizer or CLI orchestration, not upstream compiler-stage tests."
-    wrappers = ["typhon-cli"]
+    wrappers = ["typhon"]
 
   [[bans.deny]]
     crate    = "typhon-parser"
     reason   = "Stage isolation advisory: parser execution is allowed in parser-owned APIs and tooling composition, but not analyzer, MIR-builder, optimizer, codegen, or runtime tests."
-    wrappers = ["typhon-cli", "typhon-lsp"]
+    wrappers = ["typhon", "typhon-lsp"]
 
   [[bans.deny]]
     crate    = "typhon-repl"
     reason   = "Stage isolation advisory: REPL behavior belongs in REPL or CLI orchestration."
-    wrappers = ["typhon-cli"]
+    wrappers = ["typhon"]
 
   [[bans.deny]]
     crate    = "typhon-runtime"
     reason   = "Stage isolation advisory: runtime dependencies belong in runtime, codegen ABI coordination, REPL, or CLI orchestration."
-    wrappers = ["typhon-cli", "typhon-codegen-llvm", "typhon-repl"]
+    wrappers = ["typhon", "typhon-codegen-llvm", "typhon-repl"]
 
   [[bans.deny]]
     crate    = "typhon-stdlib"

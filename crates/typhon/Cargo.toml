@@ -1,9 +1,5 @@
 lints.workspace = true
 
-[[bin]]
-  name = "typhon"
-  path = "src/main.rs"
-
 [dependencies]
   # Core dependencies
   anyhow.workspace = true
@@ -37,7 +33,7 @@ lints.workspace = true
   edition.workspace    = true
   keywords             = ["cli", "compiler", "programming-language", "typhon"]
   license.workspace    = true
-  name                 = "typhon-cli"
+  name                 = "typhon"
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

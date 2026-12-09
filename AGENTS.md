@@ -7,8 +7,8 @@ as its backend.
 
 - **Package Manager:** Cargo
 - **Build:** `cargo build --workspace`
-- **Run CLI:** `cargo run --package typhon-cli --bin typhon -- --help`
-- **Run REPL:** `cargo run --package typhon-cli --bin typhon`
+- **Run CLI:** `cargo run --package typhon -- --help`
+- **Run REPL:** `cargo run --package typhon`
 - **Typecheck:** `cargo check --workspace`
 - **Test:** `cargo test --workspace`
 - **Rust Format Check:** `cargo +nightly-2026-12-08 fmt --all -- --check`

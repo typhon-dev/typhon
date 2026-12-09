@@ -9,7 +9,7 @@ compiler pipeline.
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `typhon-analyzer`      | Symbols, type environment, name resolution, type checking, inference, and semantic validation. |
 | `typhon-ast`           | Abstract syntax tree data model and node-family organization.                                  |
-| `typhon-cli`           | Command-line orchestration and toolchain user experience, not compiler semantics.              |
+| `typhon`               | Command-line orchestration and toolchain user experience, not compiler semantics.              |
 | `typhon-codegen-llvm`  | LLVM code generation, `inkwell` integration, and target codegen concerns.                      |
 | `typhon-lexer`         | Lexical analysis, token production, and lexer diagnostics.                                     |
 | `typhon-lsp`           | Language Server Protocol integration using parser and analyzer semantics.                      |
@@ -53,7 +53,7 @@ C4Container
   }
 
   Container_Boundary(tooling, "Tools") {
-    Container(cli, "CLI", "typhon-cli", "Toolchain orchestration")
+    Container(cli, "CLI", "typhon", "Toolchain orchestration")
     Container(repl, "REPL", "typhon-repl", "Interactive sessions")
     Container(lsp, "LSP", "typhon-lsp", "Editor integration")
   }

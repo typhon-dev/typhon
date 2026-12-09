@@ -15,9 +15,9 @@
 
   [workspace.dependencies]
     # Internal crates
+    typhon.path               = "crates/typhon"
     typhon-analyzer.path      = "crates/typhon-analyzer"
     typhon-ast.path           = "crates/typhon-ast"
-    typhon-cli.path           = "crates/typhon-cli"
     typhon-codegen-llvm.path  = "crates/typhon-codegen-llvm"
     typhon-lexer.path         = "crates/typhon-lexer"
     typhon-lsp.path           = "crates/typhon-lsp"
