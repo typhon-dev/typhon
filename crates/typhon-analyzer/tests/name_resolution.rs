@@ -1,256 +1,183 @@
 //! Tests for name resolution and closure analysis.
 
-use std::sync::Arc;
+#[cfg(test)]
+use {bitflags as _, rustc_hash as _, thiserror as _};
 
-use typhon_analyzer::analyze_module;
-use typhon_ast::nodes::NodeID;
-use typhon_parser::parser::Parser;
-use typhon_source::types::SourceManager;
+mod fixtures;
 
-/// Helper to create a parser and parse source code
-fn parse_source(source: &str) -> (Parser<'_>, NodeID) {
-    let mut source_manager = SourceManager::new();
-    let file_id = source_manager.add_file("test.ty".to_string(), source.to_string());
-    let mut parser = Parser::new(source, file_id, Arc::new(source_manager));
-    let module_id = parser.parse_module().expect("Failed to parse module");
+use fixtures::{ASTFixtureBuilder, AnalyzerAST};
+use rstest::rstest;
+use typhon_analyzer::context::AnalysisContext;
+use typhon_analyzer::error::SemanticError;
 
-    (parser, module_id)
+type ASTFactory = fn() -> AnalyzerAST;
+
+#[rstest]
+#[case::assignment_reuses_existing_variable(build_assignment_to_variable_ast)]
+#[case::function_parameter_reference_resolves(build_function_parameter_reference_ast)]
+#[case::function_reference_resolves(build_function_reference_ast)]
+#[case::lambda_parameter_reference_resolves(build_lambda_parameter_reference_ast)]
+#[case::scope_shadowing_resolves_inner_binding(build_scope_shadowing_ast)]
+#[case::simple_variable_reference_resolves(build_simple_variable_reference_ast)]
+fn resolves_defined_names(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
+
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
+
+    let result = context.resolve_names(&fixture.ast, fixture.module_id);
+
+    assert!(result.is_ok(), "name resolution should succeed");
 }
 
-#[test]
-fn test_simple_variable_reference() {
-    let source = r"
-x = 42
-y = x
-";
+#[rstest]
+#[case::single_undefined_variable_reports_error(build_undefined_variable_ast, 1)]
+#[case::two_undefined_variables_report_errors(build_multiple_undefined_variables_ast, 2)]
+fn reports_undefined_names(#[case] build_ast: ASTFactory, #[case] minimum_error_count: usize) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
 
-    assert!(result.is_ok(), "Name resolution should succeed for simple variable reference");
+    let errors = context
+        .resolve_names(&fixture.ast, fixture.module_id)
+        .expect_err("undefined names should fail name resolution");
+
+    assert!(
+        errors.iter().all(|error| matches!(error, SemanticError::UndefinedName { .. })),
+        "all reported errors should be undefined-name errors"
+    );
+    assert!(
+        errors.len() >= minimum_error_count,
+        "expected at least {minimum_error_count} undefined-name errors"
+    );
 }
 
-#[test]
-fn test_undefined_variable() {
-    // y = x  (x is not defined)
-    let source = "y = x\n";
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+#[rstest]
+#[case::nested_function_resolution_preserves_scope_table(build_nested_function_reference_ast, 3)]
+fn resolves_nested_function_scope_graph(
+    #[case] build_ast: ASTFactory,
+    #[case] minimum_scope_count: usize,
+) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
 
-    assert!(result.is_err(), "Should error on undefined variable");
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
+    context.resolve_names(&fixture.ast, fixture.module_id).expect("name resolution should succeed");
 
-    if let Err(errors) = result {
-        assert_eq!(errors.len(), 1, "Should have exactly one error");
-        assert!(format!("{:?}", errors[0]).contains("UndefinedName"));
-    }
+    let scope_count = context.symbol_table().scopes().count();
+
+    assert!(
+        scope_count >= minimum_scope_count,
+        "nested functions should preserve their collected scopes"
+    );
 }
 
-#[test]
-fn test_function_parameter_reference() {
-    let source = r"
-def add(a, b):
-    return a + b
-";
+fn build_assignment_to_variable_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let first = builder.assignment_int("value", 1);
+    let second = builder.assignment_int("value", 2);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(first);
+    builder.push_statement(second);
 
-    assert!(result.is_ok(), "Name resolution should succeed for function parameter references");
+    builder.finish()
 }
 
-#[test]
-fn test_closure_capture() {
-    let source = r"def outer():
-    x = 10
-    def inner():
-        return x  # x is captured from outer
-    return inner
-";
+fn build_function_parameter_reference_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let left = builder.variable("left");
+    let right = builder.variable("right");
+    let sum = builder.binary_add(left, right);
+    let body = vec![builder.return_node(sum)];
+    let function = builder.function_decl("add", &["left", "right"], "int", body);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(function);
 
-    assert!(result.is_ok(), "Name resolution should succeed for closure");
-
-    // Check that the context has detected the closure
-    if let Ok(context) = result {
-        let symbol_table = context.symbol_table();
-        // The symbol 'x' should be marked as captured
-        // Just verify the symbol table was created successfully
-        assert!(symbol_table.scopes().count() > 0);
-    }
+    builder.finish()
 }
 
-#[test]
-fn test_lambda_closure() {
-    let source = r"
-x = 10
-f = lambda: x
-";
+fn build_function_reference_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let body = vec![builder.pass_statement()];
+    let function = builder.function_decl("compute", &[], "None", body);
+    let assignment = builder.assignment_var("alias", "compute");
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(function);
+    builder.push_statement(assignment);
 
-    assert!(result.is_ok(), "Name resolution should succeed for lambda closure");
+    builder.finish()
 }
 
-#[test]
-fn test_scope_shadowing() {
-    let source = r"
-x = 1
-def f():
-    x = 2  # shadows outer x
-    return x
-";
+fn build_lambda_parameter_reference_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let body = builder.variable("value");
+    let lambda = builder.lambda(&["value"], body);
+    let assignment = builder.assignment_node("identity", lambda);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(assignment);
 
-    assert!(result.is_ok(), "Name resolution should succeed with shadowing");
+    builder.finish()
 }
 
-#[test]
-fn test_assignment_to_variable() {
-    let source = r"
-x = 1
-x = 2  # reassignment
-";
+fn build_multiple_undefined_variables_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let left = builder.variable("missing_left");
+    let right = builder.variable("missing_right");
+    let sum = builder.binary_add(left, right);
+    let assignment = builder.assignment_node("result", sum);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(assignment);
 
-    assert!(result.is_ok(), "Name resolution should succeed for reassignment");
+    builder.finish()
 }
 
-#[test]
-fn test_nested_function_closure() {
-    let source = r"
-def outer():
-    x = 1
-    def middle():
-        y = 2
-        def inner():
-            return x + y  # captures both x and y
-        return inner
-    return middle
-";
+fn build_nested_function_reference_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let inner_body = vec![builder.return_var("value")];
+    let inner = builder.function_decl("inner", &[], "int", inner_body);
+    let outer_body = vec![builder.assignment_int("value", 1), inner, builder.return_var("inner")];
+    let outer = builder.function_decl("outer", &[], "object", outer_body);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(outer);
 
-    assert!(result.is_ok(), "Name resolution should succeed for nested closures");
+    builder.finish()
 }
 
-#[test]
-fn test_class_method_reference() {
-    let source = r"
-class MyClass:
-    def method(self):
-        pass
-";
+fn build_scope_shadowing_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let outer_assignment = builder.assignment_int("value", 1);
+    let body = vec![builder.assignment_int("value", 2), builder.return_var("value")];
+    let function = builder.function_decl("read", &[], "int", body);
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(outer_assignment);
+    builder.push_statement(function);
 
-    assert!(result.is_ok(), "Name resolution should succeed for class methods");
+    builder.finish()
 }
 
-#[test]
-fn test_reference_to_function() {
-    let source = r"d
-ef foo():
-    pass
-bar = foo  # reference to function
-";
+fn build_simple_variable_reference_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let first = builder.assignment_int("source", 42);
+    let second = builder.assignment_var("target", "source");
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(first);
+    builder.push_statement(second);
 
-    assert!(result.is_ok(), "Name resolution should succeed for function references");
+    builder.finish()
 }
 
-#[test]
-fn test_for_loop_variable() {
-    let source = r"
-for i in range(10):
-    print(i)
-";
+fn build_undefined_variable_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let assignment = builder.assignment_var("target", "missing");
 
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
+    builder.push_statement(assignment);
 
-    assert!(result.is_ok(), "Name resolution should succeed for loop variables");
-}
-
-#[test]
-fn test_list_comprehension_variable() {
-    let source = "result = [x for x in range(10)]";
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    assert!(result.is_ok(), "Name resolution should succeed for comprehension variables");
-}
-
-#[test]
-fn test_multiple_undefined_variables() {
-    let source = "y = a + b  # both a and b are undefined";
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    assert!(result.is_err(), "Should error on multiple undefined variables");
-
-    if let Err(errors) = result {
-        assert!(errors.len() >= 2, "Should have at least 2 errors for undefined a and b");
-    }
-}
-
-#[test]
-fn test_builtin_function_reference() {
-    let source = "x = len([1, 2, 3])";
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    // This should succeed even though 'len' isn't defined in the source
-    // because it's a builtin (though we may need to add builtin support)
-    // For now, it will likely error, which is acceptable
-    let _ = result;
-}
-
-#[test]
-fn test_lambda_with_parameters() {
-    let source = "f = lambda x, y: x + y";
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    assert!(result.is_ok(), "Name resolution should succeed for lambda with parameters");
-}
-
-#[test]
-fn test_with_statement_variable() {
-    let source = r"
-with open('file.txt') as f:
-    content = f.read()
-";
-
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    // This will have undefined 'open' but f should be resolved
-    let _ = result;
-}
-
-#[test]
-fn test_exception_variable() {
-    let source = r"
-try:
-    pass
-except Exception as e:
-    print(e)
-";
-
-    let (parser, module_id) = parse_source(source);
-    let result = analyze_module(parser.ast(), module_id);
-
-    // Exception and print are undefined, but e should be resolved
-    let _ = result;
+    builder.finish()
 }

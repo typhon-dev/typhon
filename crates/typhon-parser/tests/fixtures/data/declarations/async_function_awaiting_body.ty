@@ -1,0 +1,4 @@
+async def fetch() -> object:
+    result = await get_data()
+
+    return result

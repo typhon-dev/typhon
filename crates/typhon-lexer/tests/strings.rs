@@ -5,15 +5,15 @@
 //! - [`StringLiteral`](typhon_lexer::TokenKind::StringLiteral) and
 //!   [`MultilineStringLiteral`](typhon_lexer::TokenKind::MultilineStringLiteral)
 //! - [`FmtStringLiteral`](typhon_lexer::TokenKind::FmtStringLiteral) and
-//!   [`MultilineFmtStringLiteral`](typhon_lexer::TokenKind::MultilineFmtStringLiteral)
-//!   (including `rf` / `fr` raw-format prefixes)
+//!   [`MultilineFmtStringLiteral`](typhon_lexer::TokenKind::MultilineFmtStringLiteral) (including
+//!   `rf` / `fr` raw-format prefixes)
 //! - [`TmplStringLiteral`](typhon_lexer::TokenKind::TmplStringLiteral) and
-//!   [`MultilineTmplStringLiteral`](typhon_lexer::TokenKind::MultilineTmplStringLiteral)
-//!   (including `rt` / `tr` raw-template prefixes)
+//!   [`MultilineTmplStringLiteral`](typhon_lexer::TokenKind::MultilineTmplStringLiteral) (including
+//!   `rt` / `tr` raw-template prefixes)
 //! - [`RawStringLiteral`](typhon_lexer::TokenKind::RawStringLiteral)
 //! - [`BytesLiteral`](typhon_lexer::TokenKind::BytesLiteral) and
-//!   [`MultilineBytesLiteral`](typhon_lexer::TokenKind::MultilineBytesLiteral)
-//!   (including `rb` / `br` raw-bytes prefixes)
+//!   [`MultilineBytesLiteral`](typhon_lexer::TokenKind::MultilineBytesLiteral) (including `rb` /
+//!   `br` raw-bytes prefixes)
 //!
 //! Implicit string concatenation (the
 //! [`is_string_literal`](typhon_lexer::is_string_literal) /

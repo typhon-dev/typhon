@@ -1,0 +1,23 @@
+//! Await expression parsing.
+
+use typhon_ast::nodes::{AnyNode, AwaitExpr, NodeID, NodeKind};
+use typhon_source::types::Span;
+
+use crate::diagnostics::ParseResult;
+use crate::parser::{Parse, Parser};
+
+impl Parse for AwaitExpr {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        let start = parser.current_token().span().start;
+        parser.skip();
+        let value = parser.parse_expression()?;
+        let end = parser
+            .ast
+            .get_node(value)
+            .map_or_else(|| parser.current_token().span().end, |node| node.span.end);
+        let span = Span::new(start, end);
+        let await_expr = Self::new(value);
+        let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::AwaitExpr(await_expr), span);
+        Ok(node_id)
+    }
+}

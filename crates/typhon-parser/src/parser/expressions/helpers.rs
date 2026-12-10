@@ -29,10 +29,12 @@ impl Parser<'_> {
         start: usize,
     ) -> NodeID {
         // Get end position
-        let end =
-            self.ast.get_node(rhs).map_or(self.current_token().span().end, |node| node.span.end);
+        let end = self
+            .ast
+            .get_node(rhs)
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
         let span = Span::new(start, end);
-        let binary_op = BinaryOpExpr::new(op, lhs, rhs, NodeID::new(0, 0), span);
+        let binary_op = BinaryOpExpr::new(op, lhs, rhs);
 
         let node_id = self.alloc_node(NodeKind::Expression, AnyNode::BinaryOpExpr(binary_op), span);
 
@@ -57,7 +59,7 @@ impl Parser<'_> {
         end: usize,
     ) -> NodeID {
         let span = Span::new(start, end);
-        let dict = DictExpr::new(elements, NodeID::new(0, 0), span);
+        let dict = DictExpr::new(elements);
 
         self.alloc_node(NodeKind::Expression, AnyNode::DictExpr(dict), span)
     }
@@ -71,7 +73,7 @@ impl Parser<'_> {
         end: usize,
     ) -> NodeID {
         let span = Span::new(start, end);
-        let grouping = GroupingExpr::new(expr, NodeID::new(0, 0), span);
+        let grouping = GroupingExpr::new(expr);
 
         self.alloc_node(NodeKind::Expression, AnyNode::GroupingExpr(grouping), span)
     }
@@ -85,7 +87,7 @@ impl Parser<'_> {
         end: usize,
     ) -> NodeID {
         let span = Span::new(start, end);
-        let list = ListExpr::new(elements, NodeID::new(0, 0), span);
+        let list = ListExpr::new(elements);
 
         self.alloc_node(NodeKind::Expression, AnyNode::ListExpr(list), span)
     }
@@ -99,7 +101,7 @@ impl Parser<'_> {
         end: usize,
     ) -> NodeID {
         let span = Span::new(start, end);
-        let set = SetExpr::new(elements, NodeID::new(0, 0), span);
+        let set = SetExpr::new(elements);
 
         self.alloc_node(NodeKind::Expression, AnyNode::SetExpr(set), span)
     }
@@ -114,7 +116,7 @@ impl Parser<'_> {
             let first = elements[0];
             self.ast
                 .get_node(first)
-                .map_or(self.current_token().span().start, |node| node.span.start)
+                .map_or_else(|| self.current_token().span().start, |node| node.span.start)
         };
 
         let end = if elements.is_empty() {
@@ -122,11 +124,13 @@ impl Parser<'_> {
         } else {
             // Get the span of the last element
             let last = *elements.last().unwrap();
-            self.ast.get_node(last).map_or(self.current_token().span().end, |node| node.span.end)
+            self.ast
+                .get_node(last)
+                .map_or_else(|| self.current_token().span().end, |node| node.span.end)
         };
 
         let span = Span::new(start, end);
-        let tuple = TupleExpr::new(elements, NodeID::new(0, 0), span);
+        let tuple = TupleExpr::new(elements);
 
         // Allocate and return the node
         self.alloc_node(NodeKind::Expression, AnyNode::TupleExpr(tuple), span)

@@ -5,9 +5,6 @@ lints.workspace = true
   name    = "parser"
 
 [dependencies]
-  anyhow.workspace    = true
-  bumpalo.workspace   = true
-  cute.workspace      = true
   thiserror.workspace = true
 
   typhon-ast.workspace    = true
@@ -16,6 +13,7 @@ lints.workspace = true
 
 [dev-dependencies]
   criterion.workspace = true
+  insta.workspace     = true
   rstest.workspace    = true
 
 [package]
@@ -23,7 +21,7 @@ lints.workspace = true
   categories           = ["compilers", "parser-implementations"]
   description          = "Parser for the Typhon programming language"
   edition.workspace    = true
-  keywords             = ["compiler", "lexer", "parser", "typhon"]
+  keywords             = ["compiler", "parser", "typhon"]
   license.workspace    = true
   name                 = "typhon-parser"
   readme               = "README.md"

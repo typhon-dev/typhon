@@ -45,8 +45,8 @@ fn lower_module(parser: &Parser<'_>, module_id: NodeID) -> LoweringResult<MIRMod
 #[test]
 fn test_simple_closure_capture() {
     let source = r"
-def outer(x):
-    def inner():
+def outer(x: int) -> Callable[[], int]:
+    def inner() -> int:
         return x
     return inner
 ";
@@ -76,8 +76,8 @@ def outer(x):
 #[test]
 fn test_closure_with_multiple_captures() {
     let source = r"
-def make_adder(x, y):
-    def add(z):
+def make_adder(x: int, y: int) -> Callable[[int], int]:
+    def add(z: int) -> int:
         return x + y + z
     return add
 ";
@@ -106,9 +106,9 @@ def make_adder(x, y):
 #[test]
 fn test_nested_closures() {
     let source = r"
-def outer(x):
-    def middle(y):
-        def inner(z):
+def outer(x: int) -> Callable[[int], Callable[[int], int]]:
+    def middle(y: int) -> Callable[[int], int]:
+        def inner(z: int) -> int:
             return x + y + z
         return inner
     return middle
@@ -141,8 +141,8 @@ def outer(x):
 #[test]
 fn test_closure_no_captures() {
     let source = r"
-def outer():
-    def inner(x):
+def outer() -> Callable[[int], int]:
+    def inner(x: int) -> int:
         return x + 1
     return inner
 ";

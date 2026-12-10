@@ -1,0 +1,2 @@
+async with session.get(url) as response:
+    await response.text()

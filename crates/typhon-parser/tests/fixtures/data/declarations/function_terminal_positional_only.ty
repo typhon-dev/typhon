@@ -1,0 +1,2 @@
+def collect(first: int, /) -> None:
+    pass

@@ -1,5 +1,54 @@
 # typhon-parser
 
-Lexer and parser for the Typhon programming language.
+Parser for the Typhon programming language.
 
-This crate provides the lexical analysis and parsing infrastructure that converts Typhon source code into an Abstract Syntax Tree (AST).
+This crate converts Typhon token streams into arena-backed abstract syntax trees. It owns the parser
+state machine, syntax diagnostics, parser helper functions, and the typed `Parse` trait used by
+syntax productions.
+
+## Usage
+
+```rust
+use std::sync::Arc;
+
+use typhon_ast::nodes::Module;
+use typhon_parser::parser::Parser;
+use typhon_source::types::SourceManager;
+
+let source = "def greet(name: str) -> str:\n    return name\n";
+let mut source_manager = SourceManager::new();
+let file_id = source_manager.add_file("example.ty".to_string(), source.to_string());
+let source_manager = Arc::new(source_manager);
+let mut parser = Parser::new(source, file_id, source_manager);
+let module_id = parser.parse::<Module>().expect("module should parse");
+let ast = parser.ast();
+```
+
+## Parse trait
+
+Grammar productions implement [`Parse`](src/parser/core.rs), allowing call sites to select a
+production by AST node type, such as `parser.parse::<Module>()`.
+
+Expression parsing remains Pratt-based internally so precedence and associativity stay centralized
+in [`parser/expressions`](src/parser/expressions.rs).
+
+## Parser Test Fixtures
+
+Parser fixture providers and static Typhon source fixtures live under
+[`tests/fixtures/`](tests/fixtures/). Follow the local
+[parser fixture governance](tests/fixtures/README.md) before adding parser fixtures, serialized
+parser fixture families, parser snapshots, or generated-failure regressions.
+
+Tests use static Typhon source fixtures, direct assertions, and reviewed text snapshots of AST
+outlines and diagnostics.
+
+## Diagnostics
+
+The parser forwards lexer errors and warnings into parser-level diagnostics. Consumers can inspect
+those diagnostics after parsing:
+
+```rust
+for diagnostic in parser.diagnostics().diagnostics() {
+    eprintln!("{}", diagnostic.message);
+}
+```

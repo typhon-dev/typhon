@@ -20,16 +20,16 @@ use typhon_ast::nodes::{
 /// Represents a basic block in a control flow graph.
 #[derive(Debug, Clone)]
 pub struct BasicBlock {
+    /// Whether this block ends with a terminator (return, break, continue, raise)
+    pub has_terminator: bool,
     /// Unique identifier for this block
     pub id: usize,
+    /// IDs of predecessor blocks
+    pub predecessors: Vec<usize>,
     /// AST nodes (statements) in this block
     pub statements: Vec<NodeID>,
     /// IDs of successor blocks
     pub successors: Vec<usize>,
-    /// IDs of predecessor blocks
-    pub predecessors: Vec<usize>,
-    /// Whether this block ends with a terminator (return, break, continue, raise)
-    pub has_terminator: bool,
 }
 
 /// Control flow graph for a function.
@@ -49,18 +49,18 @@ impl ControlFlowGraph {
     /// Creates a new empty CFG.
     #[must_use]
     pub const fn new() -> Self {
-        Self { blocks: Vec::new(), entry_block: 0, exit_blocks: Vec::new(), reachable: None }
+        Self { blocks: vec![], entry_block: 0, exit_blocks: vec![], reachable: None }
     }
 
     /// Adds a new basic block and returns its ID.
     pub fn add_block(&mut self) -> usize {
         let id = self.blocks.len();
         self.blocks.push(BasicBlock {
-            id,
-            statements: Vec::new(),
-            successors: Vec::new(),
-            predecessors: Vec::new(),
             has_terminator: false,
+            id,
+            predecessors: vec![],
+            statements: vec![],
+            successors: vec![],
         });
         id
     }
@@ -108,7 +108,9 @@ impl ControlFlowGraph {
 
     /// Gets all blocks.
     #[must_use]
-    pub fn blocks(&self) -> &[BasicBlock] { &self.blocks }
+    pub fn blocks(&self) -> &[BasicBlock] {
+        &self.blocks
+    }
 
     /// Computes and returns the set of reachable blocks from entry.
     ///
@@ -140,15 +142,21 @@ impl ControlFlowGraph {
 
     /// Gets the entry block.
     #[must_use]
-    pub fn entry_block(&self) -> &BasicBlock { &self.blocks[self.entry_block] }
+    pub fn entry_block(&self) -> &BasicBlock {
+        &self.blocks[self.entry_block]
+    }
 
     /// Gets exit blocks.
     #[must_use]
-    pub fn exit_blocks(&self) -> &[usize] { &self.exit_blocks }
+    pub fn exit_blocks(&self) -> &[usize] {
+        &self.exit_blocks
+    }
 
     /// Gets a block by ID.
     #[must_use]
-    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> { self.blocks.get(id) }
+    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> {
+        self.blocks.get(id)
+    }
 
     /// Returns true if the given block is reachable from entry.
     pub fn is_reachable(&mut self, block_id: usize) -> bool {
@@ -501,9 +509,11 @@ impl ControlFlowGraph {
     ///
     /// This method constructs a control flow graph by analyzing the function's body,
     /// creating basic blocks for sequential code, branches, and loops.
+    #[must_use]
     pub fn build_from_function(ast: &AST, func_id: NodeID) -> Self {
         let mut cfg = Self::new();
         let entry_block = cfg.add_block();
+
         cfg.entry_block = entry_block;
 
         // Get function declaration
@@ -513,7 +523,7 @@ impl ControlFlowGraph {
 
         // Build CFG from function body
         let mut current_block = entry_block;
-        let mut loop_stack: Vec<(usize, usize)> = Vec::new(); // (condition_block, after_block)
+        let mut loop_stack: Vec<(usize, usize)> = vec![]; // (condition_block, after_block)
 
         for stmt_id in &func.body {
             current_block = cfg.process_statement(ast, *stmt_id, current_block, &mut loop_stack);
@@ -524,5 +534,7 @@ impl ControlFlowGraph {
 }
 
 impl Default for ControlFlowGraph {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

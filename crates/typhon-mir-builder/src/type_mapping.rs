@@ -14,7 +14,9 @@ pub struct TypeConversionContext;
 impl TypeConversionContext {
     /// Creates a new type conversion context.
     #[must_use]
-    pub const fn new() -> Self { Self }
+    pub const fn new() -> Self {
+        Self
+    }
 }
 
 /// Trait for converting analyzer types to MIR types.

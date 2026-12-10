@@ -1,6 +1,6 @@
 //! Utility functions for the Typhon Language Server.
 
-use std::path::Path;
+use std::{cmp, path};
 
 use tower_lsp::lsp_types::{Position, Range, Url};
 use typhon_source::types::Span;
@@ -21,7 +21,7 @@ pub fn span_to_range(source: &str, span: &Span) -> Range {
 /// This function calculates the line and character position for a given byte offset
 /// in the source text.
 pub fn byte_offset_to_position(source: &str, offset: usize) -> Position {
-    let offset = std::cmp::min(offset, source.len());
+    let offset = cmp::min(offset, source.len());
     let mut line = 0;
     let mut character = 0;
     let mut current_offset = 0;
@@ -78,7 +78,7 @@ pub fn position_to_byte_offset(source: &str, position: &Position) -> Option<usiz
 }
 
 /// Converts a file path to an LSP URI.
-pub fn path_to_uri(path: &Path) -> Url {
+pub fn path_to_uri(path: &path::Path) -> Url {
     Url::from_file_path(path).unwrap_or_else(|_| {
         // Fallback for invalid paths
         Url::parse(&format!("file://{}", path.display())).unwrap_or_else(|_| {
@@ -89,7 +89,9 @@ pub fn path_to_uri(path: &Path) -> Url {
 }
 
 /// Converts an LSP URI to a file path.
-pub fn uri_to_path(uri: &Url) -> Option<std::path::PathBuf> { uri.to_file_path().ok() }
+pub fn uri_to_path(uri: &Url) -> Option<path::PathBuf> {
+    uri.to_file_path().ok()
+}
 
 /// Finds the word at the given position in the text.
 pub fn word_at_position(text: &str, position: &Position) -> Option<(String, Range)> {

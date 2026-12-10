@@ -17,34 +17,34 @@ use crate::passes::{
 /// Statistics collected during optimization.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OptimizerStats {
-    /// Number of functions converted to SSA form.
-    pub ssa_constructed: usize,
+    /// Number of call sites inlined.
+    pub call_sites_inlined: usize,
     /// Number of constants folded.
     pub constants_folded: usize,
     /// Number of dead basic blocks removed.
     pub dead_blocks_removed: usize,
     /// Number of dead instructions removed.
     pub dead_instrs_removed: usize,
-    /// Number of functions inlined.
-    pub functions_inlined: usize,
-    /// Number of call sites inlined.
-    pub call_sites_inlined: usize,
-    /// Number of reference count operations eliminated (total).
-    pub refcounts_eliminated: usize,
-    /// Number of incref instructions removed.
-    pub incref_removed: usize,
     /// Number of decref instructions removed.
     pub decref_removed: usize,
-    /// Number of incref/decref pairs eliminated.
-    pub refcount_pairs_eliminated: usize,
-    /// Number of phi nodes inserted.
-    pub phi_nodes_inserted: usize,
-    /// Number of variables renamed.
-    pub variables_renamed: usize,
+    /// Number of functions inlined.
+    pub functions_inlined: usize,
+    /// Number of incref instructions removed.
+    pub incref_removed: usize,
     /// Total objects analyzed for escape.
     pub objects_analyzed: usize,
+    /// Number of phi nodes inserted.
+    pub phi_nodes_inserted: usize,
+    /// Number of incref/decref pairs eliminated.
+    pub refcount_pairs_eliminated: usize,
+    /// Number of reference count operations eliminated (total).
+    pub refcounts_eliminated: usize,
+    /// Number of functions converted to SSA form.
+    pub ssa_constructed: usize,
     /// Objects eligible for stack allocation.
     pub stack_allocatable: usize,
+    /// Number of variables renamed.
+    pub variables_renamed: usize,
 }
 
 /// Orchestrates execution of optimization passes.
@@ -63,7 +63,7 @@ impl PassManager {
 
     /// Run optimization passes on a module.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if any optimization pass fails.
     pub fn run_on_module(&mut self, module: &mut MIRModule) -> OptimizerResult<()> {
@@ -96,7 +96,7 @@ impl PassManager {
 
     /// Run optimization passes on a single function.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if any optimization pass fails.
     pub fn run_on_function(&mut self, func: &mut MIRFunction) -> OptimizerResult<()> {
@@ -159,5 +159,7 @@ impl PassManager {
 
     /// Get statistics from the last optimization run.
     #[must_use]
-    pub const fn stats(&self) -> &OptimizerStats { &self.stats }
+    pub const fn stats(&self) -> &OptimizerStats {
+        &self.stats
+    }
 }

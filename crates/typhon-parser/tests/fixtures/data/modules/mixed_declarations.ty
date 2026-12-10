@@ -1,0 +1,11 @@
+"""Module docstring."""
+
+import os
+
+MAX_SIZE = 100
+
+def process() -> None:
+    print('Hello, world!')
+
+class Handler:
+    pass

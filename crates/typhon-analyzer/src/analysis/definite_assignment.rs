@@ -3,6 +3,8 @@
 //! This module implements dataflow analysis to track which variables are definitely
 //! assigned before use. This helps catch use-before-assignment errors.
 
+use std::mem;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 use typhon_ast::ast::AST;
 use typhon_ast::nodes::{
@@ -28,15 +30,16 @@ use crate::symbol::BUILTINS;
 /// Tracks definitely-assigned variables through control flow.
 #[derive(Debug)]
 pub struct DefiniteAssignmentAnalyzer<'ctx> {
-    /// The control flow graph
-    cfg: &'ctx ControlFlowGraph,
+    /// Variables assigned in each block
+    block_gen: FxHashMap<usize, FxHashSet<String>>,
     /// Definitely-assigned variables at the start of each block
+    ///
     /// Map: `block_id` -> set of variable names
     block_in: FxHashMap<usize, FxHashSet<String>>,
     /// Definitely-assigned variables at the end of each block
     block_out: FxHashMap<usize, FxHashSet<String>>,
-    /// Variables assigned in each block
-    block_gen: FxHashMap<usize, FxHashSet<String>>,
+    /// The control flow graph
+    cfg: &'ctx ControlFlowGraph,
     /// Collected errors
     errors: Vec<SemanticError>,
 }
@@ -50,7 +53,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             block_in: FxHashMap::default(),
             block_out: FxHashMap::default(),
             block_gen: FxHashMap::default(),
-            errors: Vec::new(),
+            errors: vec![],
         }
     }
 
@@ -79,7 +82,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
         // Return errors if any were collected
         if !self.errors.is_empty() {
-            return Err(std::mem::take(&mut self.errors));
+            return Err(mem::take(&mut self.errors));
         }
 
         Ok(())
@@ -87,7 +90,9 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
     /// Gets the collected errors.
     #[must_use]
-    pub fn errors(&self) -> &[SemanticError] { &self.errors }
+    pub fn errors(&self) -> &[SemanticError] {
+        &self.errors
+    }
 
     /// Checks if a variable is definitely assigned at a given block.
     #[must_use]
@@ -103,8 +108,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             // Add function parameters - they are ALWAYS assigned when function is called
             // Parameters are ParameterIdent nodes (e.g., `x: int`)
             for param_id in &func.parameters {
-                if let Ok(param) = ast.get_as::<ParameterIdent>(*param_id) {
-                    let _ = assigned.insert(param.name.clone());
+                if let Ok(param) = ast.get_as::<ParameterIdent>(*param_id)
+                    && let Some(name) = ast.resolve(param.name)
+                {
+                    let _ = assigned.insert(name.to_string());
                 }
             }
 
@@ -143,17 +150,20 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             return;
         }
 
-        let Some(node) = ast.get_node(node_id) else { return };
+        let Some(node) = ast.get_node(node_id) else {
+            return;
+        };
 
         match node.kind {
             NodeKind::Expression => {
                 // Check for variable uses
                 if let Ok(var_expr) = ast.get_as::<VariableExpr>(node_id)
-                    && !assigned.contains(&var_expr.name)
+                    && let Some(name) = ast.resolve(var_expr.name)
+                    && !assigned.contains(name)
                 {
                     self.errors.push(SemanticError::UseBeforeAssignment {
-                        name: var_expr.name.clone(),
-                        span: var_expr.span,
+                        name: name.to_string(),
+                        span: node.span,
                     });
                 }
 
@@ -173,8 +183,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                     self.check_uses_in_statement_impl(aug_assign.target, ast, assigned, skip_node);
                     self.check_uses_in_statement_impl(aug_assign.value, ast, assigned, skip_node);
                 } else if let Ok(for_stmt) = ast.get_as::<ForStmt>(node_id) {
-                    // For for-loops, check the iterable but NOT the target (it's assigned by the loop)
-                    // Skip the target node when checking the iterable
+                    // For for-loops, check the iterable but NOT the target (it's assigned by the
+                    // loop) Skip the target node when checking the iterable
                     self.check_uses_in_statement_impl(
                         for_stmt.iter,
                         ast,
@@ -190,7 +200,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                         self.check_uses_in_statement_impl(body_stmt, ast, &loop_assigned, None);
                     }
 
-                    // Check else_body clause with original assigned set (target not assigned if loop didn't run)
+                    // Check else_body clause with original assigned set (target not assigned if
+                    // loop didn't run)
                     if let Some(else_body) = &for_stmt.else_body {
                         for &else_stmt in else_body {
                             self.check_uses_in_statement_impl(else_stmt, ast, assigned, None);
@@ -219,13 +230,17 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
         ast: &AST,
         assignments: &mut FxHashSet<String>,
     ) {
-        let Some(node) = ast.get_node(target_id) else { return };
+        let Some(node) = ast.get_node(target_id) else {
+            return;
+        };
 
         match node.kind {
             NodeKind::Identifier | NodeKind::Expression => {
                 // Try to get as VariableExpr
-                if let Ok(var_expr) = ast.get_as::<VariableExpr>(target_id) {
-                    let _ = assignments.insert(var_expr.name.clone());
+                if let Ok(var_expr) = ast.get_as::<VariableExpr>(target_id)
+                    && let Some(name) = ast.resolve(var_expr.name)
+                {
+                    let _ = assignments.insert(name.to_string());
                 }
 
                 // Also check children (e.g., tuple unpacking)
@@ -244,7 +259,9 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
     /// Recursively collects all assignments in a statement and its children.
     fn collect_assignments(node_id: NodeID, ast: &AST, assignments: &mut FxHashSet<String>) {
-        let Some(node) = ast.get_node(node_id) else { return };
+        let Some(node) = ast.get_node(node_id) else {
+            return;
+        };
 
         match node.kind {
             NodeKind::Declaration => {
@@ -253,8 +270,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                     // Only mark as assigned if the variable has an initial value
                     // e.g., `x: int = 5` marks x as assigned
                     // but `x: int` (without value) does NOT mark x as assigned
-                    if var_decl.value.is_some() {
-                        let _ = assignments.insert(var_decl.name.clone());
+                    if var_decl.value.is_some()
+                        && let Some(name) = ast.resolve(var_decl.name)
+                    {
+                        let _ = assignments.insert(name.to_string());
                     }
                 }
 
@@ -332,6 +351,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                 } else {
                     // Non-entry blocks with predecessors: intersection of predecessor OUT sets
                     let mut in_set: Option<FxHashSet<String>> = None;
+
                     for &pred_id in &block.predecessors {
                         if let Some(pred_out) = self.block_out.get(&pred_id) {
                             if let Some(ref mut current) = in_set {
@@ -350,8 +370,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                 // Update IN[B] if changed (only for non-entry blocks)
                 if block.id != entry_id {
                     let old_in = self.block_in.get(&block.id).cloned().unwrap_or_default();
+
                     if in_set != old_in {
                         drop(self.block_in.insert(block.id, in_set.clone()));
+
                         changed = true;
                     }
                 }
@@ -359,12 +381,14 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                 // Compute OUT[B] = IN[B] ∪ GEN[B]
                 let gen_set = self.block_gen.get(&block.id).cloned().unwrap_or_default();
                 let mut out_set = in_set;
+
                 out_set.extend(gen_set);
 
                 // Update OUT[B] if changed
                 let old_out = self.block_out.get(&block.id).cloned().unwrap_or_default();
                 if out_set != old_out {
                     drop(self.block_out.insert(block.id, out_set));
+
                     changed = true;
                 }
             }
@@ -387,6 +411,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             // Find the block containing this for-loop's iterable
             // and add the target to that block's GEN set
             let mut target_block_id = None;
+
             for block in self.cfg.blocks() {
                 if block.statements.contains(&for_stmt.iter) {
                     target_block_id = Some(block.id);
@@ -398,6 +423,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             // Collect target variables and insert into block_gen
             if let Some(block_id) = target_block_id {
                 let mut temp_vars = FxHashSet::default();
+
                 Self::collect_assignment_target(for_stmt.target, ast, &mut temp_vars);
                 self.block_gen.entry(block_id).or_default().extend(temp_vars);
             }
@@ -415,7 +441,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             }
         } else {
             // Check if this is an if statement or other control flow
-            let Some(node) = ast.get_node(stmt_id) else { return };
+            let Some(node) = ast.get_node(stmt_id) else {
+                return;
+            };
+
             for child_id in node.data.children() {
                 self.collect_loop_targets_from_stmt(child_id, ast);
             }

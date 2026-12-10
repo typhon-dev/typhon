@@ -1,0 +1,106 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+---
+name: Format
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rustfmt:
+    name: Rustfmt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    env:
+      RUSTFMT_TOOLCHAIN: nightly-2026-12-08
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned nightly formatter
+        run: rustup toolchain install "$RUSTFMT_TOOLCHAIN" --profile minimal --component rustfmt
+
+      - name: Identify formatter
+        run: cargo +"$RUSTFMT_TOOLCHAIN" fmt --version
+
+      - name: Check Rust formatting
+        run: cargo +"$RUSTFMT_TOOLCHAIN" fmt --all -- --check
+
+  taplo:
+    name: Taplo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      TAPLO_VERSION: 0.10.0
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up repository Rust toolchain
+        run: |
+          rustup show active-toolchain
+
+          toolchain="$(rustc --version | cut -d ' ' -f 2)"
+          echo "RUST_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+          rustc --version --verbose
+          cargo --version
+
+      - name: Install pinned Taplo
+        run: |
+          cargo install --locked --version "$TAPLO_VERSION" --root "$RUNNER_TEMP/taplo" taplo-cli
+
+          echo "$RUNNER_TEMP/taplo/bin" >> "$GITHUB_PATH"
+
+      - name: Check TOML formatting
+        run: git ls-files -z -- '*.toml' | xargs -0 taplo format --check
+
+  prettier:
+    name: Prettier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    env:
+      PRETTIER_VERSION: 3.9.6
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install pinned Prettier
+        run: npm install --global --ignore-scripts "prettier@$PRETTIER_VERSION"
+
+      - name: Check Markdown and YAML formatting
+        run: git ls-files -z -- '*.md' '*.yaml' '*.yml' '.yamllint' | xargs -0 prettier --check

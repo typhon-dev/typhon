@@ -25,19 +25,19 @@ pub enum WarningSeverity {
 pub struct DeadCodeWarning {
     /// Warning message
     pub message: String,
-    /// Source location
-    pub span: Span,
     /// Severity level
     pub severity: WarningSeverity,
+    /// Source location
+    pub span: Span,
 }
 
 /// Detects dead code and code quality issues.
 #[derive(Debug)]
 pub struct DeadCodeDetector<'ctx> {
-    /// Control flow graph
-    cfg: &'ctx mut ControlFlowGraph,
     /// Symbol table (reserved for future use)
     _symbol_table: &'ctx SymbolTable,
+    /// Control flow graph
+    cfg: &'ctx mut ControlFlowGraph,
     /// Collected warnings
     warnings: Vec<DeadCodeWarning>,
 }
@@ -46,7 +46,7 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     /// Creates a new dead code detector.
     #[must_use]
     pub const fn new(cfg: &'ctx mut ControlFlowGraph, symbol_table: &'ctx SymbolTable) -> Self {
-        Self { cfg, _symbol_table: symbol_table, warnings: Vec::new() }
+        Self { cfg, _symbol_table: symbol_table, warnings: vec![] }
     }
 
     /// Performs dead code analysis.
@@ -61,12 +61,15 @@ impl<'ctx> DeadCodeDetector<'ctx> {
 
         self.detect_unreachable_blocks(ast, &reachable);
         self.detect_unused_variables(ast);
+
         Ok(())
     }
 
     /// Gets the collected warnings.
     #[must_use]
-    pub fn warnings(&self) -> &[DeadCodeWarning] { &self.warnings }
+    pub fn warnings(&self) -> &[DeadCodeWarning] {
+        &self.warnings
+    }
 
     /// Detects unreachable basic blocks in the CFG.
     fn detect_unreachable_blocks(&mut self, ast: &AST, reachable: &FxHashSet<usize>) {
@@ -119,13 +122,16 @@ impl<'ctx> DeadCodeDetector<'ctx> {
 
     /// Collects all variable uses in a node and its children.
     fn collect_variable_uses(node_id: NodeID, ast: &AST, uses: &mut FxHashSet<String>) {
-        let Some(node) = ast.get_node(node_id) else { return };
+        let Some(node) = ast.get_node(node_id) else {
+            return;
+        };
 
         // Check if this is a variable use
         if node.kind == NodeKind::Expression
             && let Ok(var_expr) = ast.get_as::<VariableExpr>(node_id)
+            && let Some(name) = ast.resolve(var_expr.name)
         {
-            let _ = uses.insert(var_expr.name.clone());
+            let _ = uses.insert(name.to_string());
         }
 
         // Recursively check children
@@ -140,13 +146,16 @@ impl<'ctx> DeadCodeDetector<'ctx> {
         ast: &AST,
         declarations: &mut FxHashMap<String, Span>,
     ) {
-        let Some(node) = ast.get_node(node_id) else { return };
+        let Some(node) = ast.get_node(node_id) else {
+            return;
+        };
 
         // Check if this is a variable declaration
         if node.kind == NodeKind::Declaration
             && let Ok(var_decl) = ast.get_as::<VariableDecl>(node_id)
+            && let Some(name) = ast.resolve(var_decl.name)
         {
-            let _ = declarations.insert(var_decl.name.clone(), var_decl.span);
+            let _ = declarations.insert(name.to_string(), node.span);
         }
 
         // Recursively check children

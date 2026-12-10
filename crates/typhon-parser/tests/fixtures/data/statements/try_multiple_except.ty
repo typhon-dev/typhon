@@ -1,0 +1,6 @@
+try:
+    risky()
+except ValueError:
+    handle_value()
+except TypeError:
+    handle_type()

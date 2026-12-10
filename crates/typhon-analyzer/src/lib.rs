@@ -35,37 +35,23 @@
 //! }
 //! ```
 
+#[cfg(test)]
+use {
+    bitflags as _,
+    rstest as _,
+    rustc_hash as _,
+    thiserror as _,
+    typhon_ast as _,
+    typhon_source as _,
+};
+
 pub mod analysis;
 pub mod context;
 pub mod error;
+pub mod name_resolver;
+pub mod semantic_validator;
 pub mod symbol;
+pub mod symbol_collector;
+pub mod type_checker;
 pub mod types;
 pub mod visitors;
-
-use context::AnalysisContext;
-use error::SemanticError;
-use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
-
-/// Analyzes a module and returns a semantic context with collected symbols and resolved names.
-///
-/// This is a convenience function that creates a semantic context and performs
-/// the complete semantic analysis pipeline:
-///
-/// 1. Symbol collection
-/// 2. Name resolution
-/// 3. Type checking
-/// 4. Semantic validation
-///
-/// ## Errors
-///
-/// Returns semantic errors if any were encountered during analysis.
-pub fn analyze_module(ast: &AST, module_id: NodeID) -> Result<AnalysisContext, Vec<SemanticError>> {
-    let mut context = AnalysisContext::new();
-    context.collect_symbols(ast, module_id)?;
-    context.resolve_names(ast, module_id)?;
-    context.check_types(ast, module_id)?;
-    context.validate_semantics(ast, module_id)?;
-
-    Ok(context)
-}

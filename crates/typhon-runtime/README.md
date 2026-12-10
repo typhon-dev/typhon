@@ -2,7 +2,24 @@
 
 Runtime support library for the Typhon programming language.
 
-This crate provides the runtime system including memory management, garbage collection, and core runtime services for executing Typhon programs.
+This crate provides the runtime system including memory management, garbage collection, and core
+runtime services for executing Typhon programs.
+
+## Local Invariants
+
+This crate owns runtime support needed by generated Typhon programs.
+
+- Keep compiler implementation details out of runtime APIs
+- Keep memory-management invariants explicit and documented
+- Preserve C ABI boundaries and symbol names expected by generated code and linking scripts
+- Coordinate runtime changes that affect generated code with `typhon-codegen-llvm`
+- Avoid application-level error erasure in reusable runtime APIs
+- Minimize `unsafe` usage and document every unsafe block with `// SAFETY:`
+- Treat exported ABI functions as public contracts
+- Keep ownership, allocation, reference-counting, and lifetime invariants local and testable
+- Do not panic across foreign function interface boundaries
+
+See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
 
 ## Building the Runtime Library
 
@@ -15,67 +32,67 @@ This crate provides the runtime system including memory management, garbage coll
 
 1. Create the `build_runtime.sh` script in this directory:
 
-    ```bash
-    #!/usr/bin/env bash
-    #
-    # Build script for Typhon runtime library
-    # Compiles runtime.c into a static library for linking with Typhon programs
+   ```bash
+   #!/usr/bin/env bash
+   #
+   # Build script for Typhon runtime library
+   # Compiles runtime.c into a static library for linking with Typhon programs
 
-    set -euo pipefail  # Exit on error
+   set -euo pipefail  # Exit on error
 
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    cd "$SCRIPT_DIR"
+   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+   cd "$SCRIPT_DIR"
 
-    echo "Building Typhon runtime library..."
-    echo "Directory: $SCRIPT_DIR"
+   echo "Building Typhon runtime library..."
+   echo "Directory: $SCRIPT_DIR"
 
-    # Compile runtime.c to object file
-    echo "Step 1: Compiling runtime.c to object file..."
-    clang -c runtime.c -o libtyphon_rt.o -O2 -Wall -Wextra
+   # Compile runtime.c to object file
+   echo "Step 1: Compiling runtime.c to object file..."
+   clang -c runtime.c -o libtyphon_rt.o -O2 -Wall -Wextra
 
-    # Verify object file was created
-    if [ ! -f "libtyphon_rt.o" ]; then
-        echo "ERROR: Failed to create libtyphon_rt.o"
-        exit 1
-    fi
+   # Verify object file was created
+   if [ ! -f "libtyphon_rt.o" ]; then
+       echo "ERROR: Failed to create libtyphon_rt.o"
+       exit 1
+   fi
 
-    echo "Step 2: Creating static library..."
-    ar rcs libtyphon_rt.a libtyphon_rt.o
+   echo "Step 2: Creating static library..."
+   ar rcs libtyphon_rt.a libtyphon_rt.o
 
-    # Verify static library was created
-    if [ ! -f "libtyphon_rt.a" ]; then
-        echo "ERROR: Failed to create libtyphon_rt.a"
-        exit 1
-    fi
+   # Verify static library was created
+   if [ ! -f "libtyphon_rt.a" ]; then
+       echo "ERROR: Failed to create libtyphon_rt.a"
+       exit 1
+   fi
 
-    echo "Step 3: Verifying symbols in library..."
-    echo ""
-    echo "Symbols defined in libtyphon_rt.a:"
+   echo "Step 3: Verifying symbols in library..."
+   echo ""
+   echo "Symbols defined in libtyphon_rt.a:"
 
-    nm libtyphon_rt.a | grep " T " || echo "  (none found)"
+   nm libtyphon_rt.a | grep " T " || echo "  (none found)"
 
-    echo ""
-    echo "All symbols:"
-    nm libtyphon_rt.a
-    echo ""
+   echo ""
+   echo "All symbols:"
+   nm libtyphon_rt.a
+   echo ""
 
-    echo "✓ Runtime library built successfully!"
-    echo "  - Object file: libtyphon_rt.o"
-    echo "  - Static library: libtyphon_rt.a"
-    echo ""
-    echo "To link with a Typhon program:"
-    echo "  clang program.o crates/typhon-runtime/libtyphon_rt.a -o program"
-    ```
+   echo "✓ Runtime library built successfully!"
+   echo "  - Object file: libtyphon_rt.o"
+   echo "  - Static library: libtyphon_rt.a"
+   echo ""
+   echo "To link with a Typhon program:"
+   echo "  clang program.o crates/typhon-runtime/libtyphon_rt.a -o program"
+   ```
 
 2. Make the script executable and run it:
 
-    ```shell
-    # Make the build script executable (first time only)
-    chmod +x crates/typhon-runtime/build_runtime.sh
+   ```shell
+   # Make the build script executable (first time only)
+   chmod +x crates/typhon-runtime/build_runtime.sh
 
-    # Build the runtime library
-    ./crates/typhon-runtime/build_runtime.sh
-    ```
+   # Build the runtime library
+   ./crates/typhon-runtime/build_runtime.sh
+   ```
 
 ### Build Output
 

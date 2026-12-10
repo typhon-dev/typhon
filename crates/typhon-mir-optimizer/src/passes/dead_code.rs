@@ -36,13 +36,15 @@ pub struct DeadCodeEliminator {
 impl DeadCodeEliminator {
     /// Create a new dead code eliminator.
     #[must_use]
-    pub const fn new() -> Self { Self { removed_blocks: 0, removed_instrs: 0 } }
+    pub const fn new() -> Self {
+        Self { removed_blocks: 0, removed_instrs: 0 }
+    }
 
     /// Eliminate dead code from the function.
     ///
     /// Returns `(blocks_removed, instrs_removed)`.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if DCE analysis fails.
     pub fn eliminate_dead_code(
@@ -272,5 +274,7 @@ impl DeadCodeEliminator {
 }
 
 impl Default for DeadCodeEliminator {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

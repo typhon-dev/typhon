@@ -3,12 +3,26 @@
 //! This module contains the main Pratt parser implementation for handling
 //! operator precedence and associativity correctly.
 
-use typhon_ast::nodes::NodeID;
+use typhon_ast::nodes::{
+    AnyNode,
+    AwaitExpr,
+    FmtStringExpr,
+    LambdaExpr,
+    LiteralExpr,
+    NodeID,
+    NodeKind,
+    ParameterIdent,
+    StarredExpr,
+    TemplateStringExpr,
+    VariableExpr,
+    YieldExpr,
+};
 use typhon_lexer::TokenKind;
+use typhon_source::types::Span;
 
 use super::operators::infix_binding_power;
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
-use crate::parser::{Context, ContextType, Parser};
+use crate::parser::{Context, ContextType, Parse, Parser};
 
 impl Parser<'_> {
     /// Parse an expression for use as a comprehension condition (excludes ternary `if`).
@@ -277,7 +291,8 @@ impl Parser<'_> {
                 TokenKind::Dot => self.parse_attribute_expr_with_lhs(lhs)?,
                 // Ternary: value if condition else other_value
                 TokenKind::If => {
-                    // Don't parse ternary in comprehension context (filters use 'if' without 'else')
+                    // Don't parse ternary in comprehension context (filters use 'if' without
+                    // 'else')
                     if self.context_stack.in_comprehension() {
                         break;
                     }
@@ -343,7 +358,8 @@ impl Parser<'_> {
                 TokenKind::Dot => self.parse_attribute_expr_with_lhs(lhs)?,
                 // Ternary: value if condition else other_value
                 TokenKind::If => {
-                    // Don't parse ternary in comprehension context (the 'if' starts a filter clause)
+                    // Don't parse ternary in comprehension context (the 'if' starts a filter
+                    // clause)
                     if self.context_stack.in_comprehension() {
                         break;
                     }
@@ -360,6 +376,34 @@ impl Parser<'_> {
         Ok(lhs)
     }
 
+    /// Parse an unannotated lambda parameter without consuming the body colon.
+    fn parse_lambda_parameter(&mut self) -> ParseResult<NodeID> {
+        if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
+            return Err(self.error("Expected parameter name"));
+        }
+
+        let token = self.current_token().clone();
+        let name = self.ast.intern(token.lexeme);
+        let span = self.token_to_span(&token);
+        let mut parameter = ParameterIdent::new(name);
+
+        self.skip();
+
+        if self.check(TokenKind::Assign) {
+            self.skip();
+
+            let old_default = self.context_stack.current_mut().flags.in_default_arg;
+            self.context_stack.current_mut().flags.in_default_arg = true;
+
+            let default_value = self.parse_expression();
+
+            self.context_stack.current_mut().flags.in_default_arg = old_default;
+            parameter = parameter.with_default(default_value?);
+        }
+
+        Ok(self.alloc_node(NodeKind::Identifier, AnyNode::ParameterIdent(parameter), span))
+    }
+
     /// Parse a prefix expression (literals, unary operators, grouping, etc.)
     pub(crate) fn parse_prefix_expr(&mut self) -> ParseResult<NodeID> {
         match self.current_token().kind() {
@@ -373,10 +417,10 @@ impl Parser<'_> {
             | TokenKind::True
             | TokenKind::False
             | TokenKind::None
-            | TokenKind::Ellipsis => self.parse_literal(),
+            | TokenKind::Ellipsis => self.parse::<LiteralExpr>(),
 
             // Identifiers
-            TokenKind::Identifier => self.parse_identifier_expr(),
+            TokenKind::Identifier => self.parse::<VariableExpr>(),
 
             // Soft keywords that can be used as identifiers in expressions
             TokenKind::Type | TokenKind::Match | TokenKind::Case => {
@@ -428,30 +472,24 @@ impl Parser<'_> {
             TokenKind::LeftBrace => self.parse_set_or_dict_literal(),
 
             // Lambda
-            TokenKind::Lambda => self.parse_lambda_expr(),
+            TokenKind::Lambda => self.parse::<LambdaExpr>(),
 
             // Await
-            TokenKind::Await => self.parse_await_expr(),
+            TokenKind::Await => self.parse::<AwaitExpr>(),
 
             // Yield
-            TokenKind::Yield => self.parse_yield_expr(),
+            TokenKind::Yield => self.parse::<YieldExpr>(),
 
             // Starred expressions
-            TokenKind::Star => {
-                self.skip();
-                self.parse_starred_expr(false)
-            }
-            TokenKind::DoubleStar => {
-                self.skip();
-                self.parse_starred_expr(true)
-            }
+            TokenKind::Star => self.parse_starred_expr(false),
+            TokenKind::DoubleStar => self.parse_starred_expr(true),
 
             // F-strings and template strings
             TokenKind::FmtStringLiteral | TokenKind::MultilineFmtStringLiteral => {
-                self.parse_fmt_string()
+                self.parse::<FmtStringExpr>()
             }
             TokenKind::TmplStringLiteral | TokenKind::MultilineTmplStringLiteral => {
-                self.parse_template_string()
+                self.parse::<TemplateStringExpr>()
             }
 
             _ => Err(ParseErrorBuilder::new()
@@ -465,5 +503,70 @@ impl Parser<'_> {
                 ))
                 .build()),
         }
+    }
+
+    /// Parse a starred expression.
+    pub(crate) fn parse_starred_expr(&mut self, is_double_star: bool) -> ParseResult<NodeID> {
+        let start = self.current_token().span().start;
+
+        if is_double_star {
+            self.expect(TokenKind::DoubleStar)?;
+        } else {
+            self.expect(TokenKind::Star)?;
+        }
+
+        let value = self.parse_expression()?;
+        let end = self
+            .ast
+            .get_node(value)
+            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
+        let span = Span::new(start, end);
+        let starred = StarredExpr::new(value);
+
+        let node_id = self.alloc_node(NodeKind::Expression, AnyNode::StarredExpr(starred), span);
+
+        Ok(node_id)
+    }
+}
+
+impl Parse for LambdaExpr {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        let start = parser.current_token().span().start;
+
+        parser.expect(TokenKind::Lambda)?;
+
+        let mut parameters = vec![];
+
+        if !parser.check(TokenKind::Colon) {
+            loop {
+                let parameter = parser.parse_lambda_parameter()?;
+
+                parameters.push(parameter);
+
+                if !parser.check(TokenKind::Comma) {
+                    break;
+                }
+
+                parser.skip();
+
+                if parser.check(TokenKind::Colon) {
+                    break;
+                }
+            }
+        }
+
+        parser.expect(TokenKind::Colon)?;
+
+        let body = parser.parse_expression()?;
+        let end = parser
+            .ast
+            .get_node(body)
+            .map_or_else(|| parser.current_token().span().end, |node| node.span.end);
+        let span = Span::new(start, end);
+        let lambda = Self::new(parameters, body);
+
+        let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::LambdaExpr(lambda), span);
+
+        Ok(node_id)
     }
 }

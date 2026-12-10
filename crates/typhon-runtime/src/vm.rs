@@ -52,25 +52,25 @@ pub enum OpCode {
 /// A frame in the call stack.
 #[derive(Debug)]
 struct Frame {
+    /// Base pointer.
+    bp: usize,
     /// Function being executed.
     function: Rc<Function>,
     /// Instruction pointer.
     ip: usize,
-    /// Base pointer.
-    bp: usize,
 }
 
 /// The Typhon virtual machine.
 #[derive(Debug)]
 pub struct VM {
-    /// Stack of values.
-    stack: Vec<Value>,
     /// Call stack of frames.
     frames: Vec<Frame>,
     /// Global variables.
     globals: HashMap<String, Value>,
     /// Memory manager.
     memory: MemoryManager,
+    /// Stack of values.
+    stack: Vec<Value>,
 }
 
 impl VM {
@@ -78,15 +78,17 @@ impl VM {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            stack: Vec::new(),
-            frames: Vec::new(),
+            frames: vec![],
             globals: HashMap::new(),
             memory: MemoryManager::new(),
+            stack: vec![],
         }
     }
 
     /// Push a value onto the stack.
-    pub fn push(&mut self, value: Value) { self.stack.push(value); }
+    pub fn push(&mut self, value: Value) {
+        self.stack.push(value);
+    }
 
     /// Pop a value from the stack.
     pub fn pop(&mut self) -> Result<Value, RuntimeError> {
@@ -95,7 +97,8 @@ impl VM {
 
     /// Execute bytecode.
     pub const fn execute(&mut self, _code: &[u8]) -> Result<Value, RuntimeError> {
-        // TODO: This is a simplified placeholder implementation; need to parse and execute the bytecode
+        // TODO: This is a simplified placeholder implementation; need to parse and execute the
+        // bytecode
         Ok(Value::None)
     }
 
@@ -110,9 +113,13 @@ impl VM {
     }
 
     /// Run the garbage collector.
-    pub const fn collect_garbage(&mut self) { self.memory.collect_garbage(); }
+    pub const fn collect_garbage(&mut self) {
+        self.memory.collect_garbage();
+    }
 }
 
 impl Default for VM {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

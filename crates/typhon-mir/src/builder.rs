@@ -13,16 +13,16 @@ use crate::types::MIRType;
 /// Builder for constructing MIR functions
 #[derive(Debug)]
 pub struct FunctionBuilder {
-    name: String,
-    params: Vec<MIRParam>,
-    return_type: MIRType,
-    locals: Vec<MIRLocal>,
     blocks: Vec<BasicBlock>,
     captures: Vec<MIRCapture>,
     current_block: Option<BasicBlockID>,
-    next_value_id: u32,
-    next_local_id: u32,
+    locals: Vec<MIRLocal>,
+    name: String,
     next_block_id: u32,
+    next_local_id: u32,
+    next_value_id: u32,
+    params: Vec<MIRParam>,
+    return_type: MIRType,
 }
 
 impl FunctionBuilder {
@@ -30,23 +30,24 @@ impl FunctionBuilder {
     #[must_use]
     pub fn new(name: String, params: Vec<(String, MIRType)>, return_type: MIRType) -> Self {
         let mut builder = Self {
-            name,
-            params: Vec::new(),
-            return_type,
-            locals: Vec::new(),
             blocks: Vec::new(),
             captures: Vec::new(),
             current_block: None,
-            next_value_id: 0,
-            next_local_id: 0,
+            locals: Vec::new(),
+            name,
             next_block_id: 0,
+            next_local_id: 0,
+            next_value_id: 0,
+            params: Vec::new(),
+            return_type,
         };
 
         // Create locals for parameters
         for (param_name, param_ty) in params {
             let local_id =
                 builder.allocate_local(Some(param_name.clone()), param_ty.clone(), false);
-            builder.params.push(MIRParam { name: param_name, ty: param_ty, local: local_id });
+
+            builder.params.push(MIRParam { local: local_id, name: param_name, ty: param_ty });
         }
 
         builder
@@ -59,6 +60,7 @@ impl FunctionBuilder {
     /// Panics if no current block is set via [`switch_to_block`](Self::switch_to_block).
     pub fn add_instruction(&mut self, instr: MIRInstr) -> ValueID {
         let value_id = self.allocate_value();
+
         if let Some(block_id) = self.current_block {
             let block = self.get_block_mut(block_id);
             block.instrs.push(instr);
@@ -72,8 +74,9 @@ impl FunctionBuilder {
     /// Allocate a new local variable
     pub fn allocate_local(&mut self, name: Option<String>, ty: MIRType, mutable: bool) -> LocalID {
         let id = LocalID(self.next_local_id);
+
         self.next_local_id += 1;
-        self.locals.push(MIRLocal { name, ty, mutable });
+        self.locals.push(MIRLocal { mutable, name, ty });
 
         id
     }
@@ -90,13 +93,13 @@ impl FunctionBuilder {
     #[must_use]
     pub fn build(self) -> MIRFunction {
         MIRFunction {
+            blocks: self.blocks,
+            captures: self.captures,
+            locals: self.locals,
             name: self.name,
             params: self.params,
             return_type: self.return_type,
-            locals: self.locals,
-            blocks: self.blocks,
-            captures: self.captures,
-            span: Span::new(0, 0),
+            span: Span::default(),
         }
     }
 
@@ -108,10 +111,10 @@ impl FunctionBuilder {
         let block = BasicBlock {
             id,
             instrs: Vec::new(),
-            terminator: Terminator::Unreachable,
             landing_pad: None,
             predecessors: Vec::new(),
             successors: Vec::new(),
+            terminator: Terminator::Unreachable,
         };
 
         self.blocks.push(block);
@@ -148,7 +151,9 @@ impl FunctionBuilder {
     }
 
     /// Set captured variables for this function (for closures)
-    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) { self.captures = captures; }
+    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) {
+        self.captures = captures;
+    }
 
     /// Switch to building a specific block
     pub const fn switch_to_block(&mut self, block_id: BasicBlockID) {

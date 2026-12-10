@@ -18,13 +18,13 @@ use crate::error::{OptimizerError, OptimizerResult};
 /// and definitions to enforce the SSA property.
 #[derive(Debug)]
 pub struct VariableRenamer {
+    /// Track which phi nodes need their incoming values filled.
+    phi_updates: Vec<PhiUpdate>,
     /// Stacks of SSA values for each variable.
     /// When we see a use of a variable, we use the top value from its stack.
     stacks: FxHashMap<LocalID, Vec<ValueID>>,
     /// Counter for generating fresh SSA value IDs.
     value_counter: u32,
-    /// Track which phi nodes need their incoming values filled.
-    phi_updates: Vec<PhiUpdate>,
 }
 
 /// Represents a phi node that needs its incoming value updated.
@@ -32,19 +32,19 @@ pub struct VariableRenamer {
 struct PhiUpdate {
     /// Block containing the phi node.
     block_id: BasicBlockID,
-    /// Index of phi instruction in block.
-    phi_index: usize,
     /// Index in phi's incoming list to update.
     incoming_index: usize,
     /// Variable being renamed.
     local_id: LocalID,
+    /// Index of phi instruction in block.
+    phi_index: usize,
 }
 
 impl VariableRenamer {
     /// Create a new variable renamer.
     #[must_use]
     pub fn new() -> Self {
-        Self { stacks: FxHashMap::default(), value_counter: 0, phi_updates: Vec::new() }
+        Self { phi_updates: vec![], stacks: FxHashMap::default(), value_counter: 0 }
     }
 
     /// Rename all variables in a function to enforce SSA property.
@@ -52,7 +52,7 @@ impl VariableRenamer {
     /// This uses the dominance tree to process blocks in dominance order,
     /// maintaining value stacks for each variable.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if variable renaming encounters invalid structure.
     pub fn rename_variables(
@@ -95,7 +95,7 @@ impl VariableRenamer {
             .blocks
             .iter()
             .position(|b| b.id == block_id)
-            .ok_or_else(|| crate::error::OptimizerError::InvalidBlock(block_id))?;
+            .ok_or(OptimizerError::InvalidBlock(block_id))?;
 
         // Process instructions in this block
         let instrs_len = func.blocks[block_idx].instrs.len();
@@ -139,6 +139,7 @@ impl VariableRenamer {
             MIRInstr::Store { local, value } => {
                 // This is a definition - create new SSA value
                 let fresh_value = self.new_value();
+
                 self.push_value(*local, fresh_value);
 
                 // Rename the value being stored (if it references a variable)
@@ -250,7 +251,9 @@ impl VariableRenamer {
 }
 
 impl Default for VariableRenamer {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]

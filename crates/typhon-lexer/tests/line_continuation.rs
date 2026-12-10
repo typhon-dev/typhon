@@ -2,8 +2,8 @@
 //!
 //! Two flavours are exercised:
 //!
-//! - **Implicit** continuation inside `(`/`[`/`{`. Newlines and indentation
-//!   are suppressed entirely while at least one bracket is open.
+//! - **Implicit** continuation inside `(`/`[`/`{`. Newlines and indentation are suppressed entirely
+//!   while at least one bracket is open.
 //! - **Explicit** continuation via a trailing backslash before a newline.
 //!
 //! The pure helper [`is_line_continuation`](typhon_lexer::is_line_continuation)

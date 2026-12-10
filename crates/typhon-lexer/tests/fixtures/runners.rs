@@ -18,6 +18,7 @@ use super::lexers::TEST_FILE_ID;
 pub fn tokens(source: &str) -> Vec<Token<'_>> {
     let mut lexer = Lexer::new(source, TEST_FILE_ID);
     let collected: Vec<Token<'_>> = (&mut lexer).collect();
+
     drop(lexer.take_errors());
     drop(lexer.take_warnings());
 
@@ -57,6 +58,7 @@ pub fn lex_with_diagnostics(source: &str) -> (Vec<TokenKind>, Vec<LexError>, Vec
 pub fn tokens_with_file_id(source: &str, file_id: FileID) -> Vec<Token<'_>> {
     let mut lexer = Lexer::new(source, file_id);
     let collected: Vec<Token<'_>> = (&mut lexer).collect();
+
     drop(lexer.take_errors());
     drop(lexer.take_warnings());
 

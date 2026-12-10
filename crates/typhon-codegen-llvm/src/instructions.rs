@@ -9,6 +9,7 @@ use typhon_mir::instr::{BinOpKind, MIRConst, MIRInstr, Terminator, ValueID};
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
+use crate::types;
 
 /// Translate a binary operation to LLVM IR.
 ///
@@ -281,7 +282,7 @@ pub fn translate_instruction<'ctx>(
             Ok(None)
         }
         MIRInstr::Phi { incoming, ty } => {
-            let phi_type = crate::types::translate_type(ctx, ty)?;
+            let phi_type = types::translate_type(ctx, ty)?;
             let phi = ctx
                 .builder
                 .build_phi(phi_type, "phi")

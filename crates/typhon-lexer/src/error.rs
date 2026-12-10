@@ -13,6 +13,8 @@
 //! provided via `impl From<LexError> for Diagnostic` (and similarly for
 //! [`LexWarning`]) in the diagnostics module.
 
+use std::fmt;
+
 use thiserror::Error;
 use typhon_source::types::SourceSpan;
 
@@ -121,7 +123,7 @@ impl LexError {
     /// Creates a new invalid character error.
     #[must_use]
     pub const fn invalid_character(line: usize, column: usize, character: char) -> Self {
-        Self::InvalidCharacter { line, column, character }
+        Self::InvalidCharacter { character, column, line }
     }
 
     /// Creates a new invalid indentation error.
@@ -132,7 +134,7 @@ impl LexError {
         expected: usize,
         found: usize,
     ) -> Self {
-        Self::InvalidIndentation { line, column, expected, found }
+        Self::InvalidIndentation { column, expected, found, line }
     }
 
     /// Creates a new invalid syntax error.
@@ -141,32 +143,40 @@ impl LexError {
     }
 
     /// Creates a new other error.
-    pub fn other(message: impl Into<String>) -> Self { Self::Other(message.into()) }
+    pub fn other(message: impl Into<String>) -> Self {
+        Self::Other(message.into())
+    }
 
     /// Creates a new unexpected EOF error.
     #[must_use]
-    pub const fn unexpected_eof() -> Self { Self::UnexpectedEof }
+    pub const fn unexpected_eof() -> Self {
+        Self::UnexpectedEof
+    }
 }
 
 /// Builder for [`LexError`] values.
 #[derive(Clone, Copy, Debug)]
 pub struct LexErrorBuilder {
-    /// Line number
-    line: Option<usize>,
     /// Column number
     column: Option<usize>,
     /// Error kind
     kind: Option<LexErrorKind>,
+    /// Line number
+    line: Option<usize>,
 }
 
 impl Default for LexErrorBuilder {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LexErrorBuilder {
     /// Creates a new lexer error builder.
     #[must_use]
-    pub const fn new() -> Self { Self { line: None, column: None, kind: None } }
+    pub const fn new() -> Self {
+        Self { column: None, kind: None, line: None }
+    }
 
     /// Builds the lexer error.
     #[must_use]
@@ -181,9 +191,9 @@ impl LexErrorBuilder {
             Some(
                 LexErrorKind::InvalidCharacter(character)
                 | LexErrorKind::InvalidEscapeChar(character),
-            ) => LexError::InvalidCharacter { line, column, character },
+            ) => LexError::InvalidCharacter { character, column, line },
             Some(LexErrorKind::InvalidToken(character)) => {
-                LexError::InvalidToken { line, column, character }
+                LexError::InvalidToken { character, column, line }
             }
             Some(LexErrorKind::UnexpectedEOF) => LexError::UnexpectedEof,
             Some(LexErrorKind::InvalidStringEnding) => {
@@ -263,5 +273,13 @@ impl LexWarning {
     #[must_use]
     pub fn message(message: impl Into<String>, span: SourceSpan) -> Self {
         Self::Message { message: message.into(), span }
+    }
+}
+
+impl fmt::Display for LexWarning {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Message { message, .. } => write!(formatter, "{message}"),
+        }
     }
 }

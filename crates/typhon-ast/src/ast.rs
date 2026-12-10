@@ -1,15 +1,15 @@
 //! AST arena allocator for efficient node management.
 //!
-//! This module provides the core AST arena that manages memory allocation
-//! for all AST nodes using a bump allocator with generation-based safety.
+//! This module provides the core AST arena that manages allocation and lookup
+//! for all AST nodes using generation-based safety.
 
 use std::any::type_name;
 
-use bumpalo::Bump;
 use typhon_source::types::Span;
 
 use crate::nodes::{ASTNode, AnyNode, Node, NodeID, NodeKind};
-use crate::visitor::{Visitor, VisitorError, VisitorResult};
+use crate::symbols::{Interner, SymbolID};
+use crate::visitor::{VisitorError, VisitorResult};
 
 /// Metadata for a single slot in the node arena.
 ///
@@ -26,27 +26,30 @@ struct SlotMetadata {
 
 impl SlotMetadata {
     /// Creates new slot metadata with generation 1 and the specified occupancy
-    const fn new(occupied: bool) -> Self { Self { generation: 1, occupied } }
+    const fn new(occupied: bool) -> Self {
+        Self { generation: 1, occupied }
+    }
 
     /// Increments the generation counter (called when slot is freed)
-    const fn increment_generation(&mut self) { self.generation = self.generation.wrapping_add(1); }
+    const fn increment_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+    }
 }
 
 /// An arena for allocating AST nodes.
 ///
-/// The `AST` manages memory allocation for all AST nodes using a bump allocator.
-/// It provides methods for allocating and accessing nodes with generation-based
-/// safety to prevent use-after-free bugs.
+/// The `AST` stores nodes in reusable slots and provides methods for allocating
+/// and accessing nodes with generation-based safety to prevent use-after-free bugs.
 #[derive(Debug)]
 pub struct AST {
-    /// The bump allocator for node allocation.
-    allocator: Bump,
-    /// Storage for nodes with associated metadata.
-    nodes: Vec<Option<Node>>,
-    /// Metadata for each slot (generation counter and occupancy status).
-    metadata: Vec<SlotMetadata>,
     /// Free list for O(1) slot reuse (indices of freed slots).
     free_list: Vec<u32>,
+    /// Interned strings used by AST nodes.
+    interner: Interner,
+    /// Metadata for each slot (generation counter and occupancy status).
+    metadata: Vec<SlotMetadata>,
+    /// Storage for nodes with associated metadata.
+    nodes: Vec<Option<Node>>,
     /// The root node of the AST, if any.
     root: Option<NodeID>,
 }
@@ -54,12 +57,12 @@ pub struct AST {
 impl AST {
     /// Creates a new empty AST arena.
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            allocator: Bump::new(),
-            nodes: Vec::new(),
-            metadata: Vec::new(),
-            free_list: Vec::new(),
+            free_list: vec![],
+            interner: Interner::new(),
+            metadata: vec![],
+            nodes: vec![],
             root: None,
         }
     }
@@ -68,19 +71,40 @@ impl AST {
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            allocator: Bump::with_capacity(capacity),
+            interner: Interner::new_with_capacity(capacity),
             nodes: Vec::with_capacity(capacity),
             metadata: Vec::with_capacity(capacity),
-            free_list: Vec::new(),
+            free_list: vec![],
             root: None,
         }
     }
 
+    /// Interns a string and returns its symbol identifier.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the interner already contains more strings than can be addressed by a
+    /// [`SymbolID`].
+    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolID {
+        self.interner.intern(value)
+    }
+
+    /// Resolves a symbol identifier to its interned string.
+    #[must_use]
+    pub fn resolve(&self, symbol: SymbolID) -> Option<&str> {
+        self.interner.get(symbol)
+    }
+
     /// Sets the root node of the AST.
-    pub const fn set_root(&mut self, root: NodeID) { self.root = Some(root); }
+    pub const fn set_root(&mut self, root: NodeID) {
+        self.root = Some(root);
+    }
 
     /// Returns the root node of the AST, if any.
-    pub const fn root(&self) -> Option<NodeID> { self.root }
+    #[must_use]
+    pub const fn root(&self) -> Option<NodeID> {
+        self.root
+    }
 
     /// Allocates a new node in the arena with O(1) slot allocation.
     ///
@@ -119,9 +143,11 @@ impl AST {
     ///
     /// Returns None if the node doesn't exist or the generation doesn't match,
     /// preventing access to stale nodes that have been removed and reused.
+    #[must_use]
     pub fn get_node(&self, id: NodeID) -> Option<&Node> {
         // Check bounds
         let index = id.index as usize;
+
         if index >= self.nodes.len() {
             return None;
         }
@@ -156,6 +182,7 @@ impl AST {
     }
 
     /// Checks if a node exists in the arena.
+    #[must_use]
     pub fn node_exists(&self, id: NodeID) -> bool {
         if id.index as usize >= self.nodes.len() {
             return false;
@@ -176,15 +203,16 @@ impl AST {
     }
 
     /// Gets the parent of a node, if any.
+    #[must_use]
     pub fn get_parent(&self, id: NodeID) -> Option<NodeID> {
         self.nodes.get(id.index as usize)?.as_ref()?.parent
     }
 
-    /// Allocates a string in the arena.
-    pub fn alloc_str(&self, s: &str) -> &str { self.allocator.alloc_str(s) }
-
     /// Returns the number of nodes currently stored in the arena.
-    pub fn node_count(&self) -> usize { self.nodes.iter().filter(|n| n.is_some()).count() }
+    #[must_use]
+    pub fn node_count(&self) -> usize {
+        self.nodes.iter().filter(|node| node.is_some()).count()
+    }
 
     /// Removes a node from the arena with proper generation handling.
     ///
@@ -216,12 +244,6 @@ impl AST {
         true
     }
 
-    /// Helper method for visitor pattern
-    pub fn visit_as<T>(&mut self, node_id: NodeID) -> Option<T>
-    where Self: Visitor<T> {
-        <Self as Visitor<T>>::visit(self, node_id)
-    }
-
     /// Performs a pre-order traversal of the AST starting from the given node.
     /// Pre-order traversal visits the current node first, then its children.
     ///
@@ -241,7 +263,9 @@ impl AST {
         }
 
         // Get the node's children
-        let Some(node) = self.get_node(node_id) else { return false };
+        let Some(node) = self.get_node(node_id) else {
+            return false;
+        };
 
         // Visit each child in pre-order
         for child_id in node.data.children() {
@@ -267,7 +291,9 @@ impl AST {
     pub fn traverse_post_order<F>(&self, node_id: NodeID, visit_fn: &mut F) -> bool
     where F: FnMut(NodeID) -> bool {
         // Get the node's children
-        let Some(node) = self.get_node(node_id) else { return false };
+        let Some(node) = self.get_node(node_id) else {
+            return false;
+        };
 
         // Visit each child in post-order
         for child_id in node.data.children() {
@@ -290,6 +316,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes of the specified kind.
+    #[must_use]
     pub fn find_nodes_of_kind(&self, start_node: NodeID, node_kind: NodeKind) -> Vec<NodeID> {
         let mut result = Vec::new();
 
@@ -314,6 +341,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes in pre-order traversal.
+    #[must_use]
     pub fn collect_nodes_pre_order(&self, start_node: NodeID) -> Vec<NodeID> {
         let mut result = Vec::new();
 
@@ -334,6 +362,7 @@ impl AST {
     /// ## Returns
     ///
     /// A vector of `NodeID`s for all nodes in post-order traversal.
+    #[must_use]
     pub fn collect_nodes_post_order(&self, start_node: NodeID) -> Vec<NodeID> {
         let mut result = Vec::new();
 
@@ -348,7 +377,8 @@ impl AST {
     /// Maps a function over all nodes in a pre-order traversal.
     ///
     /// This method visits all nodes in a pre-order traversal and applies the provided function
-    /// to each node. It returns a vector containing the results of applying the function to each node.
+    /// to each node. It returns a vector containing the results of applying the function to each
+    /// node.
     pub fn map_pre_order<F, T>(&self, start_node: NodeID, f: F) -> Vec<T>
     where F: FnMut(NodeID) -> T {
         let mut results = Vec::new();
@@ -365,7 +395,8 @@ impl AST {
     /// Maps a function over all nodes in a post-order traversal.
     ///
     /// This method visits all nodes in a post-order traversal and applies the provided function
-    /// to each node. It returns a vector containing the results of applying the function to each node.
+    /// to each node. It returns a vector containing the results of applying the function to each
+    /// node.
     pub fn map_post_order<F, T>(&self, start_node: NodeID, f: F) -> Vec<T>
     where F: FnMut(NodeID) -> T {
         let mut results = Vec::new();
@@ -424,7 +455,9 @@ impl AST {
     pub fn visit_with<F>(&self, node_id: NodeID, mut visitor: F) -> bool
     where F: FnMut(&Node) -> bool {
         // Get the node
-        let Some(node) = self.get_node(node_id) else { return false };
+        let Some(node) = self.get_node(node_id) else {
+            return false;
+        };
 
         // Visit the node
         if !visitor(node) {
@@ -433,7 +466,7 @@ impl AST {
 
         // Visit all children
         for child_id in node.data.children() {
-            if !self.visit_with(child_id, |n| visitor(n)) {
+            if !self.visit_with(child_id, |node| visitor(node)) {
                 return false;
             }
         }
@@ -441,37 +474,12 @@ impl AST {
         true
     }
 
-    /// Gets a specific node type from the AST by ID, with proper error handling.
+    /// Gets a strongly-typed reference to a specific node type from the AST by ID, with proper
+    /// error handling.
     ///
-    /// This method attempts to get a node of a specific type by ID, returning
-    /// an error result if the node doesn't exist or is of the wrong type.
-    ///
-    /// ## Errors
-    ///
-    /// This method returns a `VisitorError` in the following cases:
-    ///
-    /// - `VisitorError::NodeNotFound`: If the node with the provided ID does not exist in the AST.
-    /// - `VisitorError::TypeMismatch`: If the node exists but is not of the expected type `T`.
-    pub fn get_node_as<T>(&mut self, node_id: NodeID) -> VisitorResult<T>
-    where
-        Self: Visitor<T>,
-        T: 'static, {
-        // Get the node
-        let node = self.get_node(node_id).ok_or(VisitorError::NodeNotFound(node_id))?;
-        let expected = type_name::<T>().to_string();
-        let actual = format!("{:?}", node.kind);
-
-        <Self as Visitor<T>>::visit(self, node_id).ok_or(VisitorError::TypeMismatch {
-            node_id,
-            expected,
-            actual,
-        })
-    }
-
-    /// Gets a strongly-typed reference to a specific node type from the AST by ID, with proper error handling.
-    ///
-    /// This enhanced version provides direct access to specific node types using the enum-based structure,
-    /// eliminating the need for custom visitor implementations for simple node access patterns.
+    /// This enhanced version provides direct access to specific node types using the enum-based
+    /// structure, eliminating the need for custom visitor implementations for simple node access
+    /// patterns.
     ///
     /// ## Type Parameters
     ///
@@ -518,7 +526,9 @@ impl AST {
 }
 
 impl Default for AST {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Drop for AST {

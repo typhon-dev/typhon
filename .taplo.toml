@@ -1,3 +1,4 @@
+exclude = ["**/.worktrees/**", "**/target/**"]
 include = ["**/*.toml"]
 
 [formatting]
@@ -25,3 +26,11 @@ include = ["**/*.toml"]
 
   # Alphabetically reorder inline tables (default: false)
   reorder_inline_tables = true
+
+[[rule]]
+  include = ["clippy.toml"]
+
+  [rule.formatting]
+    array_auto_collapse = false
+    array_auto_expand   = false
+    reorder_arrays      = false

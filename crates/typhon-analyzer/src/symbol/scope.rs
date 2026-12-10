@@ -17,15 +17,21 @@ pub struct ScopeID(u32);
 impl ScopeID {
     /// Creates a new `ScopeID` with the given value.
     #[must_use]
-    pub const fn new(id: u32) -> Self { Self(id) }
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
 
     /// Returns the inner value of the `ScopeID`.
     #[must_use]
-    pub const fn value(self) -> u32 { self.0 }
+    pub const fn value(self) -> u32 {
+        self.0
+    }
 }
 
 impl fmt::Display for ScopeID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "scope:{}", self.0) }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "scope:{}", self.0)
+    }
 }
 
 /// The kind of scope.
@@ -53,6 +59,8 @@ pub enum ScopeKind {
 /// relationships with other scopes to form the scope hierarchy.
 #[derive(Debug, Clone)]
 pub struct Scope {
+    /// Child scope IDs.
+    pub children: Vec<ScopeID>,
     /// Unique identifier for this scope.
     pub id: ScopeID,
     /// The kind of scope.
@@ -61,26 +69,28 @@ pub struct Scope {
     pub parent: Option<ScopeID>,
     /// Symbols defined in this scope.
     pub symbols: FxHashMap<String, Symbol>,
-    /// Child scope IDs.
-    pub children: Vec<ScopeID>,
 }
 
 impl Scope {
     /// Creates a new scope with the given ID, kind, and parent.
     #[must_use]
     pub fn new(id: ScopeID, kind: ScopeKind, parent: Option<ScopeID>) -> Self {
-        Self { id, kind, parent, symbols: FxHashMap::default(), children: Vec::new() }
+        Self { children: Vec::new(), id, kind, parent, symbols: FxHashMap::default() }
     }
 
     /// Returns the child scope IDs.
     #[must_use]
-    pub fn children(&self) -> &[ScopeID] { &self.children }
+    pub fn children(&self) -> &[ScopeID] {
+        &self.children
+    }
 
     /// Gets a symbol from this scope by name.
     ///
     /// This only searches the current scope, not parent scopes.
     #[must_use]
-    pub fn get_symbol(&self, name: &str) -> Option<&Symbol> { self.symbols.get(name) }
+    pub fn get_symbol(&self, name: &str) -> Option<&Symbol> {
+        self.symbols.get(name)
+    }
 
     /// Gets a mutable reference to a symbol from this scope by name.
     ///
@@ -111,5 +121,7 @@ impl Scope {
 
     /// Returns the parent scope ID, if any.
     #[must_use]
-    pub const fn parent(&self) -> Option<ScopeID> { self.parent }
+    pub const fn parent(&self) -> Option<ScopeID> {
+        self.parent
+    }
 }

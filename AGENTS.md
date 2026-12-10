@@ -1,74 +1,50 @@
----
-title: AGENTS.md
-description: Main guidance for AI assistants working with the typhon repository
-author: https://github.com/typhon-dev/typhon
-version: 1.0
-tags: [agents, guidance]
----
+# AGENTS.md
 
-This file provides guidance to agents when working with code in this repository.
+Typhon is an experimental, statically typed Python-inspired language implemented in Rust with LLVM.
+See [README.md](README.md) for orientation and [ROADMAP.md](ROADMAP.md) for implementation limits.
 
-## Project Overview
+## Working Rules
 
-Typhon is a statically typed programming language based on Python 3, implemented in Rust with LLVM as the backend.
+- Ask before changing architecture or scope.
+- Preserve unrelated work and local-only files. Get authorization before commits, pushes, history
+  rewrites, or destructive cleanup. Follow
+  [version control conventions](docs/conventions/version-control.md).
+- Repository configuration and focused project guidance take precedence over generic style advice;
+  they do not override user instructions or tool safety.
 
-## Coding Standards, Patterns, and Conventions
+## Commands
 
-### Rust Style Guide
+Use [CONTRIBUTING.md](CONTRIBUTING.md#development-commands) as the canonical command list for
+building, checking, testing, formatting, linting, and running the CLI. Run Cargo commands from the
+workspace root; use `--package <name>` for targeted checks.
 
-See the [Rust standards documentation](CONVENTIONS.md#rust-standards).
+Builds use stable Rust and LLVM 18.1; the pinned nightly is for rustfmt only. Strict lint and
+dependency-policy debt remain. Report actual results, not an assumed passing gate. Validate changed
+and newly created files by explicit path; tracked-file inventories alone omit untracked additions.
 
-### Markdown Style Guide
+## Load Context by Task
 
-See the [Markdown standards documentation](CONVENTIONS.md#markdown-standards).
+Follow applicable scoped `AGENTS.md` files for required local structure and workflow. Read the
+nearest applicable README for current implementation context; it is not a specification of the
+required layout. Load only the detail needed for the task:
 
-### TOML Style Guide
+| Task                                         | Guidance                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Rust source or Cargo                         | [Rust conventions](docs/conventions/rust.md); [crate context](crates/README.md)                       |
+| Rust layout or declarations                  | [Rust structure](docs/conventions/rust-structure.md)                                                  |
+| Compiler source organization or stage traits | [Compiler source conventions](docs/conventions/compiler.md)                                           |
+| Rust tests or fixtures                       | [Rust testing](docs/conventions/rust-testing.md)                                                      |
+| Compiler-stage tests or pipeline fixtures    | [Compiler testing](docs/architecture/compiler-testing.md)                                             |
+| Compiler or toolchain behavior               | [Stage ownership and coordination](docs/architecture/compiler-stage-boundaries.md#coordination-rules) |
+| Compiler architecture or crate boundaries    | [Architecture index](docs/architecture/README.md)                                                     |
+| Language syntax or semantics                 | [Grammar](docs/language/GRAMMAR.md); [specification](docs/language/SPECIFICATION.md)                  |
+| Language decisions                           | [TLDR index](docs/tldr/README.md)                                                                     |
+| Git operations                               | [Version control](docs/conventions/version-control.md)                                                |
+| Markdown or Rustdoc                          | [Documentation](docs/conventions/documentation.md)                                                    |
+| Diagrams                                     | [Diagrams](docs/conventions/diagrams.md)                                                              |
+| Shell                                        | [Shell](docs/conventions/shell.md)                                                                    |
+| TOML                                         | [TOML](docs/conventions/toml.md)                                                                      |
+| YAML or GitHub configuration                 | [YAML](docs/conventions/yaml.md)                                                                      |
 
-See the [TOML standards documentation](CONVENTIONS.md#toml-standards).
-
-### YAML Style Guide
-
-See the [YAML standards documentation](CONVENTIONS.md#yaml-standards).
-
-## Testing Patterns
-
-See the [test organization guidelines documentation](CONVENTIONS.md#test-organization-guidelines).
-
-## Non-obvious Implementation Details
-
-- Hybrid memory management: reference counting, cycle detection, escape analysis
-- LSP implementation uses document manager and analyzer engine for incremental analysis
-- Type system is central and separates inference from checking
-- LLVM pipeline for code generation with custom optimizations
-
-## Build Commands
-
-⚠️ **CRITICAL**: Run all `cargo` commands from the workspace root (use `--package <crate name>` for targeted commands). **DO NOT** attempt to `cd` into sub-packages. ⚠️
-
-- `cargo clippy` - Checks all packages to catch common mistakes and improve Rust code
-- `cargo clippy --package typhon-cli` - Checks a specific package to catch common mistakes and improve Rust code
-- `cargo check` - Analyze all packages and report errors, but don't build object files
-- `cargo check --package typhon-lsp` - Analyze a specific package and report errors, but don't build object files
-- `cargo build` - Build project
-- `cargo build --package typhon-repl` - Build a specific package
-- `cargo test --package typhon-runtime` - Run tests for a specific component
-- `cargo test -- --nocapture` - Run tests with stdout/stderr output
-
-## Project Structure
-
-```shell
-typhon/
-└── crates/
-    ├── typhon-analyzer/      # Semantic analysis infrastructure
-    ├── typhon-ast/           # Abstract Syntax Tree (AST) definitions
-    ├── typhon-cli/           # Command-line interface
-    ├── typhon-lexer/         # Tokenizer (logos-based, decoupled from parser)
-    ├── typhon-lsp/           # Language Server Protocol implementation
-    ├── typhon-mir/           # Mid-level Intermediate Representation (MIR)
-    ├── typhon-mir-builder/   # AST to MIR lowering
-    ├── typhon-parser/        # Lexer, parser
-    ├── typhon-repl/          # Interactive REPL
-    ├── typhon-runtime/       # Runtime support
-    ├── typhon-source/        # Source file handling and position tracking
-    └── typhon-stdlib/        # Standard library
-```
+These documents are shared contributor guidance, not a requirement to read the entire collection for
+every task.

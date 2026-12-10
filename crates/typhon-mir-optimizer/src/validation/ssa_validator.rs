@@ -172,10 +172,10 @@ mod tests {
             ],
             blocks: vec![BasicBlock {
                 id: BasicBlockID(0),
-                instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(42)),
-                    MIRInstr::Store { local: LocalID(1), value: ValueID(0) },
-                ],
+                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Store {
+                    local: LocalID(1),
+                    value: ValueID(0),
+                }],
                 terminator: Terminator::Return(Some(ValueID(1))),
                 landing_pad: None,
                 predecessors: vec![],
@@ -228,13 +228,10 @@ mod tests {
             locals: vec![],
             blocks: vec![BasicBlock {
                 id: BasicBlockID(0),
-                instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(42)),
-                    MIRInstr::Phi {
-                        incoming: vec![(BasicBlockID(1), ValueID(0))],
-                        ty: MIRType::Int,
-                    },
-                ],
+                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Phi {
+                    incoming: vec![(BasicBlockID(1), ValueID(0))],
+                    ty: MIRType::Int,
+                }],
                 terminator: Terminator::Return(Some(ValueID(1))),
                 landing_pad: None,
                 predecessors: vec![BasicBlockID(1)],

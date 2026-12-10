@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+---
+name: Dependencies
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          vulnerability-check: true
+          fail-on-severity: low
+          fail-on-scopes: unknown,runtime,development
+          license-check: false
+          retry-on-snapshot-warnings: true
+          comment-summary-in-pr: never
+
+  policy:
+    name: Dependency policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      CARGO_DENY_VERSION: 0.21.0
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up repository Rust toolchain
+        run: |
+          rustup show active-toolchain
+
+          toolchain="$(rustc --version | cut -d ' ' -f 2)"
+          echo "RUST_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+          rustc --version --verbose
+          cargo --version
+
+      - name: Install pinned cargo-deny
+        run: |
+          cargo install --locked --version "$CARGO_DENY_VERSION" --root "$RUNNER_TEMP/cargo-deny" cargo-deny
+
+          echo "$RUNNER_TEMP/cargo-deny/bin" >> "$GITHUB_PATH"
+
+      - name: Identify cargo-deny
+        run: cargo deny --version
+
+      - name: Check full dependency policy with current advisory data
+        run: cargo deny --locked check --warn banned

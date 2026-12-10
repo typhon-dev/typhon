@@ -46,7 +46,7 @@ fn lower_module(parser: &Parser<'_>, module_id: NodeID) -> LoweringResult<MIRMod
 #[test]
 fn test_simple_function_end_to_end() {
     let source = r"
-def add(x, y):
+def add(x: int, y: int) -> int:
     return x + y
 ";
 
@@ -69,10 +69,10 @@ def add(x, y):
 #[test]
 fn test_function_call_tracking() {
     let source = r"
-def helper():
+def helper() -> int:
     return 42
 
-def caller():
+def caller() -> int:
     x = helper()
     return x
 ";
@@ -102,7 +102,7 @@ def caller():
 #[test]
 fn test_control_flow_creates_blocks() {
     let source = r"
-def max_value(a, b):
+def max_value(a: int, b: int) -> int:
     if a > b:
         return a
     else:
@@ -130,7 +130,7 @@ def max_value(a, b):
 #[test]
 fn test_while_loop_creates_blocks() {
     let source = r"
-def sum_to_n(n):
+def sum_to_n(n: int) -> int:
     total = 0
     i = 0
     while i < n:
@@ -160,8 +160,8 @@ def sum_to_n(n):
 #[test]
 fn test_nested_functions() {
     let source = r"
-def outer(x):
-    def inner(y):
+def outer(x: int) -> int:
+    def inner(y: int) -> int:
         return x + y
     return inner(5)
 ";
@@ -186,7 +186,7 @@ def outer(x):
 #[test]
 fn test_recursive_function() {
     let source = r"
-def factorial(n):
+def factorial(n: int) -> int:
     if n <= 1:
         return 1
     else:
@@ -214,12 +214,12 @@ def factorial(n):
 #[test]
 fn test_multiple_functions_isolation() {
     let source1 = r"
-def func1():
+def func1() -> int:
     return 1
 ";
 
     let source2 = r"
-def func2():
+def func2() -> int:
     return 2
 ";
 
@@ -243,7 +243,7 @@ fn test_empty_function() {
     // Note: `pass` statements are not yet fully supported in the lowering pipeline
     // This test verifies the parser and structure work, even if lowering fails
     let source = r"
-def empty():
+def empty() -> None:
     pass
 ";
 
@@ -278,7 +278,7 @@ def empty():
 #[test]
 fn test_function_with_multiple_statements() {
     let source = r"
-def calculate(x, y):
+def calculate(x: int, y: int) -> int:
     a = x + y
     b = x - y
     c = a * b
@@ -325,7 +325,7 @@ def typed_add(x: int, y: int) -> int:
 #[test]
 fn test_module_initialization() {
     let source = r"
-def func():
+def func() -> int:
     return 1
 ";
 
@@ -349,7 +349,7 @@ def func():
 #[test]
 fn test_parser_ast_integration() {
     let source = r"
-def test():
+def test() -> int:
     x = 1
     return x
 ";

@@ -30,22 +30,33 @@ pub struct FileID(usize);
 impl FileID {
     /// Creates a new `FileID` with the given value.
     #[must_use]
-    pub const fn new(id: usize) -> Self { Self(id) }
+    pub const fn new(id: usize) -> Self {
+        Self(id)
+    }
 
     /// Returns the inner value of the `FileID`.
     #[must_use]
-    pub const fn value(&self) -> usize { self.0 }
+    pub const fn value(&self) -> usize {
+        self.0
+    }
 }
 
 impl fmt::Display for FileID {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "file:{}", self.0) }
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "file:{}", self.0)
+    }
 }
 
 /// A position in a source file.
 ///
 /// Positions are 1-indexed for line and column, following common editor conventions.
 /// The `offset` is 0-indexed, representing the byte offset from the start of the file.
+/// Ordering is lexicographic by line, then column, then byte offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[expect(
+    clippy::arbitrary_source_item_ordering,
+    reason = "Field order defines the derived lexicographic (line, column, offset) ordering."
+)]
 pub struct Position {
     /// Line number (1-indexed)
     pub line: usize,
@@ -64,16 +75,20 @@ impl Position {
 
     /// Creates a new position at the start of a file (line 1, column 1, offset 0).
     #[must_use]
-    pub const fn start_of_file() -> Self { Self { line: 1, column: 1, offset: 0 } }
+    pub const fn start_of_file() -> Self {
+        Self { line: 1, column: 1, offset: 0 }
+    }
 
     /// Returns true if this position precedes the other position.
     #[must_use]
-    pub const fn precedes(&self, other: &Self) -> bool { self.offset < other.offset }
+    pub const fn precedes(&self, other: &Self) -> bool {
+        self.offset < other.offset
+    }
 }
 
 impl fmt::Display for Position {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.line, self.column)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}", self.line, self.column)
     }
 }
 
@@ -110,7 +125,9 @@ impl<'source> Source<'source> {
 
     /// Get a slice of the source code corresponding to the given span
     #[must_use]
-    pub fn slice(&self, span: Span) -> &'source str { &self.code[span.start..span.end] }
+    pub fn slice(&self, span: Span) -> &'source str {
+        &self.code[span.start..span.end]
+    }
 
     /// Calculate the line and column numbers from a byte offset
     ///
@@ -198,16 +215,16 @@ impl<'source> Source<'source> {
 /// for efficient line/column lookup.
 #[derive(Debug, Clone)]
 pub struct SourceFile {
+    /// Content of the file
+    pub content: String,
     /// Identifier of the file
     pub id: FileID,
+    /// Byte offsets of line starts (0-indexed, first entry is always 0)
+    pub line_starts: Vec<usize>,
     /// Name of the file (usually a path)
     pub name: String,
     /// Path to the file, if available
     pub path: Option<PathBuf>,
-    /// Content of the file
-    pub content: String,
-    /// Byte offsets of line starts (0-indexed, first entry is always 0)
-    pub line_starts: Vec<usize>,
 }
 
 impl SourceFile {
@@ -215,7 +232,7 @@ impl SourceFile {
     #[must_use]
     pub fn new(id: FileID, name: String, content: String) -> Self {
         let line_starts = Self::compute_line_starts(&content);
-        Self { id, name, path: None, content, line_starts }
+        Self { content, id, line_starts, name, path: None }
     }
 
     /// Creates a new source file with the given ID, name, path, and content.
@@ -289,7 +306,9 @@ impl SourceFile {
     ///
     /// Panics if the span's range is invalid.
     #[must_use]
-    pub fn text_at_simple_span(&self, span: Span) -> &str { &self.content[span.start..span.end] }
+    pub fn text_at_simple_span(&self, span: Span) -> &str {
+        &self.content[span.start..span.end]
+    }
 
     /// Returns the line of text containing the given position.
     ///
@@ -315,12 +334,12 @@ impl SourceFile {
 /// This is for compatibility with the old codebase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SourceInfo {
-    /// The span of the source code
-    pub span: Span,
-    /// The line number
-    pub line: usize,
     /// The column number
     pub column: usize,
+    /// The line number
+    pub line: usize,
+    /// The span of the source code
+    pub span: Span,
 }
 
 impl SourceInfo {
@@ -328,12 +347,14 @@ impl SourceInfo {
     #[must_use]
     pub const fn new(span: Span) -> Self {
         // TODO: This is a simple implementation; need to compute actual line and column numbers
-        Self { span, line: 0, column: 0 }
+        Self { column: 0, line: 0, span }
     }
 }
 
 impl Default for SourceInfo {
-    fn default() -> Self { Self::new(Span::new(0, 0)) }
+    fn default() -> Self {
+        Self::new(Span::default())
+    }
 }
 
 /// A manager for source files.
@@ -383,7 +404,9 @@ impl SourceManager {
 
     /// Returns the source file with the given ID, if it exists.
     #[must_use]
-    pub fn get_file(&self, id: FileID) -> Option<&SourceFile> { self.files.get(&id) }
+    pub fn get_file(&self, id: FileID) -> Option<&SourceFile> {
+        self.files.get(&id)
+    }
 
     /// Returns the position corresponding to the given byte offset in the given file.
     #[must_use]
@@ -417,24 +440,26 @@ impl SourceManager {
 /// specific parts of the source code when reporting errors or warnings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SourceSpan {
-    /// Starting position of the span
-    pub start: Position,
     /// Ending position of the span (exclusive)
     pub end: Position,
     /// File identifier
     pub file_id: FileID,
+    /// Starting position of the span
+    pub start: Position,
 }
 
 impl SourceSpan {
     /// Creates a new span with the given start and end positions and file ID.
     #[must_use]
     pub const fn new(start: Position, end: Position, file_id: FileID) -> Self {
-        Self { start, end, file_id }
+        Self { end, file_id, start }
     }
 
     /// Returns the byte range of this span.
     #[must_use]
-    pub const fn byte_range(&self) -> Range<usize> { self.start.offset..self.end.offset }
+    pub const fn byte_range(&self) -> Range<usize> {
+        self.start.offset..self.end.offset
+    }
 
     /// Creates a new span that encompasses both input spans.
     ///
@@ -453,14 +478,16 @@ impl SourceSpan {
         Self { start, end, file_id: self.file_id }
     }
 
-    /// Returns a new span with the same file ID and start position, but with a different end position.
+    /// Returns a new span with the same file ID and start position, but with a different end
+    /// position.
     #[must_use]
     pub const fn with_end(&mut self, end: Position) -> &mut Self {
         self.end = end;
         self
     }
 
-    /// Returns a new span with the same file ID and start position, but with a different end position.
+    /// Returns a new span with the same file ID and start position, but with a different end
+    /// position.
     #[must_use]
     pub const fn with_start(&mut self, start: Position) -> &mut Self {
         self.start = start;
@@ -475,8 +502,8 @@ impl Default for SourceSpan {
 }
 
 impl fmt::Display for SourceSpan {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}-{}", self.file_id, self.start, self.end)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}-{}", self.file_id, self.start, self.end)
     }
 }
 
@@ -489,16 +516,18 @@ impl From<Span> for SourceSpan {
 /// A simple span that only contains start and end offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
-    /// Start offset
-    pub start: usize,
     /// End offset
     pub end: usize,
+    /// Start offset
+    pub start: usize,
 }
 
 impl Span {
     /// Creates a new simple span with the given start and end offsets.
     #[must_use]
-    pub const fn new(start: usize, end: usize) -> Self { Self { start, end } }
+    pub const fn new(start: usize, end: usize) -> Self {
+        Self { end, start }
+    }
 
     /// Merges two spans, creating a new span that covers both.
     #[must_use]
@@ -508,7 +537,9 @@ impl Span {
 }
 
 impl Default for Span {
-    fn default() -> Self { Self::new(0, 0) }
+    fn default() -> Self {
+        Self::new(0, 0)
+    }
 }
 
 impl From<SourceSpan> for Span {
@@ -518,15 +549,19 @@ impl From<SourceSpan> for Span {
 }
 
 impl From<Range<usize>> for Span {
-    fn from(range: Range<usize>) -> Self { Self { start: range.start, end: range.end } }
+    fn from(range: Range<usize>) -> Self {
+        Self { start: range.start, end: range.end }
+    }
 }
 
 impl From<Span> for Range<usize> {
-    fn from(span: Span) -> Self { span.start..span.end }
+    fn from(span: Span) -> Self {
+        span.start..span.end
+    }
 }
 
 impl fmt::Display for Span {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}-{}", self.start, self.end)
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}-{}", self.start, self.end)
     }
 }

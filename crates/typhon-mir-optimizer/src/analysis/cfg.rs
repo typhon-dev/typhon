@@ -19,20 +19,24 @@ pub struct ControlFlowGraph {
     pub entry: BasicBlockID,
     /// Map from block ID to its predecessors
     pub predecessors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
-    /// Map from block ID to its successors
-    pub successors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
     /// Blocks in reverse postorder (RPO)
     pub reverse_postorder: Vec<BasicBlockID>,
+    /// Map from block ID to its successors
+    pub successors: FxHashMap<BasicBlockID, Vec<BasicBlockID>>,
 }
 
 impl ControlFlowGraph {
     /// Check if a block has multiple successors (is a branch point).
     #[must_use]
-    pub fn is_branch_point(&self, block: BasicBlockID) -> bool { self.successors(block).len() >= 2 }
+    pub fn is_branch_point(&self, block: BasicBlockID) -> bool {
+        self.successors(block).len() >= 2
+    }
 
     /// Check if a block has multiple predecessors (is a join point).
     #[must_use]
-    pub fn is_join_point(&self, block: BasicBlockID) -> bool { self.predecessors(block).len() >= 2 }
+    pub fn is_join_point(&self, block: BasicBlockID) -> bool {
+        self.predecessors(block).len() >= 2
+    }
 
     /// Get blocks in postorder.
     ///
@@ -55,7 +59,9 @@ impl ControlFlowGraph {
     /// RPO is useful for forward dataflow analysis as it processes
     /// a block after most of its predecessors.
     #[must_use]
-    pub fn reverse_postorder(&self) -> &[BasicBlockID] { &self.reverse_postorder }
+    pub fn reverse_postorder(&self) -> &[BasicBlockID] {
+        &self.reverse_postorder
+    }
 
     /// Get successors of a block.
     #[must_use]
@@ -70,8 +76,8 @@ impl ControlFlowGraph {
             return Self {
                 entry: BasicBlockID(0),
                 predecessors: FxHashMap::default(),
-                successors: FxHashMap::default(),
                 reverse_postorder: Vec::new(),
+                successors: FxHashMap::default(),
             };
         }
 
@@ -92,7 +98,7 @@ impl ControlFlowGraph {
         // Compute reverse postorder
         let reverse_postorder = compute_reverse_postorder(entry, &successors);
 
-        Self { entry, predecessors, successors, reverse_postorder }
+        Self { entry, predecessors, reverse_postorder, successors }
     }
 }
 

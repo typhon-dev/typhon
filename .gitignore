@@ -8,6 +8,7 @@
 !/.markdownlint.yml
 !/.markdownlintignore
 !/.pre-commit-config.yaml
+!/.prettierrc.toml
 !/.taplo.toml
 !/.yamllint
 !/clippy.toml
@@ -39,7 +40,6 @@
 !launch.json
 !LICENSE
 !MAINTAINERS.md
-!Makefile
 !PULL_REQUEST_TEMPLATE.md
 !README.md
 !ROADMAP.md
@@ -57,3 +57,12 @@
 !/docs/
 !/docs/**/
 !/examples/
+
+# Accepted parser regression snapshots, not generated proposals
+!/crates/typhon-parser/tests/snapshots/*.snap
+
+# Include only the reviewed standalone advisory tooling
+!/tools/
+/tools/*
+!/tools/compiler-testing-advisory.sh
+!/deny.toml

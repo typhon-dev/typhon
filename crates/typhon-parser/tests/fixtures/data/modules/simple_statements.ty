@@ -1,0 +1,4 @@
+x = 42
+value: int = 43
+MAX_SIZE = 100
+MIN_SIZE = 10

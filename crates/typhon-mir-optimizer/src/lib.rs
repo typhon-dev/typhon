@@ -17,12 +17,25 @@ use pass_manager::PassManager;
 use typhon_mir::function::MIRFunction;
 use typhon_mir::module::MIRModule;
 
+/// Optimize a single function with custom configuration.
+///
+/// This is primarily used for testing individual optimization passes.
+///
+/// ## Errors
+///
+/// Returns an error if any optimization pass fails.
+pub fn optimize_function(func: &mut MIRFunction, config: &OptimizerConfig) -> OptimizerResult<()> {
+    let mut pass_manager = PassManager::new(*config);
+
+    pass_manager.run_on_function(func)
+}
+
 /// Optimize a module with default configuration (level 2).
 ///
 /// This is a convenience function that creates a pass manager with default settings
 /// and runs all enabled optimization passes on the module.
 ///
-/// # Errors
+/// ## Errors
 ///
 /// Returns an error if any optimization pass fails.
 pub fn optimize_module(module: &mut MIRModule) -> OptimizerResult<()> {
@@ -33,7 +46,7 @@ pub fn optimize_module(module: &mut MIRModule) -> OptimizerResult<()> {
 
 /// Optimize a module with custom configuration.
 ///
-/// # Errors
+/// ## Errors
 ///
 /// Returns an error if any optimization pass fails.
 pub fn optimize_module_with_config(
@@ -43,17 +56,4 @@ pub fn optimize_module_with_config(
     let mut pass_manager = PassManager::new(*config);
 
     pass_manager.run_on_module(module)
-}
-
-/// Optimize a single function with custom configuration.
-///
-/// This is primarily used for testing individual optimization passes.
-///
-/// # Errors
-///
-/// Returns an error if any optimization pass fails.
-pub fn optimize_function(func: &mut MIRFunction, config: &OptimizerConfig) -> OptimizerResult<()> {
-    let mut pass_manager = PassManager::new(*config);
-
-    pass_manager.run_on_function(func)
 }

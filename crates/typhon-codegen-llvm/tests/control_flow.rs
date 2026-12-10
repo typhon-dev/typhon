@@ -2,7 +2,10 @@
 //!
 //! Tests for MIR basic block and terminator translation to LLVM IR.
 
+use std::ptr;
+
 use inkwell::context::Context;
+use inkwell::values::FunctionValue;
 use typhon_codegen_llvm::blocks::{create_basic_blocks, translate_blocks};
 use typhon_codegen_llvm::context::CodegenContext;
 use typhon_codegen_llvm::error::CodegenError;
@@ -24,14 +27,11 @@ fn create_test_context() -> (Context, CodegenContext<'static>) {
 
     // SAFETY: We're creating a copy of the context for test purposes.
     // The original context is leaked and remains valid for 'static lifetime.
-    (unsafe { std::ptr::read(&raw const *context) }, ctx)
+    (unsafe { ptr::read(&raw const *context) }, ctx)
 }
 
 /// Helper to create a simple LLVM function for testing.
-fn create_test_function<'ctx>(
-    ctx: &CodegenContext<'ctx>,
-    name: &str,
-) -> inkwell::values::FunctionValue<'ctx> {
+fn create_test_function<'ctx>(ctx: &CodegenContext<'ctx>, name: &str) -> FunctionValue<'ctx> {
     let void_type = ctx.context.void_type();
     let fn_type = void_type.fn_type(&[], false);
 

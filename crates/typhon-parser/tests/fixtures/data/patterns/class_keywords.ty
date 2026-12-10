@@ -1,0 +1,3 @@
+match value:
+    case Point(x=0, y=0):
+        pass

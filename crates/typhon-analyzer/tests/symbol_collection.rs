@@ -4,372 +4,389 @@
 //!
 //! - Collects symbols from various declaration types
 //! - Builds the proper scope hierarchy
-//! - Handles Python-specific scoping rules (hoisting, loop variables, etc.)
-//! - Detects duplicate symbol definitions
+//! - Handles Python-specific scoping rules such as hoisting and loop variables
+//! - Detects duplicate declaration definitions
 
-use std::sync::Arc;
+#[cfg(test)]
+use {bitflags as _, rustc_hash as _, thiserror as _};
 
+mod fixtures;
+
+use fixtures::{ASTFixtureBuilder, AnalyzerAST};
+use rstest::rstest;
 use typhon_analyzer::symbol::{ScopeKind, SymbolKind};
-use typhon_analyzer::visitors::SymbolCollectorVisitor;
-use typhon_parser::parser::Parser;
-use typhon_source::types::SourceManager;
+use typhon_analyzer::visitors::SymbolCollector;
 
-/// Helper to create a parser for test source code
-fn parse_source(source: &str) -> (Parser<'_>, typhon_ast::nodes::NodeID) {
-    let mut source_manager = SourceManager::new();
-    let file_id = source_manager.add_file("test.ty".to_string(), source.to_string());
-    let mut parser = Parser::new(source, file_id, Arc::new(source_manager));
-    let module_id = parser.parse_module().expect("Failed to parse module");
+type ASTFactory = fn() -> AnalyzerAST;
 
-    (parser, module_id)
+#[rstest]
+#[case::collects_class_declaration(build_class_ast, "Calculator", SymbolKind::Class)]
+#[case::collects_from_import_statement(build_from_import_ast, "path", SymbolKind::Import)]
+#[case::collects_function_declaration(build_function_ast, "compute", SymbolKind::Function)]
+#[case::collects_import_statement(build_import_ast, "os", SymbolKind::Import)]
+#[case::collects_simple_variable(build_simple_variable_ast, "x", SymbolKind::Variable)]
+fn collects_module_symbols(
+    #[case] build_ast: ASTFactory,
+    #[case] symbol_name: &'static str,
+    #[case] expected_kind: SymbolKind,
+) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
+    let symbol =
+        symbol_table.lookup_symbol(symbol_name).expect("expected module symbol should be defined");
+
+    assert_eq!(symbol.kind, expected_kind);
 }
 
-#[test]
-fn test_simple_variable_declaration() {
-    let source = "x = 42\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+#[rstest]
+#[case::collects_function_parameters(build_function_ast, &["left", "right"])]
+#[case::collects_method_parameters(build_class_with_method_ast, &["self", "left", "right"])]
+fn collects_parameter_symbols(
+    #[case] build_ast: ASTFactory,
+    #[case] parameter_names: &'static [&'static str],
+) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    // Verify variable symbol exists
-    let symbol = symbol_table.lookup_symbol("x");
-
-    assert!(symbol.is_some(), "Variable 'x' should be defined");
-    assert_eq!(symbol.unwrap().kind, SymbolKind::Variable);
+    for parameter_name in parameter_names {
+        assert!(
+            symbol_table.scopes().any(|(_, scope)| scope.symbols.contains_key(*parameter_name)),
+            "parameter {parameter_name:?} should be defined"
+        );
+    }
 }
 
-#[test]
-fn test_multiple_variables() {
-    let source = "x = 1\ny = 2\nz = 3\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+#[rstest]
+#[case::class_method_creates_function_scope(build_class_with_method_ast)]
+#[case::function_declaration_creates_function_scope(build_function_ast)]
+#[case::nested_function_declarations_create_multiple_function_scopes(build_nested_functions_ast)]
+fn creates_function_scopes(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    assert!(symbol_table.lookup_symbol("x").is_some());
-    assert!(symbol_table.lookup_symbol("y").is_some());
-    assert!(symbol_table.lookup_symbol("z").is_some());
-}
-
-#[test]
-fn test_function_declaration() {
-    let source = "def foo(a, b):\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
-
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    // Verify function symbol in module scope
-    let func_symbol = symbol_table.lookup_symbol("foo");
-
-    assert!(func_symbol.is_some(), "Function 'foo' should be defined");
-    assert_eq!(func_symbol.unwrap().kind, SymbolKind::Function);
-
-    // Verify function has its own scope
     assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Function),
-        "Function should create a scope"
+        symbol_table.scopes().any(|(_, scope)| scope.kind == ScopeKind::Function),
+        "expected at least one function scope"
     );
-
-    // Verify parameters are defined somewhere
-    let has_param_a = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("a"));
-    let has_param_b = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("b"));
-
-    assert!(has_param_a, "Parameter 'a' should be defined");
-    assert!(has_param_b, "Parameter 'b' should be defined");
 }
 
-#[test]
-fn test_class_declaration() {
-    let source = "class MyClass:\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+#[rstest]
+#[case::class_declaration_creates_class_scope(build_class_ast)]
+#[case::class_with_method_creates_class_scope(build_class_with_method_ast)]
+fn creates_class_scopes(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    // Verify class symbol exists
-    let class_symbol = symbol_table.lookup_symbol("MyClass");
-
-    assert!(class_symbol.is_some(), "Class 'MyClass' should be defined");
-    assert_eq!(class_symbol.unwrap().kind, SymbolKind::Class);
-
-    // Verify class has its own scope
     assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Class),
-        "Class should create a scope"
+        symbol_table.scopes().any(|(_, scope)| scope.kind == ScopeKind::Class),
+        "expected a class scope"
     );
 }
 
 #[test]
-fn test_nested_functions() {
-    let source = "def outer():\n    def inner():\n        pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn lambda_definition_creates_lambda_scope_with_parameter() {
+    let mut builder = ASTFixtureBuilder::new();
+    let body = builder.variable("value");
+    let lambda = builder.lambda(&["value"], body);
+    let assignment = builder.assignment_node("mapper", lambda);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(assignment);
 
-    let symbol_table = result.unwrap();
+    let fixture = builder.finish();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
+    let scope_id = symbol_table
+        .get_node_scope(lambda)
+        .expect("lambda definition should be associated with its scope");
+    let scope = symbol_table.get_scope(scope_id).expect("lambda scope should exist");
 
-    // Verify outer function exists
-    let outer_symbol = symbol_table.lookup_symbol("outer");
+    assert_eq!(scope.kind, ScopeKind::Lambda);
 
-    assert!(outer_symbol.is_some(), "Function 'outer' should be defined");
+    let parameter =
+        scope.get_symbol("value").expect("lambda parameter should be defined in the lambda scope");
 
-    // Verify we have multiple function scopes
-    let func_scopes: Vec<_> =
-        symbol_table.scopes().filter(|(_, s)| s.kind == ScopeKind::Function).collect();
+    assert_eq!(parameter.kind, SymbolKind::Parameter);
+    assert_eq!(parameter.scope_id, scope_id);
+}
+
+#[rstest]
+#[case::assignment_collects_target_variable(build_assignment_target_ast, "resource")]
+#[case::for_loop_collects_loop_variable(build_for_loop_ast, "item")]
+fn collects_statement_bound_variables(
+    #[case] build_ast: ASTFactory,
+    #[case] symbol_name: &'static str,
+) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
     assert!(
-        func_scopes.len() >= 2,
-        "Should have at least 2 function scopes (outer and inner), found {}",
-        func_scopes.len()
+        symbol_table.scopes().any(|(_, scope)| scope.symbols.contains_key(symbol_name)),
+        "symbol {symbol_name:?} should be defined"
     );
 }
 
 #[test]
-fn test_duplicate_variable_error() {
-    let source = "x = 1\nx = 2\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn try_except_collects_alias_in_handler_block_scope() {
+    let mut builder = ASTFixtureBuilder::new();
+    let exception_type = builder.variable("Exception");
+    let alias = builder.variable("error");
+    let try_body = vec![builder.assignment_int("attempted", 1)];
+    let handler_body = vec![builder.assignment_int("handled", 1)];
+    let statement = builder.try_except(exception_type, alias, try_body, handler_body);
 
-    // Should get duplicate symbol error
-    assert!(result.is_err(), "Should report duplicate symbol error");
+    builder.push_statement(statement);
 
-    let errors = result.unwrap_err();
+    let fixture = builder.finish();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
+    let symbol = symbol_table.lookup_symbol("error").expect("exception alias should be collected");
+    let handler_scope =
+        symbol_table.get_scope(symbol.scope_id).expect("exception alias scope should exist");
 
-    assert!(!errors.is_empty(), "Should have at least one error");
+    assert_eq!(symbol.kind, SymbolKind::Variable);
+    assert_eq!(symbol.definition_node, alias);
+    assert_eq!(handler_scope.kind, ScopeKind::Block);
+    assert_eq!(handler_scope.parent, symbol_table.module_scope());
+
+    let handled = handler_scope
+        .get_symbol("handled")
+        .expect("handler body should be collected in the exception alias scope");
+    let attempted = symbol_table.lookup_symbol("attempted").expect("try body should be collected");
+
+    assert_eq!(handled.scope_id, symbol.scope_id);
+    assert_ne!(attempted.scope_id, symbol.scope_id);
 }
 
 #[test]
-fn test_duplicate_function_error() {
-    let source = "def foo():\n    pass\n\ndef foo():\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn with_statement_collects_context_alias() {
+    let mut builder = ASTFixtureBuilder::new();
+    let context = builder.variable("manager");
+    let alias = builder.variable("resource");
+    let body = vec![builder.pass_statement()];
+    let statement = builder.with_statement(vec![(context, Some(alias))], body);
 
-    assert!(result.is_err(), "Should report duplicate function error");
+    builder.push_statement(statement);
+
+    let fixture = builder.finish();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
+    let symbol =
+        symbol_table.lookup_symbol("resource").expect("context-manager alias should be collected");
+
+    assert_eq!(symbol.kind, SymbolKind::Variable);
+    assert_eq!(symbol.definition_node, alias);
+    assert_eq!(Some(symbol.scope_id), symbol_table.module_scope());
 }
 
-#[test]
-fn test_function_with_typed_parameters() {
-    let source = "def greet(name: str, age: int) -> str:\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+#[rstest]
+#[case::for_loop_keeps_python_function_scope_binding(build_for_loop_ast)]
+#[case::if_statement_does_not_introduce_block_scope(build_if_else_ast)]
+#[case::while_loop_does_not_introduce_block_scope(build_while_loop_ast)]
+fn control_flow_without_block_scope(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    assert!(symbol_table.lookup_symbol("greet").is_some());
-
-    let has_name = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("name"));
-    let has_age = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("age"));
-
-    assert!(has_name, "Parameter 'name' should be defined");
-    assert!(has_age, "Parameter 'age' should be defined");
-}
-
-#[test]
-fn test_class_with_methods() {
-    let source = "class Calculator:\n    def add(self, x, y):\n        pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
-
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    assert!(symbol_table.lookup_symbol("Calculator").is_some());
-
-    // Method should be defined somewhere in the class scope
-    let has_add = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("add"));
-
-    assert!(has_add, "Method 'add' should be defined");
-}
-
-#[test]
-fn test_for_loop_creates_block_scope() {
-    let source = "for i in range(10):\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
-
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
-
-    // Loop variable should be defined
-    let has_loop_var = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("i"));
-
-    assert!(has_loop_var, "Loop variable 'i' should be defined");
-
-    // Should have block scope for loop body
     assert!(
-        !symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Block),
-        "For loop should create block scope"
+        !symbol_table.scopes().any(|(_, scope)| scope.kind == ScopeKind::Block),
+        "plain for/while/if statements should not introduce block scopes"
     );
 }
 
-#[test]
-fn test_while_loop_creates_block_scope() {
-    let source = "while True:\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
-
-    assert!(result.is_ok(), "Symbol collection should succeed");
-
-    let symbol_table = result.unwrap();
+#[rstest]
+#[case::nested_function_declarations(build_nested_functions_ast, 2)]
+fn collects_nested_function_scopes(
+    #[case] build_ast: ASTFactory,
+    #[case] minimum_scope_count: usize,
+) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
+    let function_scope_count =
+        symbol_table.scopes().filter(|(_, scope)| scope.kind == ScopeKind::Function).count();
 
     assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Block),
-        "While loop should create block scope"
+        function_scope_count >= minimum_scope_count,
+        "expected at least {minimum_scope_count} function scopes"
     );
 }
 
-#[test]
-fn test_if_statement_creates_block_scopes() {
-    let source = "if True:\n    x = 1\nelse:\n    y = 2\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+#[rstest]
+#[case::duplicate_function_declarations_report_error(build_duplicate_function_ast)]
+fn rejects_duplicate_declarations(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let errors = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect_err("duplicate declarations should report a collection error");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    assert!(!errors.is_empty());
+}
 
-    let symbol_table = result.unwrap();
+#[rstest]
+#[case::list_comprehension_creates_comprehension_scope(build_list_comprehension_ast)]
+fn creates_comprehension_scopes(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let symbol_table = SymbolCollector::new(&fixture.ast)
+        .collect(fixture.module_id)
+        .expect("symbol collection should succeed");
 
-    // Should have block scopes for if and else branches
     assert!(
-        symbol_table.scopes().filter(|(_, s)| s.kind == ScopeKind::Block).count() >= 2,
-        "If/else should create at least 2 block scopes"
+        symbol_table.scopes().any(|(_, scope)| scope.kind == ScopeKind::Comprehension),
+        "list comprehension should create its own scope"
     );
 }
 
-#[test]
-fn test_try_except_creates_block_scopes() {
-    let source = "try:\n    pass\nexcept Exception as e:\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_assignment_target_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let assignment = builder.assignment_int("resource", 1);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(assignment);
 
-    let symbol_table = result.unwrap();
-
-    // Exception variable should be defined
-    let has_exc_var = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("e"));
-
-    assert!(has_exc_var, "Exception variable 'e' should be defined");
-
-    // Should have block scopes
-    assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Block),
-        "Try/except should create block scopes"
-    );
+    builder.finish()
 }
 
-#[test]
-fn test_with_statement_collects_context_variable() {
-    let source = "with open('file.txt') as f:\n    pass\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_class_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let body = vec![builder.pass_statement()];
+    let class = builder.class_decl("Calculator", body);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(class);
 
-    let symbol_table = result.unwrap();
-
-    // Context manager variable should be defined
-    let has_var = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("f"));
-
-    assert!(has_var, "Context manager variable 'f' should be defined");
+    builder.finish()
 }
 
-#[test]
-fn test_lambda_creates_lambda_scope() {
-    let source = "f = lambda x: x + 1\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_class_with_method_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let method_body = vec![builder.pass_statement()];
+    let method = builder.function_decl("add", &["self", "left", "right"], "None", method_body);
+    let class = builder.class_decl("Calculator", vec![method]);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(class);
 
-    let symbol_table = result.unwrap();
-
-    // Should have lambda scope
-    assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Lambda),
-        "Lambda should create its own scope"
-    );
-
-    // Lambda parameter should be defined
-    let has_param = symbol_table.scopes().any(|(_, s)| s.symbols.contains_key("x"));
-
-    assert!(has_param, "Lambda parameter 'x' should be defined");
+    builder.finish()
 }
 
-#[test]
-fn test_list_comprehension_creates_scope() {
-    let source = "result = [x for x in range(10)]\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_duplicate_function_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let first_body = vec![builder.pass_statement()];
+    let first_function = builder.function_decl("compute", &[], "None", first_body);
+    let second_body = vec![builder.pass_statement()];
+    let second_function = builder.function_decl("compute", &[], "None", second_body);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(first_function);
+    builder.push_statement(second_function);
 
-    let symbol_table = result.unwrap();
-
-    // Should have comprehension scope
-    assert!(
-        symbol_table.scopes().any(|(_, s)| s.kind == ScopeKind::Comprehension),
-        "List comprehension should create its own scope"
-    );
+    builder.finish()
 }
 
-#[test]
-fn test_import_statement() {
-    let source = "import os\nimport sys\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_for_loop_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let iterable = builder.assignment_int("items", 0);
+    let loop_body = vec![builder.pass_statement()];
+    let loop_statement = builder.for_loop("item", "items", loop_body);
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(iterable);
+    builder.push_statement(loop_statement);
 
-    let symbol_table = result.unwrap();
-
-    // Import symbols should be defined
-    assert!(symbol_table.lookup_symbol("os").is_some(), "Import 'os' should be defined");
-    assert!(symbol_table.lookup_symbol("sys").is_some(), "Import 'sys' should be defined");
+    builder.finish()
 }
 
-#[test]
-fn test_from_import_statement() {
-    let source = "from os import path\n";
-    let (parser, module_id) = parse_source(source);
-    let visitor = SymbolCollectorVisitor::new(parser.ast());
-    let result = visitor.collect(module_id);
+fn build_from_import_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let import = builder.from_import("os", "path");
 
-    assert!(result.is_ok(), "Symbol collection should succeed");
+    builder.push_statement(import);
 
-    let symbol_table = result.unwrap();
+    builder.finish()
+}
 
-    // Imported name should be defined
-    assert!(symbol_table.lookup_symbol("path").is_some(), "Imported 'path' should be defined");
+fn build_function_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let left = builder.variable("left");
+    let right = builder.variable("right");
+    let return_value = builder.binary_add(left, right);
+    let function_body = vec![builder.return_node(return_value)];
+    let function = builder.function_decl("compute", &["left", "right"], "int", function_body);
+
+    builder.push_statement(function);
+
+    builder.finish()
+}
+
+fn build_if_else_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let then_branch = vec![builder.assignment_int("left", 1)];
+    let else_branch = vec![builder.assignment_int("right", 2)];
+    let statement = builder.if_else(then_branch, else_branch);
+
+    builder.push_statement(statement);
+
+    builder.finish()
+}
+
+fn build_import_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let import = builder.import("os");
+
+    builder.push_statement(import);
+
+    builder.finish()
+}
+
+fn build_list_comprehension_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let items = builder.assignment_int("items", 0);
+    let comprehension = builder.list_comprehension("item", "item", "items");
+    let result = builder.assignment_node("result", comprehension);
+
+    builder.push_statement(items);
+    builder.push_statement(result);
+
+    builder.finish()
+}
+
+fn build_nested_functions_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let inner_body = vec![builder.return_var("value")];
+    let inner = builder.function_decl("inner", &[], "int", inner_body);
+    let outer_body = vec![builder.assignment_int("value", 1), inner];
+    let outer = builder.function_decl("outer", &[], "None", outer_body);
+
+    builder.push_statement(outer);
+
+    builder.finish()
+}
+
+fn build_simple_variable_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let assignment = builder.assignment_int("x", 42);
+
+    builder.push_statement(assignment);
+
+    builder.finish()
+}
+
+fn build_while_loop_ast() -> AnalyzerAST {
+    let mut builder = ASTFixtureBuilder::new();
+    let loop_body = vec![builder.break_statement()];
+    let loop_statement = builder.while_loop(loop_body);
+
+    builder.push_statement(loop_statement);
+
+    builder.finish()
 }

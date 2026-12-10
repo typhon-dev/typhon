@@ -1,0 +1,2 @@
+def distance(x: int, y: int, /, scale: int) -> int:
+    return x + y * scale

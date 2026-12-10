@@ -8,8 +8,9 @@ Accepted
 
 ## Context
 
-Python has become one of the most popular programming languages due to its clean, readable syntax and
-gentle learning curve. However, as projects scale, Python's dynamic typing leads to several challenges:
+Python has become one of the most popular programming languages due to its clean, readable syntax
+and gentle learning curve. However, as projects scale, Python's dynamic typing leads to several
+challenges:
 
 1. **Runtime Errors**: Type errors only discovered during execution, often in production
 2. **Performance Limitations**: Interpreted execution and dynamic dispatch create overhead
@@ -32,7 +33,8 @@ performance benefits of static typing and compilation?
 
 ## Decision
 
-We will create **Typhon**, a statically typed programming language that uses Python 3 syntax but compiles to native code via LLVM.
+We will create **Typhon**, a statically typed programming language that uses Python 3 syntax but
+compiles to native code via LLVM.
 
 ### 1. Static Typing as a First-Class Feature
 
@@ -71,15 +73,16 @@ Typhon compiles to native machine code rather than interpreted bytecode:
 
 Typhon **enforces** specific Python naming conventions at compile time:
 
-- **`ALL_CAPS` for constants**: An identifier using all uppercase letters and underscores is
-  treated as a constant by the compiler
+- **`ALL_CAPS` for constants**: An identifier using all uppercase letters and underscores is treated
+  as a constant by the compiler
 
   ```python
   MAX_CONNECTIONS: int = 100  # Treated as constant
   _INTERNAL_CONST: int = 42   # Private constant (both conventions combined)
   ```
 
-- **`_prefix` for private/internal**: Leading underscore indicates private API and is enforced across:
+- **`_prefix` for private/internal**: Leading underscore indicates private API and is enforced
+  across:
   - **Variables**: `_internal_state`
   - **Functions**: `_helper_function()`
   - **Methods**: `def _private_method(self)`

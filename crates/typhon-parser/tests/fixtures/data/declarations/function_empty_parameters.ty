@@ -1,0 +1,2 @@
+def alpha() -> None:
+    pass

@@ -1,0 +1,9 @@
+---
+source: crates/typhon-parser/tests/snapshots.rs
+expression: rendered
+---
+- Module kind=Module span=0..35
+  - FunctionDecl kind=Declaration span=0..34
+    - VariableExpr kind=Expression span=17..20
+    - ReturnStmt kind=Statement span=26..34
+      - LiteralExpr kind=Expression span=33..34

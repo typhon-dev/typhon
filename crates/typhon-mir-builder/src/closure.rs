@@ -4,9 +4,17 @@
 
 use std::collections::HashSet;
 
-use typhon_ast::nodes::{ASTNode, FunctionDecl, NodeID, ParameterIdent, VariableExpr};
+use typhon_ast::nodes::{
+    ASTNode,
+    AssignmentStmt,
+    FunctionDecl,
+    NodeID,
+    ParameterIdent,
+    VariableExpr,
+};
+use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::MIRCapture;
-use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator};
+use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator, ValueID};
 use typhon_mir::types::MIRType;
 use typhon_source::types::Span;
 
@@ -18,7 +26,7 @@ impl LoweringContext<'_, '_> {
     fn analyze_captures(&self, func_id: NodeID) -> LoweringResult<Vec<String>> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
 
         let func = node
@@ -36,8 +44,9 @@ impl LoweringContext<'_, '_> {
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
-                let _ = defined.insert(param_ident.name.clone());
+                let _ = defined.insert(name.to_string());
             }
         }
 
@@ -65,23 +74,26 @@ impl LoweringContext<'_, '_> {
     ) -> LoweringResult<()> {
         let node = self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Node {node_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
 
         // Check if this is a variable expression (reference)
         if let Ok(var) = node.data.get_as::<VariableExpr>() {
-            let _ = referenced.insert(var.name.clone());
+            if let Some(name) = self.ast().resolve(var.name) {
+                let _ = referenced.insert(name.to_string());
+            }
 
             return Ok(()); // Variable nodes don't have children to recurse on
         }
 
         // Check if this is an assignment (definition)
-        if let Ok(assign) = node.data.get_as::<typhon_ast::nodes::AssignmentStmt>() {
+        if let Ok(assign) = node.data.get_as::<AssignmentStmt>() {
             // Get the target - if it's a simple variable, mark it as defined
             if let Some(target_node) = self.ast().get_node(assign.target)
                 && let Ok(var) = target_node.data.get_as::<VariableExpr>()
+                && let Some(name) = self.ast().resolve(var.name)
             {
-                let _ = defined.insert(var.name.clone());
+                let _ = defined.insert(name.to_string());
             }
             // Don't recurse on the assignment target, but do recurse on the value
             // (handled below by children() call)
@@ -105,7 +117,7 @@ impl LoweringContext<'_, '_> {
     ///
     /// Type tracking now supported via `query_name_type()` from `LoweringContext`.
     /// Captured values can query their types from the semantic context when available.
-    const fn get_type_for_value(&self, _value: typhon_mir::instr::ValueID) -> MIRType {
+    const fn get_type_for_value(&self, _value: ValueID) -> MIRType {
         // Use Object type as safe default - actual type determined at runtime
         MIRType::Object { type_id: None }
     }
@@ -124,9 +136,8 @@ impl LoweringContext<'_, '_> {
     pub fn lower_nested_function(&mut self, func_id: NodeID) -> LoweringResult<()> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })?;
-
         let func = node
             .data
             .get_as::<FunctionDecl>()
@@ -136,18 +147,26 @@ impl LoweringContext<'_, '_> {
         let captures = self.analyze_captures(func_id)?;
 
         // Create function name (nested functions get mangled with parent name)
+        let source_func_name =
+            self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Function name not found: {func_id:?}"),
+                span: node.span,
+            })?;
         let parent_func = self.module().functions.last().map(|f| f.name.clone());
-        let func_name = parent_func
-            .map_or_else(|| func.name.clone(), |parent| format!("{parent}__{}", func.name));
+        let func_name = parent_func.map_or_else(
+            || source_func_name.to_string(),
+            |parent| format!("{parent}__{source_func_name}"),
+        );
 
         // Build parameter list
         let mut params = Vec::new();
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 let param_ty = self.get_type(*param_id);
-                params.push((param_ident.name.clone(), param_ty));
+                params.push((name.to_string(), param_ty));
             }
         }
 
@@ -156,11 +175,7 @@ impl LoweringContext<'_, '_> {
         let return_type_clone = return_type.clone();
 
         // Create function builder
-        let mut builder = typhon_mir::builder::FunctionBuilder::new(
-            func_name.clone(),
-            params.clone(),
-            return_type,
-        );
+        let mut builder = FunctionBuilder::new(func_name.clone(), params.clone(), return_type);
 
         // Build MIRCapture structs for the builder
         let mir_captures: Vec<MIRCapture> = captures
@@ -170,6 +185,7 @@ impl LoweringContext<'_, '_> {
                 let ty = self.query_captured_type(name);
                 #[allow(clippy::cast_possible_truncation)]
                 let source_local = LocalID(idx as u32);
+
                 MIRCapture { name: name.clone(), ty, source_local }
             })
             .collect();
@@ -201,16 +217,19 @@ impl LoweringContext<'_, '_> {
                 }
             })
             .collect();
+
         self.push_closure_scope(&capture_infos);
 
         // Register parameters as locals
         for (idx, param_id) in func.parameters.iter().enumerate() {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
+                && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 #[allow(clippy::cast_possible_truncation)]
                 let local_id = LocalID(idx as u32);
-                self.register_local(param_ident.name.clone(), local_id);
+
+                self.register_local(name.to_string(), local_id);
             }
         }
 
@@ -223,6 +242,7 @@ impl LoweringContext<'_, '_> {
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
             let none_val = builder.add_instruction(MIRInstr::Const(MIRConst::None));
+
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
 
@@ -247,6 +267,7 @@ impl LoweringContext<'_, '_> {
                 .filter_map(|name| {
                     let local_id = self.get_local(name).ok()?;
                     let ty = self.get_type_for_local(local_id);
+
                     Some((local_id, ty))
                 })
                 .collect();
@@ -255,7 +276,6 @@ impl LoweringContext<'_, '_> {
             let param_types: Vec<MIRType> = params.iter().map(|(_, ty)| ty.clone()).collect();
             let captured_types: Vec<MIRType> =
                 captures.iter().map(|name| self.query_captured_type(name)).collect();
-
             let closure_ty = MIRType::Closure {
                 params: param_types,
                 return_type: Box::new(return_type_clone),
@@ -292,7 +312,7 @@ impl LoweringContext<'_, '_> {
                 .add_instruction(MIRInstr::Store { local: closure_local, value: closure_val });
 
             // Register the closure local so it can be referenced by name
-            self.register_local(func.name.clone(), closure_local);
+            self.register_local(source_func_name.to_string(), closure_local);
         }
 
         Ok(())
@@ -303,10 +323,7 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the variable is not found in any scope.
-    pub fn lower_variable_access(
-        &mut self,
-        name: &str,
-    ) -> LoweringResult<typhon_mir::instr::ValueID> {
+    pub fn lower_variable_access(&mut self, name: &str) -> LoweringResult<ValueID> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let ty = self.get_type_for_local(local_id);
@@ -336,7 +353,7 @@ impl LoweringContext<'_, '_> {
         // Otherwise it's a global or undefined variable
         Err(LoweringError::InternalError {
             message: format!("Undefined variable: {name}"),
-            span: Span::new(0, 0),
+            span: Span::default(),
         })
     }
 
@@ -345,11 +362,7 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the assignment cannot be lowered.
-    pub fn lower_variable_assignment(
-        &mut self,
-        name: &str,
-        value: typhon_mir::instr::ValueID,
-    ) -> LoweringResult<()> {
+    pub fn lower_variable_assignment(&mut self, name: &str, value: ValueID) -> LoweringResult<()> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let builder = self.current_function()?;

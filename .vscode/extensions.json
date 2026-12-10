@@ -1,5 +1,6 @@
 {
   "recommendations": [
+    "esbenp.prettier-vscode",
     "fill-labs.dependi",
     "jedeop.crates-completer",
     "JScearcy.rust-doc-viewer",

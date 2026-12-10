@@ -2,15 +2,20 @@
 //!
 //! Tests complete function generation including signature translation,
 //! parameter setup, local allocation, and function verification.
+//! Handwritten MIR fixtures number every instruction, including side effects,
+//! from zero across all blocks in each function, just like `FunctionBuilder`.
 
 use std::f64;
 
 use inkwell::context::Context;
+use inkwell::values::{BasicValue, InstructionOpcode};
 use typhon_codegen_llvm::context::CodegenContext;
+use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::functions::generate_function;
 use typhon_codegen_llvm::object_layout::declare_object_types;
 use typhon_codegen_llvm::runtime::declare_runtime_functions;
 use typhon_mir::block::BasicBlock;
+use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
 use typhon_mir::instr::{
     BasicBlockID,
@@ -106,13 +111,10 @@ fn test_function_with_single_parameter() {
     block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     block.terminator = Terminator::Return(Some(ValueID(0)));
 
-    let mir_func = create_test_function(
-        "identity",
-        vec![("x", MIRType::Int)],
-        MIRType::Int,
-        locals,
-        vec![block],
-    );
+    let mir_func =
+        create_test_function("identity", vec![("x", MIRType::Int)], MIRType::Int, locals, vec![
+            block,
+        ]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
 
     assert_eq!(llvm_func.count_params(), 1);
@@ -198,7 +200,7 @@ fn test_function_with_local_variable() {
     block.instrs.push(MIRInstr::Const(MIRConst::Int(10)));
     block.instrs.push(MIRInstr::Store { local: LocalID(0), value: ValueID(0) });
     block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    block.terminator = Terminator::Return(Some(ValueID(1)));
+    block.terminator = Terminator::Return(Some(ValueID(2)));
 
     let mir_func = create_test_function("compute", vec![], MIRType::Int, locals, vec![block]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
@@ -214,10 +216,12 @@ fn test_function_with_multiple_locals() {
     //           return x + y
     let context = Context::create();
     let mut ctx = create_test_context(&context);
-    let locals = vec![
-        MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true },
-        MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: true },
-    ];
+    let locals =
+        vec![MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true }, MIRLocal {
+            name: Some("y".to_string()),
+            ty: MIRType::Int,
+            mutable: true,
+        }];
     let mut block = create_block(BasicBlockID(0));
 
     // x = 5
@@ -225,18 +229,18 @@ fn test_function_with_multiple_locals() {
     block.instrs.push(MIRInstr::Store { local: LocalID(0), value: ValueID(0) });
     // y = 10
     block.instrs.push(MIRInstr::Const(MIRConst::Int(10)));
-    block.instrs.push(MIRInstr::Store { local: LocalID(1), value: ValueID(1) });
+    block.instrs.push(MIRInstr::Store { local: LocalID(1), value: ValueID(2) });
     // load x and y
     block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     block.instrs.push(MIRInstr::Load { local: LocalID(1), ty: MIRType::Int });
     // x + y
     block.instrs.push(MIRInstr::BinOp {
         op: BinOpKind::Add,
-        lhs: ValueID(2),
-        rhs: ValueID(3),
+        lhs: ValueID(4),
+        rhs: ValueID(5),
         ty: MIRType::Int,
     });
-    block.terminator = Terminator::Return(Some(ValueID(4)));
+    block.terminator = Terminator::Return(Some(ValueID(6)));
 
     let mir_func = create_test_function("calculate", vec![], MIRType::Int, locals, vec![block]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
@@ -290,13 +294,10 @@ fn test_function_with_conditional_branch() {
     else_block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     else_block.terminator = Terminator::Return(Some(ValueID(6)));
 
-    let mir_func = create_test_function(
-        "abs",
-        vec![("x", MIRType::Int)],
-        MIRType::Int,
-        locals,
-        vec![entry, then_block, else_block],
-    );
+    let mir_func =
+        create_test_function("abs", vec![("x", MIRType::Int)], MIRType::Int, locals, vec![
+            entry, then_block, else_block,
+        ]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
 
     assert_eq!(llvm_func.count_basic_blocks(), 3); // 3 blocks: entry, then_block, else_block
@@ -350,8 +351,8 @@ fn test_function_call_no_args() {
         ty: MIRType::Function { params: vec![], return_type: Box::new(MIRType::Int) },
     });
     // Call with no args
-    block.instrs.push(MIRInstr::Call { callee: ValueID(1), args: vec![], ty: MIRType::Int });
-    block.terminator = Terminator::Return(Some(ValueID(2)));
+    block.instrs.push(MIRInstr::Call { callee: ValueID(2), args: vec![], ty: MIRType::Int });
+    block.terminator = Terminator::Return(Some(ValueID(3)));
 
     let mir_func = create_test_function("caller", vec![], MIRType::Int, locals, vec![block]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
@@ -388,10 +389,10 @@ fn test_function_call_with_args() {
     block.instrs.push(MIRInstr::Store { local: LocalID(0), value: ValueID(0) });
     // x = 10
     block.instrs.push(MIRInstr::Const(MIRConst::Int(10)));
-    block.instrs.push(MIRInstr::Store { local: LocalID(1), value: ValueID(1) });
+    block.instrs.push(MIRInstr::Store { local: LocalID(1), value: ValueID(2) });
     // y = 20
     block.instrs.push(MIRInstr::Const(MIRConst::Int(20)));
-    block.instrs.push(MIRInstr::Store { local: LocalID(2), value: ValueID(2) });
+    block.instrs.push(MIRInstr::Store { local: LocalID(2), value: ValueID(4) });
     // Load all
     block.instrs.push(MIRInstr::Load {
         local: LocalID(0),
@@ -404,11 +405,11 @@ fn test_function_call_with_args() {
     block.instrs.push(MIRInstr::Load { local: LocalID(2), ty: MIRType::Int });
     // Call with args
     block.instrs.push(MIRInstr::Call {
-        callee: ValueID(3),
-        args: vec![ValueID(4), ValueID(5)],
+        callee: ValueID(6),
+        args: vec![ValueID(7), ValueID(8)],
         ty: MIRType::Int,
     });
-    block.terminator = Terminator::Return(Some(ValueID(6)));
+    block.terminator = Terminator::Return(Some(ValueID(9)));
 
     let mir_func = create_test_function("caller", vec![], MIRType::Int, locals, vec![block]);
     let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
@@ -450,24 +451,24 @@ fn test_complete_arithmetic_function() {
     block.instrs.push(MIRInstr::Load { local: LocalID(2), ty: MIRType::Int });
     block.instrs.push(MIRInstr::BinOp {
         op: BinOpKind::Mul,
-        lhs: ValueID(3),
-        rhs: ValueID(4),
+        lhs: ValueID(4),
+        rhs: ValueID(5),
         ty: MIRType::Int,
     });
-    block.instrs.push(MIRInstr::Store { local: LocalID(4), value: ValueID(5) });
+    block.instrs.push(MIRInstr::Store { local: LocalID(4), value: ValueID(6) });
     // z = y - a
     block.instrs.push(MIRInstr::Load { local: LocalID(4), ty: MIRType::Int });
     block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     block.instrs.push(MIRInstr::BinOp {
         op: BinOpKind::Sub,
-        lhs: ValueID(6),
-        rhs: ValueID(7),
+        lhs: ValueID(8),
+        rhs: ValueID(9),
         ty: MIRType::Int,
     });
-    block.instrs.push(MIRInstr::Store { local: LocalID(5), value: ValueID(8) });
+    block.instrs.push(MIRInstr::Store { local: LocalID(5), value: ValueID(10) });
     // return z
     block.instrs.push(MIRInstr::Load { local: LocalID(5), ty: MIRType::Int });
-    block.terminator = Terminator::Return(Some(ValueID(9)));
+    block.terminator = Terminator::Return(Some(ValueID(12)));
 
     let mir_func = create_test_function(
         "complex_calc",
@@ -565,21 +566,21 @@ fn test_complete_function_with_loop_simulation() {
     loop_block.instrs.push(MIRInstr::Const(MIRConst::Int(1)));
     loop_block.instrs.push(MIRInstr::BinOp {
         op: BinOpKind::Add,
-        lhs: ValueID(1),
-        rhs: ValueID(2),
+        lhs: ValueID(2),
+        rhs: ValueID(3),
         ty: MIRType::Int,
     });
-    loop_block.instrs.push(MIRInstr::Store { local: LocalID(0), value: ValueID(3) });
+    loop_block.instrs.push(MIRInstr::Store { local: LocalID(0), value: ValueID(4) });
     loop_block.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
     loop_block.instrs.push(MIRInstr::Const(MIRConst::Int(10)));
     loop_block.instrs.push(MIRInstr::BinOp {
         op: BinOpKind::Lt,
-        lhs: ValueID(4),
-        rhs: ValueID(5),
+        lhs: ValueID(6),
+        rhs: ValueID(7),
         ty: MIRType::Bool,
     });
     loop_block.terminator = Terminator::CondBranch {
-        condition: ValueID(6),
+        condition: ValueID(8),
         then_block: BasicBlockID(1), // loop back
         else_block: BasicBlockID(2), // exit
     };
@@ -588,7 +589,7 @@ fn test_complete_function_with_loop_simulation() {
     let mut exit = create_block(BasicBlockID(2));
 
     exit.instrs.push(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    exit.terminator = Terminator::Return(Some(ValueID(7)));
+    exit.terminator = Terminator::Return(Some(ValueID(9)));
 
     let mir_func =
         create_test_function("count", vec![], MIRType::Int, locals, vec![entry, loop_block, exit]);
@@ -614,4 +615,94 @@ fn test_function_verification_passes() {
 
     // Also verify the module
     assert!(ctx.module.verify().is_ok(), "Module should also pass verification");
+}
+
+#[test]
+fn test_value_ids_continue_across_blocks() {
+    let context = Context::create();
+    let mut ctx = create_test_context(&context);
+    let mut builder = FunctionBuilder::new("across_blocks".to_string(), vec![], MIRType::Int);
+    let local = builder.allocate_local(Some("value".to_string()), MIRType::Int, true);
+    let entry = builder.create_block();
+    let empty = builder.create_block();
+    let exit = builder.create_block();
+
+    builder.switch_to_block(entry);
+
+    let initial = builder.add_instruction(MIRInstr::Const(MIRConst::Int(42)));
+    let stored = builder.add_instruction(MIRInstr::Store { local, value: initial });
+
+    builder.set_terminator(Terminator::Branch(empty));
+    builder.switch_to_block(empty);
+    builder.set_terminator(Terminator::Branch(exit));
+    builder.switch_to_block(exit);
+
+    let loaded = builder.add_instruction(MIRInstr::Load { local, ty: MIRType::Int });
+    let sum = builder.add_instruction(MIRInstr::BinOp {
+        op: BinOpKind::Add,
+        lhs: initial,
+        rhs: loaded,
+        ty: MIRType::Int,
+    });
+
+    builder.set_terminator(Terminator::Return(Some(sum)));
+
+    // IDs are function-wide; neither block boundaries nor terminators allocate them.
+    assert_eq!((initial, stored, loaded, sum), (ValueID(0), ValueID(1), ValueID(2), ValueID(3)));
+
+    let mir_func = builder.build();
+    let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
+
+    assert!(llvm_func.verify(true), "Function verification failed");
+    assert!(ctx.module.verify().is_ok(), "Module verification failed");
+    assert!(matches!(ctx.get_value(stored), Err(CodegenError::ValueNotFound(id)) if id == stored));
+    assert_eq!(
+        ctx.get_value(loaded).unwrap().as_instruction_value().unwrap().get_opcode(),
+        InstructionOpcode::Load
+    );
+    assert_eq!(
+        ctx.get_value(sum).unwrap().as_instruction_value().unwrap().get_opcode(),
+        InstructionOpcode::Call
+    );
+}
+
+#[test]
+fn test_value_ids_include_side_effects() {
+    let context = Context::create();
+    let mut ctx = create_test_context(&context);
+    let mut builder = FunctionBuilder::new("side_effects".to_string(), vec![], MIRType::Int);
+    let local = builder.allocate_local(Some("value".to_string()), MIRType::Int, true);
+    let entry = builder.create_block();
+
+    builder.switch_to_block(entry);
+
+    let initial = builder.add_instruction(MIRInstr::Const(MIRConst::Int(42)));
+    let incref = builder.add_instruction(MIRInstr::IncRef(initial));
+    let stored = builder.add_instruction(MIRInstr::Store { local, value: initial });
+    let decref = builder.add_instruction(MIRInstr::DecRef(initial));
+    let loaded = builder.add_instruction(MIRInstr::Load { local, ty: MIRType::Int });
+
+    builder.set_terminator(Terminator::Return(Some(loaded)));
+
+    assert_eq!(initial, ValueID(0));
+    assert_eq!((incref, stored, decref), (ValueID(1), ValueID(2), ValueID(3)));
+    assert_eq!(loaded, ValueID(4));
+
+    let mir_func = builder.build();
+    let llvm_func = generate_function(&mut ctx, &mir_func).expect("Function generation failed");
+
+    assert!(llvm_func.verify(true), "Function verification failed");
+    assert!(ctx.module.verify().is_ok(), "Module verification failed");
+
+    for side_effect in [incref, stored, decref] {
+        assert!(matches!(
+            ctx.get_value(side_effect),
+            Err(CodegenError::ValueNotFound(id)) if id == side_effect
+        ));
+    }
+
+    assert_eq!(
+        ctx.get_value(loaded).unwrap().as_instruction_value().unwrap().get_opcode(),
+        InstructionOpcode::Load
+    );
 }

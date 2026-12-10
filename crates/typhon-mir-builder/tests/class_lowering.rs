@@ -52,7 +52,7 @@ fn lower_module(parser: &Parser<'_>, module_id: NodeID) -> LoweringResult<MIRMod
 fn test_simple_class_with_fields() {
     let source = r"
 class Point:
-    def __init__(self, x, y):
+    def __init__(self: Point, x: int, y: int) -> None:
         self.x = x
         self.y = y
 ";
@@ -87,14 +87,14 @@ class Point:
 fn test_class_with_methods() {
     let source = r"
 class Calculator:
-    def __init__(self, initial):
+    def __init__(self: Calculator, initial: int) -> None:
         self.value = initial
 
-    def add(self, x):
+    def add(self: Calculator, x: int) -> int:
         self.value = self.value + x
         return self.value
 
-    def multiply(self, x):
+    def multiply(self: Calculator, x: int) -> int:
         self.value = self.value * x
         return self.value
 ";
@@ -133,13 +133,13 @@ class Calculator:
 fn test_class_with_private_methods() {
     let source = r"
 class SecretKeeper:
-    def __init__(self, secret):
+    def __init__(self: SecretKeeper, secret: str) -> None:
         self.secret = secret
 
-    def _get_secret(self):
+    def _get_secret(self: SecretKeeper) -> str:
         return self.secret
 
-    def reveal(self):
+    def reveal(self: SecretKeeper) -> str:
         return self._get_secret()
 ";
 

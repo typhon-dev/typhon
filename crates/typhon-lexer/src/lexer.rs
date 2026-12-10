@@ -11,7 +11,7 @@
 //! - Error reporting and recovery
 //! - Tab vs. spaces warnings
 
-use std::collections::VecDeque;
+use std::{cmp, collections, mem};
 
 use logos::Lexer as LogosLexer;
 use typhon_source::types::{FileID, Position, SourceSpan, Span};
@@ -34,32 +34,32 @@ use crate::token::{Token, TokenKind};
 /// into its own crate without inducing a dependency cycle.
 #[derive(Debug)]
 pub struct Lexer<'src> {
-    /// The inner logos lexer
-    inner: LogosLexer<'src, TokenKind>,
-    /// Source code
-    source: &'src str,
-    /// File identifier
-    file_id: FileID,
-    /// Errors accumulated during tokenization, drained by the consumer.
-    errors: Vec<LexError>,
-    /// Warnings accumulated during tokenization, drained by the consumer.
-    warnings: Vec<LexWarning>,
-    /// Indentation management
-    indent_stack: Vec<usize>,
-    /// Queue of pending tokens to return
-    pending_tokens: VecDeque<Token<'src>>,
     /// Whether currently at the beginning of the line
     at_line_start: bool,
-    /// Whether currently in the context of a bracket expression
-    in_brackets: usize,
-    /// Current line
-    line: usize,
-    /// Current column
-    column: usize,
     /// Current byte offset
     byte_offset: usize,
+    /// Current column
+    column: usize,
+    /// Errors accumulated during tokenization, drained by the consumer.
+    errors: Vec<LexError>,
+    /// File identifier
+    file_id: FileID,
+    /// Whether currently in the context of a bracket expression
+    in_brackets: usize,
+    /// Indentation management
+    indent_stack: Vec<usize>,
+    /// The inner logos lexer
+    inner: LogosLexer<'src, TokenKind>,
+    /// Current line
+    line: usize,
+    /// Queue of pending tokens to return
+    pending_tokens: collections::VecDeque<Token<'src>>,
     /// Track the previous token for implicit string concatenation
     prev_token: Option<Token<'src>>,
+    /// Source code
+    source: &'src str,
+    /// Warnings accumulated during tokenization, drained by the consumer.
+    warnings: Vec<LexWarning>,
 }
 
 impl<'src> Lexer<'src> {
@@ -75,20 +75,139 @@ impl<'src> Lexer<'src> {
         let inner = LogosLexer::new(source);
 
         Self {
-            inner,
-            source,
-            file_id,
-            errors: vec![],
-            warnings: vec![],
-            indent_stack: vec![0], // Start with no indentation
-            pending_tokens: VecDeque::new(),
             at_line_start: true,
-            in_brackets: 0,
-            line: 1,
-            column: 1,
             byte_offset: 0,
+            column: 1,
+            errors: vec![],
+            file_id,
+            in_brackets: 0,
+            indent_stack: vec![0], // Start with no indentation
+            inner,
+            line: 1,
+            pending_tokens: collections::VecDeque::new(),
             prev_token: None,
+            source,
+            warnings: vec![],
         }
+    }
+
+    /// Handles indentation when the lexer is at the start of a logical line.
+    fn handle_line_start_indentation(&mut self) -> Option<Token<'src>> {
+        let (space_count, is_blank_or_comment) = self.read_line_indentation();
+
+        if is_blank_or_comment {
+            self.at_line_start = false;
+
+            return None;
+        }
+
+        let current_indent = *self.indent_stack.last().unwrap();
+
+        match space_count.cmp(&current_indent) {
+            cmp::Ordering::Greater => Some(self.create_indent_token(space_count)),
+            cmp::Ordering::Less => self.create_dedent_token(space_count),
+            cmp::Ordering::Equal => {
+                self.at_line_start = false;
+                None
+            }
+        }
+    }
+
+    /// Creates an indentation token for an increased indentation level.
+    fn create_indent_token(&mut self, space_count: usize) -> Token<'src> {
+        self.indent_stack.push(space_count);
+
+        let pos = Position::new(self.line, 1, self.byte_offset - space_count);
+        let source_span = SourceSpan::new(pos, pos, self.file_id);
+        let span: Span = source_span.into();
+        let token = Token::with_empty_lexeme(TokenKind::Indent, span.into());
+
+        self.prev_token = Some(token.clone());
+        self.at_line_start = false;
+
+        token
+    }
+
+    /// Creates one or more dedentation tokens for decreased indentation.
+    fn create_dedent_token(&mut self, space_count: usize) -> Option<Token<'src>> {
+        let mut dedent_tokens = vec![];
+
+        while self.indent_stack.last().is_some_and(|&level| space_count < level) {
+            let _ = self.indent_stack.pop();
+
+            self.push_inconsistent_indentation_error(space_count);
+
+            let pos = Position::new(self.line, 1, self.byte_offset - space_count);
+            let source_span = SourceSpan::new(pos, pos, self.file_id);
+            let span: Span = source_span.into();
+
+            dedent_tokens.push(Token::with_empty_lexeme(TokenKind::Dedent, span.into()));
+        }
+
+        if dedent_tokens.is_empty() {
+            return None;
+        }
+
+        dedent_tokens.reverse();
+        self.pending_tokens.extend(dedent_tokens);
+
+        let token = self.pending_tokens.pop_front().unwrap();
+
+        self.prev_token = Some(token.clone());
+        self.at_line_start = false;
+
+        Some(token)
+    }
+
+    /// Pushes an indentation error if the current indentation level is inconsistent.
+    fn push_inconsistent_indentation_error(&mut self, space_count: usize) {
+        let Some(expected) = self.indent_stack.last().copied() else {
+            return;
+        };
+
+        if self.indent_stack.contains(&space_count) {
+            return;
+        }
+
+        self.errors.push(LexError::IndentationError {
+            message: "Inconsistent indentation level".to_string(),
+            expected,
+            found: space_count,
+        });
+    }
+
+    /// Reads indentation at the start of the current source line.
+    fn read_line_indentation(&mut self) -> (usize, bool) {
+        let mut space_count = 0;
+        let mut chars = self.source[self.byte_offset..].chars();
+
+        for char in chars.by_ref() {
+            match char {
+                ' ' => {
+                    space_count += 1;
+                    self.byte_offset += 1;
+                    self.column += 1;
+                }
+                '\t' => {
+                    space_count += 8;
+                    self.byte_offset += 1;
+                    self.column += 1;
+
+                    let pos = Position::new(self.line, self.column, self.byte_offset - 1);
+                    let source_span = SourceSpan::new(pos, pos, self.file_id);
+
+                    self.warnings.push(LexWarning::message(
+                        "Inconsistent indentation: mixing tabs and spaces",
+                        source_span,
+                    ));
+                }
+                _ => break,
+            }
+        }
+
+        let is_blank_or_comment = matches!(chars.next(), None | Some('\n' | '#'));
+
+        (space_count, is_blank_or_comment)
     }
 
     /// Get the next token from the logos lexer
@@ -106,8 +225,8 @@ impl<'src> Lexer<'src> {
             let lexeme = &self.source[start_offset..end_offset];
 
             // Update line/column information for the current token
-            for c in lexeme.chars() {
-                if c == '\n' {
+            for char in lexeme.chars() {
+                if char == '\n' {
                     self.line += 1;
                     self.column = 1;
                 } else {
@@ -164,48 +283,68 @@ impl<'src> Lexer<'src> {
 
     /// Returns the current source code being lexed.
     #[must_use]
-    pub const fn source(&self) -> &'src str { self.source }
+    pub const fn source(&self) -> &'src str {
+        self.source
+    }
 
     /// Returns the file ID.
     #[must_use]
-    pub const fn file_id(&self) -> FileID { self.file_id }
+    pub const fn file_id(&self) -> FileID {
+        self.file_id
+    }
 
     /// Drain accumulated lexer errors.
     ///
     /// Consumers (typically [`crate::parser::Parser`]) should call this after
     /// each token (or at end of stream) and forward the returned errors via
     /// `Diagnostic::from(LexError)` to their reporting sink.
-    pub fn take_errors(&mut self) -> Vec<LexError> { std::mem::take(&mut self.errors) }
+    pub fn take_errors(&mut self) -> Vec<LexError> {
+        mem::take(&mut self.errors)
+    }
 
     /// Drain accumulated lexer warnings.
     ///
     /// Consumers should call this alongside [`Lexer::take_errors`] and
     /// forward the returned warnings via `Diagnostic::from(LexWarning)`.
-    pub fn take_warnings(&mut self) -> Vec<LexWarning> { std::mem::take(&mut self.warnings) }
+    pub fn take_warnings(&mut self) -> Vec<LexWarning> {
+        mem::take(&mut self.warnings)
+    }
 
     /// Returns the current line number
     #[must_use]
-    pub const fn line(&self) -> usize { self.line }
+    pub const fn line(&self) -> usize {
+        self.line
+    }
 
     /// Returns the current column number
     #[must_use]
-    pub const fn column(&self) -> usize { self.column }
+    pub const fn column(&self) -> usize {
+        self.column
+    }
 
     /// Returns the current byte offset
     #[must_use]
-    pub const fn byte_offset(&self) -> usize { self.byte_offset }
+    pub const fn byte_offset(&self) -> usize {
+        self.byte_offset
+    }
 
     /// Returns whether the lexer is currently at the start of a line
     #[must_use]
-    pub const fn is_at_line_start(&self) -> bool { self.at_line_start }
+    pub const fn is_at_line_start(&self) -> bool {
+        self.at_line_start
+    }
 
     /// Returns the current indentation stack
     #[must_use]
-    pub fn indent_stack(&self) -> &[usize] { &self.indent_stack }
+    pub fn indent_stack(&self) -> &[usize] {
+        &self.indent_stack
+    }
 
     /// Returns the number of open brackets
     #[must_use]
-    pub const fn in_brackets(&self) -> usize { self.in_brackets }
+    pub const fn in_brackets(&self) -> usize {
+        self.in_brackets
+    }
 }
 
 impl<'src> Iterator for Lexer<'src> {
@@ -215,115 +354,16 @@ impl<'src> Iterator for Lexer<'src> {
         // Return pending tokens first
         if let Some(token) = self.pending_tokens.pop_front() {
             self.prev_token = Some(token.clone());
+
             return Some(token);
         }
 
         // Handle indentation at line start
-        if self.at_line_start && self.in_brackets == 0 {
-            let mut space_count = 0;
-
-            // Count spaces at the beginning of the line
-            let mut chars = self.source[self.byte_offset..].chars();
-            for c in chars.by_ref() {
-                match c {
-                    ' ' => {
-                        space_count += 1;
-                        self.byte_offset += 1;
-                        self.column += 1;
-                    }
-                    '\t' => {
-                        // Tab counts as 8 spaces in Python
-                        space_count += 8;
-                        self.byte_offset += 1;
-                        self.column += 1;
-
-                        // Report a warning about mixing tabs and spaces.
-                        let pos = Position::new(self.line, self.column, self.byte_offset - 1);
-                        let source_span = SourceSpan::new(pos, pos, self.file_id);
-                        self.warnings.push(LexWarning::message(
-                            "Inconsistent indentation: mixing tabs and spaces",
-                            source_span,
-                        ));
-                    }
-                    _ => break,
-                }
-            }
-
-            // If not just a blank line or comment, check indentation
-            let is_blank_or_comment = match chars.next() {
-                None | Some('\n' | '#') => true, // EOF, blank line, or comment
-                _ => false,
-            };
-
-            if !is_blank_or_comment {
-                // Compare with current indentation level
-                let current_indent = *self.indent_stack.last().unwrap();
-
-                // Compare current space_count with current_indent
-                match space_count.cmp(&current_indent) {
-                    // Indentation increased - push level and generate INDENT token
-                    std::cmp::Ordering::Greater => {
-                        self.indent_stack.push(space_count);
-
-                        let pos = Position::new(self.line, 1, self.byte_offset - space_count);
-                        let source_span = SourceSpan::new(pos, pos, self.file_id);
-                        let span: Span = source_span.into();
-                        let token = Token::with_empty_lexeme(TokenKind::Indent, span.into());
-                        self.prev_token = Some(token.clone());
-
-                        // Mark that we're no longer at line start
-                        self.at_line_start = false;
-
-                        return Some(token);
-                    }
-                    // Indentation decreased - pop levels and generate DEDENT tokens
-                    std::cmp::Ordering::Less => {
-                        let mut dedent_tokens = Vec::new();
-
-                        while let Some(&level) = self.indent_stack.last() {
-                            if space_count >= level {
-                                break;
-                            }
-
-                            let _ = self.indent_stack.pop();
-
-                            // Check if indentation matches any level in stack
-                            if !self.indent_stack.is_empty()
-                                && !self.indent_stack.contains(&space_count)
-                            {
-                                self.errors.push(LexError::IndentationError {
-                                    message: "Inconsistent indentation level".to_string(),
-                                    expected: *self.indent_stack.last().unwrap(),
-                                    found: space_count,
-                                });
-                            }
-
-                            let pos = Position::new(self.line, 1, self.byte_offset - space_count);
-                            let source_span = SourceSpan::new(pos, pos, self.file_id);
-                            let span: Span = source_span.into();
-                            dedent_tokens
-                                .push(Token::with_empty_lexeme(TokenKind::Dedent, span.into()));
-                        }
-
-                        // Queue the DEDENT tokens
-                        if !dedent_tokens.is_empty() {
-                            dedent_tokens.reverse();
-                            self.pending_tokens.extend(dedent_tokens);
-                            let token = self.pending_tokens.pop_front().unwrap();
-                            self.prev_token = Some(token.clone());
-
-                            // Mark that we're no longer at line start
-                            self.at_line_start = false;
-
-                            return Some(token);
-                        }
-                    }
-                    // Same indentation level - no change
-                    std::cmp::Ordering::Equal => {}
-                }
-            }
-
-            self.at_line_start = false;
+        if self.at_line_start
+            && self.in_brackets == 0
+            && let Some(token) = self.handle_line_start_indentation()
+        {
+            return Some(token);
         }
 
         // Get the next token from the logos lexer
@@ -360,12 +400,14 @@ impl<'src> Iterator for Lexer<'src> {
                 {
                     // We're in a template string interpolation context
                     // Continue processing normally, but with awareness of being in interpolation
-                    // This will be used by the parser to know when to parse expressions in template strings
+                    // This will be used by the parser to know when to parse expressions in template
+                    // strings
                 }
 
                 // For union type operator: Type1 | Type2
-                // When we see a pipe in a type annotation context, it should be treated as a union operator
-                // The type annotation context is detected by the parser, not here in the lexer
+                // When we see a pipe in a type annotation context, it should be treated as a union
+                // operator The type annotation context is detected by the parser, not here in the
+                // lexer
             }
 
             // Handle implicit string concatenation

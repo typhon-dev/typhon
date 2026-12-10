@@ -37,19 +37,25 @@ impl FunctionInliner {
 
     /// Get the number of call sites inlined.
     #[must_use]
-    pub const fn call_sites_inlined(&self) -> usize { self.call_sites_inlined }
+    pub const fn call_sites_inlined(&self) -> usize {
+        self.call_sites_inlined
+    }
 
     /// Get the number of functions inlined.
     #[must_use]
-    pub const fn functions_inlined(&self) -> usize { self.functions_inlined }
+    pub const fn functions_inlined(&self) -> usize {
+        self.functions_inlined
+    }
 
     /// Get the number of instructions added.
     #[must_use]
-    pub const fn instructions_added(&self) -> usize { self.instructions_added }
+    pub const fn instructions_added(&self) -> usize {
+        self.instructions_added
+    }
 
     /// Inline functions in the module.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if inlining fails.
     pub fn inline_functions(
@@ -166,7 +172,7 @@ impl FunctionInliner {
 
     /// Find all call sites in a function.
     fn find_call_sites(&self, func: &MIRFunction) -> Vec<CallSite> {
-        let mut sites = Vec::new();
+        let mut sites = vec![];
 
         for (block_idx, block) in func.blocks.iter().enumerate() {
             for (instr_idx, instr) in block.instrs.iter().enumerate() {
@@ -255,22 +261,24 @@ impl FunctionInliner {
 }
 
 impl Default for FunctionInliner {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Represents a call site in a function.
 #[derive(Debug, Clone)]
 struct CallSite {
+    /// Call arguments.
+    args: Vec<ValueID>,
     /// Block containing the call.
     block_id: BasicBlockID,
     /// Index of block in function.
     block_idx: usize,
-    /// Index of instruction in block.
-    instr_idx: usize,
     /// Callee value.
     callee: ValueID,
-    /// Call arguments.
-    args: Vec<ValueID>,
+    /// Index of instruction in block.
+    instr_idx: usize,
     /// Return type.
     return_ty: MIRType,
 }
@@ -287,7 +295,9 @@ pub struct CallGraph {
 impl CallGraph {
     /// Create a new empty call graph.
     #[must_use]
-    pub fn new() -> Self { Self { graph: DiGraph::new(), name_to_node: FxHashMap::default() } }
+    pub fn new() -> Self {
+        Self { graph: DiGraph::new(), name_to_node: FxHashMap::default() }
+    }
 
     /// Add an edge from caller to callee.
     #[allow(clippy::similar_names)]
@@ -345,5 +355,7 @@ impl CallGraph {
 }
 
 impl Default for CallGraph {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

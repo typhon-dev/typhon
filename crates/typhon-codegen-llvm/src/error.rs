@@ -1,5 +1,7 @@
 //! Error types for LLVM code generation.
 
+use std::io;
+
 use inkwell::support::LLVMString;
 use thiserror::Error;
 use typhon_mir::instr::{BasicBlockID, LocalID, ValueID};
@@ -20,6 +22,9 @@ pub enum CodegenError {
     /// Function not found.
     #[error("Function not found: {0}")]
     FunctionNotFound(String),
+    /// I/O error.
+    #[error("IO error: {0}")]
+    IOError(#[from] io::Error),
     /// Inkwell error.
     #[error("LLVM error: {0}")]
     InkwellError(String),
@@ -32,9 +37,9 @@ pub enum CodegenError {
     /// Invalid module.
     #[error("Invalid module: {0}")]
     InvalidModule(String),
-    /// I/O error.
-    #[error("IO error: {0}")]
-    IoError(#[from] std::io::Error),
+    /// LLVM initialization failed.
+    #[error("LLVM initialization failed: {0}")]
+    LLVMInitError(String),
     /// Link error with details.
     #[error("Link error: {0}")]
     LinkError(String),
@@ -44,9 +49,6 @@ pub enum CodegenError {
     /// Linking error with details.
     #[error("Linking error: {0}")]
     LinkingError(String),
-    /// LLVM initialization failed.
-    #[error("LLVM initialization failed: {0}")]
-    LLVMInitError(String),
     /// Local variable not found.
     #[error("Local not found: {0:?}")]
     LocalNotFound(LocalID),
@@ -94,5 +96,7 @@ pub enum CodegenError {
 }
 
 impl From<LLVMString> for CodegenError {
-    fn from(err: LLVMString) -> Self { Self::InkwellError(err.to_string()) }
+    fn from(err: LLVMString) -> Self {
+        Self::InkwellError(err.to_string())
+    }
 }

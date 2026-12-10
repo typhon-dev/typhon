@@ -6,7 +6,11 @@ use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
 
 impl Parser<'_> {
-    /// Handle indentation tokens (indent/dedent) to track Python's block structure
+    /// Handle indentation tokens (indent/dedent) to track Python's block structure.
+    ///
+    /// ## Errors
+    ///
+    /// Currently returns `Ok(())`; the result type is retained for parser helper consistency.
     pub fn handle_indentation(&mut self) -> ParseResult<()> {
         match self.current_token().kind {
             TokenKind::Indent => {
@@ -96,7 +100,8 @@ impl Parser<'_> {
                 TokenKind::Dot | TokenKind::Identifier | TokenKind::Comma => {
                     offset += 1;
                 }
-                // Inside brackets, allow any tokens (for subscript expressions like dict['key'] or arr[0])
+                // Inside brackets, allow any tokens (for subscript expressions like dict['key'] or
+                // arr[0])
                 _ if bracket_depth > 0 => {
                     offset += 1;
                 }

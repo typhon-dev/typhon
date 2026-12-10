@@ -1,232 +1,218 @@
 //! Tests for type checking and inference functionality.
 
+#[cfg(test)]
+use {bitflags as _, rustc_hash as _, thiserror as _, typhon_ast as _, typhon_source as _};
+
+mod fixtures;
+
+use std::collections;
+
+use rstest::rstest;
 use typhon_analyzer::types::Type;
 
-#[test]
-fn test_type_is_numeric() {
-    // Numeric types
-    assert!(Type::Int.is_numeric());
-    assert!(Type::Float.is_numeric());
-
-    // Non-numeric types
-    assert!(!Type::Str.is_numeric());
-    assert!(!Type::Bool.is_numeric());
-    assert!(!Type::None.is_numeric());
-    assert!(!Type::Any.is_numeric());
+#[rstest]
+#[case::float_is_numeric(Type::Float)]
+#[case::int_is_numeric(Type::Int)]
+fn validates_numeric_type(#[case] input: Type) {
+    assert!(input.is_numeric());
 }
 
-#[test]
-fn test_type_is_compatible_with_same_types() {
-    // Same types are compatible
-    assert!(Type::Int.is_compatible_with(&Type::Int));
-    assert!(Type::Float.is_compatible_with(&Type::Float));
-    assert!(Type::Str.is_compatible_with(&Type::Str));
-    assert!(Type::Bool.is_compatible_with(&Type::Bool));
-    assert!(Type::None.is_compatible_with(&Type::None));
+#[rstest]
+#[case::any_is_not_numeric(Type::Any)]
+#[case::bool_is_not_numeric(Type::Bool)]
+#[case::none_is_not_numeric(Type::None)]
+#[case::str_is_not_numeric(Type::Str)]
+fn rejects_non_numeric_type(#[case] input: Type) {
+    assert!(!input.is_numeric());
 }
 
-#[test]
-fn test_type_is_compatible_with_any() {
-    // Any type is compatible with everything
-    assert!(Type::Int.is_compatible_with(&Type::Any));
-    assert!(Type::Float.is_compatible_with(&Type::Any));
-    assert!(Type::Str.is_compatible_with(&Type::Any));
-    assert!(Type::Bool.is_compatible_with(&Type::Any));
-
-    // Everything is compatible with Any
-    assert!(Type::Any.is_compatible_with(&Type::Int));
-    assert!(Type::Any.is_compatible_with(&Type::Float));
-    assert!(Type::Any.is_compatible_with(&Type::Str));
-    assert!(Type::Any.is_compatible_with(&Type::Bool));
+#[rstest]
+#[case::any_accepts_bool(Type::Any, Type::Bool)]
+#[case::bool_accepts_any(Type::Bool, Type::Any)]
+#[case::bool_accepts_bool(Type::Bool, Type::Bool)]
+#[case::float_accepts_any(Type::Float, Type::Any)]
+#[case::float_accepts_float(Type::Float, Type::Float)]
+#[case::int_accepts_any(Type::Int, Type::Any)]
+#[case::int_accepts_int(Type::Int, Type::Int)]
+#[case::none_accepts_none(Type::None, Type::None)]
+#[case::str_accepts_any(Type::Str, Type::Any)]
+#[case::str_accepts_str(Type::Str, Type::Str)]
+fn accepts_compatible_type(#[case] left: Type, #[case] right: Type) {
+    assert!(left.is_compatible_with(&right));
 }
 
-#[test]
-fn test_type_is_compatible_with_incompatible() {
-    // Different concrete types are incompatible
-    assert!(!Type::Int.is_compatible_with(&Type::Float));
-    assert!(!Type::Int.is_compatible_with(&Type::Str));
-    assert!(!Type::Float.is_compatible_with(&Type::Int));
-    assert!(!Type::Str.is_compatible_with(&Type::Int));
-    assert!(!Type::Bool.is_compatible_with(&Type::Int));
+#[rstest]
+#[case::bool_rejects_int(Type::Bool, Type::Int)]
+#[case::float_rejects_int(Type::Float, Type::Int)]
+#[case::int_rejects_float(Type::Int, Type::Float)]
+#[case::int_rejects_str(Type::Int, Type::Str)]
+#[case::str_rejects_int(Type::Str, Type::Int)]
+fn rejects_incompatible_type(#[case] left: Type, #[case] right: Type) {
+    assert!(!left.is_compatible_with(&right));
 }
 
-#[test]
-fn test_type_is_subtype_of_same() {
-    // Types are subtypes of themselves
-    assert!(Type::Int.is_subtype_of(&Type::Int));
-    assert!(Type::Float.is_subtype_of(&Type::Float));
-    assert!(Type::Str.is_subtype_of(&Type::Str));
+#[rstest]
+#[case::bool_is_subtype_of_any(Type::Bool, Type::Any)]
+#[case::float_is_subtype_of_any(Type::Float, Type::Any)]
+#[case::float_is_subtype_of_float(Type::Float, Type::Float)]
+#[case::int_is_subtype_of_any(Type::Int, Type::Any)]
+#[case::int_is_subtype_of_int(Type::Int, Type::Int)]
+#[case::none_is_subtype_of_any(Type::None, Type::Any)]
+#[case::str_is_subtype_of_any(Type::Str, Type::Any)]
+#[case::str_is_subtype_of_str(Type::Str, Type::Str)]
+fn accepts_subtype_relationship(#[case] left: Type, #[case] right: Type) {
+    assert!(left.is_subtype_of(&right));
 }
 
-#[test]
-fn test_type_is_subtype_of_any() {
-    // Everything is a subtype of Any
-    assert!(Type::Int.is_subtype_of(&Type::Any));
-    assert!(Type::Float.is_subtype_of(&Type::Any));
-    assert!(Type::Str.is_subtype_of(&Type::Any));
-    assert!(Type::Bool.is_subtype_of(&Type::Any));
-    assert!(Type::None.is_subtype_of(&Type::Any));
+#[rstest]
+#[case::float_is_not_subtype_of_int(Type::Float, Type::Int)]
+#[case::int_is_not_subtype_of_float(Type::Int, Type::Float)]
+#[case::str_is_not_subtype_of_int(Type::Str, Type::Int)]
+fn rejects_non_subtype_relationship(#[case] left: Type, #[case] right: Type) {
+    assert!(!left.is_subtype_of(&right));
 }
 
-#[test]
-fn test_type_is_subtype_of_different() {
-    // Different concrete types are not subtypes
-    assert!(!Type::Int.is_subtype_of(&Type::Float));
-    assert!(!Type::Float.is_subtype_of(&Type::Int));
-    assert!(!Type::Str.is_subtype_of(&Type::Int));
+#[rstest]
+#[case::any_unifies_with_bool(Type::Any, Type::Bool, Type::Bool)]
+#[case::bool_unifies_with_bool(Type::Bool, Type::Bool, Type::Bool)]
+#[case::float_unifies_with_float(Type::Float, Type::Float, Type::Float)]
+#[case::int_unifies_with_any(Type::Int, Type::Any, Type::Int)]
+#[case::int_unifies_with_int(Type::Int, Type::Int, Type::Int)]
+#[case::str_unifies_with_any(Type::Str, Type::Any, Type::Str)]
+#[case::str_unifies_with_str(Type::Str, Type::Str, Type::Str)]
+fn resolves_unified_type(#[case] left: Type, #[case] right: Type, #[case] expected: Type) {
+    assert_eq!(left.unify(&right), Some(expected));
 }
 
-#[test]
-fn test_type_unify_same_types() {
-    // Unifying same types returns that type
-    assert_eq!(Type::Int.unify(&Type::Int), Some(Type::Int));
-    assert_eq!(Type::Float.unify(&Type::Float), Some(Type::Float));
-    assert_eq!(Type::Str.unify(&Type::Str), Some(Type::Str));
-    assert_eq!(Type::Bool.unify(&Type::Bool), Some(Type::Bool));
+#[rstest]
+#[case::int_unifies_with_float(Type::Int, Type::Float)]
+#[case::int_unifies_with_str(Type::Int, Type::Str)]
+fn accepts_incompatible_type_unification(#[case] left: Type, #[case] right: Type) {
+    assert!(left.unify(&right).is_some());
 }
 
-#[test]
-fn test_type_unify_with_any() {
-    // Unifying with Any returns the more specific type
-    assert_eq!(Type::Int.unify(&Type::Any), Some(Type::Int));
-    assert_eq!(Type::Any.unify(&Type::Float), Some(Type::Float));
-    assert_eq!(Type::Str.unify(&Type::Any), Some(Type::Str));
-    assert_eq!(Type::Any.unify(&Type::Bool), Some(Type::Bool));
+#[rstest]
+#[case::list_int_unifies_with_list_any(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Any))
+)]
+#[case::list_int_unifies_with_list_int(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Int))
+)]
+fn accepts_list_type_unification(#[case] left: Type, #[case] right: Type) {
+    assert!(left.unify(&right).is_some());
 }
 
-#[test]
-fn test_type_unify_incompatible() {
-    // Unifying incompatible concrete types creates a union
-    // (based on actual implementation behavior)
-    assert!(Type::Int.unify(&Type::Float).is_some());
-    assert!(Type::Int.unify(&Type::Str).is_some());
-    assert!(Type::Float.unify(&Type::Bool).is_some());
+#[rstest]
+#[case::int_ignores_substitution(Type::Int, Type::Int)]
+#[case::str_ignores_substitution(Type::Str, Type::Str)]
+fn preserves_simple_type_during_substitution(#[case] input: Type, #[case] expected: Type) {
+    let mut substitutions = collections::HashMap::new();
+    drop(substitutions.insert("T".to_string(), Type::Int));
+
+    assert_eq!(input.substitute(&substitutions), expected);
 }
 
-#[test]
-fn test_type_unify_list_types() {
-    // Unifying list types with same element type
-    let list_int = Type::List(Box::new(Type::Int));
-    let list_int2 = Type::List(Box::new(Type::Int));
-    // Based on actual implementation, unify creates a union of the two list types
-    let result = list_int.unify(&list_int2);
-    assert!(result.is_some());
+#[rstest]
+#[case::list_type_substitution_preserves_list_shape(Type::List(Box::new(Type::Any)))]
+fn preserves_list_shape_during_substitution(#[case] input: Type) {
+    let mut substitutions = collections::HashMap::new();
+    drop(substitutions.insert("T".to_string(), Type::Int));
 
-    // Unifying list with Any element
-    let list_any = Type::List(Box::new(Type::Any));
-    let result = list_int.unify(&list_any);
-    assert!(result.is_some());
-}
+    let result = input.substitute(&substitutions);
 
-#[test]
-fn test_type_substitute_simple() {
-    use std::collections::HashMap;
-
-    // No substitution for concrete types
-    let mut subst = HashMap::new();
-    drop(subst.insert("T".to_string(), Type::Int));
-
-    assert_eq!(Type::Int.substitute(&subst), Type::Int);
-    assert_eq!(Type::Str.substitute(&subst), Type::Str);
-}
-
-#[test]
-fn test_type_substitute_list() {
-    use std::collections::HashMap;
-
-    // Substitute element type in List
-    let mut subst = HashMap::new();
-    drop(subst.insert("T".to_string(), Type::Int));
-
-    let list_any = Type::List(Box::new(Type::Any));
-    // Substitution recurses into the list element type
-    let result = list_any.substitute(&subst);
     assert!(matches!(result, Type::List(_)));
 }
 
-#[test]
-fn test_type_get_attribute_stub() {
-    // TODO: get_attribute returns None for now (stub implementation)
-    assert_eq!(Type::Int.get_attribute("value"), None);
-    assert_eq!(Type::Str.get_attribute("length"), None);
+#[rstest]
+#[case::int_value_attribute_is_not_defined(Type::Int, "value")]
+#[case::str_length_attribute_is_not_defined(Type::Str, "length")]
+fn rejects_unknown_attribute(#[case] receiver: Type, #[case] attribute_name: &'static str) {
+    assert_eq!(receiver.get_attribute(attribute_name), None);
 }
 
-#[test]
-fn test_type_get_method_stub() {
-    // TODO: get_method is a stub that returns None for now
-    assert_eq!(Type::Int.get_method("to_string"), None);
-    assert_eq!(Type::Str.get_method("upper"), None);
+#[rstest]
+#[case::str_upper_method_returns_string(
+    Type::Str,
+    "upper",
+    Type::Function {
+        params: vec![],
+        return_type: Box::new(Type::Str),
+    }
+)]
+fn resolves_known_method_type(
+    #[case] receiver: Type,
+    #[case] method_name: &'static str,
+    #[case] expected: Type,
+) {
+    assert_eq!(receiver.get_method(method_name), Some(expected));
 }
 
-#[test]
-fn test_list_type_compatibility() {
-    let list_int = Type::List(Box::new(Type::Int));
-    let list_int2 = Type::List(Box::new(Type::Int));
-    let list_str = Type::List(Box::new(Type::Str));
-
-    // Same list types are compatible
-    assert!(list_int.is_compatible_with(&list_int2));
-
-    // Different element types are incompatible
-    assert!(!list_int.is_compatible_with(&list_str));
-
-    // List is compatible with Any
-    assert!(list_int.is_compatible_with(&Type::Any));
+#[rstest]
+#[case::int_to_string_method_is_not_defined(Type::Int, "to_string")]
+fn rejects_unknown_method(#[case] receiver: Type, #[case] method_name: &'static str) {
+    assert_eq!(receiver.get_method(method_name), None);
 }
 
-#[test]
-fn test_function_type_compatibility() {
-    let func1 =
-        Type::Function { params: vec![Type::Int, Type::Str], return_type: Box::new(Type::Bool) };
-
-    let func2 =
-        Type::Function { params: vec![Type::Int, Type::Str], return_type: Box::new(Type::Bool) };
-
-    let func3 = Type::Function { params: vec![Type::Int], return_type: Box::new(Type::Bool) };
-
-    // Same function signatures are compatible
-    assert!(func1.is_compatible_with(&func2));
-
-    // Different signatures are incompatible
-    assert!(!func1.is_compatible_with(&func3));
+#[rstest]
+#[case::dict_same_key_and_value_types_are_compatible(
+    Type::Dict(Box::new(Type::Str), Box::new(Type::Int)),
+    Type::Dict(Box::new(Type::Str), Box::new(Type::Int))
+)]
+#[case::function_same_signature_is_compatible(
+    Type::Function {
+        params: vec![Type::Int, Type::Str],
+        return_type: Box::new(Type::Bool),
+    },
+    Type::Function {
+        params: vec![Type::Int, Type::Str],
+        return_type: Box::new(Type::Bool),
+    }
+)]
+#[case::list_is_compatible_with_any(Type::List(Box::new(Type::Int)), Type::Any)]
+#[case::list_same_element_types_are_compatible(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Int))
+)]
+#[case::tuple_same_element_types_are_compatible(
+    Type::Tuple(vec![Type::Int, Type::Str]),
+    Type::Tuple(vec![Type::Int, Type::Str])
+)]
+fn accepts_compatible_composite_type(#[case] left: Type, #[case] right: Type) {
+    assert!(left.is_compatible_with(&right));
 }
 
-#[test]
-fn test_tuple_type_compatibility() {
-    let tuple1 = Type::Tuple(vec![Type::Int, Type::Str]);
-    let tuple2 = Type::Tuple(vec![Type::Int, Type::Str]);
-    let tuple3 = Type::Tuple(vec![Type::Int, Type::Bool]);
-
-    // Same tuple types are compatible
-    assert!(tuple1.is_compatible_with(&tuple2));
-
-    // Different tuple types are incompatible
-    assert!(!tuple1.is_compatible_with(&tuple3));
+#[rstest]
+#[case::dict_different_value_types_are_incompatible(
+    Type::Dict(Box::new(Type::Str), Box::new(Type::Int)),
+    Type::Dict(Box::new(Type::Str), Box::new(Type::Bool))
+)]
+#[case::function_different_signature_is_incompatible(
+    Type::Function {
+        params: vec![Type::Int, Type::Str],
+        return_type: Box::new(Type::Bool),
+    },
+    Type::Function {
+        params: vec![Type::Int],
+        return_type: Box::new(Type::Bool),
+    }
+)]
+#[case::list_different_element_types_are_incompatible(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Str))
+)]
+#[case::tuple_different_element_types_are_incompatible(
+    Type::Tuple(vec![Type::Int, Type::Str]),
+    Type::Tuple(vec![Type::Int, Type::Bool])
+)]
+fn rejects_incompatible_composite_type(#[case] left: Type, #[case] right: Type) {
+    assert!(!left.is_compatible_with(&right));
 }
 
-#[test]
-fn test_dict_type_compatibility() {
-    let dict1 = Type::Dict(Box::new(Type::Str), Box::new(Type::Int));
-
-    let dict2 = Type::Dict(Box::new(Type::Str), Box::new(Type::Int));
-
-    let dict3 = Type::Dict(Box::new(Type::Str), Box::new(Type::Bool));
-
-    // Same dict types are compatible
-    assert!(dict1.is_compatible_with(&dict2));
-
-    // Different value types are incompatible
-    assert!(!dict1.is_compatible_with(&dict3));
-}
-
-#[test]
-fn test_union_type_is_numeric() {
-    // TODO: Union types are not considered numeric in the current implementation
-    // because is_numeric() only checks for Int and Float directly
-    let union = Type::Union(vec![Type::Int, Type::Float]);
-    assert!(!union.is_numeric()); // Union itself is not numeric
-
-    // Union with non-numeric is also not numeric
-    let union = Type::Union(vec![Type::Int, Type::Str]);
-    assert!(!union.is_numeric());
+#[rstest]
+#[case::numeric_union_is_not_numeric(Type::Union(vec![Type::Int, Type::Float]))]
+#[case::partially_numeric_union_is_not_numeric(Type::Union(vec![Type::Int, Type::Str]))]
+fn rejects_union_as_numeric(#[case] input: Type) {
+    assert!(!input.is_numeric());
 }

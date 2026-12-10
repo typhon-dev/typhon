@@ -2,95 +2,44 @@
 
 MIR optimization passes for the Typhon compiler.
 
-This crate transforms raw MIR from `typhon-mir-builder` into optimized SSA-form MIR for code generation, achieving significant performance improvements through dataflow analysis and optimization passes.
+This crate provides transformations over MIR, supporting analyses and validation helpers, and a
+configurable pass manager. It operates on MIR supplied by callers rather than parsing source text.
 
-## Optimization Pipeline
+## Current Behavior
 
-```mermaid
-graph LR
-    A[Raw MIR] --> B[SSA Construction]
-    B --> C[Constant Folding]
-    C --> D[Dead Code Elimination]
-    D --> E[Function Inlining]
-    E --> F[Escape Analysis]
-    F --> G[RefCount Optimization]
-    G --> H[Optimized MIR]
+The pass manager runs enabled constant folding and dead-code elimination until no further changes
+are reported or the configured iteration limit is reached. Reference-count optimization uses
+liveness results and escape-analysis state. At module scope, enabled function inlining is followed
+by another round of function-local optimization when call sites were inlined.
 
-    style A fill:#fbb
-    style H fill:#bfb
-```
+SSA construction routines are available separately; the pass manager does not currently invoke them.
+The presence of a transformation or validation helper does not establish its correctness for every
+MIR input, nor does it establish a measured performance improvement.
 
-## Architecture
+## Configuration and Usage
 
-The crate is organized into the following modules:
-
-- **`error`**: Error types
-  - `OptimizerError`: Comprehensive error enum for optimization failures
-  - `OptimizerResult`: Result type for optimization operations
-
-- **`config`**: Optimization configuration
-  - `OptimizerConfig`: Configuration for optimization levels and pass selection
-  - Preset configurations for different optimization levels (0-3)
-
-- **`pass_manager`**: Pass orchestration
-  - `PassManager`: Orchestrates execution of optimization passes
-  - `OptimizerStats`: Statistics collection for optimization metrics
-
-- **`passes/ssa`**: SSA construction
-  - `dominance`: Dominance tree and dominance frontiers computation
-  - `phi_insertion`: Phi node insertion at merge points
-  - `renaming`: Variable renaming to enforce SSA property
-
-- **`passes`**: Optimization passes (future)
-  - `constant_fold`: Constant folding and propagation
-  - `dead_code`: Dead code elimination
-  - `inline`: Function inlining
-  - `escape`: Escape analysis for stack allocation
-  - `refcount`: Reference count optimization
-
-- **`analysis`**: Dataflow analysis infrastructure
-  - `cfg`: Control flow graph utilities
-  - `dominance`: Dominance analysis
-  - `liveness`: Liveness analysis
-  - `dataflow`: Generic dataflow framework
-  - `use_def`: Use-def chain construction
-
-- **`validation`**: Correctness checking
-  - `ssa_validator`: SSA form validation
-  - `cfg_validator`: Control flow graph validation
-
-## Optimization Strategy
-
-- **SSA Construction**: Transform raw MIR to Static Single Assignment form
-  - Compute dominance frontiers using Lengauer-Tarjan algorithm
-  - Insert phi nodes at control flow merge points
-  - Rename variables to enforce single-assignment property
-
-- **Iterative Optimization**: Run passes until fixed point
-  - Constant folding enables dead code elimination
-  - Dead code elimination enables more constant folding
-
-- **Analysis-Driven**: Use precise dataflow analysis
-  - Dominance analysis for SSA construction
-  - Liveness analysis for dead code elimination
-  - Escape analysis for memory optimization
-
-## Usage
+`OptimizerConfig` controls enabled passes, iteration limits, and inlining thresholds. It provides
+presets for levels 0 through 3; level 2 is the default. `optimize_module` uses that default, while
+`optimize_module_with_config` accepts an explicit configuration:
 
 ```rust
-use typhon_mir_optimizer::{optimize_module, OptimizerConfig};
+use typhon_mir::module::MIRModule;
+use typhon_mir_optimizer::config::OptimizerConfig;
+use typhon_mir_optimizer::error::OptimizerResult;
 
-// Optimize with default configuration (level 2)
-optimize_module(&mut module)?;
+fn optimize(module: &mut MIRModule) -> OptimizerResult<()> {
+    let config = OptimizerConfig::level3();
 
-// Optimize with custom configuration
-let config = OptimizerConfig::level3();
-optimize_module_with_config(&mut module, &config)?;
+    typhon_mir_optimizer::optimize_module_with_config(module, &config)
+}
 ```
 
-## Optimization Levels
+`optimize_function` accepts a single function and configuration. `PassManager` also exposes
+statistics for its optimization work. The [configuration](src/config.rs) and
+[pass manager](src/pass_manager.rs) define the available options and execution behavior.
 
-- **Level 0**: No optimization
-- **Level 1**: Basic (constant folding, DCE)
-- **Level 2**: Standard (all optimizations, default)
-- **Level 3**: Aggressive (higher iteration count, more inlining)
+## Testing
+
+Run `cargo test --package typhon-mir-optimizer` from the workspace root. The
+[compiler testing strategy](../../docs/architecture/compiler-testing.md) describes stage-local
+inputs, correctness coverage, and the separation of benchmarks from deterministic tests.

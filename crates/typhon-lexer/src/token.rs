@@ -2,8 +2,7 @@
 //!
 //! This module defines the token types and structures used by the lexer.
 
-use std::fmt::{self, Display, Formatter};
-use std::ops::Range;
+use std::{fmt, ops};
 
 use logos::Logos;
 
@@ -11,10 +10,10 @@ use logos::Logos;
 /// Used for implicit line continuation
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BracketType {
-    /// Opening bracket: `(`, `[`, or `{`
-    Open,
     /// Closing bracket: `)`, `]`, or `}`
     Close,
+    /// Opening bracket: `(`, `[`, or `{`
+    Open,
 }
 
 /// Represents the type of token in the Typhon language.
@@ -26,6 +25,10 @@ pub enum BracketType {
 /// - Operators and delimiters
 /// - Special tokens for Python-style indentation
 #[derive(Logos, Debug, Eq, PartialEq, Clone, Copy, Hash)]
+#[expect(
+    clippy::arbitrary_source_item_ordering,
+    reason = "token variants are grouped by lexical category to keep lexer definitions readable and aligned with display handling"
+)]
 #[logos(skip r"[ \t\f]+")] // Skip regular whitespace but not newlines
 pub enum TokenKind {
     // Keywords
@@ -314,143 +317,142 @@ pub enum TokenKind {
     Error,
 }
 
-impl Display for TokenKind {
-    #[allow(clippy::too_many_lines)]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+impl fmt::Display for TokenKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             // Keywords
-            Self::And => write!(f, "and"),
-            Self::As => write!(f, "as"),
-            Self::Assert => write!(f, "assert"),
-            Self::Async => write!(f, "async"),
-            Self::Await => write!(f, "await"),
-            Self::Break => write!(f, "break"),
-            Self::Class => write!(f, "class"),
-            Self::Continue => write!(f, "continue"),
-            Self::Def => write!(f, "def"),
-            Self::Del => write!(f, "del"),
-            Self::Elif => write!(f, "elif"),
-            Self::Else => write!(f, "else"),
-            Self::Except => write!(f, "except"),
-            Self::Finally => write!(f, "finally"),
-            Self::For => write!(f, "for"),
-            Self::From => write!(f, "from"),
-            Self::Global => write!(f, "global"),
-            Self::If => write!(f, "if"),
-            Self::Import => write!(f, "import"),
-            Self::In => write!(f, "in"),
-            Self::Is => write!(f, "is"),
-            Self::Lambda => write!(f, "lambda"),
-            Self::Nonlocal => write!(f, "nonlocal"),
-            Self::Not => write!(f, "not"),
-            Self::Or => write!(f, "or"),
-            Self::Pass => write!(f, "pass"),
-            Self::Raise => write!(f, "raise"),
-            Self::Return => write!(f, "return"),
-            Self::Try => write!(f, "try"),
-            Self::While => write!(f, "while"),
-            Self::With => write!(f, "with"),
-            Self::Yield => write!(f, "yield"),
+            Self::And => write!(formatter, "and"),
+            Self::As => write!(formatter, "as"),
+            Self::Assert => write!(formatter, "assert"),
+            Self::Async => write!(formatter, "async"),
+            Self::Await => write!(formatter, "await"),
+            Self::Break => write!(formatter, "break"),
+            Self::Class => write!(formatter, "class"),
+            Self::Continue => write!(formatter, "continue"),
+            Self::Def => write!(formatter, "def"),
+            Self::Del => write!(formatter, "del"),
+            Self::Elif => write!(formatter, "elif"),
+            Self::Else => write!(formatter, "else"),
+            Self::Except => write!(formatter, "except"),
+            Self::Finally => write!(formatter, "finally"),
+            Self::For => write!(formatter, "for"),
+            Self::From => write!(formatter, "from"),
+            Self::Global => write!(formatter, "global"),
+            Self::If => write!(formatter, "if"),
+            Self::Import => write!(formatter, "import"),
+            Self::In => write!(formatter, "in"),
+            Self::Is => write!(formatter, "is"),
+            Self::Lambda => write!(formatter, "lambda"),
+            Self::Nonlocal => write!(formatter, "nonlocal"),
+            Self::Not => write!(formatter, "not"),
+            Self::Or => write!(formatter, "or"),
+            Self::Pass => write!(formatter, "pass"),
+            Self::Raise => write!(formatter, "raise"),
+            Self::Return => write!(formatter, "return"),
+            Self::Try => write!(formatter, "try"),
+            Self::While => write!(formatter, "while"),
+            Self::With => write!(formatter, "with"),
+            Self::Yield => write!(formatter, "yield"),
 
             // Keyword literals
-            Self::True => write!(f, "True"),
-            Self::False => write!(f, "False"),
-            Self::None => write!(f, "None"),
+            Self::True => write!(formatter, "True"),
+            Self::False => write!(formatter, "False"),
+            Self::None => write!(formatter, "None"),
 
             // Type system tokens
-            Self::Arrow => write!(f, "->"),
-            Self::Ellipsis => write!(f, "..."),
-            Self::ColonEqual => write!(f, ":="),
-            Self::Exclamation => write!(f, "!"),
+            Self::Arrow => write!(formatter, "->"),
+            Self::Ellipsis => write!(formatter, "..."),
+            Self::ColonEqual => write!(formatter, ":="),
+            Self::Exclamation => write!(formatter, "!"),
 
             // Literals
-            Self::IntLiteral => write!(f, "<int>"),
-            Self::HexLiteral => write!(f, "<hex>"),
-            Self::BinLiteral => write!(f, "<bin>"),
-            Self::OctLiteral => write!(f, "<oct>"),
-            Self::FloatLiteral => write!(f, "<float>"),
-            Self::ImaginaryLiteral => write!(f, "<imaginary>"),
-            Self::StringLiteral => write!(f, "<string>"),
-            Self::FmtStringLiteral => write!(f, "<format string>"),
-            Self::TmplStringLiteral => write!(f, "<template string>"),
-            Self::RawStringLiteral => write!(f, "<raw string>"),
-            Self::BytesLiteral => write!(f, "<bytes>"),
-            Self::MultilineStringLiteral => write!(f, "<multiline string>"),
-            Self::MultilineFmtStringLiteral => write!(f, "<multiline format string>"),
-            Self::MultilineTmplStringLiteral => write!(f, "<multiline template string>"),
-            Self::MultilineBytesLiteral => write!(f, "<multiline bytes>"),
+            Self::IntLiteral => write!(formatter, "<int>"),
+            Self::HexLiteral => write!(formatter, "<hex>"),
+            Self::BinLiteral => write!(formatter, "<bin>"),
+            Self::OctLiteral => write!(formatter, "<oct>"),
+            Self::FloatLiteral => write!(formatter, "<float>"),
+            Self::ImaginaryLiteral => write!(formatter, "<imaginary>"),
+            Self::StringLiteral => write!(formatter, "<string>"),
+            Self::FmtStringLiteral => write!(formatter, "<format string>"),
+            Self::TmplStringLiteral => write!(formatter, "<template string>"),
+            Self::RawStringLiteral => write!(formatter, "<raw string>"),
+            Self::BytesLiteral => write!(formatter, "<bytes>"),
+            Self::MultilineStringLiteral => write!(formatter, "<multiline string>"),
+            Self::MultilineFmtStringLiteral => write!(formatter, "<multiline format string>"),
+            Self::MultilineTmplStringLiteral => write!(formatter, "<multiline template string>"),
+            Self::MultilineBytesLiteral => write!(formatter, "<multiline bytes>"),
 
             // Identifiers
-            Self::Identifier => write!(f, "<identifier>"),
+            Self::Identifier => write!(formatter, "<identifier>"),
 
             // Operators
-            Self::Plus => write!(f, "+"),
-            Self::Minus => write!(f, "-"),
-            Self::Star => write!(f, "*"),
-            Self::Slash => write!(f, "/"),
-            Self::DoubleSlash => write!(f, "//"),
-            Self::Percent => write!(f, "%"),
-            Self::DoubleStar => write!(f, "**"),
-            Self::LeftShift => write!(f, "<<"),
-            Self::RightShift => write!(f, ">>"),
-            Self::Ampersand => write!(f, "&"),
-            Self::Pipe => write!(f, "|"),
-            Self::Caret => write!(f, "^"),
-            Self::Tilde => write!(f, "~"),
-            Self::At => write!(f, "@"),
+            Self::Plus => write!(formatter, "+"),
+            Self::Minus => write!(formatter, "-"),
+            Self::Star => write!(formatter, "*"),
+            Self::Slash => write!(formatter, "/"),
+            Self::DoubleSlash => write!(formatter, "//"),
+            Self::Percent => write!(formatter, "%"),
+            Self::DoubleStar => write!(formatter, "**"),
+            Self::LeftShift => write!(formatter, "<<"),
+            Self::RightShift => write!(formatter, ">>"),
+            Self::Ampersand => write!(formatter, "&"),
+            Self::Pipe => write!(formatter, "|"),
+            Self::Caret => write!(formatter, "^"),
+            Self::Tilde => write!(formatter, "~"),
+            Self::At => write!(formatter, "@"),
 
             // Comparisons
-            Self::LessThan => write!(f, "<"),
-            Self::GreaterThan => write!(f, ">"),
-            Self::LessEqual => write!(f, "<="),
-            Self::GreaterEqual => write!(f, ">="),
-            Self::Equal => write!(f, "=="),
-            Self::NotEqual => write!(f, "!="),
+            Self::LessThan => write!(formatter, "<"),
+            Self::GreaterThan => write!(formatter, ">"),
+            Self::LessEqual => write!(formatter, "<="),
+            Self::GreaterEqual => write!(formatter, ">="),
+            Self::Equal => write!(formatter, "=="),
+            Self::NotEqual => write!(formatter, "!="),
 
             // Assignments
-            Self::Assign => write!(f, "="),
-            Self::PlusEqual => write!(f, "+="),
-            Self::MinusEqual => write!(f, "-="),
-            Self::StarEqual => write!(f, "*="),
-            Self::SlashEqual => write!(f, "/="),
-            Self::DoubleSlashEqual => write!(f, "//="),
-            Self::PercentEqual => write!(f, "%="),
-            Self::DoubleStarEqual => write!(f, "**="),
-            Self::LeftShiftEqual => write!(f, "<<="),
-            Self::RightShiftEqual => write!(f, ">>="),
-            Self::AmpersandEqual => write!(f, "&="),
-            Self::PipeEqual => write!(f, "|="),
-            Self::CaretEqual => write!(f, "^="),
-            Self::AtEqual => write!(f, "@="),
+            Self::Assign => write!(formatter, "="),
+            Self::PlusEqual => write!(formatter, "+="),
+            Self::MinusEqual => write!(formatter, "-="),
+            Self::StarEqual => write!(formatter, "*="),
+            Self::SlashEqual => write!(formatter, "/="),
+            Self::DoubleSlashEqual => write!(formatter, "//="),
+            Self::PercentEqual => write!(formatter, "%="),
+            Self::DoubleStarEqual => write!(formatter, "**="),
+            Self::LeftShiftEqual => write!(formatter, "<<="),
+            Self::RightShiftEqual => write!(formatter, ">>="),
+            Self::AmpersandEqual => write!(formatter, "&="),
+            Self::PipeEqual => write!(formatter, "|="),
+            Self::CaretEqual => write!(formatter, "^="),
+            Self::AtEqual => write!(formatter, "@="),
 
             // Delimiters
-            Self::LeftParen => write!(f, "("),
-            Self::RightParen => write!(f, ")"),
-            Self::LeftBracket => write!(f, "["),
-            Self::RightBracket => write!(f, "]"),
-            Self::LeftBrace => write!(f, "{{"),
-            Self::RightBrace => write!(f, "}}"),
-            Self::Comma => write!(f, ","),
-            Self::Colon => write!(f, ":"),
-            Self::Dot => write!(f, "."),
-            Self::Semicolon => write!(f, ";"),
+            Self::LeftParen => write!(formatter, "("),
+            Self::RightParen => write!(formatter, ")"),
+            Self::LeftBracket => write!(formatter, "["),
+            Self::RightBracket => write!(formatter, "]"),
+            Self::LeftBrace => write!(formatter, "{{"),
+            Self::RightBrace => write!(formatter, "}}"),
+            Self::Comma => write!(formatter, ","),
+            Self::Colon => write!(formatter, ":"),
+            Self::Dot => write!(formatter, "."),
+            Self::Semicolon => write!(formatter, ";"),
 
             // Whitespace and comments
-            Self::Newline => write!(f, "<newline>"),
-            Self::Comment => write!(f, "<comment>"),
+            Self::Newline => write!(formatter, "<newline>"),
+            Self::Comment => write!(formatter, "<comment>"),
 
             // Synthetic tokens
-            Self::Indent => write!(f, "<indent>"),
-            Self::Dedent => write!(f, "<dedent>"),
-            Self::EndOfFile => write!(f, "<end of file>"),
-            Self::Match => write!(f, "match"),
-            Self::Case => write!(f, "case"),
-            Self::Type => write!(f, "type"),
-            Self::Underscore => write!(f, "_"),
-            Self::SoftKeyword => write!(f, "<soft keyword>"),
+            Self::Indent => write!(formatter, "<indent>"),
+            Self::Dedent => write!(formatter, "<dedent>"),
+            Self::EndOfFile => write!(formatter, "<end of file>"),
+            Self::Match => write!(formatter, "match"),
+            Self::Case => write!(formatter, "case"),
+            Self::Type => write!(formatter, "type"),
+            Self::Underscore => write!(formatter, "_"),
+            Self::SoftKeyword => write!(formatter, "<soft keyword>"),
 
             // Error
-            Self::Error => write!(f, "<error>"),
+            Self::Error => write!(formatter, "<error>"),
         }
     }
 }
@@ -463,33 +465,39 @@ pub struct Token<'src> {
     /// The lexeme (the actual text of the token) from the source code.
     pub lexeme: &'src str,
     /// The span of the token in the source code.
-    pub span: Range<usize>,
+    pub span: ops::Range<usize>,
 }
 
 impl<'src> Token<'src> {
     /// Creates a new token.
     #[must_use]
-    pub const fn new(kind: TokenKind, lexeme: &'src str, span: Range<usize>) -> Self {
+    pub const fn new(kind: TokenKind, lexeme: &'src str, span: ops::Range<usize>) -> Self {
         Self { kind, lexeme, span }
     }
 
     /// Creates a token with an empty lexeme.
     #[must_use]
-    pub const fn with_empty_lexeme(kind: TokenKind, span: Range<usize>) -> Self {
+    pub const fn with_empty_lexeme(kind: TokenKind, span: ops::Range<usize>) -> Self {
         Self { kind, span, lexeme: "" }
     }
 
     /// Returns the token kind.
     #[must_use]
-    pub const fn kind(&self) -> &TokenKind { &self.kind }
+    pub const fn kind(&self) -> &TokenKind {
+        &self.kind
+    }
 
     /// Returns the lexeme.
     #[must_use]
-    pub const fn lexeme(&self) -> &'src str { self.lexeme }
+    pub const fn lexeme(&self) -> &'src str {
+        self.lexeme
+    }
 
     /// Returns the span.
     #[must_use]
-    pub const fn span(&self) -> &Range<usize> { &self.span }
+    pub const fn span(&self) -> &ops::Range<usize> {
+        &self.span
+    }
 
     /// Get the lexeme of the string literals token without surrounding quotes
     #[must_use]
@@ -537,11 +545,13 @@ impl<'src> Token<'src> {
 
     /// Checks if the token is of the specified kind.
     #[must_use]
-    pub fn is(&self, kind: TokenKind) -> bool { self.kind == kind }
+    pub fn is(&self, kind: TokenKind) -> bool {
+        self.kind == kind
+    }
 }
 
-impl Display for Token<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{} at {}..{}", self.kind, self.span.start, self.span.end)
+impl fmt::Display for Token<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} at {}..{}", self.kind, self.span.start, self.span.end)
     }
 }

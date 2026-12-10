@@ -15,14 +15,14 @@ use crate::error::SemanticError;
 /// methods for scope management, symbol definition, and name resolution.
 #[derive(Debug)]
 pub struct SymbolTable {
-    /// All scopes indexed by ID.
-    scopes: Vec<Scope>,
-    /// Current scope stack (for traversal).
-    scope_stack: Vec<ScopeID>,
-    /// Map from AST node ID to scope ID.
-    node_to_scope: FxHashMap<NodeID, ScopeID>,
     /// Next scope ID to allocate.
     next_scope_id: u32,
+    /// Map from AST node ID to scope ID.
+    node_to_scope: FxHashMap<NodeID, ScopeID>,
+    /// Current scope stack (for traversal).
+    scope_stack: Vec<ScopeID>,
+    /// All scopes indexed by ID.
+    scopes: Vec<Scope>,
 }
 
 impl SymbolTable {
@@ -30,10 +30,10 @@ impl SymbolTable {
     #[must_use]
     pub fn new() -> Self {
         let mut table = Self {
-            scopes: Vec::new(),
-            scope_stack: Vec::new(),
-            node_to_scope: FxHashMap::default(),
             next_scope_id: 0,
+            node_to_scope: FxHashMap::default(),
+            scope_stack: Vec::new(),
+            scopes: Vec::new(),
         };
 
         // Create the module scope
@@ -73,7 +73,9 @@ impl SymbolTable {
 
     /// Gets the current scope ID.
     #[must_use]
-    pub fn current_scope(&self) -> Option<ScopeID> { self.scope_stack.last().copied() }
+    pub fn current_scope(&self) -> Option<ScopeID> {
+        self.scope_stack.last().copied()
+    }
 
     /// Defines a symbol in the current scope.
     ///
@@ -91,7 +93,9 @@ impl SymbolTable {
     }
 
     /// Enters a scope by pushing it onto the scope stack.
-    pub fn enter_scope(&mut self, scope_id: ScopeID) { self.scope_stack.push(scope_id); }
+    pub fn enter_scope(&mut self, scope_id: ScopeID) {
+        self.scope_stack.push(scope_id);
+    }
 
     /// Exits the current scope by popping it from the scope stack.
     ///
@@ -109,7 +113,9 @@ impl SymbolTable {
 
     /// Returns the root scope.
     #[must_use]
-    pub fn get_root_scope(&self) -> Option<&Scope> { self.scopes.first() }
+    pub fn get_root_scope(&self) -> Option<&Scope> {
+        self.scopes.first()
+    }
 
     /// Gets a reference to a scope by ID.
     #[must_use]
@@ -149,11 +155,15 @@ impl SymbolTable {
 
     /// Returns the module (root) scope ID.
     #[must_use]
-    pub fn module_scope(&self) -> Option<ScopeID> { self.scopes.first().map(|scope| scope.id) }
+    pub fn module_scope(&self) -> Option<ScopeID> {
+        self.scopes.first().map(|scope| scope.id)
+    }
 
     /// Returns the total number of scopes in the table.
     #[must_use]
-    pub const fn scope_count(&self) -> usize { self.scopes.len() }
+    pub const fn scope_count(&self) -> usize {
+        self.scopes.len()
+    }
 
     /// Returns an iterator over all scopes and their IDs.
     ///
@@ -189,5 +199,7 @@ impl SymbolTable {
 }
 
 impl Default for SymbolTable {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

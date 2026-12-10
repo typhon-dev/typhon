@@ -1,12 +1,43 @@
-//! Statement parsing entry points (`parse_statement`, `parse_block`, `parse_statement_list`, `parse_variable_declaration`).
+//! Statement parsing entry points (`parse_statement`, `parse_block`, `parse_statement_list`,
+//! `parse_variable_declaration`).
 
-use typhon_ast::nodes::{AnyNode, NodeID, NodeKind, VariableDecl};
+use typhon_ast::nodes::{
+    AnyNode,
+    AssertStmt,
+    AssignmentStmt,
+    AsyncForStmt,
+    AsyncWithStmt,
+    AugmentedAssignmentStmt,
+    BreakStmt,
+    ClassDecl,
+    ContinueStmt,
+    DeleteStmt,
+    ExpressionStmt,
+    ForStmt,
+    FromImportStmt,
+    FunctionDecl,
+    GlobalStmt,
+    IfStmt,
+    ImportStmt,
+    MatchStmt,
+    NodeID,
+    NodeKind,
+    NonlocalStmt,
+    PassStmt,
+    RaiseStmt,
+    ReturnStmt,
+    TryStmt,
+    TypeDecl,
+    VariableDecl,
+    WhileStmt,
+    WithStmt,
+};
 use typhon_lexer::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
-use crate::parser::Parser;
 use crate::parser::context::{Context, ContextType};
+use crate::parser::{Parse, Parser};
 
 impl Parser<'_> {
     /// Parse a block of statements.
@@ -65,11 +96,11 @@ impl Parser<'_> {
         self.skip_newlines();
 
         // Expect an indent to start the block
-        self.expect(TokenKind::Indent)?;
+        if !self.check(TokenKind::Indent) {
+            return Err(self.unexpected_token(TokenKind::Indent));
+        }
 
-        // Update indentation level in the context
-        let indent_level = self.context_stack.current_indent_level() + 1;
-        self.context_stack.current_mut().indent_level = indent_level;
+        self.handle_indentation()?;
 
         // Parse the block's statements
         let statements = self.parse_statement_list()?;
@@ -147,36 +178,36 @@ impl Parser<'_> {
             }
 
             // Import statements
-            TokenKind::From => self.parse_from_import_statement(),
-            TokenKind::Import => self.parse_import_statement(),
+            TokenKind::From => self.parse::<FromImportStmt>(),
+            TokenKind::Import => self.parse::<ImportStmt>(),
 
             // Simple statements
-            TokenKind::Assert => self.parse_assert_statement(),
-            TokenKind::Del => self.parse_delete_statement(),
-            TokenKind::Global => self.parse_global_statement(),
-            TokenKind::Nonlocal => self.parse_nonlocal_statement(),
-            TokenKind::Pass => self.parse_pass_statement(),
+            TokenKind::Assert => self.parse::<AssertStmt>(),
+            TokenKind::Del => self.parse::<DeleteStmt>(),
+            TokenKind::Global => self.parse::<GlobalStmt>(),
+            TokenKind::Nonlocal => self.parse::<NonlocalStmt>(),
+            TokenKind::Pass => self.parse::<PassStmt>(),
 
             // Control flow statements
-            TokenKind::If => self.parse_if_statement(),
-            TokenKind::Match => self.parse_match_statement(),
-            TokenKind::While => self.parse_while_statement(),
-            TokenKind::For => self.parse_for_statement(),
-            TokenKind::With => self.parse_with_statement(),
-            TokenKind::Try => self.parse_try_statement(),
-            TokenKind::Return => self.parse_return_statement(),
-            TokenKind::Raise => self.parse_raise_statement(),
-            TokenKind::Break => self.parse_break_statement(),
-            TokenKind::Continue => self.parse_continue_statement(),
+            TokenKind::If => self.parse::<IfStmt>(),
+            TokenKind::Match => self.parse::<MatchStmt>(),
+            TokenKind::While => self.parse::<WhileStmt>(),
+            TokenKind::For => self.parse::<ForStmt>(),
+            TokenKind::With => self.parse::<WithStmt>(),
+            TokenKind::Try => self.parse::<TryStmt>(),
+            TokenKind::Return => self.parse::<ReturnStmt>(),
+            TokenKind::Raise => self.parse::<RaiseStmt>(),
+            TokenKind::Break => self.parse::<BreakStmt>(),
+            TokenKind::Continue => self.parse::<ContinueStmt>(),
             TokenKind::Async if self.peek_token().kind == TokenKind::For => {
-                self.parse_async_for_statement()
+                self.parse::<AsyncForStmt>()
             }
             TokenKind::Async if self.peek_token().kind == TokenKind::With => {
-                self.parse_async_with_statement()
+                self.parse::<AsyncWithStmt>()
             }
             TokenKind::Async if self.peek_token().kind == TokenKind::Def => {
                 // Parse async function declaration - it returns a NodeID
-                let decl = self.parse_function_declaration()?;
+                let decl = self.parse::<FunctionDecl>()?;
 
                 // After parsing a declaration as a statement, consume any dedent tokens
                 // that close the declaration's body (e.g., function body, class body)
@@ -186,7 +217,7 @@ impl Parser<'_> {
             }
 
             TokenKind::Class => {
-                let decl = self.parse_class_declaration()?;
+                let decl = self.parse::<ClassDecl>()?;
 
                 // After parsing a declaration as a statement, consume any dedent tokens
                 // that close the declaration's body (e.g., function body, class body)
@@ -196,7 +227,7 @@ impl Parser<'_> {
             }
 
             TokenKind::Def => {
-                let decl = self.parse_function_declaration()?;
+                let decl = self.parse::<FunctionDecl>()?;
 
                 // After parsing a declaration as a statement, consume any dedent tokens
                 // that close the declaration's body (e.g., function body, class body)
@@ -206,24 +237,24 @@ impl Parser<'_> {
             }
 
             TokenKind::Type => {
-                let decl = self.parse_type_declaration()?;
+                let decl = self.parse::<TypeDecl>()?;
                 // Type declarations don't have bodies, so no dedent to consume
 
                 Ok(decl)
             }
 
             // Variable declarations with type annotations (e.g., `name: type = value`)
-            _ if self.is_variable_declaration() => self.parse_variable_declaration(),
+            _ if self.is_variable_declaration() => self.parse::<VariableDecl>(),
             // Annotated assignment statements (e.g., `self.x: type = value`)
-            _ if self.is_annotated_assignment() => self.parse_annotated_assignment_statement(),
+            _ if self.is_annotated_assignment() => self.parse::<AssignmentStmt>(),
             // Assignment statements
             // Look ahead for an equals sign to detect assignment
-            _ if self.is_assignment() => self.parse_assignment_statement(),
+            _ if self.is_assignment() => self.parse::<AssignmentStmt>(),
             // Look ahead for augmented assignment operators
-            _ if self.is_augmented_assignment() => self.parse_augmented_assignment_statement(),
+            _ if self.is_augmented_assignment() => self.parse::<AugmentedAssignmentStmt>(),
 
             // Expression statements (default case)
-            _ => self.parse_expression_statement(),
+            _ => self.parse::<ExpressionStmt>(),
         }
     }
 
@@ -250,7 +281,19 @@ impl Parser<'_> {
             // Check if we've reached the end of the block (dedent)
             if self.check(TokenKind::Dedent) {
                 // Process the dedent token
-                self.skip();
+                self.handle_indentation()?;
+
+                // Blank lines inside blocks can produce a dedent/newline/re-indent transition.
+                // If indentation returns inside this block, keep parsing the block body.
+                self.skip_newlines();
+
+                if self.check(TokenKind::Indent) {
+                    self.handle_indentation()?;
+
+                    if self.context_stack.current_indent_level() >= start_indent {
+                        continue;
+                    }
+                }
 
                 // If we're back to the original indent level, we're done
                 if self.context_stack.current_indent_level() <= start_indent {
@@ -268,130 +311,61 @@ impl Parser<'_> {
 
         Ok(statements)
     }
+}
 
-    /// Parse a variable declaration (e.g. `name: type = value` or `name: type`).
-    ///
-    /// This handles module-level and class-level variable declarations with type annotations.
-    /// Note: This currently requires a type annotation (the `:type` part).
-    /// Without it, the statement would be parsed as a regular assignment.
-    ///
-    /// ## Grammar
-    ///
-    /// ```ebnf
-    /// variable_decl: identifier `:` type [`=` expression]
-    /// ```
-    ///
-    /// ## Examples
-    ///
-    /// Simple variable declaration with type:
-    ///
-    /// ```python
-    /// x: int
-    /// ```
-    ///
-    /// Variable declaration with type and initial value:
-    ///
-    /// ```python
-    /// count: int = 0
-    /// ```
-    ///
-    /// Class attribute declaration:
-    ///
-    /// ```python
-    /// class Point:
-    ///     x: float
-    ///     y: float = 0.0
-    /// ```
-    ///
-    /// Module-level variable with complex type:
-    ///
-    /// ```python
-    /// cache: dict[str, list[int]] = {}
-    /// ```
-    ///
-    /// Multiple declarations:
-    ///
-    /// ```python
-    /// name: str
-    /// age: int = 25
-    /// active: bool = True
-    /// ```
-    ///
-    /// ## Errors
-    ///
-    /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
-    ///
-    /// - The variable name is missing or invalid
-    /// - The colon `:` is missing
-    /// - The type annotation is missing or invalid after `:`
-    /// - The initial value is invalid (if present)
-    /// - The statement terminator is missing
-    pub(super) fn parse_variable_declaration(&mut self) -> ParseResult<NodeID> {
-        // Get the start position
-        let start_pos = self.current_token().span.start;
+impl Parse for VariableDecl {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+        let start_pos = parser.current_token().span.start;
 
-        // Parse the variable name
-        let name = if self.check(TokenKind::Identifier) {
-            self.current_token().lexeme.to_string()
+        let name = if parser.check(TokenKind::Identifier) {
+            parser.ast.intern(parser.current_token().lexeme)
         } else {
-            return Err(self.error("Expected variable name"));
+            return Err(parser.error("Expected variable name"));
         };
-        self.skip(); // Consume the identifier
+        parser.skip();
 
-        // Expect a colon for type annotation
-        self.expect(TokenKind::Colon)?;
+        parser.expect(TokenKind::Colon)?;
 
-        // Push type annotation context
-        self.context_stack.push(Context::new(
+        parser.context_stack.push(Context::new(
             ContextType::TypeAnnotation,
             None,
-            self.context_stack.current_indent_level(),
+            parser.context_stack.current_indent_level(),
         ));
 
-        // Parse the type annotation
-        let type_annotation = self.parse_expression()?;
+        let type_annotation = parser.parse_expression()?;
+        drop(parser.context_stack.pop());
 
-        // Pop type annotation context
-        drop(self.context_stack.pop());
-
-        // Parse optional initial value
-        let value = if self.check(TokenKind::Assign) {
-            self.skip(); // Consume '='
-            Some(self.parse_expression()?)
+        let value = if parser.check(TokenKind::Assign) {
+            parser.skip();
+            Some(parser.parse_expression()?)
         } else {
             None
         };
 
-        // Get the end position
         let end_pos = match value {
-            Some(val) => self.get_node_span(val)?.end,
-            None => self.get_node_span(type_annotation)?.end,
+            Some(val) => parser.get_node_span(val)?.end,
+            None => parser.get_node_span(type_annotation)?.end,
         };
 
-        // Create a span
         let span = Span::new(start_pos, end_pos);
+        let mut var_decl = Self::new(name);
 
-        // Create a VariableDecl node
-        let mut var_decl = VariableDecl::new(name, NodeID::placeholder(), span);
         var_decl = var_decl.with_type(type_annotation);
 
         if let Some(val) = value {
             var_decl = var_decl.with_value(val);
         }
 
-        // Allocate the node in the AST
         let node_id =
-            self.ast.alloc_node(NodeKind::Declaration, AnyNode::VariableDecl(var_decl), span);
+            parser.ast.alloc_node(NodeKind::Declaration, AnyNode::VariableDecl(var_decl), span);
 
-        // Set parent-child relationships
-        self.set_parent(type_annotation, node_id);
+        parser.set_parent(type_annotation, node_id);
 
         if let Some(val) = value {
-            self.set_parent(val, node_id);
+            parser.set_parent(val, node_id);
         }
 
-        // Expect a newline or semicolon after the statement
-        self.expect_statement_end()?;
+        parser.expect_statement_end()?;
 
         Ok(node_id)
     }

@@ -2,7 +2,8 @@
 
 Semantic analysis infrastructure for the Typhon compiler.
 
-This crate provides symbol table management, type system infrastructure, name resolution, type checking, type inference, and semantic validation used throughout the Typhon compiler pipeline.
+This crate provides symbol table management, type system infrastructure, name resolution, type
+checking, type inference, and semantic validation used throughout the Typhon compiler pipeline.
 
 ## Architecture
 
@@ -33,7 +34,8 @@ The crate is organized into the following modules:
   - `SymbolCollectorVisitor`: First pass - collects symbol definitions
   - `NameResolverVisitor`: Second pass - resolves references and analyzes closures
   - `TypeCheckerVisitor`: Third pass - performs type checking and inference
-  - `SemanticValidatorVisitor`: Fourth pass - validates control flow, definite assignment, and context rules
+  - `SemanticValidatorVisitor`: Fourth pass - validates control flow, definite assignment, and
+    context rules
 
 ## Analysis Pipeline
 
@@ -80,3 +82,22 @@ flowchart TD
 - Detects dead code
 - Validates context rules (break/continue/return)
 - Validates method/attribute existence
+
+## Local Invariants
+
+This crate owns semantic analysis infrastructure: symbols, type environment, name resolution, type
+checking, inference, and semantic validation.
+
+- Keep type inference separate from type checking when adding behavior
+- Mirror `typhon-ast` node-family structure in analyzer passes such as symbol collection, name
+  resolution, type checking, and semantic validation
+- Apply compiler-stage boundaries for parser, LLVM, and runtime separation
+- Treat analyzer diagnostics and behavior as language semantics; update tests and docs when they
+  change
+- Keep symbol table, scope, and type environment APIs explicit and testable
+- Preserve APIs needed by the LSP for incremental document analysis
+- Avoid global mutable analysis state unless it is explicitly scoped and invalidated
+- Prefer deterministic pass ordering and stable diagnostics
+
+See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md) and
+[AST node-family mirroring](../../docs/conventions/compiler.md).

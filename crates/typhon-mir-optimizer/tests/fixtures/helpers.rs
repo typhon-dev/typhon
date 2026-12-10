@@ -1,6 +1,5 @@
 //! Common test utilities for MIR optimizer tests.
 
-use rstest::{fixture, rstest};
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
 use typhon_mir::instr::{BasicBlockID, LocalID, Terminator};
@@ -46,43 +45,3 @@ pub fn create_test_function(name: &str) -> MIRFunction {
         span: Span::default(),
     }
 }
-
-// pub struct TestData {
-//     name: String,
-//     id: usize,
-// }
-
-// #[fixture]
-// fn name(name: String) -> String {
-//     return name
-// }
-
-// #[fixture]
-// fn id(id: usize) -> usize {
-//     return id
-// }
-
-// #[fixture]
-// fn test_data(name: String, id: usize) -> TestData {
-//     return TestData { name, id }
-// }
-
-// #[rstest]
-// fn test_with_data(test_data: TestData) { // <--- how to parametrize name and id?
-
-// }
-
-// #[fixture]
-// fn user(#[default("Alice")] name: &str, #[default(22)] age: u8) -> User { User::new(name, age) }
-
-// #[rstest]
-// fn is_alice(user: User) { assert_eq!(user.name(), "Alice") }
-
-// #[rstest]
-// fn is_22(user: User) { assert_eq!(user.age(), 22) }
-
-// #[rstest]
-// fn is_bob(#[with("Bob")] user: User) { assert_eq!(user.name(), "Bob") }
-
-// #[rstest]
-// fn is_42(#[with("", 42)] user: User) { assert_eq!(user.age(), 42) }

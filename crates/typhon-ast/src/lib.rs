@@ -5,4 +5,5 @@ pub mod macros;
 
 pub mod ast;
 pub mod nodes;
+pub mod symbols;
 pub mod visitor;

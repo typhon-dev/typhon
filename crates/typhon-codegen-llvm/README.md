@@ -2,7 +2,8 @@
 
 LLVM code generation for the Typhon programming language.
 
-This crate implements the LLVM backend for Typhon, transforming optimized MIR (Mid-level Intermediate Representation) into executable machine code via LLVM.
+This crate implements the LLVM backend for Typhon, transforming optimized MIR (Mid-level
+Intermediate Representation) into executable machine code via LLVM.
 
 ## Architecture
 
@@ -181,6 +182,21 @@ let target = Target {
     linker_args: vec!["-lm".to_string(), "-lpthread".to_string()],
 };
 ```
+
+## Local Invariants
+
+This crate owns LLVM code generation for optimized MIR.
+
+- Keep LLVM and `inkwell` details inside this crate
+- Codegen input should be MIR plus explicit target and codegen configuration
+- Keep object layout definitions centralized and synchronized with runtime expectations
+- Treat generated IR changes as compiler behavior changes; update tests and snapshots as needed
+- Minimize `unsafe` usage and document every unsafe block with `// SAFETY:`
+- Keep ownership and lifetime assumptions around LLVM contexts local and documented
+- Prefer typed helper methods over repeated low-level builder calls
+- Validate function, block, and value mapping assumptions before emitting dependent instructions
+
+See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
 
 ## LLVM Version
 

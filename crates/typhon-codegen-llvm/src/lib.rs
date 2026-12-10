@@ -17,13 +17,14 @@
 //! ## Example
 //!
 //! ```rust,ignore
+//! use std::path;
+//!
 //! use typhon_codegen_llvm::compile_to_object_file;
 //! use typhon_mir::MIRModule;
-//! use std::path::Path;
 //!
 //! # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
 //! // Compile MIR module to object file
-//! compile_to_object_file(&mir_module, Path::new("output.o"))?;
+//! compile_to_object_file(&mir_module, path::Path::new("output.o"))?;
 //! # Ok(())
 //! # }
 //! ```
@@ -40,10 +41,8 @@ pub mod object_layout;
 pub mod runtime;
 pub mod types;
 
-use std::fs::File;
-use std::io::Write;
-use std::path::Path;
-use std::process::Command;
+use std::io::Write as _;
+use std::{fs, path, process};
 
 use context::CodegenContext;
 use error::{CodegenError, CodegenResult};
@@ -57,6 +56,7 @@ use inkwell::targets::{
     RelocMode,
     Target as LLVMTarget,
     TargetMachine,
+    TargetTriple,
 };
 use object_layout::declare_object_types;
 use runtime::declare_runtime_functions;
@@ -65,27 +65,27 @@ use typhon_mir::module::MIRModule;
 /// Target configuration for code generation.
 #[derive(Debug, Clone)]
 pub struct Target {
-    /// Target triple (e.g., "x86_64-unknown-linux-gnu").
-    /// If None, uses the native target.
-    pub triple: Option<String>,
     /// CPU name (e.g., "generic", "haswell").
     pub cpu: String,
     /// CPU features (e.g., "+avx2,+fma").
     pub features: String,
-    /// Optimization level (None, Less, Default, Aggressive).
-    pub opt_level: OptimizationLevel,
     /// Additional linker arguments.
     pub linker_args: Vec<String>,
+    /// Optimization level (None, Less, Default, Aggressive).
+    pub opt_level: OptimizationLevel,
+    /// Target triple (e.g., "x86_64-unknown-linux-gnu").
+    /// If None, uses the native target.
+    pub triple: Option<String>,
 }
 
 impl Default for Target {
     fn default() -> Self {
         Self {
-            triple: None,
             cpu: "generic".to_string(),
             features: String::new(),
-            opt_level: OptimizationLevel::Default,
             linker_args: vec![],
+            opt_level: OptimizationLevel::Default,
+            triple: None,
         }
     }
 }
@@ -206,10 +206,10 @@ pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> Codege
     }
 
     // Get target triple
-    let target_triple =
-        target.triple.as_ref().map_or_else(TargetMachine::get_default_triple, |triple| {
-            inkwell::targets::TargetTriple::create(triple)
-        });
+    let target_triple = target
+        .triple
+        .as_ref()
+        .map_or_else(TargetMachine::get_default_triple, |triple| TargetTriple::create(triple));
 
     let llvm_target = LLVMTarget::from_triple(&target_triple)
         .map_err(|e| CodegenError::TargetInitError(e.to_string()))?;
@@ -254,30 +254,34 @@ pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> Codege
 /// ## Example
 ///
 /// ```rust,ignore
+/// use std::path;
+///
 /// use typhon_codegen_llvm::{compile_to_executable, Target};
 /// use typhon_mir::MIRModule;
-/// use std::path::Path;
 ///
 /// # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
 /// let target = Target::default();
-/// compile_to_executable(&mir_module, &target, Path::new("my_program"))?;
+/// compile_to_executable(&mir_module, &target, path::Path::new("my_program"))?;
 /// # Ok(())
 /// # }
 /// ```
 pub fn compile_to_executable(
     mir_module: &MIRModule,
     target: &Target,
-    output_path: &Path,
+    output_path: &path::Path,
 ) -> CodegenResult<()> {
     // Compile to object file in memory
     let object_data = compile_to_object_file(mir_module, target)?;
 
     // Write object file to temporary location
     let temp_obj = output_path.with_extension("o");
-    let mut file = File::create(&temp_obj)
-        .map_err(|e| CodegenError::LinkingError(format!("Failed to write object file: {e}")))?;
-    file.write_all(&object_data)
-        .map_err(|e| CodegenError::LinkingError(format!("Failed to write object file: {e}")))?;
+    let mut file = fs::File::create(&temp_obj).map_err(|error| {
+        CodegenError::LinkingError(format!("Failed to write object file: {error}"))
+    })?;
+
+    file.write_all(&object_data).map_err(|error| {
+        CodegenError::LinkingError(format!("Failed to write object file: {error}"))
+    })?;
 
     // Determine system linker
     let linker = if cfg!(target_os = "macos") {
@@ -291,7 +295,8 @@ pub fn compile_to_executable(
     };
 
     // Link with system linker
-    let mut cmd = Command::new(linker);
+    let mut cmd = process::Command::new(linker);
+
     cmd.arg(&temp_obj).arg("-o").arg(output_path);
 
     // Add additional linker arguments
@@ -309,7 +314,7 @@ pub fn compile_to_executable(
     }
 
     // Clean up temporary object file
-    drop(std::fs::remove_file(&temp_obj));
+    drop(fs::remove_file(&temp_obj));
 
     Ok(())
 }

@@ -2,7 +2,10 @@
 
 ## 1. Introduction
 
-Typhon is a statically and strongly typed programming language based on Python 3. It aims to combine Python's elegant syntax and ease of use with the benefits of static type checking and compiled performance. This specification defines the syntax, semantics, and implementation requirements for the Typhon language.
+Typhon is a statically and strongly typed programming language based on Python 3. It aims to combine
+Python's elegant syntax and ease of use with the benefits of static type checking and compiled
+performance. This specification defines the syntax, semantics, and implementation requirements for
+the Typhon language.
 
 ### 1.1 Design Goals
 
@@ -15,7 +18,10 @@ Typhon is a statically and strongly typed programming language based on Python 3
 
 ### 1.2 Relationship to Python
 
-Typhon uses Python 3's syntax as its foundation but adds static typing. It maintains compatibility with Python's AST (Abstract Syntax Tree) structure while enforcing type safety at compile time. Typhon aims to feel familiar to Python developers while providing the benefits of a compiled language.
+Typhon uses Python 3's syntax as its foundation but adds static typing. It maintains compatibility
+with Python's AST (Abstract Syntax Tree) structure while enforcing type safety at compile time.
+Typhon aims to feel familiar to Python developers while providing the benefits of a compiled
+language.
 
 ## 2. Syntax Specification
 
@@ -46,7 +52,9 @@ type_list: expression (',' expression)*
 
 ### 2.3 Type Annotations
 
-Type annotations in Typhon are required for function parameters, function return types, and variable declarations unless they can be inferred from initializers.
+Type annotations in Typhon are required for function parameters and non-void function return types.
+Variable declarations require type annotations unless their type can be inferred from an
+initializer.
 
 ```python
 # Function with type annotations
@@ -116,7 +124,8 @@ class Point:
 
 ### 3.5 Type Inference
 
-Typhon performs type inference to determine types of expressions where explicit annotations are not provided:
+Typhon performs type inference to determine types of expressions where explicit annotations are not
+provided:
 
 - Local variables initialized in their declaration
 - Loop variables in for-loops
@@ -501,12 +510,15 @@ The Typhon compiler is implemented in Rust with a modular architecture:
 
 - Frontend:
   - Lexing: Tokenization of source code
-  - Parsing: Conversion of tokens into an AST using the ASTParser trait
+  - Parsing: Conversion of tokens into an AST using the `Parse` trait
   - Type checking: Static type analysis of the AST
 - Middle-end: Analysis and transformation of the typed AST
+  - MIR lowering: Conversion of typed AST nodes into MIR using the `Lower` trait
 - Backend: Code generation and LLVM integration
 
-The use of the ASTParser trait in the frontend allows for a more flexible and maintainable parsing system, with each AST node type implementing its own parsing logic while adhering to a common interface.
+The compiler uses stage-local traits such as `Parse` in the parser frontend and `Lower` in MIR
+building to keep compiler transformations flexible and maintainable. Each stage keeps its grammar
+productions or IR transformations close to the data it owns while adhering to a common interface.
 
 ### 12.2 Runtime System
 

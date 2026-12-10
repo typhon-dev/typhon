@@ -6,7 +6,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr};
+use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
 use typhon_mir::types::MIRType;
 
 use crate::analysis::DominanceFrontiers;
@@ -17,7 +17,7 @@ use crate::error::OptimizerResult;
 /// This implements the algorithm from Cytron et al., placing phi nodes
 /// at join points where multiple definitions of a variable converge.
 ///
-/// # Errors
+/// ## Errors
 ///
 /// Returns an error if the function structure is invalid.
 pub fn insert_phi_nodes(
@@ -55,11 +55,8 @@ pub fn insert_phi_nodes(
                 if num_preds >= 2 {
                     // Create phi node with placeholders for each predecessor
                     // The actual values will be filled in during variable renaming
-                    let incoming = block
-                        .predecessors
-                        .iter()
-                        .map(|&pred_id| (pred_id, typhon_mir::instr::ValueID(0)))
-                        .collect();
+                    let incoming =
+                        block.predecessors.iter().map(|&pred_id| (pred_id, ValueID(0))).collect();
 
                     let phi_instr = MIRInstr::Phi { incoming, ty: local_type.clone() };
 
@@ -127,10 +124,10 @@ mod tests {
             locals: vec![create_test_local("x", MIRType::Int)],
             blocks: vec![BasicBlock {
                 id: BasicBlockID(0),
-                instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(1)),
-                    MIRInstr::Store { local: local_id, value: ValueID(0) },
-                ],
+                instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Store {
+                    local: local_id,
+                    value: ValueID(0),
+                }],
                 terminator: Terminator::Return(None),
                 landing_pad: None,
                 predecessors: vec![],
@@ -159,10 +156,10 @@ mod tests {
             blocks: vec![
                 BasicBlock {
                     id: BasicBlockID(0),
-                    instrs: vec![
-                        MIRInstr::Const(MIRConst::Int(1)),
-                        MIRInstr::Store { local: local_id, value: ValueID(0) },
-                    ],
+                    instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Store {
+                        local: local_id,
+                        value: ValueID(0),
+                    }],
                     terminator: Terminator::Branch(BasicBlockID(1)),
                     landing_pad: None,
                     predecessors: vec![],
@@ -170,10 +167,10 @@ mod tests {
                 },
                 BasicBlock {
                     id: BasicBlockID(1),
-                    instrs: vec![
-                        MIRInstr::Const(MIRConst::Int(2)),
-                        MIRInstr::Store { local: local_id, value: ValueID(1) },
-                    ],
+                    instrs: vec![MIRInstr::Const(MIRConst::Int(2)), MIRInstr::Store {
+                        local: local_id,
+                        value: ValueID(1),
+                    }],
                     terminator: Terminator::Return(None),
                     landing_pad: None,
                     predecessors: vec![BasicBlockID(0)],

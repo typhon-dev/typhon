@@ -12,6 +12,11 @@
 use std::sync::Arc;
 
 use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group, criterion_main};
+use insta as _;
+use rstest as _;
+use thiserror as _;
+use typhon_ast as _;
+use typhon_lexer as _;
 use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, SourceManager};
 
@@ -156,6 +161,7 @@ fn bench_complex_expressions(crit: &mut Criterion) {
         bencher.iter(|| {
             let mut parser =
                 Parser::new(black_box(COMPLEX_EXPRESSIONS), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });

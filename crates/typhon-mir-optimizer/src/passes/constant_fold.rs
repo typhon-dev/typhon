@@ -40,13 +40,15 @@ pub struct ConstantFolder {
 impl ConstantFolder {
     /// Create a new constant folder.
     #[must_use]
-    pub fn new() -> Self { Self { constants: IndexMap::new(), fold_count: 0 } }
+    pub fn new() -> Self {
+        Self { constants: IndexMap::new(), fold_count: 0 }
+    }
 
     /// Fold all constant expressions in the function.
     ///
     /// Returns the number of constants folded.
     ///
-    /// # Errors
+    /// ## Errors
     ///
     /// Returns an error if constant folding fails due to invalid operations.
     pub fn fold_constants(&mut self, func: &mut MIRFunction) -> OptimizerResult<usize> {
@@ -105,9 +107,9 @@ impl ConstantFolder {
                     return FoldResult::Folded(result, result_id);
                 }
             }
-            MIRInstr::Phi { incoming, .. } => {
+            MIRInstr::Phi { incoming, .. }
                 // If all incoming values are the same constant, fold the phi
-                if !incoming.is_empty() {
+                if !incoming.is_empty() => {
                     let first_val = &incoming[0].1;
                     if let Some(first_const) = self.constants.get(first_val)
                         && incoming.iter().all(|(_, vid)| {
@@ -117,7 +119,6 @@ impl ConstantFolder {
                         return FoldResult::Folded(first_const.clone(), result_id);
                     }
                 }
-            }
             _ => {}
         }
 
@@ -257,11 +258,15 @@ impl ConstantFolder {
 
     /// Get the number of constants folded in the last run.
     #[must_use]
-    pub const fn fold_count(&self) -> usize { self.fold_count }
+    pub const fn fold_count(&self) -> usize {
+        self.fold_count
+    }
 }
 
 impl Default for ConstantFolder {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Check if two constants are equal.

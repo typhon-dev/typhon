@@ -1,152 +1,84 @@
-# ![Typhon](docs/images/logo-hi-res.png)
+# Typhon
 
-Typhon is a statically typed programming language based on Python 3 implemented in Rust.
+![Typhon programming language](docs/images/logo-hi-res.png)
 
-> [!NOTE]
-> **⚠️ Project Status: Alpha/Experimental**
->
-> Typhon is in early development. Core components like the lexer, parser, and LLVM integration are functional, but many features including code generation, concurrency model, and most of the standard library are not yet implemented.
->
-> For the complete, detailed project roadmap with current status of all components, see [ROADMAP.md](ROADMAP.md).
+Typhon is an experimental, statically typed programming language based on Python 3 syntax,
+implemented in Rust with an LLVM backend. The project focuses on learning, compiler design, and a
+small, testable native compiler before expanding the language or toolchain.
+
+> [!WARNING] Typhon is not a production-ready Python replacement. The frontend, MIR pipeline, and
+> partial LLVM backend exist, but the CLI does not yet provide an end-to-end native build-and-run
+> workflow. Language design documents describe intended behavior, not a guarantee of implemented
+> support.
+
+## Current Status
+
+- Lexing, arena-backed AST construction, parsing, semantic analysis, MIR lowering, optimization
+  infrastructure, and LLVM IR generation have implementations and tests. Their presence does not
+  mean every accepted language construct is correctly compiled.
+- `typhon build` currently writes LLVM IR, including when executable output is requested. It does
+  not yet produce a linked native executable or consistently apply the semantic-analysis path used
+  by `typhon check`.
+- `typhon run` does not execute Typhon programs yet. A successful exit from an unfinished command is
+  not evidence of successful compilation or execution.
+- Runtime ABI integration, executable linking, the supported language subset, and end-to-end
+  acceptance tests are incomplete.
+- REPL, LSP, standard-library, and other tool implementations are incomplete. Python-package
+  compatibility, performance improvements, and broad Python equivalence are not established.
+
+See [ROADMAP.md](ROADMAP.md) for milestones and known limitations.
+
+## Explore the Project
+
+- [Contributor setup and commands](CONTRIBUTING.md)
+- [Documentation index](docs/README.md)
+- [Compiler architecture and boundaries](docs/architecture/README.md)
+- [Language grammar](docs/language/GRAMMAR.md) and [specification](docs/language/SPECIFICATION.md)
+- [Language decision records](docs/tldr/README.md)
+
+## Build and Inspect
+
+Install the repository-pinned Rust toolchain and LLVM 18.1 dependencies described in
+[contributor setup](CONTRIBUTING.md#development-setup). Run commands from the workspace root:
+
+```shell
+git clone https://github.com/typhon-dev/typhon.git
+cd typhon
+cargo build --workspace
+cargo test --workspace
+cargo run --package typhon -- --help
+```
+
+To inspect an example's parsed AST without executing it:
+
+```shell
+cargo run --package typhon-parser --example parse_module -- examples/hello.ty
+```
+
+Rust source formatting uses the pinned nightly formatter, separately from the stable compiler. See
+[development commands](CONTRIBUTING.md#development-commands) for formatting, lint, documentation,
+and configuration checks and their known debt.
 
 ## Components
 
-Typhon's compiler architecture consists of several key components. Some components are already functional with many more planned.
+The [compiler-stage ownership document](docs/architecture/compiler-stage-boundaries.md) explains
+boundaries; crate READMEs provide local context.
 
-The project is organized into major functional areas including language design, compiler implementation, runtime system, standard library, development tools, documentation, and testing infrastructure.
-
-**Frontend:**
-
-- [`typhon-parser`](crates/typhon-parser) - Lexical analysis and parsing
-- [`typhon-ast`](crates/typhon-ast) - Abstract Syntax Tree definitions
-- [`typhon-analyzer`](crates/typhon-analyzer) - Semantic analysis and type checking
-
-**Backend:**
-
-- [`typhon-mir`](crates/typhon-mir) - Mid-level Intermediate Representation
-- [`typhon-mir-builder`](crates/typhon-mir-builder) - AST to MIR transformation
-- [`typhon-mir-optimizer`](crates/typhon-mir-optimizer) - MIR optimization passes
-- [`typhon-codegen-llvm`](crates/typhon-codegen-llvm) - LLVM code generation backend
-
-**Runtime & Tools:**
-
-- [`typhon-runtime`](crates/typhon-runtime) - Runtime support and memory management
-- [`typhon-stdlib`](crates/typhon-stdlib) - Standard library
-- [`typhon-cli`](crates/typhon-cli) - Command-line interface
-- [`typhon-lsp`](crates/typhon-lsp) - Language Server Protocol implementation
-- [`typhon-source`](crates/typhon-source) - Source file handling
-
-## Similarities and Differences with Python
-
-Typhon maintains Python's clean, readable syntax while introducing static typing and performance optimizations:
-
-### Similarities
-
-- **Familiar Syntax**: Pythonic code structure with significant whitespace and clean readability
-- **Core Data Structures**: Lists, dictionaries, tuples, and sets work similarly to Python
-- **Object-Oriented Features**: Classes, inheritance, and polymorphism follow Python paradigms
-- **Module System**: Compatible import system for code organization
-
-### Differences
-
-- **Static Typing**: Enforces type safety at compile-time rather than runtime
-- **Type Narrowing**: Automatically refines types in conditional contexts for better safety and expressiveness
-- **Memory Management**: Hybrid approach with reference counting, cycle detection, and escape analysis
-- **Compilation**: Compiles to native code via LLVM rather than interpreted bytecode
-- **Performance Optimizations**: Type-specific optimizations not possible in dynamic Python
-- **Enhanced Error Detection**: Catches type errors before execution rather than at runtime
-
-## Why Typhon?
-
-Python has become ubiquitous in fields like data science, web development, and systems automation due to its readability and flexibility. Developers universally praise Python's clean syntax and expressive power, making it one of the most beloved programming languages. However, as projects grow in size and complexity, Python's dynamic typing can lead to runtime errors, reduced maintainability, and performance limitations. Typhon addresses these challenges by bringing static typing and compilation to Python's elegant syntax.
-
-## Benefits of Typhon Over Python
-
-1. **Enhanced Type Safety**: Catch errors at compile time rather than runtime, reducing production bugs
-2. **Improved Performance**: Native code generation via LLVM provides significant speed improvements over interpreted Python
-3. **Better Tooling Support**: Static typing enables more powerful IDE features like accurate code completion and refactoring
-4. **Maintainability at Scale**: Type definitions serve as living documentation and help manage large codebases
-5. **Incremental Adoption**: Designed to allow gradual migration from Python, with syntax compatibility and gradual typing support
-6. **Memory Efficiency**: More precise memory management reduces overhead compared to Python's dynamic approach
-7. **Specialized Optimizations**: Type information allows the compiler to apply optimizations impossible in a dynamic language
-8. **No Interpreter Required**: Compiled executables run without requiring a Python installation, simplifying deployment
-9. **Beginner-Friendly**: Maintains Python's gentle learning curve that makes it ideal for first-time programmers
-10. **Developer Experience**: Preserves the clean, expressive syntax that developers love about Python while adding compile-time safety
-
-## Code Example
-
-Here's a side-by-side comparison showing how Typhon adds static typing to familiar Python syntax:
-
-**Python:**
-
-```python
-def calculate_average(numbers):
-    total = sum(numbers)
-    return total / len(numbers)
-
-result = calculate_average([1, 2, 3, 4, 5])
-print(f"The average is {result}")
-```
-
-**Typhon:**
-
-```python
-def calculate_average(numbers: list[int]) -> float:
-    total: int = sum(numbers)
-    return total / len(numbers)
-
-result: float = calculate_average([1, 2, 3, 4, 5])
-print(f"The average is {result}")
-```
-
-## Getting Started
-
-### Prerequisites
-
-- Rust toolchain (rustc, cargo)
-- LLVM 18.1.8 or compatible version
-- Git
-
-### Building from Source
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/typhon-dev/typhon.git
-   cd typhon
-   ```
-
-2. Build the project:
-
-   ```bash
-   cargo build
-   ```
-
-3. Run the tests:
-
-   ```bash
-   cargo test
-   ```
-
-4. Try the examples:
-
-   ```bash
-   cargo run --bin typhon-cli -- examples/hello.ty
-   ```
+| Area                | Packages                                                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source and frontend | [typhon-source](crates/typhon-source), [typhon-lexer](crates/typhon-lexer), [typhon-ast](crates/typhon-ast), [typhon-parser](crates/typhon-parser) |
+| Semantic analysis   | [typhon-analyzer](crates/typhon-analyzer)                                                                                                          |
+| Middle-end          | [typhon-mir](crates/typhon-mir), [typhon-mir-builder](crates/typhon-mir-builder), [typhon-mir-optimizer](crates/typhon-mir-optimizer)              |
+| Backend             | [typhon-codegen-llvm](crates/typhon-codegen-llvm)                                                                                                  |
+| Runtime and library | [typhon-runtime](crates/typhon-runtime), [typhon-stdlib](crates/typhon-stdlib)                                                                     |
+| Tools               | [typhon](crates/typhon), [typhon-repl](crates/typhon-repl), [typhon-lsp](crates/typhon-lsp)                                                        |
 
 ## Contributing
 
-Contributions are welcome! Typhon is in early development and there are many areas where help is needed.
-
-Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to contribute to the project.
-
-## Community and Support
-
-- **GitHub Issues**: For bug reports and feature requests
-- **Discussions**: For questions and community discussions
-- **Discord**: TBD <!-- Join our [Discord server](https://discord.gg/typhon) for real-time chat -->
-- **Twitter**: TBD <!-- Follow [@typhonlang](https://twitter.com/typhonlang) for updates -->
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), use GitHub issues for bugs
+and feature discussions, and keep compiler behavior changes accompanied by focused tests and honest
+status documentation. Coding agents start with [AGENTS.md](AGENTS.md).
 
 ## License
 
-See the [LICENSE](LICENSE) file for details.
+Typhon is licensed under [Apache-2.0](LICENSE).

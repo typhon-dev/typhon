@@ -5,20 +5,20 @@ use std::{error, fmt};
 /// Runtime error types for the Typhon VM.
 #[derive(Debug)]
 pub enum RuntimeError {
-    /// Error when a value has an unexpected type.
-    TypeError { expected: String, found: String, message: String },
+    /// Generic runtime error.
+    Generic { message: String },
+    /// Error during I/O operations.
+    IOError { message: String },
     /// Error when accessing an invalid index.
     IndexError { message: String },
     /// Error when accessing a non-existent key.
     KeyError { message: String },
-    /// Error during I/O operations.
-    IOError { message: String },
-    /// Error when a value is invalid.
-    ValueError { message: String },
     /// Error when a name is not found in scope.
     NameError { name: String },
-    /// Generic runtime error.
-    Generic { message: String },
+    /// Error when a value has an unexpected type.
+    TypeError { expected: String, found: String, message: String },
+    /// Error when a value is invalid.
+    ValueError { message: String },
 }
 
 impl RuntimeError {
@@ -52,26 +52,30 @@ impl RuntimeError {
     }
 
     /// Create a new name error.
-    pub fn name_error(name: impl Into<String>) -> Self { Self::NameError { name: name.into() } }
+    pub fn name_error(name: impl Into<String>) -> Self {
+        Self::NameError { name: name.into() }
+    }
 
     /// Create a new generic runtime error.
-    pub fn generic(message: impl Into<String>) -> Self { Self::Generic { message: message.into() } }
+    pub fn generic(message: impl Into<String>) -> Self {
+        Self::Generic { message: message.into() }
+    }
 }
 
 impl fmt::Display for RuntimeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TypeError { expected, found, message } => {
-                write!(f, "TypeError: expected {expected}, found {found}. {message}")
+                write!(formatter, "TypeError: expected {expected}, found {found}. {message}")
             }
-            Self::IndexError { message } => write!(f, "IndexError: {message}"),
-            Self::KeyError { message } => write!(f, "KeyError: {message}"),
-            Self::IOError { message } => write!(f, "IOError: {message}"),
-            Self::ValueError { message } => write!(f, "ValueError: {message}"),
+            Self::IndexError { message } => write!(formatter, "IndexError: {message}"),
+            Self::KeyError { message } => write!(formatter, "KeyError: {message}"),
+            Self::IOError { message } => write!(formatter, "IOError: {message}"),
+            Self::ValueError { message } => write!(formatter, "ValueError: {message}"),
             Self::NameError { name } => {
-                write!(f, "NameError: name '{name}' is not defined")
+                write!(formatter, "NameError: name '{name}' is not defined")
             }
-            Self::Generic { message } => write!(f, "RuntimeError: {message}"),
+            Self::Generic { message } => write!(formatter, "RuntimeError: {message}"),
         }
     }
 }

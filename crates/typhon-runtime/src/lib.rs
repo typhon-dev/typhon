@@ -8,11 +8,13 @@ pub mod memory;
 pub mod object;
 pub mod vm;
 
+use std::{error, result};
+
 /// Version of the Typhon runtime
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Error type for the runtime
-pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub type Result<T> = result::Result<T, Box<dyn error::Error>>;
 
 /// Initialize the runtime
 pub fn initialize() -> Result<()> {
