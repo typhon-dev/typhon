@@ -40,7 +40,8 @@ updates:
 
 ## Keys and Values
 
-- Alphabetize keys within each object level when it does not conflict with schema semantics
+- Outside GitHub Actions workflows, alphabetize keys within each object level when it does not
+  conflict with schema semantics
 - Omit quotes unless YAML syntax requires them
 - Use double quotes when quotes are required
 - Use single quotes only when double quotes would require excessive escaping
@@ -56,6 +57,23 @@ For files under `.github/`:
 - Keep continuous integration commands aligned with the direct commands in
   [`CONTRIBUTING.md`](../../CONTRIBUTING.md#development-commands)
 - Apply [`shell conventions`](shell.md) to embedded shell snippets
+
+Use logical rather than alphabetical key ordering throughout GitHub Actions workflows. Put workflow
+identity (`name`, then optional `run-name`) first, followed by `on`, `permissions`, `env`,
+`defaults`, `concurrency`, and `jobs`, omitting unused fields. Within jobs and steps, place identity
+and execution conditions before runner/settings details and executable steps or commands. Group
+action inputs by purpose rather than sorting their names.
+
+Define environment variables at the narrowest useful scope. Keep a tool version in the consuming
+job's `env` when only that job uses it; use workflow scope only for values shared across jobs.
+
+Use compact flow-style arrays for short scalar lists, such as `branches: [main]`. Expand longer or
+more complex collections when that improves readability. Preserve the meaningful execution order of
+steps; key ordering must not change workflow behavior.
+
+Avoid folded scalars (`>` or `>-`) in workflows when short expressions or simple long strings are
+clearer. Use literal blocks (`|`) for multi-line `run` scripts. Keep formatters and linters enabled
+rather than adding ignore directives to preserve layout.
 
 For future YAML domains such as continuous integration, deployment, Kubernetes, or application
 configuration, keep files schema-valid and apply the same repository formatter, linter, quoting, and

@@ -106,15 +106,17 @@ Builds and tests use stable Rust and LLVM 18.1; Clippy also remains on stable Ru
 uses the pinned nightly toolchain. For crate-specific work, replace `--workspace` with
 `--package <crate name>`; for formatting, replace `--all` with `--package <crate name>`.
 
-Install Prettier, markdownlint-cli2, Taplo, yamllint, and cargo-deny when the changed files need
-their checks. Run documentation, configuration, and dependency-policy checks directly:
+Install Prettier, markdownlint-cli2, Taplo, yamllint, actionlint, ShellCheck, and cargo-deny when
+the changed files need their checks. Run documentation, configuration, and dependency-policy checks
+directly:
 
 ```shell
 git ls-files -z -- '*.md' | xargs -0 prettier --check
 git ls-files -z -- '*.md' | xargs -0 markdownlint-cli2
 git ls-files -z -- '*.toml' | xargs -0 taplo format --check
 git ls-files -z -- '*.yml' '*.yaml' '.yamllint' | xargs -0 yamllint
-cargo deny check --warn banned
+actionlint
+cargo deny --locked check --warn banned
 ```
 
 The `git ls-files` commands cover tracked files only. Validate every changed or newly created file
@@ -149,6 +151,33 @@ The additional
 unless explicitly advisory or threshold-based. Current tooling does not mechanically cover all of
 these requirements. Do not equate a successful formatter, compiler, or advisory script with complete
 policy coverage. Requirements without mechanical checks still need manual review.
+
+## Continuous Integration
+
+Continuous integration (CI) separates checks by category:
+
+- [Build](.github/workflows/build.yml): workspace typechecking and builds.
+- [Test](.github/workflows/test.yml): workspace tests, including doctests.
+- [Format](.github/workflows/format.yml): independent rustfmt, Taplo, and Prettier jobs.
+- [Lint](.github/workflows/lint.yml): independent strict Clippy, markdownlint, yamllint, and
+  actionlint jobs.
+- [Dependencies](.github/workflows/dependencies.yml): PR-only `actions/dependency-review-action` and
+  the full cargo-deny policy on pull requests and pushes.
+
+Rust compilation, tests, and Clippy read the stable Rust pin from
+[`rust-toolchain.toml`](rust-toolchain.toml) and use the current LLVM 18.1 backend. The rustfmt,
+cargo-deny, Taplo, Prettier, markdownlint, and actionlint version pins live in `env` on their
+consuming jobs; only rustfmt uses nightly Rust. The Linux runner is `ubuntu-24.04`, and yamllint
+uses its distribution package rather than an explicit version pin. The macOS setup above is for
+local development, not a CI matrix.
+
+Workflows and jobs report independently and reuse compatible Cargo caches where possible. Tests do
+not depend on build or Clippy success. The [development commands](#development-commands) remain
+canonical. The full dependency check uses `cargo deny --locked check --warn banned`: matched stage
+bans are advisory, but advisory, license, source, and wildcard errors still fail.
+
+Strict Clippy and dependency-policy debt remain; these gates have no success overrides.
+Documentation-site deployment and benchmarks are not part of these checks.
 
 ## Project Guidance
 

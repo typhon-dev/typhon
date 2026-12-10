@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+---
+name: Test
+
+on:
+  push:
+    branches: [main]
+
+  pull_request:
+    branches: [main]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Workspace tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      LLVM_SYS_181_PREFIX: /usr/lib/llvm-18
+      CARGO_TERM_COLOR: always
+      INSTA_UPDATE: "no"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up repository Rust toolchain
+        run: |
+          rustup show active-toolchain
+
+          toolchain="$(rustc --version | cut -d ' ' -f 2)"
+          echo "RUST_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+          rustc --version --verbose
+          cargo --version
+
+      - name: Install and identify LLVM 18.1
+        id: llvm
+        env:
+          CACHE_HASH: ${{ hashFiles('**/Cargo.*', 'rust-toolchain.toml', 'clippy.toml') }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            clang-18 libpolly-18-dev libtinfo-dev libxml2-dev libzstd-dev llvm-18-dev
+
+          version="$("${LLVM_SYS_181_PREFIX}/bin/llvm-config" --version)"
+          [[ "$version" == 18.1.* ]]
+          echo "LLVM version: $version"
+
+          cache_prefix="$RUNNER_OS-$RUNNER_ARCH-ubuntu24.04-rust$RUST_TOOLCHAIN-llvm$version-$CACHE_HASH"
+          echo "cache-prefix=$cache_prefix" >> "$GITHUB_OUTPUT"
+          echo "$LLVM_SYS_181_PREFIX/bin" >> "$GITHUB_PATH"
+
+      - name: Restore compatible Cargo cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.llvm.outputs.cache-prefix }}-${{ github.sha }}
+          restore-keys: ${{ steps.llvm.outputs.cache-prefix }}-
+
+      - name: Test workspace including doctests
+        run: cargo test --workspace --locked --no-fail-fast

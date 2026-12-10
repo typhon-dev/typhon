@@ -74,6 +74,8 @@ printf 'warnings: %s\n' "$matches"
 - Use `${name}` when adjacent characters would make `$name` ambiguous
 - Prefer `printf` over `echo` when output contains escapes, starts with `-`, or needs exact newline
   handling
+- Use `echo` for simple known messages and single-line exports without those concerns, including
+  `NAME=value` writes to `$GITHUB_ENV` or `$GITHUB_OUTPUT`
 
 ## Embedded Shell
 
@@ -86,6 +88,8 @@ Different hosts run shell differently:
 - Dockerfile `RUN` defaults to `/bin/sh -c`; use a `SHELL` directive when a stage requires Bash
 
 When embedding multi-line shell, make the host behavior explicit instead of relying on defaults.
+Separate logical sections with blank lines, including in workflow `run` scripts. Keep related
+commands together rather than inserting a blank line between every command.
 
 ## Cleanup
 
