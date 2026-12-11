@@ -9,16 +9,21 @@
 //!
 //! Run with: `cargo bench --package typhon-parser`
 
+use std::hint;
 use std::sync::Arc;
 
-use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group, criterion_main};
-use insta as _;
-use rstest as _;
-use thiserror as _;
-use typhon_ast as _;
-use typhon_lexer as _;
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, SourceManager};
+
+#[rustfmt::skip]
+use {
+    insta as _,
+    rstest as _,
+    thiserror as _,
+    typhon_ast as _,
+    typhon_lexer as _,
+};
 
 // Test data for benchmarks
 const SIMPLE_FUNCTION: &str = r"
@@ -119,7 +124,8 @@ fn bench_simple_function(crit: &mut Criterion) {
     let _ = crit.bench_function("parse_simple_function", |bencher| {
         bencher.iter(|| {
             let mut parser =
-                Parser::new(black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+                Parser::new(hint::black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -132,7 +138,9 @@ fn bench_fibonacci(crit: &mut Criterion) {
 
     let _ = crit.bench_function("parse_fibonacci", |bencher| {
         bencher.iter(|| {
-            let mut parser = Parser::new(black_box(FIBONACCI), file_id, source_manager.clone());
+            let mut parser =
+                Parser::new(hint::black_box(FIBONACCI), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -146,7 +154,8 @@ fn bench_class_definition(crit: &mut Criterion) {
     let _ = crit.bench_function("parse_class_definition", |bencher| {
         bencher.iter(|| {
             let mut parser =
-                Parser::new(black_box(CLASS_DEFINITION), file_id, source_manager.clone());
+                Parser::new(hint::black_box(CLASS_DEFINITION), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -160,7 +169,7 @@ fn bench_complex_expressions(crit: &mut Criterion) {
     let _ = crit.bench_function("parse_complex_expressions", |bencher| {
         bencher.iter(|| {
             let mut parser =
-                Parser::new(black_box(COMPLEX_EXPRESSIONS), file_id, source_manager.clone());
+                Parser::new(hint::black_box(COMPLEX_EXPRESSIONS), file_id, source_manager.clone());
 
             parser.parse_module()
         });
@@ -174,7 +183,9 @@ fn bench_control_flow(crit: &mut Criterion) {
 
     let _ = crit.bench_function("parse_control_flow", |bencher| {
         bencher.iter(|| {
-            let mut parser = Parser::new(black_box(CONTROL_FLOW), file_id, source_manager.clone());
+            let mut parser =
+                Parser::new(hint::black_box(CONTROL_FLOW), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -189,7 +200,9 @@ fn bench_comprehensive(crit: &mut Criterion) {
     let _ = group.throughput(Throughput::Bytes(COMPREHENSIVE.len() as u64));
     let _ = group.bench_function("comprehensive", |bencher| {
         bencher.iter(|| {
-            let mut parser = Parser::new(black_box(COMPREHENSIVE), file_id, source_manager.clone());
+            let mut parser =
+                Parser::new(hint::black_box(COMPREHENSIVE), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -214,7 +227,9 @@ fn bench_scaling(crit: &mut Criterion) {
         let _ =
             group.bench_with_input(BenchmarkId::from_parameter(size), &code, |bencher, code| {
                 bencher.iter(|| {
-                    let mut parser = Parser::new(black_box(code), file_id, source_manager.clone());
+                    let mut parser =
+                        Parser::new(hint::black_box(code), file_id, source_manager.clone());
+
                     parser.parse_module()
                 });
             });
@@ -237,14 +252,16 @@ fn bench_ast_traversal(crit: &mut Criterion) {
 
     let _ = crit.bench_function("ast_pre_order_traversal", |bencher| {
         bencher.iter(|| {
-            let nodes = black_box(ast.collect_nodes_pre_order(module_id));
+            let nodes = hint::black_box(ast.collect_nodes_pre_order(module_id));
+
             nodes.len()
         });
     });
 
     let _ = crit.bench_function("ast_post_order_traversal", |bencher| {
         bencher.iter(|| {
-            let nodes = black_box(ast.collect_nodes_post_order(module_id));
+            let nodes = hint::black_box(ast.collect_nodes_post_order(module_id));
+
             nodes.len()
         });
     });
@@ -254,14 +271,14 @@ fn bench_ast_traversal(crit: &mut Criterion) {
 fn bench_node_allocation(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
-
     let mut group = crit.benchmark_group("node_allocation");
 
     // Measure allocation overhead for different constructs
     let _ = group.bench_function("allocate_simple_function", |bencher| {
         bencher.iter(|| {
             let mut parser =
-                Parser::new(black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+                Parser::new(hint::black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });
@@ -269,7 +286,8 @@ fn bench_node_allocation(crit: &mut Criterion) {
     let _ = group.bench_function("allocate_complex_class", |bencher| {
         bencher.iter(|| {
             let mut parser =
-                Parser::new(black_box(CLASS_DEFINITION), file_id, source_manager.clone());
+                Parser::new(hint::black_box(CLASS_DEFINITION), file_id, source_manager.clone());
+
             parser.parse_module()
         });
     });

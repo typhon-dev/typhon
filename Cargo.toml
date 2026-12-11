@@ -30,7 +30,7 @@
 
     # External dependencies
     bitflags          = "2.4.1"
-    colored           = "3.0.0"
+    colored           = "3.1.1"
     cute              = "0.3.0"
     llvm-sys          = "181.2.0"
     log               = "0.4"
@@ -50,11 +50,11 @@
 
     [workspace.dependencies.clap]
       default-features = false
-      version          = "4.4"
+      version          = "4.6.10"
 
     [workspace.dependencies.criterion]
       default-features = false
-      version          = "0.4"
+      version          = "0.8.2"
 
     [workspace.dependencies.crossbeam]
       default-features = false
@@ -62,7 +62,7 @@
 
     [workspace.dependencies.env_logger]
       default-features = false
-      version          = "0.10"
+      version          = "0.11.13"
 
     [workspace.dependencies.indenter]
       default-features = false
@@ -74,7 +74,7 @@
 
     [workspace.dependencies.inkwell]
       default-features = false
-      version          = "0.6.0"
+      version          = "0.11.0"
 
     [workspace.dependencies.insta]
       default-features = false
@@ -114,7 +114,7 @@
 
     [workspace.dependencies.rustyline]
       default-features = false
-      version          = "12.0"
+      version          = "19.0.0"
 
     [workspace.dependencies.serde]
       default-features = false
@@ -122,7 +122,7 @@
 
     [workspace.dependencies.serde_json]
       default-features = false
-      version          = "1.0"
+      version          = "1.0.157"
 
     [workspace.dependencies.strum]
       default-features = false
@@ -142,7 +142,7 @@
 
     [workspace.dependencies.tokio]
       default-features = false
-      version          = "1.28"
+      version          = "1.54.1"
 
     [workspace.dependencies.tower-lsp]
       default-features = false
@@ -154,7 +154,7 @@
 
     [workspace.dependencies.url]
       default-features = false
-      version          = "2.4"
+      version          = "2.5.9"
 
   [workspace.package]
     authors     = ["Jonathan Howard <howard.jonathan.21@gmail.com>"]

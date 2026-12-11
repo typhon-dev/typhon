@@ -79,7 +79,7 @@ fn translate_binop<'ctx>(
         .build_call(fn_val, &[lhs_val.into(), rhs_val.into()], call_name)
         .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-    call_site.try_as_basic_value().left().ok_or_else(|| {
+    call_site.try_as_basic_value().basic().ok_or_else(|| {
         CodegenError::InstructionTranslationError(format!("{fn_name} call didn't return value"))
     })
 }
@@ -129,7 +129,8 @@ fn translate_const<'ctx>(
                 .builder
                 .build_call(fn_val, &[i64_val.into()], "int_new")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-            call_site.try_as_basic_value().left().ok_or_else(|| {
+
+            call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_int_new call didn't return value".to_string(),
                 )
@@ -143,7 +144,8 @@ fn translate_const<'ctx>(
                 .builder
                 .build_call(fn_val, &[f64_val.into()], "float_new")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-            call_site.try_as_basic_value().left().ok_or_else(|| {
+
+            call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_float_new call didn't return value".to_string(),
                 )
@@ -156,8 +158,10 @@ fn translate_const<'ctx>(
                 .builder
                 .build_global_string_ptr(s, "str_const")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
+
             let len_val = ctx.context.i64_type().const_int(s.len() as u64, false);
             let fn_val = ctx.get_runtime_function("typhon_str_new")?;
+
             let call_site = ctx
                 .builder
                 .build_call(
@@ -166,7 +170,8 @@ fn translate_const<'ctx>(
                     "str_new",
                 )
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-            call_site.try_as_basic_value().left().ok_or_else(|| {
+
+            call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_str_new call didn't return value".to_string(),
                 )
@@ -175,11 +180,13 @@ fn translate_const<'ctx>(
 
         MIRConst::None => {
             let fn_val = ctx.get_runtime_function("typhon_none_get")?;
+
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[], "none_get")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-            call_site.try_as_basic_value().left().ok_or_else(|| {
+
+            call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_none_get call didn't return value".to_string(),
                 )
@@ -339,7 +346,7 @@ pub fn translate_instruction<'ctx>(
                 )
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-            let result = call_site.try_as_basic_value().left().ok_or_else(|| {
+            let result = call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_call didn't return value".to_string(),
                 )
@@ -368,7 +375,7 @@ pub fn translate_instruction<'ctx>(
                 )
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-            Ok(Some(call_site.try_as_basic_value().left().ok_or_else(|| {
+            Ok(Some(call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError("GetAttr didn't return value".to_string())
             })?))
         }
@@ -401,7 +408,7 @@ pub fn translate_instruction<'ctx>(
                 .build_call(fn_val, &[obj_val.into(), key_val.into()], "getitem")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-            Ok(Some(call_site.try_as_basic_value().left().ok_or_else(|| {
+            Ok(Some(call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError("GetItem didn't return value".to_string())
             })?))
         }
@@ -409,8 +416,8 @@ pub fn translate_instruction<'ctx>(
             let obj_val = ctx.get_value(*object)?;
             let key_val = ctx.get_value(*key)?;
             let value_val = ctx.get_value(*value)?;
-
             let fn_val = ctx.get_runtime_function("typhon_setitem")?;
+
             ctx.builder
                 .build_call(fn_val, &[obj_val.into(), key_val.into(), value_val.into()], "setitem")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -419,6 +426,7 @@ pub fn translate_instruction<'ctx>(
         }
         MIRInstr::InstanceOf { object, type_id } => {
             let obj_val = ctx.get_value(*object)?;
+
             // TODO: Retrieve the actual type object
             // For now, treat TypeID as an integer that can be converted to a pointer
             let type_val = ctx
@@ -428,12 +436,13 @@ pub fn translate_instruction<'ctx>(
                 .const_to_pointer(ctx.context.ptr_type(AddressSpace::default()));
 
             let fn_val = ctx.get_runtime_function("typhon_isinstance")?;
+
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[obj_val.into(), type_val.into()], "isinstance")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-            Ok(Some(call_site.try_as_basic_value().left().ok_or_else(|| {
+            Ok(Some(call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "InstanceOf didn't return value".to_string(),
                 )
@@ -441,18 +450,20 @@ pub fn translate_instruction<'ctx>(
         }
         MIRInstr::Cast { value, target_ty: _ } => {
             let obj_val = ctx.get_value(*value)?;
+
             // TODO: Retrieve the actual type object
             // For cast, we need the target type as a runtime object
             // For now, use a null pointer as placeholder
             let type_val = ctx.context.ptr_type(AddressSpace::default()).const_null();
 
             let fn_val = ctx.get_runtime_function("typhon_cast")?;
+
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[obj_val.into(), type_val.into()], "cast")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
-            Ok(Some(call_site.try_as_basic_value().left().ok_or_else(|| {
+            Ok(Some(call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError("Cast didn't return value".to_string())
             })?))
         }
@@ -533,7 +544,7 @@ pub fn translate_terminator(
                     .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
                 call_site
                     .try_as_basic_value()
-                    .left()
+                    .basic()
                     .ok_or_else(|| {
                         CodegenError::InstructionTranslationError(
                             "typhon_is_truthy didn't return value".to_string(),
