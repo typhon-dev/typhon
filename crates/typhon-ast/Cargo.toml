@@ -11,6 +11,7 @@ lints.workspace = true
   keywords             = ["ast", "compiler", "parser", "typhon"]
   license.workspace    = true
   name                 = "typhon-ast"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

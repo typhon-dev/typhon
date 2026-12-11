@@ -12,9 +12,12 @@ lints.workspace = true
   typhon-source.workspace = true
 
 [dev-dependencies]
-  criterion.workspace = true
-  insta.workspace     = true
-  rstest.workspace    = true
+  insta.workspace  = true
+  rstest.workspace = true
+
+  [dev-dependencies.criterion]
+    features  = ["cargo_bench_support"]
+    workspace = true
 
 [package]
   authors.workspace    = true
@@ -24,6 +27,7 @@ lints.workspace = true
   keywords             = ["compiler", "parser", "typhon"]
   license.workspace    = true
   name                 = "typhon-parser"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

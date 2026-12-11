@@ -3,15 +3,15 @@ lints.workspace = true
 [dependencies]
   # Core dependencies
   log.workspace       = true
+  serde.workspace     = true
   thiserror.workspace = true
 
-  # Data structures
-  fxhash.workspace = true # Fast hash implementation
-  serde.workspace  = true
-
 [dev-dependencies]
-  insta.workspace    = true # Snapshot testing
-  proptest.workspace = true # Property-based testing
+  insta.workspace = true # Snapshot testing
+
+  [dev-dependencies.proptest] # Property-based testing
+    features  = ["std"]
+    workspace = true
 
 [package]
   authors.workspace    = true
@@ -21,6 +21,7 @@ lints.workspace = true
   keywords             = ["builtins", "standard-library", "stdlib", "typhon"]
   license.workspace    = true
   name                 = "typhon-stdlib"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

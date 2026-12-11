@@ -7,15 +7,21 @@ lints.workspace = true
 
   # Memory management
   crossbeam.workspace = true # Concurrent data structures
-  inkwell.workspace   = true
   serde.workspace     = true
 
   # Internal crates
   typhon-stdlib.workspace = true
 
+  [dependencies.inkwell]
+    features  = ["llvm18-1"]
+    workspace = true
+
 [dev-dependencies]
-  insta.workspace    = true # Snapshot testing
-  proptest.workspace = true # Property-based testing
+  insta.workspace = true # Snapshot testing
+
+  [dev-dependencies.proptest] # Property-based testing
+    features  = ["std"]
+    workspace = true
 
 [package]
   authors.workspace    = true
@@ -25,6 +31,7 @@ lints.workspace = true
   keywords             = ["garbage-collection", "memory-management", "runtime", "typhon"]
   license.workspace    = true
   name                 = "typhon-runtime"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

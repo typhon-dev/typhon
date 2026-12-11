@@ -1,12 +1,15 @@
 lints.workspace = true
 
 [dependencies]
-  bitflags.workspace   = true
-  rustc-hash.workspace = true
-  thiserror.workspace  = true
+  bitflags.workspace  = true
+  thiserror.workspace = true
 
   typhon-ast.workspace    = true
   typhon-source.workspace = true
+
+  [dependencies.rustc-hash]
+    features  = ["std"]
+    workspace = true
 
 [dev-dependencies]
   rstest.workspace = true
@@ -19,6 +22,7 @@ lints.workspace = true
   keywords             = ["compiler", "semantic-analysis", "type-checker", "typhon"]
   license.workspace    = true
   name                 = "typhon-analyzer"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

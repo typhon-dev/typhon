@@ -1,15 +1,10 @@
 lints.workspace = true
 
 [dependencies]
-  # Core dependencies
-  anyhow.workspace = true
-
   # CLI-specific dependencies
-  clap.workspace       = true # Command-line argument parsing
-  colored.workspace    = true # Terminal output colorization
-  env_logger.workspace = true # Logging implementation
-  log.workspace        = true
-  walkdir.workspace    = true # Directory traversal utility
+  colored.workspace = true # Terminal output colorization
+  log.workspace     = true
+  walkdir.workspace = true # Directory traversal utility
 
   # Internal crates
   typhon-analyzer.workspace      = true
@@ -23,8 +18,23 @@ lints.workspace = true
   typhon-runtime.workspace       = true
   typhon-source.workspace        = true
 
+  [dependencies.anyhow]
+    features  = ["std"]
+    workspace = true
+
+  [dependencies.clap] # Command-line argument parsing
+    features  = ["color", "derive", "error-context", "help", "std", "suggestions", "usage"]
+    workspace = true
+
+  [dependencies.env_logger] # Logging implementation
+    features  = ["auto-color", "humantime", "regex"]
+    workspace = true
+
 [dev-dependencies]
-  tempfile.workspace = true
+
+  [dev-dependencies.tempfile]
+    features  = ["getrandom"]
+    workspace = true
 
 [package]
   authors.workspace    = true
@@ -34,6 +44,7 @@ lints.workspace = true
   keywords             = ["cli", "compiler", "programming-language", "typhon"]
   license.workspace    = true
   name                 = "typhon"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

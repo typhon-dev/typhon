@@ -15,12 +15,10 @@
 
   [workspace.dependencies]
     # Internal crates
-    typhon.path               = "crates/typhon"
     typhon-analyzer.path      = "crates/typhon-analyzer"
     typhon-ast.path           = "crates/typhon-ast"
     typhon-codegen-llvm.path  = "crates/typhon-codegen-llvm"
     typhon-lexer.path         = "crates/typhon-lexer"
-    typhon-lsp.path           = "crates/typhon-lsp"
     typhon-mir.path           = "crates/typhon-mir"
     typhon-mir-builder.path   = "crates/typhon-mir-builder"
     typhon-mir-optimizer.path = "crates/typhon-mir-optimizer"
@@ -31,64 +29,132 @@
     typhon-stdlib.path        = "crates/typhon-stdlib"
 
     # External dependencies
-    anyhow            = "1.0"
     bitflags          = "2.4.1"
-    chumsky           = "0.9.3"
     colored           = "3.0.0"
-    criterion         = "0.4"
-    crossbeam         = "0.8"
     cute              = "0.3.0"
-    env_logger        = "0.10"
-    fxhash            = "0.2"
-    indenter          = "0.3.3"
-    indexmap          = "2.12.1"
-    insta             = "1.34"
     llvm-sys          = "181.2.0"
     log               = "0.4"
-    logos             = "0.14.0"
-    parking_lot       = "0.12"
     paste             = "1.0.14"
-    petgraph          = "0.8.3"
-    proptest          = "1.3"
-    ropey             = "1.6"
-    rstest            = "0.26.1"
-    rustc-hash        = "2.1.3"
-    rustyline         = "12.0"
-    serde_json        = "1.0"
     strum_macros      = "0.26.1"
-    taplo             = "0.14.0"
-    tempfile          = "3.8"
-    thiserror         = "2.0.19"
-    tower-lsp         = "0.20"
     unic-ucd-category = "0.9.0"
-    unicode-xid       = "0.2.4"
-    url               = "2.4"
     walkdir           = "2.5.0"
     zerocopy          = "=0.8.55"
 
+    [workspace.dependencies.anyhow]
+      default-features = false
+      version          = "1.0"
+
+    [workspace.dependencies.chumsky]
+      default-features = false
+      version          = "0.9.3"
+
     [workspace.dependencies.clap]
-      features = ["derive"]
-      version  = "4.4"
+      default-features = false
+      version          = "4.4"
+
+    [workspace.dependencies.criterion]
+      default-features = false
+      version          = "0.4"
+
+    [workspace.dependencies.crossbeam]
+      default-features = false
+      version          = "0.8"
+
+    [workspace.dependencies.env_logger]
+      default-features = false
+      version          = "0.10"
+
+    [workspace.dependencies.indenter]
+      default-features = false
+      version          = "0.3.3"
+
+    [workspace.dependencies.indexmap]
+      default-features = false
+      version          = "2.12.1"
 
     [workspace.dependencies.inkwell]
-      features = ["llvm18-1"]
-      version  = "0.6.0"
+      default-features = false
+      version          = "0.6.0"
+
+    [workspace.dependencies.insta]
+      default-features = false
+      version          = "1.34"
+
+    [workspace.dependencies.logos]
+      default-features = false
+      version          = "0.14.0"
 
     [workspace.dependencies.miette]
-      features = ["fancy"]
-      version  = "7.0.0"
+      default-features = false
+      version          = "7.0.0"
+
+    [workspace.dependencies.parking_lot]
+      default-features = false
+      version          = "0.12"
+
+    [workspace.dependencies.petgraph]
+      default-features = false
+      version          = "0.8.3"
+
+    [workspace.dependencies.proptest]
+      default-features = false
+      version          = "1.3"
+
+    [workspace.dependencies.ropey]
+      default-features = false
+      version          = "1.6"
+
+    [workspace.dependencies.rstest]
+      default-features = false
+      version          = "0.26.1"
+
+    [workspace.dependencies.rustc-hash]
+      default-features = false
+      version          = "2.1.3"
+
+    [workspace.dependencies.rustyline]
+      default-features = false
+      version          = "12.0"
 
     [workspace.dependencies.serde]
-      features = ["derive"]
-      version  = "1.0"
+      default-features = false
+      version          = "1.0"
+
+    [workspace.dependencies.serde_json]
+      default-features = false
+      version          = "1.0"
 
     [workspace.dependencies.strum]
-      features = ["derive"]
-      version  = "0.26.1"
+      default-features = false
+      version          = "0.26.1"
+
+    [workspace.dependencies.taplo]
+      default-features = false
+      version          = "0.14.0"
+
+    [workspace.dependencies.tempfile]
+      default-features = false
+      version          = "3.8"
+
+    [workspace.dependencies.thiserror]
+      default-features = false
+      version          = "2.0.19"
 
     [workspace.dependencies.tokio]
-      features = ["full"]
-      version  = "1.28"
+      default-features = false
+      version          = "1.28"
+
+    [workspace.dependencies.tower-lsp]
+      default-features = false
+      version          = "0.20"
+
+    [workspace.dependencies.unicode-xid]
+      default-features = false
+      version          = "0.2.4"
+
+    [workspace.dependencies.url]
+      default-features = false
+      version          = "2.4"
 
   [workspace.package]
     authors     = ["Jonathan Howard <howard.jonathan.21@gmail.com>"]
@@ -97,6 +163,7 @@
     edition     = "2024"
     keywords    = ["compiler", "language", "llvm", "static-typing"]
     license     = "Apache-2.0"
+    publish     = false
     readme      = "README.md"
     repository  = "https://github.com/typhon-dev/typhon"
     version     = "0.1.0"
