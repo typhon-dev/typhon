@@ -1,13 +1,22 @@
 lints.workspace = true
 
 [dependencies]
-  bitflags.workspace   = true
-  indexmap.workspace   = true
-  petgraph.workspace   = true
-  rustc-hash.workspace = true
-  thiserror.workspace  = true
+  bitflags.workspace  = true
+  thiserror.workspace = true
 
   typhon-mir.workspace = true
+
+  [dependencies.indexmap]
+    features  = ["std"]
+    workspace = true
+
+  [dependencies.petgraph]
+    features  = ["std"]
+    workspace = true
+
+  [dependencies.rustc-hash]
+    features  = ["std"]
+    workspace = true
 
 [dev-dependencies]
   rstest.workspace = true
@@ -22,6 +31,7 @@ lints.workspace = true
   keywords             = ["compiler", "mir", "optimization", "ssa", "typhon"]
   license.workspace    = true
   name                 = "typhon-mir-optimizer"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

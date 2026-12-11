@@ -1,13 +1,19 @@
 lints.workspace = true
 
 [dependencies]
-  inkwell.workspace    = true
-  rustc-hash.workspace = true
-  thiserror.workspace  = true
+  thiserror.workspace = true
 
   typhon-mir.workspace     = true
   typhon-runtime.workspace = true
   typhon-source.workspace  = true
+
+  [dependencies.inkwell]
+    features  = ["llvm18-1", "target-all"]
+    workspace = true
+
+  [dependencies.rustc-hash]
+    features  = ["std"]
+    workspace = true
 
 [dev-dependencies]
   typhon-ast.workspace         = true
@@ -22,6 +28,7 @@ lints.workspace = true
   keywords             = ["codegen", "compiler", "llvm", "typhon"]
   license.workspace    = true
   name                 = "typhon-codegen-llvm"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true

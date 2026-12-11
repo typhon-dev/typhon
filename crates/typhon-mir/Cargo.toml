@@ -1,9 +1,11 @@
 lints.workspace = true
 
 [dependencies]
-  rustc-hash.workspace = true
-
   typhon-source.workspace = true
+
+  [dependencies.rustc-hash]
+    features  = ["std"]
+    workspace = true
 
 [package]
   authors.workspace    = true
@@ -13,6 +15,7 @@ lints.workspace = true
   keywords             = ["compiler", "intermediate-representation", "ir", "mir", "ssa", "typhon"]
   license.workspace    = true
   name                 = "typhon-mir"
+  publish.workspace    = true
   readme               = "README.md"
   repository.workspace = true
   version.workspace    = true
