@@ -9,8 +9,8 @@ docs, plans, and any other tracked documentation.
 
 Documentation formatting is defined in:
 
-- [`.markdownlint.yml`](../../.markdownlint.yml) enables all Markdown lint rules by default and
-  configures project exceptions
+- [`.markdownlint-cli2.yaml`](../../.markdownlint-cli2.yaml) defines the project's Markdown lint
+  rules and Git ignore settings
 - [`.editorconfig`](../../.editorconfig) sets UTF-8, LF endings, two-space default indentation,
   trailing-whitespace trimming, and a 100-character default line length
 - [`.prettierrc.toml`](../../.prettierrc.toml) uses a 100-character print width, two-space tabs,

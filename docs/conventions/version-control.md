@@ -68,7 +68,10 @@ docs: reorganize contributor guidance
 
 ## Branch Naming
 
-Use kebab-case branch names prefixed by the work type:
+Start each branch name with the Conventional Commit type that best describes the branch's full
+scope, followed by `/`. Use a brief kebab-case description of what changes, not just the name of a
+file, tool, or contributor. For example, use `chore/justfile-workflows` rather than
+`chore/justfile`.
 
 ```text
 <type>/<short-description>

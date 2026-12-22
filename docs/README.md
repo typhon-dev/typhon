@@ -22,16 +22,17 @@ This directory contains documentation for the Typhon programming language, its c
 
 ## Conventions
 
-- [Version control](conventions/version-control.md)
-- [Documentation](conventions/documentation.md)
-- [Diagrams](conventions/diagrams.md)
-- [Rust](conventions/rust.md)
-- [Rust structure and layout](conventions/rust-structure.md)
-- [Rust tests and fixtures](conventions/rust-testing.md)
-- [Compiler source conventions](conventions/compiler.md)
-- [Shell](conventions/shell.md)
-- [TOML](conventions/toml.md)
-- [YAML](conventions/yaml.md)
+- Markdown, READMEs, and Rustdoc: [Documentation](conventions/documentation.md)
+- Architecture and workflow diagrams: [Diagrams](conventions/diagrams.md)
+- Justfile and `.just/` recipes: [Just](conventions/just.md)
+- Shell scripts: [Shell](conventions/shell.md)
+- Cargo manifests and other TOML files: [TOML](conventions/toml.md)
+- GitHub workflows, Dependabot, and other YAML files: [YAML](conventions/yaml.md)
+- Rust source and workspace policy: [Rust](conventions/rust.md)
+- Modules, declarations, and imports: [Rust structure and layout](conventions/rust-structure.md)
+- Test placement and fixture providers: [Rust tests and fixtures](conventions/rust-testing.md)
+- AST families and generic stage traits: [Compiler source conventions](conventions/compiler.md)
+- Branches, commits, and pull requests: [Version control](conventions/version-control.md)
 
 ## Contributing to Documentation
 

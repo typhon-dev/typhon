@@ -5,7 +5,7 @@
 !/.commitlint.yaml
 !/.editorconfig
 !/.gitattributes
-!/.markdownlint.yml
+!/.markdownlint-cli2.yaml
 !/.markdownlintignore
 !/.pre-commit-config.yaml
 !/.prettierrc.toml
@@ -51,12 +51,20 @@
 !/.github/
 !/.github/scripts/
 !/.github/workflows/
+!/.just/
+!/.just/lib/
+!/.just/modules/
 !/.vscode/
 !/crates/
 !/crates/**/
 !/docs/
 !/docs/**/
 !/examples/
+
+# Just entry point and shared task definitions
+!/Justfile
+!/.just/lib/*.just
+!/.just/modules/*.just
 
 # Accepted parser regression snapshots, not generated proposals
 !/crates/typhon-parser/tests/snapshots/*.snap

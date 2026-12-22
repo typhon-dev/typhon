@@ -4,10 +4,12 @@ This directory contains durable documentation for Typhon syntax and semantics.
 
 ## Ownership
 
-- [`SPECIFICATION.md`](SPECIFICATION.md) defines language behavior
-- [`GRAMMAR.md`](GRAMMAR.md) defines syntax and grammar
-- Parser, analyzer, MIR, MIR-builder, optimizer, codegen, runtime, CLI, REPL, and LSP changes can
-  all affect this documentation
+Changes in any compiler stage, the runtime, CLI, REPL, or LSP can affect language behavior. Consult
+the relevant sections of the grammar and specification when both syntax and semantics change.
+
+- Syntax: use the [grammar](GRAMMAR.md) for syntax rules and notation.
+- Semantics: use the [specification](SPECIFICATION.md) for intended behavior.
+- Language design: consult or create [Typhon language decision records](../tldr/README.md).
 
 ## Local Invariants
 

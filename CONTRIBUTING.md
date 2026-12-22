@@ -90,7 +90,7 @@ Read the focused document that matches the change:
 ## Development Commands
 
 This section is the canonical development command list. Run commands directly from the workspace
-root. There is no project task runner. Use the smallest useful validation while iterating:
+root. Use the smallest useful validation while iterating:
 
 | Task                  | Command                                                                          |
 | --------------------- | -------------------------------------------------------------------------------- |
@@ -106,9 +106,9 @@ Builds and tests use stable Rust and LLVM 18.1; Clippy also remains on stable Ru
 uses the pinned nightly toolchain. For crate-specific work, replace `--workspace` with
 `--package <crate name>`; for formatting, replace `--all` with `--package <crate name>`.
 
-Install Prettier, markdownlint-cli2, Taplo, yamllint, actionlint, ShellCheck, and cargo-deny when
-the changed files need their checks. Run documentation, configuration, and dependency-policy checks
-directly:
+For native commands, install the relevant utilities on `PATH`. Alternatively, use
+[Just's checkout-local tools](#checkout-local-tools). Run documentation, configuration, and
+dependency-policy checks directly:
 
 ```shell
 git ls-files -z -- '*.md' | xargs -0 prettier --check
@@ -137,7 +137,7 @@ focused conventions for additional checks such as shell validation.
 The generic dependency policy in [`deny.toml`](deny.toml) checks advisories, dependency bans and
 duplicates, licenses, and allowed sources across all features and targets, including development
 dependencies. For a focused compiler-stage isolation report, run
-`cargo deny check --warn banned bans`. The `--warn banned` override makes matched stage-ban
+`cargo deny --locked check --warn banned bans`. The `--warn banned` override makes matched stage-ban
 diagnostics advisory; it does not suppress unrelated advisory, license, source, or wildcard
 failures. See the [dependency policy conventions](docs/conventions/rust.md#dependency-policy).
 
@@ -151,6 +151,96 @@ The additional
 unless explicitly advisory or threshold-based. Current tooling does not mechanically cover all of
 these requirements. Do not equate a successful formatter, compiler, or advisory script with complete
 policy coverage. Requirements without mechanical checks still need manual review.
+
+### Optional Just workflows
+
+Install [Just](https://just.systems/man/en/packages.html) separately to use the shortcuts below. The
+recipes target Just 1.60.0 and Bash. Run `just` for the full command list, `just tools` (or
+`just doctor`) for prerequisites, or `just --usage build::check` for option help. Each module has a
+default operation. Use `just --list <module>` to list its commands without running it. Paths are
+relative to the workspace root, including when you invoke Just inside a crate.
+
+| Shortcut                           | Native operation                                                 |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `just build`                       | `cargo build --workspace`                                        |
+| `just check -p typhon-source`      | `cargo check --package typhon-source`                            |
+| `just test`                        | `cargo test --workspace`                                         |
+| `just test::package typhon-parser` | `cargo test --package typhon-parser`                             |
+| `just run`                         | `cargo run --package typhon -- --help`                           |
+| `just repl`                        | `cargo run --package typhon`                                     |
+| `just deps`                        | `cargo tree --workspace`                                         |
+| `just deps::check`                 | `cargo-deny --locked check --warn banned --hide-inclusion-graph` |
+
+Repeat `-p` or `--package` to select several packages, for example
+`just check -p typhon-source -p typhon-lexer`. For `test::package`, list the names directly:
+`just test::package typhon-source typhon-lexer`. Without a selection, `just check` and `just test`
+target the full workspace.
+
+`just format` formats files in place. Use `just format::check` to check without writing or
+`just --list format` to list the formatters. Individual formatters also write by default, so use
+`just format::markdown --check README.md` for a read-only check. Explicit file paths replace
+tracked-file discovery and can include new files. `just clean` asks before removing Cargo artifacts.
+
+Use `just check` for a fast type check. Add `--all-targets` to include examples, tests, and
+benchmarks. Checks, debug and release builds, and `lint::rust` accept `-m` or `--message-format`
+(`human`, `short`, or `json`). For example, `just check -p typhon-parser -m json` keeps progress on
+stderr and Cargo JSON on stdout. Use `just lint::rust --keep-going` to check independent packages
+after an error.
+
+#### Focused workflows
+
+- `just deps::features -p typhon-parser` shows normal dependencies and enabled features.
+  `just deps::fetch` downloads the locked workspace dependencies.
+- `just deps::check` checks all policies. Specify `advisories`, `bans`, `licenses`, or `sources` for
+  a focused check. Use `just deps::check bans` in place of the former bans shortcut. It now requires
+  the lockfile too. The shorter diagnostics omit inclusion graphs, not findings.
+- `just build::doc -p typhon-parser` builds API documentation without dependencies. Add `--open` to
+  open it. `just test::doc -p typhon-parser` runs doctests instead.
+- `just run::parse` parses the embedded sample. Pass a file such as `examples/hello.ty` to inspect
+  its syntax tree instead.
+- Add `--no-run` to `test::workspace`, `test::package`, or `test::integration` to compile tests
+  without running them. `just test::bench --no-run` builds the parser benchmark; omit `--no-run` to
+  measure it.
+- `just test::advisory` runs both compiler testing reports. Select `snapshot-churn` or
+  `rstest-names` for one report. Only `rstest-names` accepts `--scope parser` (the default) or
+  `--scope workspace`.
+
+#### Full quality gate
+
+`just verify` checks formatting, then runs a locked workspace type check, debug build, and tests
+including doctests. Cargo continues across failing test targets (`--no-fail-fast`), but Just stops
+at the first failed operation. Next come Actions, Markdown, strict locked Clippy, shell, YAML, and
+all locked dependency policies. Run individual commands for independent results. Documentation
+builds, benchmarks, and advisory reports are opt-in. CI uses native commands. See
+[Justfile conventions](docs/conventions/just.md) when editing tasks.
+
+#### Checkout-local tools
+
+On macOS or Linux (ARM64 or x86-64), start with `just tools::setup`. Supply Just, Bash, Git, Rustup
+with its Cargo proxy, LLVM 18.1, curl, tar, npm, and Node.js 22 or newer. An LTS release is
+recommended but not required. Node runs Prettier and markdownlint-cli2. Only their installation
+needs npm. No Python or Go installation is needed.
+
+- `just doctor` checks prerequisites and reports managed tools without changing anything. Use
+  `just doctor --strict` to fail on a missing or mismatched tool, or `just doctor --strict taplo`
+  for a focused check. `just tools::versions` shows paths and expected versions.
+- `just tools::sync` checks the declared compiler and nightly formatter. Installing missing Rust
+  components requires separate consent because Rustup is shared. It does not change the default
+  toolchain. Sync also fetches locked workspace dependencies.
+- `just tools::install` asks once for all seven tools. `just tools::install taplo` installs or
+  corrects only Taplo. Current versions are skipped. Setup checks prerequisites, runs sync and
+  installation, then runs strict diagnostics.
+
+Ordinary recipes offer to install missing tools individually. A version mismatch stops the command
+and tells you how to correct it. Local recipes use `.tools/bin/`, not a global fallback. Healthy
+tools need no installation network access. Prepare the checkout before working offline; Cargo and
+dependency-policy checks may still need cached data. Redirected runs cannot install tools. In
+`CI=true` or `CI=1`, Just checks the provisioned tools on `PATH` instead. The native CI jobs remain
+independent and may use distribution versions of ShellCheck and yamllint.
+
+Installation uses [exact versions](.just/modules/tools.just), locked Cargo installs, standalone
+release binaries, and isolated npm prefixes under `.tools/packages/`. npm pins the requested
+packages, not their transitive dependencies. The generated `.tools/` directory is Git-ignored.
 
 ## Continuous Integration
 
