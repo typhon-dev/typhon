@@ -37,16 +37,12 @@ mod tools ".just/modules/tools.just"
 # ---------------------------------------------------------------------------
 
 [default]
-_: && (list-module "build") (list-module "deps") (list-module "format") (list-module "lint") (list-module "run") (list-module "test") (list-module "tools")
-    just --list
+_:
+    {{ just }} --list --list-submodules
 
 [doc("Check formatting, then run locked checks, builds, tests, lints and policy")]
 [group("quality")]
 verify: format::check (build::check "--locked") (build::debug "--locked") (test::workspace "--locked" "--no-fail-fast") lint::actions lint::markdown (lint::rust "--locked") lint::shell lint::yaml deps::check
-
-[private]
-list-module module:
-    echo && just --list-heading="" --list-prefix="        " --list "{{ module }}"
 
 alias check := build::check
 alias clean := build::clean
