@@ -59,6 +59,9 @@ Rust source formatting uses the pinned nightly formatter, separately from the st
 [development commands](CONTRIBUTING.md#development-commands) for formatting, lint, documentation,
 and configuration checks and their known debt.
 
+With [Just](https://just.systems/) installed, run `just` to list optional developer workflows. See
+[Just shortcuts](CONTRIBUTING.md#optional-just-workflows) for targeted commands and checks.
+
 ## Components
 
 The [compiler-stage ownership document](docs/architecture/compiler-stage-boundaries.md) explains

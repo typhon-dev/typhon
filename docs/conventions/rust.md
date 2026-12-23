@@ -1,17 +1,22 @@
 # Rust Conventions
 
-Use this entry point for Rust source, Cargo manifests, and Rust tests. Read only the focused guide
-needed for the change:
+For Rust source, Cargo manifests, and tests, apply the
+[review policy](#review-policy-versus-installed-checks) and follow the links that match the change:
 
-- [Structure and layout](rust-structure.md): source parsing, module documentation, routing files,
-  facades, declaration and method ordering, imports, lifetimes, vectors, and whitespace.
-- [Tests and fixtures](rust-testing.md): test placement, qualified attributes, described cases,
-  fixture injection, and advisory review opportunities.
-- [Compiler source conventions](compiler.md): node-family organization and generic stage traits.
-- [Compiler testing architecture](../architecture/compiler-testing.md): stage isolation,
-  diagnostics, snapshots, and end-to-end contracts.
-- [Compiler stage boundaries](../architecture/compiler-stage-boundaries.md): ownership and
-  dependency direction.
+- Crate responsibilities and consumers: [crate context](../../crates/README.md) and
+  [stage boundaries](../architecture/compiler-stage-boundaries.md).
+- Cargo manifests: [workspace dependencies](#workspace-and-dependencies),
+  [dependency policy](#dependency-policy), and [TOML conventions](toml.md).
+- Modules, declarations, imports, lifetimes, vectors, and whitespace:
+  [Rust structure](rust-structure.md). For deviations, follow the
+  [existing-layout rules](rust-structure.md#working-with-existing-layouts).
+- Public APIs: [exports and imports](#module-export-and-import-conventions) and
+  [Rustdoc requirements](documentation.md#rust-code-documentation).
+- Implementation and FFI: [errors and safety](#errors-and-safety).
+- Tests, attributes, and fixture providers: [Rust tests and fixtures](rust-testing.md).
+- AST families and generic stage traits: [compiler source conventions](compiler.md).
+- Compiler-stage tests, diagnostics, snapshots, and pipeline fixtures:
+  [compiler testing architecture](../architecture/compiler-testing.md).
 
 ## Review Policy versus Installed Checks
 
@@ -151,6 +156,7 @@ cargo check --workspace
 cargo test --workspace
 ```
 
-Use `--package <name>` for targeted checks and `--package <name>` instead of `--all` for targeted
-formatting. See [CONTRIBUTING.md](../../CONTRIBUTING.md#development-commands) for the shared command
-list and non-Rust checks. Documentation-only policy changes do not establish compiler compliance.
+Use `--package <name>` for targeted Cargo checks and formatting instead of workspace-wide flags.
+With Just, use `just format::rust --check -p <name>` to check one package. See
+[contributor commands](../../CONTRIBUTING.md#development-commands) for other checks.
+Documentation-only policy changes do not establish compiler compliance.

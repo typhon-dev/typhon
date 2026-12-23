@@ -9,6 +9,10 @@
     "editor.tabSize": 2
   },
 
+  "[just]": {
+    "editor.defaultFormatter": "nefrob.vscode-just-syntax"
+  },
+
   "[markdown]": {
     "editor.codeActionsOnSave": {
       "source.fixAll.markdownlint": "explicit"
@@ -70,16 +74,20 @@
 
   "markdown-preview-enhanced.frontMatterRenderingOption": "code block",
 
-  "markdownlint.configFile": ".markdownlint.yml",
-
   "prettier.configPath": ".prettierrc.toml",
   "prettier.enable": true,
 
   "rust-analyzer.cargo.buildScripts.enable": true,
   "rust-analyzer.cargo.buildScripts.invocationStrategy": "per_workspace",
-  "rust-analyzer.check.command": "clippy",
   "rust-analyzer.check.allTargets": false,
-  "rust-analyzer.check.extraArgs": ["--no-deps", "--", "--deny", "warnings"],
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.check.extraArgs": [
+    "--no-deps",
+    "--target-dir=target/rust-analyzer",
+    "--",
+    "--deny=warnings"
+  ],
+  "rust-analyzer.check.workspace": false,
   "rust-analyzer.checkOnSave": true,
   "rust-analyzer.diagnostics.previewRustcOutput": true,
   "rust-analyzer.diagnostics.styleLints.enable": true,
@@ -90,6 +98,9 @@
   "rust-analyzer.imports.preferNoStd": true,
   "rust-analyzer.lens.enable": true,
   "rust-analyzer.rustfmt.extraArgs": ["+nightly-2026-12-08"],
+  "rust-analyzer.server.extraEnv": {
+    "CARGO_TARGET_DIR": "target/rust-analyzer"
+  },
 
   "search.exclude": {
     "**/.worktrees": true,

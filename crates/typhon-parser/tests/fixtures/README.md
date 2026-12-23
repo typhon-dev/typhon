@@ -3,8 +3,16 @@
 This directory owns parser-local fixture providers and static Typhon source fixtures for
 `typhon-parser` integration tests.
 
-Use this guidance when adding, reviewing, or rewriting parser fixtures under
-`crates/typhon-parser/tests/fixtures/`.
+For parser fixtures, follow the [fixture layout](#fixture-layout) and
+[hygiene checklist](#fixture-hygiene-checklist). For specific changes:
+
+- Typhon source inputs: choose between
+  [static files and inline snippets](#static-source-input-rule).
+- Canonical serialized fixtures: follow the
+  [schema requirements](#canonical-serialized-parser-fixtures).
+- Snapshot changes: include the [review fields](#parser-snapshot-review-fields).
+- Property-test or fuzz failures: follow the
+  [regression promotion rule](#generated-failure-promotion-rule).
 
 ## Fixture Layout
 

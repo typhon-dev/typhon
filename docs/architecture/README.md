@@ -2,15 +2,21 @@
 
 This directory describes Typhon compiler architecture and cross-crate design rules.
 
-Use these documents for changes that affect crate ownership, compiler-stage boundaries, compiler
-testing architecture, or user-visible language and toolchain behavior.
-
 ## Documents
 
-- [Compiler Stage Boundaries](compiler-stage-boundaries.md): crate ownership, dependency direction,
-  and behavior-change coordination
-- [Compiler Testing Architecture](compiler-testing.md): stage-isolated testing, fixtures,
-  diagnostics, snapshots, and CI rollout expectations
+- Compiler or toolchain behavior: identify the
+  [owning stage](compiler-stage-boundaries.md#pipeline-ownership) and follow the
+  [coordination rules](compiler-stage-boundaries.md#coordination-rules) across crates.
+- Crate ownership and dependency direction: check the
+  [boundary rules](compiler-stage-boundaries.md#boundary-rules).
+- Runtime ABI or generated code: check the
+  [runtime and codegen boundary](compiler-stage-boundaries.md#runtime-and-codegen-boundary).
+- Compiler tests, fixtures, diagnostics, and snapshots: follow
+  [compiler testing architecture](compiler-testing.md) for stage isolation, end-to-end coverage, and
+  CI rollout.
+- AST family organization and generic stage traits: follow
+  [compiler source conventions](../conventions/compiler.md).
+- Syntax or semantics: update the relevant [language documentation](../language/README.md).
 
 ## Core Architecture Rules
 

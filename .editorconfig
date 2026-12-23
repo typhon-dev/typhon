@@ -21,6 +21,9 @@ insert_final_newline = false
 [*.{code-snippets,json,toml,yaml,yml}]
 indent_size = 2
 
+[{Justfile,*.just}]
+indent_size = 4
+
 [*.{rs,ty}]
 indent_size = 4
 

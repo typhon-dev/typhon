@@ -1,0 +1,53 @@
+import "../lib/config.just"
+
+[private]
+mod tools "tools.just"
+
+# ---------------------------------------------------------------------------
+# Public recipes
+# ---------------------------------------------------------------------------
+
+[default]
+[doc("Run all linters")]
+[group("lint")]
+_: actions markdown rust shell yaml
+
+[doc("Check GitHub Actions workflows")]
+[group("lint")]
+[working-directory(root_dir)]
+actions: (tools::ensure "actionlint") (tools::ensure "shellcheck")
+    {{ info(banner("actionlint", "workflows")) }}
+
+    {{ actionlint }} -shellcheck {{ shellcheck }}
+
+    {{ info(done_msg()) }}
+
+[arg("paths", help="Select Markdown files instead of tracked Markdown")]
+[doc("Check Markdown documentation")]
+[group("lint")]
+markdown *paths: (tools::ensure "markdownlint-cli2") (files "markdownlint-cli2" markdownlint ["*.md"] paths)
+
+[arg("locked", long, value="--locked", help="Require the existing lockfile")]
+[arg("keep-going", long, value="--keep-going", help="Continue checking independent packages after errors")]
+[arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
+[arg("message-format", long, short, pattern="human|short|json", help="Select the Cargo diagnostic format")]
+[doc("Run strict Clippy on all targets and features")]
+[group("lint")]
+[working-directory(root_dir)]
+rust locked=false packages=[] message-format=[] keep-going=false:
+    {{ info(banner("cargo clippy", cargo_scope_label(packages))) }}
+
+    {{ cargo }} clippy {{ cargo_scope(packages) }} \
+      --all-targets --all-features {{ quote([locked, keep-going, message_args(message-format)]) }} --no-deps -- -D warnings
+
+    {{ info(done_msg()) }}
+
+[arg("paths", help="Select shell scripts instead of tracked scripts")]
+[doc("Check shell scripts")]
+[group("lint")]
+shell *paths: (tools::ensure "shellcheck") (files "shellcheck" shellcheck ["*.sh"] paths)
+
+[arg("paths", help="Select YAML files instead of tracked YAML")]
+[doc("Check YAML configuration and workflows")]
+[group("lint")]
+yaml *paths: (tools::ensure "yamllint") (files "yamllint" yamllint ["*.yaml", "*.yml", ".yamllint"] paths)
