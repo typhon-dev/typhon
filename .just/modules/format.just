@@ -57,6 +57,24 @@ rust check packages=[]:
 [group("format")]
 toml check *paths: (tools::ensure "taplo") (files ["taplo format", check && "--check"] taplo ["*.toml"] paths ["format", check && "--check"])
 
+[arg("paths", help="Select workspace-relative paths instead of packages")]
+[arg("diff", long, value="--diff", help="Include a manual spacing preview with short or JSON output")]
+[arg("rules", long="rule", multiple, help="Select an enabled category.rule (repeatable)")]
+[arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
+[arg("deny-warnings", long, value="--deny-warnings", help="Fail on advisories as well as errors")]
+[arg("message-format", long, short, pattern="human|short|json", help="Select the tydi report format")]
+[doc("Check Typhon-specific Rust spacing without writing")]
+[group("format")]
+[working-directory(root_dir)]
+tydi packages=[] message-format=[] rules=[] deny-warnings=false diff=false *paths:
+    {{ info(banner("tydi fmt --check", args_label(paths, cargo_scope_label(packages)))) }}
+
+    {{ cargo }} run --quiet --locked --release --package tydi -- fmt --check \
+      {{ (!paths || packages) && cargo_scope(packages) }} \
+      {{ quote([deny-warnings, diff, message_args(message-format)]) }} {{ prepend("--rule ", quote(rules)) }} -- {{ quote(paths) }}
+
+    {{ info(done_msg()) }}
+
 [arg("paths", help="Select YAML files instead of tracked YAML")]
 [arg("check", long, flag, help="Check without writing files")]
 [doc("Format YAML configuration and workflows")]

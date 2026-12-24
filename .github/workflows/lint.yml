@@ -23,6 +23,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tydi:
+    name: tydi lint (advisory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build the workspace policy checker
+        run: cargo build --locked --release --package tydi
+
+      - name: Report Typhon conventions without rewriting sources
+        run: |
+          status=0
+          target/release/tydi lint --workspace -m short || status=$?
+          if [[ "$status" == 1 ]]; then
+            echo '::warning::tydi found existing policy violations; review the report above.'
+          elif [[ "$status" != 0 ]]; then
+            exit "$status"
+          fi
+
   clippy:
     name: Clippy
     runs-on: ubuntu-24.04
