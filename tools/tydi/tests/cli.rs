@@ -4,6 +4,8 @@
 mod config;
 #[path = "cli/inputs.rs"]
 mod inputs;
+#[path = "cli/manifests.rs"]
+mod manifests;
 #[path = "cli/modules.rs"]
 mod modules;
 #[path = "cli/spacing.rs"]
@@ -26,6 +28,7 @@ use {
     serde as _,
     similar as _,
     tydi as _,
+    toml_edit as _,
     walkdir as _,
 };
 

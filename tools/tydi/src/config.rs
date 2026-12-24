@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
 use crate::rules::{self, Domain, RULES, Rule};
+use crate::workspace;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -127,6 +128,10 @@ impl Config {
         &self.0[id]
     }
 
+    pub(crate) fn packages(&self, id: &str) -> &[String] {
+        self.get(id).settings.as_ref().and_then(|s| s.packages.as_deref()).unwrap_or_default()
+    }
+
     pub(crate) fn select(&mut self, ids: &[String], domain: Domain) -> Result<(), String> {
         for id in ids {
             let rule = lookup(id)?;
@@ -173,6 +178,54 @@ impl Config {
 
         toml::to_string(&groups).map_err(|e| e.to_string())
     }
+
+    pub(crate) fn validate_members(
+        &self,
+        project: &cargo_metadata::Metadata,
+    ) -> Result<(), String> {
+        let members = project.workspace_packages();
+
+        let check = |name: &str| {
+            if members.iter().any(|m| m.name.as_str() == name) {
+                Ok(())
+            } else {
+                Err(format!("tydi.toml: unknown workspace package {name}"))
+            }
+        };
+
+        for tool in self.packages("dependencies.tool_dependency") {
+            check(tool)?;
+        }
+
+        if let Some(edges) =
+            self.get("dependencies.direction").settings.as_ref().and_then(|s| s.forbidden.as_ref())
+        {
+            for edge in edges {
+                check(&edge[0])?;
+                check(&edge[1])?;
+            }
+        }
+
+        if let Some(chains) =
+            self.get("features.forwarding").settings.as_ref().and_then(|s| s.chains.as_ref())
+        {
+            for (name, _) in chains.iter().flatten().filter_map(|step| step.split_once('/')) {
+                check(name)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Verify configured member identities without inspecting any Rust source.
+    ///
+    /// # Errors
+    /// Returns an error for an unknown member or unavailable workspace metadata.
+    pub fn validate_workspace(&self, root: &path::Path) -> Result<(), String> {
+        let project = workspace::metadata(root)?;
+
+        self.validate_members(&project)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,7 +242,10 @@ struct Override {
 struct Overrides {
     alphabetical: Option<Spanned<bool>>,
     case_sensitive: Option<Spanned<bool>>,
+    chains: Option<Spanned<Vec<Vec<String>>>>,
+    forbidden: Option<Spanned<Vec<[String; 2]>>>,
     minimum: Option<Spanned<usize>>,
+    packages: Option<Spanned<Vec<String>>>,
     paths: Option<Spanned<Vec<String>>>,
 }
 
@@ -220,7 +276,10 @@ impl Policy {
 pub(crate) struct Settings {
     pub(crate) alphabetical: Option<bool>,
     pub(crate) case_sensitive: Option<bool>,
+    pub(crate) chains: Option<Vec<Vec<String>>>,
+    pub(crate) forbidden: Option<Vec<[String; 2]>>,
     pub(crate) minimum: Option<usize>,
+    pub(crate) packages: Option<Vec<String>>,
     pub(crate) paths: Option<Vec<String>>,
 }
 
@@ -231,25 +290,13 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
         format!("{category}.rules.{name}.{field} at bytes {span:?}: {reason}")
     };
 
-    if let Some(paths) = changes.settings.as_ref().and_then(|options| options.paths.as_ref()) {
-        if id != "imports.qualified_macros"
-            || paths.get_ref().is_empty()
-            || paths
-                .get_ref()
-                .iter()
-                .any(|item| !item.contains("::") || item.split("::").any(str::is_empty))
-        {
-            return Err(invalid("settings.paths", paths.span(), "expected qualified macro paths"));
-        }
-
-        policy.enabled = true;
-        policy.settings =
-            Some(Settings { paths: Some(paths.get_ref().clone()), ..Settings::default() });
+    if let Some(settings) = &changes.settings {
+        project_settings(id, settings, policy)?;
     }
 
     if let Some(enabled) = &changes.enabled {
-        if id == "imports.qualified_macros" && *enabled.get_ref() && policy.settings.is_none() {
-            return Err(invalid("enabled", enabled.span(), "settings.paths required"));
+        if requires_data(id) && *enabled.get_ref() && policy.settings.is_none() {
+            return Err(invalid("enabled", enabled.span(), "project settings required"));
         }
 
         if id == rules::PARSE && !enabled.get_ref() {
@@ -312,7 +359,7 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
 
 fn default_policy(rule: &Rule) -> Policy {
     Policy {
-        enabled: rule.id != "imports.qualified_macros",
+        enabled: !requires_data(rule.id),
         fix: false,
         settings: match rule.id {
             "declarations.group_ordering"
@@ -338,4 +385,91 @@ fn lookup(id: &str) -> Result<&'static Rule, String> {
 
 fn parts(id: &str) -> (&str, &str) {
     id.split_once('.').expect("registered rule IDs contain a category")
+}
+
+fn project_settings(id: &str, raw: &Overrides, policy: &mut Policy) -> Result<(), String> {
+    let mut settings = Settings::default();
+
+    if let Some(paths) = &raw.paths {
+        if id != "imports.qualified_macros"
+            || paths.get_ref().is_empty()
+            || paths
+                .get_ref()
+                .iter()
+                .any(|item| !item.contains("::") || item.split("::").any(str::is_empty))
+        {
+            return Err(format!(
+                "{id}.settings.paths at bytes {:?}: expected qualified macro paths",
+                paths.span()
+            ));
+        }
+
+        settings.paths = Some(paths.get_ref().clone());
+    }
+
+    if let Some(packages) = &raw.packages {
+        if !matches!(
+            id,
+            "dependencies.tool_dependency"
+                | "dependencies.binary_only"
+                | "features.optional_dependency_gate"
+        ) || packages.get_ref().is_empty()
+            || packages.get_ref().iter().any(String::is_empty)
+        {
+            return Err(format!("invalid {id}.settings.packages at bytes {:?}", packages.span()));
+        }
+
+        settings.packages = Some(packages.get_ref().clone());
+    }
+
+    if let Some(edges) = &raw.forbidden {
+        if id != "dependencies.direction" || edges.get_ref().is_empty() {
+            return Err(format!("invalid {id}.settings.forbidden at bytes {:?}", edges.span()));
+        }
+
+        settings.forbidden = Some(edges.get_ref().clone());
+    }
+
+    if let Some(chains) = &raw.chains {
+        if id != "features.forwarding"
+            || chains.get_ref().is_empty()
+            || chains.get_ref().iter().any(|chain| {
+                chain.len() < 2
+                    || chain.iter().any(|step| {
+                        step.split('/').count() != 2 || step.split('/').any(str::is_empty)
+                    })
+            })
+        {
+            return Err(format!("invalid {id}.settings.chains at bytes {:?}", chains.span()));
+        }
+
+        settings.chains = Some(chains.get_ref().clone());
+    }
+
+    if requires_data(id) {
+        if settings.paths.is_none()
+            && settings.packages.is_none()
+            && settings.chains.is_none()
+            && settings.forbidden.is_none()
+        {
+            return Err(format!("{id}: incomplete project settings"));
+        }
+
+        policy.enabled = true;
+        policy.settings = Some(settings);
+    }
+
+    Ok(())
+}
+
+fn requires_data(id: &str) -> bool {
+    matches!(
+        id,
+        "imports.qualified_macros"
+            | "dependencies.tool_dependency"
+            | "dependencies.binary_only"
+            | "dependencies.direction"
+            | "features.optional_dependency_gate"
+            | "features.forwarding"
+    )
 }

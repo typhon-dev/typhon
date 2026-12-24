@@ -4,6 +4,7 @@ mod declarations;
 mod engine;
 mod implementations;
 mod imports;
+mod manifests;
 mod modules;
 mod source;
 mod spacing;

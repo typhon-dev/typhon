@@ -222,6 +222,51 @@ pub(crate) const RULES: &[Rule] = &[
         "Use designated macros through their defining crate.",
         "Configure settings.paths and invoke diagnostics::info! directly.",
     ),
+    lint(
+        "workspace.crate_name",
+        "Choose a package name describing its responsibility.",
+        "Use parser instead of utils.",
+    ),
+    lint(
+        "workspace.workspace_lints",
+        "Inherit the workspace lint policy.",
+        "Set lints.workspace = true in the member manifest.",
+    ),
+    lint(
+        "dependencies.centralized_versions",
+        "Declare dependency versions in the workspace manifest.",
+        "Move a local version into workspace.dependencies.",
+    ),
+    lint(
+        "dependencies.inherit_workspace",
+        "Inherit the shared dependency and default-feature policy.",
+        "Use workspace = true with consumer-specific features.",
+    ),
+    lint(
+        "dependencies.binary_only",
+        "Keep this dependency out of packages providing libraries.",
+        "Configure settings.packages with binary-only dependencies.",
+    ),
+    lint(
+        "dependencies.direction",
+        "Remove the prohibited dependency edge.",
+        "Configure settings.forbidden with pairs of consumer and provider names.",
+    ),
+    lint(
+        "dependencies.tool_dependency",
+        "Application packages must not depend on developer tools.",
+        "List tool packages in settings.packages.",
+    ),
+    lint(
+        "features.optional_dependency_gate",
+        "Gate this optional dependency with the feature named for its local alias.",
+        "Use export = [\"dep:export\"] in the features table.",
+    ),
+    lint(
+        "features.forwarding",
+        "Forward this feature to the next dependency in the configured chain.",
+        "List ordered package/feature names in settings.chains.",
+    ),
 ];
 
 /// A request selects exactly one family of rules. Parser integrity is shared.

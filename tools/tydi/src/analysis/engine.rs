@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use serde_json as _;
 
 use super::modules::{self, Facts};
-use super::{declarations, imports, source, spacing, thought_groups};
+use super::{declarations, imports, manifests, source, spacing, thought_groups};
 use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules::{Domain, PARSE};
@@ -46,7 +46,34 @@ pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, Str
 
     config.select(ids, domain)?;
 
-    let files = workspace::discover(&base, current, paths, packages)?;
+    let explicit = paths.iter().any(|path| path.ends_with("Cargo.toml"));
+    let only_manifests = !ids.is_empty() && ids.iter().all(|id| manifests::policy(id));
+    let data = (explicit || paths.is_empty()).then(|| workspace::metadata(&base)).transpose()?;
+    let mut cargo = vec![];
+
+    if let Some(metadata) = &data {
+        config.validate_members(metadata)?;
+
+        if explicit {
+            if !manifests::enabled(&config) || ids.iter().any(|id| !manifests::policy(id)) {
+                return Err("select manifest rules for Cargo.toml".into());
+            }
+
+            let selected = manifests::members(current, paths, metadata)?;
+
+            cargo = manifests::analyze(&base, metadata, &selected, &config)?;
+        } else if manifests::enabled(&config) {
+            cargo = manifests::analyze(&base, metadata, packages, &config)?;
+        }
+    } else if ids.iter().any(|id| manifests::policy(id)) {
+        return Err("select a package or workspace for manifest rules".into());
+    }
+
+    if explicit || only_manifests {
+        return Ok(Report::merge(cargo, deny_warnings));
+    }
+
+    let files = workspace::discover(data.as_ref(), &base, current, paths, packages)?;
 
     let (mut reports, facts): (Vec<_>, Vec<_>) = files
         .par_iter()
@@ -67,6 +94,8 @@ pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, Str
     if config.enabled("modules.facade_exports") || config.enabled("modules.nesting") {
         reports.extend(modules::resolve(&base, &config, facts.into_iter().flatten().collect()));
     }
+
+    reports.extend(cargo);
 
     Ok(Report::merge(reports, deny_warnings))
 }

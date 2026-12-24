@@ -30,6 +30,10 @@ lints.workspace = true
     features  = ["display", "parse", "serde", "std"]
     workspace = true
 
+  [dependencies.toml_edit]
+    features  = ["parse"]
+    workspace = true
+
 [dev-dependencies]
   tempfile.workspace = true
 

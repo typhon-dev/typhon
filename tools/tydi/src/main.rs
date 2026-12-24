@@ -21,6 +21,7 @@ use {
     serde as _,
     similar as _,
     toml as _,
+    toml_edit as _,
     walkdir as _,
 };
 
@@ -139,7 +140,10 @@ fn run(action: Action) -> Result<u8, String> {
             (selection, Domain::Format, preview)
         }
         Action::Config(command) => {
-            let config = Config::load(&workspace::find_root(&current)?)?;
+            let root = workspace::find_root(&current)?;
+            let config = Config::load(&root)?;
+
+            config.validate_workspace(&root)?;
 
             if matches!(command, Configuration::Show) {
                 write!(out, "{}", config.show()?).map_err(|e| e.to_string())?;

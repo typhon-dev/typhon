@@ -1,0 +1,6 @@
+# Typhon package policies. Built-in source conventions need no overrides.
+[dependencies.rules.binary_only.settings]
+  packages = ["anyhow"]
+
+[dependencies.rules.tool_dependency.settings]
+  packages = ["tydi"]

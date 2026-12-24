@@ -168,6 +168,10 @@
       default-features = false
       version          = "1.1.6"
 
+    [workspace.dependencies.toml_edit]
+      default-features = false
+      version          = "0.25.19"
+
     [workspace.dependencies.tower-lsp]
       default-features = false
       version          = "0.20"

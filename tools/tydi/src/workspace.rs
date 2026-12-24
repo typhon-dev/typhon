@@ -2,7 +2,7 @@
 
 use std::{collections, fs, path};
 
-use cargo_metadata::MetadataCommand;
+use cargo_metadata::{Metadata, MetadataCommand};
 use walkdir::WalkDir;
 
 fn collect(
@@ -36,17 +36,11 @@ fn collect(
 }
 
 fn collect_members(
+    data: &Metadata,
     root: &path::Path,
     packages: &[String],
     files: &mut collections::BTreeSet<String>,
 ) -> Result<(), String> {
-    let data = MetadataCommand::new()
-        .current_dir(root)
-        .no_deps()
-        .other_options(vec!["--locked".into(), "--offline".into()])
-        .exec()
-        .map_err(|e| format!("workspace metadata: {e}"))?;
-
     let members = data.workspace_packages();
 
     for name in packages {
@@ -79,6 +73,7 @@ fn collect_members(
 }
 
 pub(crate) fn discover(
+    data: Option<&Metadata>,
     root: &path::Path,
     current: &path::Path,
     paths: &[path::PathBuf],
@@ -87,7 +82,7 @@ pub(crate) fn discover(
     let mut files = collections::BTreeSet::new();
 
     if paths.is_empty() {
-        collect_members(root, packages, &mut files)?;
+        collect_members(data.ok_or("missing workspace metadata")?, root, packages, &mut files)?;
     } else {
         for path in paths {
             let input = current.join(path);
@@ -145,6 +140,15 @@ pub fn find_root(current: &path::Path) -> Result<path::PathBuf, String> {
     }
 
     Err("run tydi within the Typhon Cargo workspace".into())
+}
+
+pub(crate) fn metadata(root: &path::Path) -> Result<Metadata, String> {
+    MetadataCommand::new()
+        .current_dir(root)
+        .no_deps()
+        .other_options(vec!["--locked".into(), "--offline".into()])
+        .exec()
+        .map_err(|e| format!("workspace metadata: {e}"))
 }
 
 fn rust_file(path: &path::Path) -> bool {
