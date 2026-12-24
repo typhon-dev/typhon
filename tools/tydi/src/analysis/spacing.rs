@@ -5,6 +5,7 @@ use std::ops;
 use ra_ap_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::report::Source;
+use crate::rules;
 
 pub(super) struct Gap {
     pub(super) comment: bool,
@@ -52,7 +53,7 @@ impl Gap {
         }
 
         let rule =
-            super::RULES.iter().find(|rule| rule.id == id).expect("registered spacing constraint");
+            rules::RULES.iter().find(|rule| rule.id == id).expect("registered spacing constraint");
 
         let at = self.range.end;
 

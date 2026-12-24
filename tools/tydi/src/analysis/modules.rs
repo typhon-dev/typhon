@@ -1,0 +1,307 @@
+//! Separate local routing checks from cross-file evidence about exported namespaces.
+
+use std::{collections, fs, ops, path};
+
+use ra_ap_syntax::ast::{self, HasAttrs, HasName, HasVisibility};
+use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode};
+
+use super::declarations::{compact, conditional};
+use super::imports;
+use crate::config::Config;
+use crate::report::{Report, Source};
+use crate::rules;
+
+#[derive(Default)]
+pub(super) struct Facts {
+    children: collections::BTreeMap<String, String>,
+    exports: Vec<(String, ops::Range<usize>)>,
+    facade: bool,
+    namespaces: collections::BTreeSet<String>,
+    visible: bool,
+}
+
+fn child(file: &str, module: &ast::Module, name: &str) -> Option<String> {
+    let unit = path::Path::new(file);
+    let dir = unit.parent()?;
+
+    for attr in module.attrs() {
+        if let Some(ast::Meta::KeyValueMeta(meta)) = attr.meta()
+            && compact(meta.path()?.syntax()) == "path"
+        {
+            let value = meta.expr()?.syntax().text().to_string();
+            let target = value.strip_prefix('"')?.strip_suffix('"')?;
+
+            if path::Path::new(target)
+                .components()
+                .any(|part| !matches!(part, path::Component::Normal(_)))
+            {
+                return None;
+            }
+
+            return Some(dir.join(target).to_string_lossy().replace('\\', "/"));
+        }
+    }
+
+    let base = if entry(file) || file.ends_with("/mod.rs") {
+        dir.to_path_buf()
+    } else {
+        unit.with_extension("")
+    };
+
+    Some(base.join(format!("{name}.rs")).to_string_lossy().replace('\\', "/"))
+}
+
+fn declarations(source: &mut Source<'_>, root: &SyntaxNode) {
+    let mut prior = None;
+    let mut imported = false;
+
+    for item in root.children() {
+        if item.kind() == SyntaxKind::USE {
+            imported = true;
+        }
+
+        let Some(module) = ast::Module::cast(item) else { continue };
+        let Some(name) = module.name() else { continue };
+        let attrs = module.attrs().map(|attr| compact(attr.syntax())).collect::<Vec<_>>();
+
+        if module.item_list().is_some()
+            || attrs
+                .iter()
+                .any(|s| s.starts_with("#[macro_use") || s.starts_with("#[rustfmt::skip"))
+        {
+            prior = None;
+
+            continue;
+        }
+
+        let visibility = module.visibility().map(|v| compact(v.syntax()));
+
+        let rank = match visibility.as_deref() {
+            Some("pub") => 0,
+            Some("pub(crate)") => 1,
+            Some("pub(super)") => 2,
+            Some(_) => 3,
+            None => 4,
+        };
+
+        let key = (!attrs.is_empty(), attrs, rank, name.text().to_ascii_lowercase());
+
+        if imported || prior.as_ref().is_some_and(|last| last > &key) {
+            source.flag("modules.declarations", name.syntax());
+        }
+
+        prior = Some(key);
+    }
+}
+
+fn entry(file: &str) -> bool {
+    file.ends_with("/lib.rs")
+        || file.ends_with("/main.rs")
+        || file.split_once("/tests/").is_some_and(|(_, leaf)| !leaf.contains('/'))
+}
+
+fn exposes(info: &Facts, path: &str, visible: &collections::BTreeSet<&String>) -> bool {
+    info.namespaces.contains(path)
+        || path
+            .strip_suffix("::*")
+            .and_then(|name| info.children.get(name))
+            .is_some_and(|child| visible.contains(child))
+}
+
+fn facts(file: &str, root: &SyntaxNode, offset: usize) -> Facts {
+    let mut result = Facts::default();
+    let mut ambiguous = collections::BTreeSet::new();
+
+    for module in root.children().filter_map(ast::Module::cast) {
+        let Some(name) = module.name() else { continue };
+        let name = name.text().to_owned();
+
+        if conditional(module.syntax()) || !result.namespaces.insert(name.clone()) {
+            ambiguous.insert(name);
+
+            continue;
+        }
+
+        result.visible |= module.visibility().is_some();
+
+        if module.semicolon_token().is_some() {
+            result.facade = true;
+
+            if let Some(target) = child(file, &module, &name) {
+                result.children.insert(name, target);
+            }
+        }
+    }
+
+    for name in ambiguous {
+        result.children.remove(&name);
+        result.namespaces.remove(&name);
+    }
+
+    for item in
+        root.children().filter_map(ast::Use::cast).filter(|item| !conditional(item.syntax()))
+    {
+        for import in imports::leaves(&item) {
+            let path = import.path.strip_prefix("self::").unwrap_or(&import.path);
+
+            if item.visibility().is_some() {
+                let span = import.node.text_range();
+
+                result.exports.push((
+                    path.to_owned(),
+                    offset + usize::from(span.start())..offset + usize::from(span.end()),
+                ));
+            } else if result.namespaces.contains(path) {
+                result.namespaces.insert(import.alias);
+            }
+        }
+    }
+
+    result
+}
+
+pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
+    let offset = source.text.len() - source.text.trim_start_matches('\u{feff}').len();
+    let info = facts(source.path, root, offset);
+    let library = source.path.ends_with("/src/lib.rs");
+
+    if library || info.facade {
+        declarations(source, root);
+    }
+
+    for node in root.children() {
+        if conditional(&node) {
+            continue;
+        }
+
+        if library
+            && let Some(item) = ast::Use::cast(node.clone())
+            && item.visibility().is_some()
+        {
+            source.flag("modules.library_exports", &node);
+        }
+
+        if !info.facade || !ast::Item::can_cast(node.kind()) || source.path.contains("/tests/") {
+            continue;
+        }
+
+        if !entry(source.path)
+            && let Some(module) = ast::Module::cast(node.clone())
+            && let Some(vis) = module.visibility()
+        {
+            source.flag("modules.facade_exports", vis.syntax());
+        }
+
+        if !matches!(
+            node.kind(),
+            SyntaxKind::MODULE
+                | SyntaxKind::USE
+                | SyntaxKind::EXTERN_CRATE
+                | SyntaxKind::ATTR
+                | SyntaxKind::MACRO_CALL
+        ) && !node.children().filter_map(ast::Attr::cast).filter_map(|attr| attr.path()).any(
+            |path| {
+                matches!(
+                    compact(path.syntax()).as_str(),
+                    "proc_macro" | "proc_macro_derive" | "proc_macro_attribute"
+                )
+            },
+        ) {
+            source.flag("modules.routing_facade", &node);
+        }
+    }
+
+    info
+}
+
+fn load(base: &path::Path, file: &str) -> Option<Facts> {
+    let path = base.join(file);
+
+    if path.canonicalize().ok()? != path || !path.is_file() {
+        return None;
+    }
+
+    let text = fs::read_to_string(path).ok()?;
+    let rust = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let parsed = SourceFile::parse(rust, Edition::Edition2024);
+
+    parsed.errors().is_empty().then(|| facts(file, &parsed.syntax_node(), text.len() - rust.len()))
+}
+
+pub(super) fn resolve(
+    base: &path::Path,
+    config: &Config,
+    selected: Vec<(String, String, Facts)>,
+) -> Vec<Report> {
+    let mut index = collections::BTreeMap::new();
+    let mut texts = collections::BTreeMap::new();
+    let mut pending = collections::BTreeSet::new();
+
+    for (path, text, info) in selected {
+        pending.extend(info.children.values().cloned());
+        texts.insert(path.clone(), text);
+        index.insert(path, info);
+    }
+
+    while let Some(file) = pending.pop_first() {
+        if index.contains_key(&file) {
+            continue;
+        }
+
+        if let Some(info) = load(base, &file) {
+            pending.extend(info.children.values().cloned());
+            index.insert(file, info);
+        }
+    }
+
+    let mut visible: collections::BTreeSet<_> =
+        index.iter().filter(|(_, info)| info.visible).map(|(file, _)| file).collect();
+
+    // Only positive namespace evidence propagates. A cycle alone proves nothing.
+    loop {
+        let before = visible.len();
+
+        for (file, info) in &index {
+            if info.exports.iter().any(|(path, _)| exposes(info, path, &visible)) {
+                visible.insert(file);
+            }
+        }
+
+        if visible.len() == before {
+            break;
+        }
+    }
+
+    let mut reports = vec![];
+
+    for (file, text) in &texts {
+        let info = &index[file];
+
+        if entry(file) || !info.facade {
+            continue;
+        }
+
+        let mut source = Source::new(file, text, config);
+
+        for (path, range) in &info.exports {
+            if exposes(info, path, &visible) {
+                source.emit(
+                    "modules.facade_exports",
+                    range.clone(),
+                    rules::message("modules.facade_exports").into(),
+                );
+            }
+        }
+
+        if !file.contains("/tests/")
+            && !file.ends_with("/tests.rs")
+            && info.children.values().any(|child| index.get(child).is_some_and(|item| item.facade))
+        {
+            source.emit("modules.nesting", 0..0, rules::message("modules.nesting").into());
+        }
+
+        reports.push(source.finish(false));
+    }
+
+    reports
+}

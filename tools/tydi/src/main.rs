@@ -1,23 +1,28 @@
 //! Command-line entry point for the read-only Typhon policy checker.
 
-use std::io::{IsTerminal, Write as _};
+use std::io::Write as _;
 use std::{env, io, path, process};
 
-use annotate_snippets as _;
-use cargo_metadata as _;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use ra_ap_syntax as _;
-use rayon as _;
-use serde as _;
-use similar as _;
 #[cfg(test)]
 use tempfile as _;
-use toml as _;
 use tydi::config::Config;
 use tydi::report::{Diagnostics, Report};
 use tydi::rules::Domain;
 use tydi::{analysis, workspace};
-use walkdir as _;
+
+// Keep dependency markers together rather than interleaving them with named imports.
+#[rustfmt::skip]
+use {
+    annotate_snippets as _,
+    cargo_metadata as _,
+    ra_ap_syntax as _,
+    rayon as _,
+    serde as _,
+    similar as _,
+    toml as _,
+    walkdir as _,
+};
 
 #[derive(Debug, Subcommand)]
 enum Action {
@@ -50,7 +55,7 @@ enum Color {
 }
 
 impl Color {
-    fn enabled(self, stream: &impl IsTerminal) -> bool {
+    fn enabled(self, stream: &impl io::IsTerminal) -> bool {
         match self {
             Self::Always => true,
             Self::Auto => {

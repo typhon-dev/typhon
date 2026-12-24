@@ -1,13 +1,15 @@
 //! Resolve member targets only for workspace or package runs. Explicit paths need no Cargo process.
 
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use std::{collections, fs, path};
 
 use cargo_metadata::MetadataCommand;
 use walkdir::WalkDir;
 
-fn collect(root: &Path, base: &Path, files: &mut BTreeSet<String>) -> Result<bool, String> {
+fn collect(
+    root: &path::Path,
+    base: &path::Path,
+    files: &mut collections::BTreeSet<String>,
+) -> Result<bool, String> {
     if !base.starts_with(root) || (base.is_file() && !rust_file(base)) {
         return Err(format!("unsupported source path {}", base.display()));
     }
@@ -26,7 +28,7 @@ fn collect(root: &Path, base: &Path, files: &mut BTreeSet<String>) -> Result<boo
             let name = relative.to_str().ok_or("non-UTF-8 source path")?;
 
             found = true;
-            files.insert(name.replace(MAIN_SEPARATOR_STR, "/"));
+            files.insert(name.replace(path::MAIN_SEPARATOR_STR, "/"));
         }
     }
 
@@ -34,9 +36,9 @@ fn collect(root: &Path, base: &Path, files: &mut BTreeSet<String>) -> Result<boo
 }
 
 fn collect_members(
-    root: &Path,
+    root: &path::Path,
     packages: &[String],
-    files: &mut BTreeSet<String>,
+    files: &mut collections::BTreeSet<String>,
 ) -> Result<(), String> {
     let data = MetadataCommand::new()
         .current_dir(root)
@@ -77,12 +79,12 @@ fn collect_members(
 }
 
 pub(crate) fn discover(
-    root: &Path,
-    current: &Path,
-    paths: &[PathBuf],
+    root: &path::Path,
+    current: &path::Path,
+    paths: &[path::PathBuf],
     packages: &[String],
 ) -> Result<Vec<String>, String> {
-    let mut files = BTreeSet::new();
+    let mut files = collections::BTreeSet::new();
 
     if paths.is_empty() {
         collect_members(root, packages, &mut files)?;
@@ -108,7 +110,7 @@ pub(crate) fn discover(
     Ok(files.into_iter().collect())
 }
 
-fn excluded(root: &Path, path: &Path) -> bool {
+fn excluded(root: &path::Path, path: &path::Path) -> bool {
     let Ok(relative) = path.strip_prefix(root) else { return true };
 
     if relative.ancestors().any(|dir| dir.ends_with("tests/fixtures/data")) {
@@ -126,7 +128,7 @@ fn excluded(root: &Path, path: &Path) -> bool {
 ///
 /// # Errors
 /// Returns an error if no workspace is found or a manifest cannot be read.
-pub fn find_root(current: &Path) -> Result<PathBuf, String> {
+pub fn find_root(current: &path::Path) -> Result<path::PathBuf, String> {
     for dir in current.ancestors() {
         let path = dir.join("Cargo.toml");
 
@@ -145,6 +147,6 @@ pub fn find_root(current: &Path) -> Result<PathBuf, String> {
     Err("run tydi within the Typhon Cargo workspace".into())
 }
 
-fn rust_file(path: &Path) -> bool {
+fn rust_file(path: &path::Path) -> bool {
     path.extension().is_some_and(|extension| extension == "rs")
 }

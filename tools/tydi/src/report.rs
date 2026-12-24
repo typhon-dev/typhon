@@ -1,7 +1,6 @@
 //! Versioned, deterministic diagnostics shared by the command's human and JSON renderers.
 
-use std::collections::BTreeMap;
-use std::{io, ops, path};
+use std::{collections, io, ops, path};
 
 use annotate_snippets::renderer::DEFAULT_EMPHASIS_STYLE;
 use annotate_snippets::{AnnotationKind, Group, Level, Renderer, Snippet};
@@ -210,7 +209,7 @@ impl Report {
 
 pub(crate) struct Source<'input> {
     pub(crate) config: &'input Config,
-    gaps: BTreeMap<usize, (usize, bool)>,
+    gaps: collections::BTreeMap<usize, (usize, bool)>,
     lines: Vec<usize>,
     pub(crate) path: &'input str,
     report: Report,
@@ -223,7 +222,14 @@ impl<'input> Source<'input> {
 
         lines.extend(text.match_indices('\n').map(|(at, _)| at + 1));
 
-        Self { config, gaps: BTreeMap::new(), lines, path, report: Report::default(), text }
+        Self {
+            config,
+            gaps: collections::BTreeMap::new(),
+            lines,
+            path,
+            report: Report::default(),
+            text,
+        }
     }
 
     fn build_diff(&mut self) {

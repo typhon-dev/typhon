@@ -1,12 +1,13 @@
 //! Compare local declaration groups and classify calls using syntax, not string searches.
 
-use std::collections::BTreeSet;
+use std::collections;
 
 use ra_ap_syntax::ast::{self, HasArgList, HasAttrs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
 use super::implementations;
 use crate::report::Source;
+use crate::rules;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum Role {
@@ -72,7 +73,7 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
     if source.path.ends_with("/mod.rs") || source.path == "mod.rs" {
         let id = "modules.named_modules";
 
-        source.emit(id, 0..0, super::message(id).into());
+        source.emit(id, 0..0, rules::message(id).into());
     }
 
     let shadowed = shadowed_names(root);
@@ -194,8 +195,8 @@ pub(super) fn role(source: &mut Source<'_>, function: &ast::Fn, id: &'static str
 
 // Over-approximate shadowing: unresolved aliases and wildcard imports must not turn a
 // custom Vec or an owning wrapper into an assumed prelude binding.
-fn shadowed_names(root: &SyntaxNode) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
+fn shadowed_names(root: &SyntaxNode) -> collections::BTreeSet<String> {
+    let mut names = collections::BTreeSet::new();
 
     for node in root.descendants() {
         if let Some(name) = ast::Name::cast(node.clone()) {
@@ -215,7 +216,7 @@ fn shadowed_names(root: &SyntaxNode) -> BTreeSet<String> {
     names
 }
 
-fn vector(source: &mut Source<'_>, node: &SyntaxNode, shadowed: &BTreeSet<String>) {
+fn vector(source: &mut Source<'_>, node: &SyntaxNode, shadowed: &collections::BTreeSet<String>) {
     let Some(call) = ast::CallExpr::cast(node.clone()) else { return };
     let Some(ast::Expr::PathExpr(callee)) = call.expr() else { return };
     let Some(path) = callee.path() else { return };

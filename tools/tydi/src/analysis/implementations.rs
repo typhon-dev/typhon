@@ -1,6 +1,6 @@
 //! Associate implementation blocks with unique local owners and compare method shapes.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections;
 
 use ra_ap_syntax::ast::{self, HasGenericArgs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
@@ -9,8 +9,8 @@ use super::declarations::{compact, conditional, role};
 use crate::report::Source;
 
 pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
-    let mut owners = BTreeMap::new();
-    let mut seen = BTreeSet::new();
+    let mut owners = collections::BTreeMap::new();
+    let mut seen = collections::BTreeSet::new();
     let mut previous: Option<(usize, Option<String>)> = None;
 
     for (index, node) in scope.children().enumerate() {
@@ -92,7 +92,7 @@ fn inverted(source: &Source<'_>, id: &str, prior: Option<&str>, next: Option<&st
     }
 }
 
-fn method_kind(function: &ast::Fn, shadowed: &BTreeSet<String>) -> Option<usize> {
+fn method_kind(function: &ast::Fn, shadowed: &collections::BTreeSet<String>) -> Option<usize> {
     if function.param_list()?.self_param().is_some() {
         return Some(1);
     }
@@ -147,7 +147,11 @@ fn method_kind(function: &ast::Fn, shadowed: &BTreeSet<String>) -> Option<usize>
     }
 }
 
-pub(super) fn methods(source: &mut Source<'_>, scope: &SyntaxNode, shadowed: &BTreeSet<String>) {
+pub(super) fn methods(
+    source: &mut Source<'_>,
+    scope: &SyntaxNode,
+    shadowed: &collections::BTreeSet<String>,
+) {
     let mut previous: Option<(_, usize, String)> = None;
     let id = "method_ordering.kind_order";
 
@@ -186,8 +190,11 @@ pub(super) fn methods(source: &mut Source<'_>, scope: &SyntaxNode, shadowed: &BT
     }
 }
 
-fn owner(block: &ast::Impl, owners: &BTreeMap<String, Option<usize>>) -> Option<usize> {
-    let mut matches = BTreeSet::new();
+fn owner(
+    block: &ast::Impl,
+    owners: &collections::BTreeMap<String, Option<usize>>,
+) -> Option<usize> {
+    let mut matches = collections::BTreeSet::new();
 
     for ty in block.self_ty().into_iter().chain(block.trait_()) {
         for path in

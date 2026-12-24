@@ -67,12 +67,12 @@ fn package_includes_nonstandard_targets_without_running_build_scripts() {
 #[cfg(unix)]
 #[test]
 fn symlinks_cannot_expand_scope() {
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs as unix_fs;
 
     let project = Project::new("//! Demo\n");
     let other = Project::new("fn invalid(\n");
 
-    symlink(other.0.path(), project.0.path().join("demo/src/out")).unwrap();
+    unix_fs::symlink(other.0.path(), project.0.path().join("demo/src/out")).unwrap();
     project.run(&["lint", "demo/src"], 0);
     project.json(&["lint", "demo/src/out/demo/src/lib.rs"], 2);
 }

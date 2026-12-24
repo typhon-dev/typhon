@@ -1,14 +1,4 @@
-//! Shared identifiers and default expectations for the compiled rule catalog.
-
-mod declarations;
-mod implementations;
-mod source;
-mod spacing;
-mod thought_groups;
-
-use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode, WalkEvent, ast};
-
-use crate::report::Source;
+//! Static rule identifiers, ownership and policy explanations.
 
 pub(crate) const COHESION: &str = "file_lines.cohesion";
 pub(crate) const DOCS: &str = "source.module_docs";
@@ -192,6 +182,46 @@ pub(crate) const RULES: &[Rule] = &[
         "Prefer vec![] for an empty standard vector.",
         "let values: Vec<u8> = vec![];",
     ),
+    lint(
+        "modules.declarations",
+        "Group external modules by visibility and attributes before imports.",
+        "Place pub mod api; before mod internal;.",
+    ),
+    lint(
+        "modules.nesting",
+        "Keep filesystem-backed children of a production facade as leaves.",
+        "Put the implementation directly in the child file.",
+    ),
+    lint(
+        "modules.routing_facade",
+        "Keep routing facades free of domain logic.",
+        "Move this declaration into an implementation leaf.",
+    ),
+    lint(
+        "modules.library_exports",
+        "Expose modules rather than individual members at the library root.",
+        "Use pub mod api; instead of pub use api::Item;.",
+    ),
+    lint(
+        "modules.facade_exports",
+        "Expose members, not child namespaces, from non-root facades.",
+        "Keep mod implementation; private and export its members.",
+    ),
+    lint(
+        "imports.attributed_imports",
+        "Group imports sharing ordered attributes and visibility by module.",
+        "Combine adjacent imports from the same guarded module.",
+    ),
+    lint(
+        "imports.stdlib_imports",
+        "Import standard-library modules and qualify named members.",
+        "Use std::path and refer to path::Path.",
+    ),
+    lint(
+        "imports.qualified_macros",
+        "Use designated macros through their defining crate.",
+        "Configure settings.paths and invoke diagnostics::info! directly.",
+    ),
 ];
 
 /// A request selects exactly one family of rules. Parser integrity is shared.
@@ -225,39 +255,6 @@ pub(crate) struct Rule {
     pub(crate) scope: &'static str,
 }
 
-pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
-    let text = source.text;
-    let rust = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let offset = text.len() - rust.len();
-    let parsed = SourceFile::parse(rust, Edition::Edition2024);
-    let errors = parsed.errors();
-
-    for error in &errors {
-        let range = error.range();
-
-        source.emit(
-            PARSE,
-            offset + usize::from(range.start())..offset + usize::from(range.end()),
-            error.to_string(),
-        );
-    }
-
-    match domain {
-        // Physical lines and the module header do not require a valid tree.
-        Domain::Lint => {
-            source::lint(source, rust, offset);
-
-            if errors.is_empty() {
-                declarations::lint(source, &parsed.syntax_node());
-            }
-        }
-        Domain::Format if errors.is_empty() => structure(source, &parsed.syntax_node(), offset),
-        Domain::Format => {
-            source.limitation("skipped formatting because the file contains syntax errors");
-        }
-    }
-}
-
 const fn lint(id: &'static str, message: &'static str, example: &'static str) -> Rule {
     Rule {
         id,
@@ -270,64 +267,8 @@ const fn lint(id: &'static str, message: &'static str, example: &'static str) ->
     }
 }
 
-pub(super) fn message(id: &str) -> &'static str {
+pub(crate) fn message(id: &str) -> &'static str {
     RULES.iter().find(|rule| rule.id == id).expect("registered rule").message
-}
-
-fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
-    for attr in node.children().filter_map(ast::Attr::cast) {
-        let skip = attr
-            .syntax()
-            .descendants()
-            .filter_map(ast::Meta::cast)
-            .filter_map(|meta| meta.as_simple_path())
-            .any(|path| path.segments().map(|part| part.syntax().text()).eq(["rustfmt", "skip"]));
-
-        if !skip {
-            continue;
-        }
-
-        // Honor a possible skip without choosing a host configuration.
-        if matches!(attr.meta(), Some(ast::Meta::CfgAttrMeta(_))) {
-            let at = offset + usize::from(attr.syntax().text_range().start());
-
-            source.limitation(&format!(
-                "conditional rustfmt::skip at byte {at}; skipped formatting this region"
-            ));
-        }
-
-        return true;
-    }
-
-    false
-}
-
-fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
-    let mut walk = root.preorder();
-
-    while let Some(event) = walk.next() {
-        let WalkEvent::Enter(node) = event else {
-            continue;
-        };
-
-        if node.kind() == SyntaxKind::TOKEN_TREE || skipped(source, &node, offset) {
-            walk.skip_subtree();
-
-            continue;
-        }
-
-        match node.kind() {
-            SyntaxKind::SOURCE_FILE
-            | SyntaxKind::ITEM_LIST
-            | SyntaxKind::ASSOC_ITEM_LIST
-            | SyntaxKind::EXTERN_ITEM_LIST => spacing::declarations(source, &node, offset),
-            SyntaxKind::STMT_LIST => {
-                spacing::declarations(source, &node, offset);
-                thought_groups::check(source, &node, offset);
-            }
-            _ => {}
-        }
-    }
 }
 
 const fn thought_group(id: &'static str, message: &'static str, example: &'static str) -> Rule {

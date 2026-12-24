@@ -4,6 +4,8 @@
 mod config;
 #[path = "cli/inputs.rs"]
 mod inputs;
+#[path = "cli/modules.rs"]
+mod modules;
 #[path = "cli/spacing.rs"]
 mod spacing;
 #[path = "cli/structure.rs"]
@@ -11,16 +13,21 @@ mod structure;
 
 use std::{fs, process};
 
-use annotate_snippets as _;
-use cargo_metadata as _;
-use clap as _;
 use ra_ap_syntax::{Edition, SourceFile};
-use rayon as _;
-use serde as _;
 use serde_json::Value;
-use similar as _;
-use tydi as _;
-use walkdir as _;
+
+// Keep dependency markers together rather than interleaving them with named imports.
+#[rustfmt::skip]
+use {
+    annotate_snippets as _,
+    cargo_metadata as _,
+    clap as _,
+    rayon as _,
+    serde as _,
+    similar as _,
+    tydi as _,
+    walkdir as _,
+};
 
 struct Project(tempfile::TempDir);
 

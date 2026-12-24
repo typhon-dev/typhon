@@ -88,6 +88,10 @@ impl Config {
         Ok(Self(policies))
     }
 
+    pub(crate) fn enabled(&self, prefix: &str) -> bool {
+        self.0.iter().any(|(id, policy)| policy.enabled && id.starts_with(prefix))
+    }
+
     /// Explain an enabled or disabled rule and its effective settings.
     ///
     /// # Errors
@@ -186,6 +190,7 @@ struct Overrides {
     alphabetical: Option<Spanned<bool>>,
     case_sensitive: Option<Spanned<bool>>,
     minimum: Option<Spanned<usize>>,
+    paths: Option<Spanned<Vec<String>>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -216,6 +221,7 @@ pub(crate) struct Settings {
     pub(crate) alphabetical: Option<bool>,
     pub(crate) case_sensitive: Option<bool>,
     pub(crate) minimum: Option<usize>,
+    pub(crate) paths: Option<Vec<String>>,
 }
 
 fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String> {
@@ -225,7 +231,27 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
         format!("{category}.rules.{name}.{field} at bytes {span:?}: {reason}")
     };
 
+    if let Some(paths) = changes.settings.as_ref().and_then(|options| options.paths.as_ref()) {
+        if id != "imports.qualified_macros"
+            || paths.get_ref().is_empty()
+            || paths
+                .get_ref()
+                .iter()
+                .any(|item| !item.contains("::") || item.split("::").any(str::is_empty))
+        {
+            return Err(invalid("settings.paths", paths.span(), "expected qualified macro paths"));
+        }
+
+        policy.enabled = true;
+        policy.settings =
+            Some(Settings { paths: Some(paths.get_ref().clone()), ..Settings::default() });
+    }
+
     if let Some(enabled) = &changes.enabled {
+        if id == "imports.qualified_macros" && *enabled.get_ref() && policy.settings.is_none() {
+            return Err(invalid("enabled", enabled.span(), "settings.paths required"));
+        }
+
         if id == rules::PARSE && !enabled.get_ref() {
             return Err(invalid("enabled", enabled.span(), "source.parse is mandatory"));
         }
@@ -286,7 +312,7 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
 
 fn default_policy(rule: &Rule) -> Policy {
     Policy {
-        enabled: true,
+        enabled: rule.id != "imports.qualified_macros",
         fix: false,
         settings: match rule.id {
             "declarations.group_ordering"
