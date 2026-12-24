@@ -5,7 +5,7 @@ use std::collections;
 use ra_ap_syntax::ast::{self, HasArgList, HasAttrs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
-use super::implementations;
+use super::{implementations, imports};
 use crate::report::Source;
 use crate::rules;
 
@@ -111,6 +111,7 @@ fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
 }
 
 fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
+    let aliases = imports::aliases(scope);
     let mut previous: Option<(u8, SyntaxKind, String)> = None;
 
     for item in scope.children() {
@@ -118,7 +119,7 @@ fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
             continue;
         }
 
-        let Some((rank, name)) = rank(source, &item, in_trait) else {
+        let Some((rank, name)) = rank(source, &item, in_trait, &aliases) else {
             previous = None;
 
             continue;
@@ -142,7 +143,12 @@ fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
     }
 }
 
-fn rank(source: &mut Source<'_>, node: &SyntaxNode, in_trait: bool) -> Option<(u8, ast::Name)> {
+fn rank(
+    source: &mut Source<'_>,
+    node: &SyntaxNode,
+    in_trait: bool,
+    aliases: &collections::BTreeMap<String, String>,
+) -> Option<(u8, ast::Name)> {
     if conditional(node) {
         return None;
     }
@@ -155,7 +161,7 @@ fn rank(source: &mut Source<'_>, node: &SyntaxNode, in_trait: bool) -> Option<(u
         SyntaxKind::TYPE_ALIAS | SyntaxKind::UNION => 4,
         SyntaxKind::FN if in_trait => 5,
         SyntaxKind::FN => {
-            5 + role(source, &ast::Fn::cast(node.clone())?, "declarations.grouping")? as u8
+            5 + role(source, &ast::Fn::cast(node.clone())?, "declarations.grouping", aliases)? as u8
         }
         _ => return None,
     };
@@ -163,7 +169,12 @@ fn rank(source: &mut Source<'_>, node: &SyntaxNode, in_trait: bool) -> Option<(u
     Some((rank, node.children().find_map(ast::Name::cast)?))
 }
 
-pub(super) fn role(source: &mut Source<'_>, function: &ast::Fn, id: &'static str) -> Option<Role> {
+pub(super) fn role(
+    source: &mut Source<'_>,
+    function: &ast::Fn,
+    id: &'static str,
+    aliases: &collections::BTreeMap<String, String>,
+) -> Option<Role> {
     if conditional(function.syntax()) {
         return None;
     }
@@ -172,8 +183,9 @@ pub(super) fn role(source: &mut Source<'_>, function: &ast::Fn, id: &'static str
 
     for attr in function.attrs() {
         let Some(path) = attr.path() else { continue };
+        let text = compact(path.syntax());
 
-        let next = match compact(path.syntax()).as_str() {
+        let next = match aliases.get(&text).unwrap_or(&text).as_str() {
             "test" => Role::Test,
             "rstest::fixture" => Role::Fixture,
             "rstest::rstest" => Role::Parameterized,

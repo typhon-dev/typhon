@@ -6,6 +6,7 @@ use ra_ap_syntax::ast::{self, HasGenericArgs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
 use super::declarations::{compact, conditional, role};
+use super::imports;
 use crate::report::Source;
 
 pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
@@ -155,10 +156,15 @@ pub(super) fn methods(
     let mut previous: Option<(_, usize, String)> = None;
     let id = "method_ordering.kind_order";
 
+    let aliases = scope
+        .ancestors()
+        .find(|n| matches!(n.kind(), SyntaxKind::SOURCE_FILE | SyntaxKind::ITEM_LIST))
+        .map_or_else(collections::BTreeMap::new, |n| imports::aliases(&n));
+
     for function in scope.children().filter_map(ast::Fn::cast) {
         let Some(name) = function.name() else { continue };
 
-        let Some(current) = role(source, &function, id) else {
+        let Some(current) = role(source, &function, id, &aliases) else {
             previous = None;
 
             continue;

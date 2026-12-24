@@ -12,6 +12,8 @@ mod modules;
 mod spacing;
 #[path = "cli/structure.rs"]
 mod structure;
+#[path = "cli/testing.rs"]
+mod testing;
 
 use std::{fs, process};
 

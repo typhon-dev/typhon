@@ -5,13 +5,30 @@ use std::collections;
 use ra_ap_syntax::ast::{self, HasAttrs, HasName, HasVisibility};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
-use super::declarations::compact;
+use super::declarations::{compact, conditional};
 use crate::report::Source;
 
 pub(super) struct Import {
     pub(super) alias: String,
     pub(super) node: SyntaxNode,
     pub(super) path: String,
+}
+
+pub(super) fn aliases(scope: &SyntaxNode) -> collections::BTreeMap<String, String> {
+    let mut names = collections::BTreeMap::new();
+    let mut seen = collections::BTreeSet::new();
+
+    for item in scope.children().filter_map(ast::Use::cast) {
+        for import in leaves(&item) {
+            if seen.insert(import.alias.clone()) && !conditional(item.syntax()) {
+                names.insert(import.alias, import.path);
+            } else {
+                names.remove(&import.alias);
+            }
+        }
+    }
+
+    names
 }
 
 fn flatten(tree: &ast::UseTree, prefix: &str, out: &mut Vec<Import>) {

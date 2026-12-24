@@ -6,7 +6,7 @@ use ra_ap_syntax::ast::{self, HasAttrs, HasName, HasVisibility};
 use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode};
 
 use super::declarations::{compact, conditional};
-use super::imports;
+use super::{fixtures, imports};
 use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules;
@@ -17,6 +17,7 @@ pub(super) struct Facts {
     exports: Vec<(String, ops::Range<usize>)>,
     facade: bool,
     namespaces: collections::BTreeSet<String>,
+    providers: fixtures::Providers,
     visible: bool,
 }
 
@@ -108,8 +109,13 @@ fn exposes(info: &Facts, path: &str, visible: &collections::BTreeSet<&String>) -
             .is_some_and(|child| visible.contains(child))
 }
 
-fn facts(file: &str, root: &SyntaxNode, offset: usize) -> Facts {
+fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
     let mut result = Facts::default();
+
+    if calls {
+        result.providers = fixtures::Providers::collect(root, offset);
+    }
+
     let mut ambiguous = collections::BTreeSet::new();
 
     for module in root.children().filter_map(ast::Module::cast) {
@@ -162,7 +168,7 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize) -> Facts {
 
 pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
     let offset = source.text.len() - source.text.trim_start_matches('\u{feff}').len();
-    let info = facts(source.path, root, offset);
+    let info = facts(source.path, root, offset, fixtures::calls(source.config));
     let library = source.path.ends_with("/src/lib.rs");
 
     if library || info.facade {
@@ -214,7 +220,7 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
     info
 }
 
-fn load(base: &path::Path, file: &str) -> Option<Facts> {
+fn load(base: &path::Path, file: &str, calls: bool) -> Option<Facts> {
     let path = base.join(file);
 
     if path.canonicalize().ok()? != path || !path.is_file() {
@@ -225,7 +231,28 @@ fn load(base: &path::Path, file: &str) -> Option<Facts> {
     let rust = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let parsed = SourceFile::parse(rust, Edition::Edition2024);
 
-    parsed.errors().is_empty().then(|| facts(file, &parsed.syntax_node(), text.len() - rust.len()))
+    parsed
+        .errors()
+        .is_empty()
+        .then(|| facts(file, &parsed.syntax_node(), text.len() - rust.len(), calls))
+}
+
+fn provider(index: &collections::BTreeMap<String, Facts>, file: &str, name: &str) -> Option<bool> {
+    let mut info = index.get(file)?;
+    let mut name = name;
+
+    for _ in 0..=index.len() {
+        let path = info.providers.target(name);
+
+        if let Some((child, rest)) = path.split_once("::") {
+            info = index.get(info.children.get(child)?)?;
+            name = rest;
+        } else {
+            return info.providers.lookup(path);
+        }
+    }
+
+    None
 }
 
 pub(super) fn resolve(
@@ -248,7 +275,7 @@ pub(super) fn resolve(
             continue;
         }
 
-        if let Some(info) = load(base, &file) {
+        if let Some(info) = load(base, &file, fixtures::calls(config)) {
             pending.extend(info.children.values().cloned());
             index.insert(file, info);
         }
@@ -276,12 +303,15 @@ pub(super) fn resolve(
 
     for (file, text) in &texts {
         let info = &index[file];
+        let mut source = Source::new(file, text, config);
+
+        info.providers.check(&mut source, |name| provider(&index, file, name));
 
         if entry(file) || !info.facade {
+            reports.push(source.finish(false));
+
             continue;
         }
-
-        let mut source = Source::new(file, text, config);
 
         for (path, range) in &info.exports {
             if exposes(info, path, &visible) {

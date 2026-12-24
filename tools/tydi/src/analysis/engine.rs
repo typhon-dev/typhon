@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use serde_json as _;
 
 use super::modules::{self, Facts};
-use super::{declarations, imports, manifests, source, spacing, thought_groups};
+use super::{declarations, fixtures, imports, manifests, source, spacing, thought_groups};
 use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules::{Domain, PARSE};
@@ -91,7 +91,10 @@ pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, Str
         })
         .unzip();
 
-    if config.enabled("modules.facade_exports") || config.enabled("modules.nesting") {
+    if config.enabled("modules.facade_exports")
+        || config.enabled("modules.nesting")
+        || fixtures::calls(&config)
+    {
         reports.extend(modules::resolve(&base, &config, facts.into_iter().flatten().collect()));
     }
 
@@ -131,7 +134,14 @@ fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
                     imports::lint(source, &root);
                 }
 
-                if source.config.enabled("modules.") {
+                if source.config.enabled("tests.")
+                    || source.config.enabled("fixtures.")
+                    || source.config.enabled("attributes.")
+                {
+                    fixtures::lint(source, &root);
+                }
+
+                if source.config.enabled("modules.") || fixtures::calls(source.config) {
                     return Some(modules::inspect(source, &root));
                 }
             }

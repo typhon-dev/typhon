@@ -2,10 +2,12 @@
 
 mod declarations;
 mod engine;
+mod fixtures;
 mod implementations;
 mod imports;
 mod manifests;
 mod modules;
+mod patterns;
 mod source;
 mod spacing;
 mod thought_groups;

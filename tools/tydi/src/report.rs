@@ -272,7 +272,7 @@ impl<'input> Source<'input> {
 
         self.report.findings.push(Finding {
             column,
-            confidence: "confirmed",
+            confidence: if id == "fixtures.ambiguous_call" { "uncertain" } else { "confirmed" },
             correction: "manual",
             end: range.end,
             id,

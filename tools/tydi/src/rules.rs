@@ -267,6 +267,51 @@ pub(crate) const RULES: &[Rule] = &[
         "Forward this feature to the next dependency in the configured chain.",
         "List ordered package/feature names in settings.chains.",
     ),
+    lint(
+        "attributes.qualified_attributes",
+        "Qualify the framework attribute through its defining crate.",
+        "Use #[rstest::fixture] rather than an imported alias.",
+    ),
+    lint(
+        "attributes.case_description",
+        "Give each parameterized case a name.",
+        "Use #[case::empty_input(\"\")] instead of #[case(\"\")].",
+    ),
+    lint(
+        "fixtures.location",
+        "Define providers in the owning fixture scope, not in a routing facade.",
+        "Place a unit provider in src/fixtures.rs or a fixtures leaf.",
+    ),
+    lint(
+        "fixtures.naming",
+        "Name the injected value without the word fixture.",
+        "Use database for a DatabaseFixture value.",
+    ),
+    lint(
+        "fixtures.direct_call",
+        "Inject the fixture rather than calling its provider directly.",
+        "Accept the provided value as a test parameter.",
+    ),
+    lint(
+        "fixtures.ambiguous_call",
+        "Check whether this call resolves to a fixture provider.",
+        "Review conditional or reassigned bindings before refactoring.",
+    ),
+    lint(
+        "fixtures.terminology",
+        "Prefer fixture terminology in test identifiers and documentation.",
+        "Use service_fixture rather than mock_service for a test helper.",
+    ),
+    lint(
+        "tests.parameterized_cases",
+        "Consider named cases for repeated test behavior.",
+        "Replace varying literal inputs with named cases after review.",
+    ),
+    lint(
+        "tests.repeated_setup",
+        "Consider injecting the common setup shared by these tests.",
+        "Provide the ready-to-use input without moving test actions.",
+    ),
 ];
 
 /// A request selects exactly one family of rules. Parser integrity is shared.

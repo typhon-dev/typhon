@@ -375,7 +375,18 @@ fn default_policy(rule: &Rule) -> Policy {
                 .minimum
                 .map(|minimum| Settings { minimum: Some(minimum), ..Settings::default() }),
         },
-        severity: if rule.id == rules::COHESION { Severity::Warning } else { Severity::Error },
+        severity: if matches!(
+            rule.id,
+            rules::COHESION
+                | "fixtures.ambiguous_call"
+                | "fixtures.terminology"
+                | "tests.parameterized_cases"
+                | "tests.repeated_setup"
+        ) {
+            Severity::Warning
+        } else {
+            Severity::Error
+        },
     }
 }
 
