@@ -52,6 +52,20 @@ impl Project {
         project
     }
 
+    fn workspace() -> Self {
+        let p = Self::new("//! Library\n");
+
+        p.write("Cargo.toml", "[workspace]\nmembers=['demo','provider']\nresolver='3'\n[workspace.lints.rust]\nunsafe_code='deny'\n[workspace.dependencies]\nprovider={path='provider'}\n");
+        fs::create_dir_all(p.0.path().join("provider/src")).unwrap();
+        p.write("provider/src/lib.rs", "//! Provider\n");
+        p.write(
+            "provider/Cargo.toml",
+            "[package]\nname='provider'\nversion='0.1.0'\nedition='2024'\n[features]\nexport=[]\n",
+        );
+
+        p
+    }
+
     fn json(&self, args: &[&str], code: i32) -> Value {
         let mut flags = args.to_vec();
 

@@ -4,23 +4,9 @@ use std::fs;
 
 use super::Project;
 
-fn project() -> Project {
-    let p = Project::new("//! Library\n");
-
-    p.write("Cargo.toml", "[workspace]\nmembers=['demo','provider']\nresolver='3'\n[workspace.lints.rust]\nunsafe_code='deny'\n[workspace.dependencies]\nprovider={path='provider'}\n");
-    fs::create_dir_all(p.0.path().join("provider/src")).unwrap();
-    p.write("provider/src/lib.rs", "//! Provider\n");
-    p.write(
-        "provider/Cargo.toml",
-        "[package]\nname='provider'\nversion='0.1.0'\nedition='2024'\n[features]\nexport=[]\n",
-    );
-
-    p
-}
-
 #[test]
 fn a_shortcut_cannot_replace_an_intermediate_feature_edge() {
-    let p = project();
+    let p = Project::workspace();
 
     fs::create_dir_all(p.0.path().join("middle/src")).unwrap();
     p.write("middle/src/lib.rs", "//! Intermediate\n");
@@ -40,7 +26,7 @@ fn a_shortcut_cannot_replace_an_intermediate_feature_edge() {
 
 #[test]
 fn configured_feature_edges_use_aliases_and_require_each_hop() {
-    let p = project();
+    let p = Project::workspace();
     let package = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nlocal={package='provider',path='../provider',optional=true}\n[features]\n";
 
     p.write("tydi.toml", "features.rules.optional_dependency_gate.settings.packages=['provider']\nfeatures.rules.forwarding.settings.chains=[['demo/send','provider/export']]\n");
@@ -67,7 +53,7 @@ fn configured_feature_edges_use_aliases_and_require_each_hop() {
 
 #[test]
 fn explicit_member_manifest_never_expands_to_other_members_or_sources() {
-    let p = project();
+    let p = Project::workspace();
 
     p.write("demo/src/lib.rs", "???");
 
@@ -82,7 +68,7 @@ fn explicit_member_manifest_never_expands_to_other_members_or_sources() {
 
 #[test]
 fn inactive_renames_match_package_identity_and_original_key() {
-    let p = project();
+    let p = Project::workspace();
     let text = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[target.'cfg(windows)'.build-dependencies]\nalias={package='provider',path='../provider',version='0.1'}\n";
 
     p.write("demo/Cargo.toml", text);
@@ -129,7 +115,7 @@ fn inactive_renames_match_package_identity_and_original_key() {
 
 #[test]
 fn invalid_project_data_cannot_activate_a_rule() {
-    let p = project();
+    let p = Project::workspace();
 
     for text in [
         "dependencies.rules.direction.enabled=true",
@@ -144,7 +130,7 @@ fn invalid_project_data_cannot_activate_a_rule() {
 
 #[test]
 fn workspace_names_and_inheritance_are_manifest_only() {
-    let p = project();
+    let p = Project::workspace();
 
     p.write("demo/Cargo.toml", "[package]\nname='utils'\nversion='0.1.0'\nedition='2024'\n");
     p.run(&["lint", "--rule", "workspace.crate_name", "-p", "utils"], 1);

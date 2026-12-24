@@ -9,6 +9,69 @@ use tydi::rules::Domain;
 
 use super::Project;
 
+const POLICY: &str = "imports.rules.qualified_macros.settings.paths=['diagnostics::info']
+features.rules.forwarding.settings.chains=[['demo/send','provider/export']]
+features.rules.optional_dependency_gate.settings.packages=['provider']
+dependencies.rules.direction.settings.forbidden=[['provider','demo']]
+dependencies.rules.binary_only.settings.packages=['anyhow']
+dependencies.rules.tool_dependency.settings.packages=['demo']\n";
+
+fn exercise_rule(p: &Project, category: &str, name: &str) {
+    let id = format!("{category}.{name}");
+    let manifest = matches!(category, "dependencies" | "features" | "workspace");
+    let file = if manifest { "demo/Cargo.toml" } else { "demo/src/lib.rs" };
+    let clean = fs::read_to_string(p.0.path().join(file)).unwrap();
+
+    let args = if matches!(category, "spacing" | "thought_groups") {
+        vec!["fmt", "--check", "--rule", &id, file]
+    } else {
+        vec!["lint", "--rule", &id, file]
+    };
+
+    p.write("tydi.toml", POLICY);
+
+    let report = p.json(&args, 0);
+
+    assert_eq!(report["findings"], serde_json::json!([]), "{id}");
+
+    let broken = if manifest { "[package" } else { "//! Demo\nfn broken( {\n" };
+
+    p.write(file, broken);
+
+    let report = p.json(&args, if manifest { 2 } else { 1 });
+
+    assert_eq!(report["edits"], serde_json::json!([]));
+    assert_eq!(report["applied"], serde_json::json!([]));
+    assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), broken);
+    assert!(report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.parse"));
+
+    p.write(file, &clean);
+    p.write("tydi.toml", &format!("{POLICY}{category}.rules.{name}.enabled=false\n"));
+    p.json(&args, 2);
+    p.write("tydi.toml", &format!("{POLICY}{category}.rules.{name}.fix=true\n"));
+    p.json(&args, 2);
+}
+
+#[test]
+fn all_registered_rules_reject_unsafe_settings_and_preserve_malformed_inputs() {
+    let p = Project::workspace();
+
+    p.write("demo/Cargo.toml", "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[lints]\nworkspace=true\n[dependencies]\nprovider={workspace=true,optional=true}\n[features]\nprovider=['dep:provider']\nsend=['provider/export']\n");
+    p.write("demo/src/lib.rs", "//! Demo\nfn alpha() {}\n\nfn beta() {}\n");
+    p.write("tydi.toml", POLICY);
+
+    let resolved = p.run(&["config", "show"], 0);
+    let groups = toml::from_str::<toml::Table>(&resolved).unwrap();
+
+    for (category, group) in &groups {
+        for (name, rule) in group["rules"].as_table().unwrap() {
+            assert_eq!(rule["enabled"].as_bool(), Some(true), "{category}.{name}");
+
+            exercise_rule(&p, category, name);
+        }
+    }
+}
+
 #[test]
 fn disabled_catalog_leaves_only_mandatory_syntax_errors() {
     let p = Project::new("fn z<'a>() {}\nfn a() { let x=Vec::new(); return; }\n");
