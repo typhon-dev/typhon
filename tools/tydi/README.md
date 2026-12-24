@@ -11,9 +11,9 @@ From the workspace root:
 
 ```shell
 just build::release --locked --package tydi
-target/release/tydi check --package tydi
-target/release/tydi check -m short crates/typhon-parser/src/lib.rs
-target/release/tydi check --message-format json --rule source.module_docs
+target/release/tydi lint --package tydi
+target/release/tydi lint -m short crates/typhon-parser/src/lib.rs
+target/release/tydi lint --message-format json --rule source.module_docs
 target/release/tydi fmt --check crates/typhon-parser/src
 target/release/tydi explain thought_groups.blank_before_return
 target/release/tydi config show
@@ -26,12 +26,19 @@ locked, offline Cargo metadata without dependencies. It never runs a build scrip
 procedural macro. The parser is not a type checker. Assertion grouping recognizes ordinary assertion
 macros in `#[test]` functions, not arbitrary test frameworks.
 
-`check` writes compiler-style diagnostics to stderr. `fmt --check` prints rustfmt-style differences
-to stdout. `-m short` prints one location per finding. `-m json` emits a single versioned report on
-stdout with workspace-relative paths, half-open UTF-8 byte offsets, one-based lines and columns,
-rule IDs, limitations and exit status. `--diff` adds manual spacing previews to a check. Use exit
-code 0 for no blocking findings, 1 for remaining violations and 2 for invocation, policy or input
-failures. `--deny-warnings` makes advisories blocking without changing their severity.
+`lint` checks documentation and file length, not layout. It writes compiler-style diagnostics to
+stderr. `fmt --check` checks declaration and statement spacing only, printing rustfmt-style diffs to
+stdout. Both commands report invalid Rust. A `--rule` selector must belong to that command;
+`explain` identifies the owner. There is no combined `check` command.
+
+- `--color auto` selects color per terminal stream and respects `NO_COLOR` and `TERM=dumb`. Use
+  `--color always` or `--color never` to override detection.
+- `-m short` prints one location per finding. `-m json` emits an uncolored versioned report on
+  stdout with workspace-relative paths, half-open UTF-8 byte offsets, one-based lines and columns,
+  rule IDs, limitations and exit status. Only `fmt --check` accepts `--diff` to include a manual
+  spacing preview in short or JSON mode.
+- Exit codes are 0 for no blocking findings, 1 for remaining violations and 2 for invocation, policy
+  or input failures. `--deny-warnings` makes advisories blocking without changing severity.
 
 ## Configure
 
@@ -59,7 +66,7 @@ analysis of that file.
 
 This version is read-only. A diff shows the expected layout, not a certified edit. Even whitespace
 can change `line!()`, tracked caller locations or the bytes read by another program. `fix = true`,
-`check --fix` and writing `fmt` are unavailable. No command rewrites source.
+`lint --fix` and writing `fmt` are unavailable. No command rewrites source.
 
 For a new rule, add a CLI fixture that fails for the intended reason. Register a stable ID and
 expectation in [the catalog](src/rules.rs), implement the check in its shared syntax pass, and test

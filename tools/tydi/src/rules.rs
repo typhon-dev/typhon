@@ -4,7 +4,7 @@ mod source;
 mod spacing;
 mod thought_groups;
 
-use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode, WalkEvent, ast};
+use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode, WalkEvent, ast};
 
 use crate::report::Source;
 
@@ -16,25 +16,25 @@ pub(crate) const EXCESSIVE: &str = "file_lines.excessive";
 pub(crate) const RULES: &[Rule] = &[
     Rule {
         id: PARSE,
-        formatting: true,
+        owner: None,
         minimum: None,
         message: "Correct invalid Rust before checking structure.",
     },
     Rule {
         id: DOCS,
-        formatting: false,
+        owner: Some(Domain::Lint),
         minimum: None,
         message: "Begin the file with //! documentation describing its responsibility.",
     },
     Rule {
         id: COHESION,
-        formatting: false,
+        owner: Some(Domain::Lint),
         minimum: Some(501),
         message: "Review whether this file has distinct responsibilities.",
     },
     Rule {
         id: EXCESSIVE,
-        formatting: false,
+        owner: Some(Domain::Lint),
         minimum: Some(1000),
         message: "Extract distinct responsibilities from this oversized file.",
     },
@@ -85,21 +85,63 @@ pub(crate) const RULES: &[Rule] = &[
     ),
 ];
 
+/// A request selects exactly one family of rules. Parser integrity is shared.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Domain {
+    /// Whitespace and layout only.
+    Format,
+    /// Non-formatting source policy only.
+    #[default]
+    Lint,
+}
+
+impl Domain {
+    pub(crate) const fn command(self) -> &'static str {
+        match self {
+            Self::Format => "tydi fmt --check",
+            Self::Lint => "tydi lint",
+        }
+    }
+}
+
 /// A single configurable constraint. The ID also supplies the configuration namespace.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rule {
-    pub(crate) formatting: bool,
     pub(crate) id: &'static str,
     pub(crate) message: &'static str,
     pub(crate) minimum: Option<usize>,
+    pub(crate) owner: Option<Domain>,
 }
 
-pub(crate) fn check(source: &mut Source<'_>) {
-    source::check(source);
+pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
+    let text = source.text;
+    let rust = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let offset = text.len() - rust.len();
+    let parsed = SourceFile::parse(rust, Edition::Edition2024);
+    let errors = parsed.errors();
+
+    for error in &errors {
+        let range = error.range();
+
+        source.emit(
+            PARSE,
+            offset + usize::from(range.start())..offset + usize::from(range.end()),
+            error.to_string(),
+        );
+    }
+
+    match domain {
+        // Physical lines and the module header do not require a valid tree.
+        Domain::Lint => source::lint(source, rust, offset),
+        Domain::Format if errors.is_empty() => structure(source, &parsed.syntax_node(), offset),
+        Domain::Format => {
+            source.limitation("skipped formatting because the file contains syntax errors");
+        }
+    }
 }
 
 const fn formatting(id: &'static str, message: &'static str) -> Rule {
-    Rule { formatting: true, id, message, minimum: None }
+    Rule { id, message, minimum: None, owner: Some(Domain::Format) }
 }
 
 fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {

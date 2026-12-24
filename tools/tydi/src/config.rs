@@ -5,7 +5,7 @@ use std::{collections, fs, io, path};
 use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
-use crate::rules::{self, RULES, Rule};
+use crate::rules::{self, Domain, RULES, Rule};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -71,9 +71,10 @@ impl Config {
         let rule = lookup(id)?;
         let selected = Self(collections::BTreeMap::from([(rule.id, self.0[id])]));
         let settings = selected.show()?;
+        let owner = rule.owner.map_or("tydi lint and tydi fmt --check", Domain::command);
 
         Ok(format!(
-            "{id}: {}\nManual review only; automatic corrections are unavailable.\nDefault severity: {:?}\n\n{settings}",
+            "{id}: {}\nCommand: {owner}\nManual review only; automatic corrections are unavailable.\nDefault severity: {:?}\n\n{settings}",
             rule.message,
             default_policy(rule).severity
         ))
@@ -104,12 +105,14 @@ impl Config {
         self.0[id]
     }
 
-    pub(crate) fn select(&mut self, ids: &[String], formatting: bool) -> Result<(), String> {
+    pub(crate) fn select(&mut self, ids: &[String], domain: Domain) -> Result<(), String> {
         for id in ids {
             let rule = lookup(id)?;
 
-            if formatting && !rule.formatting {
-                return Err(format!("{id} is not a formatting rule"));
+            if let Some(owner) = rule.owner
+                && owner != domain
+            {
+                return Err(format!("{id} belongs to `{}`", owner.command()));
             }
 
             if !self.0[id.as_str()].enabled {
@@ -118,9 +121,8 @@ impl Config {
         }
 
         for rule in RULES {
-            if rule.id != rules::PARSE
-                && ((formatting && !rule.formatting)
-                    || (!ids.is_empty() && !ids.iter().any(|s| s == rule.id)))
+            if let Some(owner) = rule.owner
+                && (owner != domain || (!ids.is_empty() && !ids.iter().any(|s| s == rule.id)))
             {
                 self.0.get_mut(rule.id).unwrap().enabled = false;
             }

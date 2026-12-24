@@ -8,15 +8,16 @@ use serde_json as _;
 
 use crate::config::Config;
 use crate::report::{Report, Source};
-use crate::{rules, workspace};
+use crate::rules::{self, Domain};
+use crate::workspace;
 
 /// Select inputs and reporting policy for one read-only pass.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Request<'input> {
     /// Fail for advisories without changing their severity.
     pub deny_warnings: bool,
-    /// Limit checks to formatting and mandatory syntax diagnostics.
-    pub formatting: bool,
+    /// Select formatting instead of linting. Both modes report syntax errors.
+    pub domain: Domain,
     /// Enabled rule IDs, or an empty slice for all applicable rules.
     pub ids: &'input [String],
     /// Cargo package names. Mutually exclusive with paths.
@@ -31,8 +32,8 @@ pub struct Request<'input> {
 ///
 /// # Errors
 /// Returns a selection, configuration or workspace error before scanning.
-pub fn check(current: &Path, request: Request<'_>) -> Result<Report, String> {
-    let Request { paths, packages, ids, formatting, deny_warnings, preview } = request;
+pub fn analyze(current: &Path, request: Request<'_>) -> Result<Report, String> {
+    let Request { paths, packages, ids, domain, deny_warnings, preview } = request;
 
     if !paths.is_empty() && !packages.is_empty() {
         return Err("choose paths or packages, not both".into());
@@ -41,7 +42,7 @@ pub fn check(current: &Path, request: Request<'_>) -> Result<Report, String> {
     let base = workspace::find_root(current)?;
     let mut config = Config::load(&base)?;
 
-    config.select(ids, formatting)?;
+    config.select(ids, domain)?;
 
     let files = workspace::discover(&base, current, paths, packages)?;
 
@@ -55,7 +56,7 @@ pub fn check(current: &Path, request: Request<'_>) -> Result<Report, String> {
 
             let mut source = Source::new(file, &text, &config);
 
-            rules::check(&mut source);
+            rules::analyze(&mut source, domain);
 
             source.finish(preview)
         })

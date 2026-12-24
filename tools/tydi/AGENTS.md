@@ -4,6 +4,8 @@ Follow the [workspace instructions](../../AGENTS.md) and read the [tool overview
 
 - Keep the CLI responsible for invocation and rendering. Rules inspect immutable inputs, share
   parsed syntax and return findings; keep filesystem writes and compiler-crate dependencies out.
+- Assign each rule to `lint` or `fmt`. Test that it never runs under the other command. Syntax
+  integrity is a shared prerequisite, not a reason to mix lint and formatter findings.
 - Treat unknown resolution as inconclusive, not a confirmed violation. Preserve original byte
   ranges, comments, attributes, opaque macro tokens and skipped regions. A preview never authorizes
   an edit.

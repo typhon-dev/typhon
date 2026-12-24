@@ -68,43 +68,23 @@ fn authored_data_modules_are_not_fixture_inputs() {
     project.write("demo/src/data/owned.rs", "fn missing_docs() {}\n");
     project.write("demo/tests/fixtures/data/invalid.rs", "fn ???");
 
-    let report = project.json(&["check", "-p", "demo"], 1);
+    let report = project.json(&["lint", "-p", "demo"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
     assert_eq!(report["findings"][0]["path"], "demo/src/data/owned.rs");
 }
 
 #[test]
-fn check_uses_compiler_diagnostics_on_stderr() {
-    let project = Project::new("fn f() {}\n");
-
-    let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
-        .current_dir(project.0.path())
-        .args(["check", "demo/src/lib.rs"])
-        .output()
-        .unwrap();
-
-    assert_eq!(output.stdout, b"");
-
-    let error = String::from_utf8(output.stderr).unwrap();
-
-    assert_eq!(
-        error,
-        "error: Begin the file with //! documentation describing its responsibility.\n --> demo/src/lib.rs:1:1\n  |\n1 | fn f() {}\n  | ^\n  |\n  = note: `source.module_docs` is set to `error`\n\nerror: aborting due to 1 previous error\n\n"
-    );
-}
-
-#[test]
 fn command_boundary() {
     let project = Project::new("//! Library\n");
 
-    assert!(project.run(&["--help"], 0).contains("check"));
+    assert!(project.run(&["--help"], 0).contains("lint"));
 
-    project.run(&["check", "--unknown"], 2);
-    project.run(&["check", "--workspace", "demo"], 2);
-    project.run(&["check", "--package", "missing"], 2);
-    project.run(&["check", "--rule", "unknown.rule"], 2);
-    project.run(&["check", "--package", "demo"], 0);
+    project.run(&["lint", "--unknown"], 2);
+    project.run(&["lint", "--workspace", "demo"], 2);
+    project.run(&["lint", "--package", "missing"], 2);
+    project.run(&["lint", "--rule", "unknown.rule"], 2);
+    project.run(&["lint", "--package", "demo"], 0);
 
     assert!(project.run(&["explain", "source.module_docs"], 0).contains("//!"));
 }
@@ -132,11 +112,11 @@ fn configuration_round_trip() {
 
     assert_eq!(project.run(&["config", "show"], 0), dotted);
 
-    let report = project.json(&["check", "demo/src/lib.rs"], 0);
+    let report = project.json(&["lint", "demo/src/lib.rs"], 0);
 
     assert_eq!(report["findings"][0]["severity"], "warning");
 
-    project.json(&["check", "--deny-warnings", "demo/src/lib.rs"], 1);
+    project.json(&["lint", "--deny-warnings", "demo/src/lib.rs"], 1);
     project.run(&["config", "validate"], 0);
 }
 
@@ -181,7 +161,7 @@ fn file_limits_and_bom() {
 
         project.write("demo/src/lib.rs", &source);
 
-        let report = project.json(&["check", "demo/src/lib.rs"], code);
+        let report = project.json(&["lint", "demo/src/lib.rs"], code);
 
         assert_eq!(report["findings"].as_array().unwrap().len(), usize::from(expected.is_some()));
         assert_eq!(report["findings"][0]["id"].as_str(), expected);
@@ -201,7 +181,7 @@ fn format_check_shows_context_without_modifying_source() {
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
 
-    project.run(&["check", "--fix", "demo/src/lib.rs"], 2);
+    project.run(&["lint", "--fix", "demo/src/lib.rs"], 2);
     project.run(&["fmt", "demo/src/lib.rs"], 2);
 }
 
@@ -241,7 +221,7 @@ fn invalid_configuration_fails_closed() {
         project.write("tydi.toml", input);
         project.run(&["config", "validate"], 2);
 
-        let report = project.json(&["check", "demo/src/lib.rs"], 2);
+        let report = project.json(&["lint", "demo/src/lib.rs"], 2);
 
         assert!(report["errors"][0].as_str().unwrap().contains("tydi.toml"));
     }
@@ -252,10 +232,61 @@ fn invalid_input_is_not_a_clean_or_partial_scan() {
     let project = Project::new("//! Library\n");
 
     project.write("demo/src/other.txt", "not Rust");
-    project.json(&["check", "demo/src/lib.rs", "demo/src/other.txt"], 2);
+    project.json(&["lint", "demo/src/lib.rs", "demo/src/other.txt"], 2);
     project.json(&["fmt", "--check", "--rule", "source.module_docs", "demo/src"], 2);
     project.write("tydi.toml", "[source.rules]\nparse.enabled = false\n");
-    project.json(&["check", "demo/src"], 2);
+    project.json(&["lint", "demo/src"], 2);
+}
+
+#[test]
+fn lint_and_format_are_disjoint_except_for_syntax_errors() {
+    let project = Project::new("//! Library\nfn f() {\n    run();\n    if true {}\n}\n");
+    let lint = project.json(&["lint", "demo/src"], 0);
+    let fmt = project.json(&["fmt", "--check", "demo/src"], 1);
+
+    assert_eq!(lint["findings"].as_array().unwrap().len(), 0);
+    assert_eq!(fmt["findings"][0]["id"], "thought_groups.blank_before_block");
+
+    project.run(&["lint", "-m", "short", "demo/src"], 0);
+    project.run(&["lint", "--rule", "thought_groups.blank_before_block", "demo/src"], 2);
+    project.run(&["check", "demo/src"], 2);
+    project.run(&["lint", "--diff", "demo/src"], 2);
+
+    let rule = project.run(&["explain", "thought_groups.blank_before_block"], 0);
+
+    assert!(rule.contains("tydi fmt --check"));
+    assert!(project.run(&["explain", "source.module_docs"], 0).contains("tydi lint"));
+
+    project.write("demo/src/lib.rs", "fn demo() {}\n");
+    project.run(&["fmt", "--check", "demo/src"], 0);
+    project.run(&["lint", "demo/src"], 1);
+    project.write("demo/src/lib.rs", "//! Library\nfn broken( {\n");
+
+    let lint = project.json(&["lint", "demo/src"], 1);
+    let fmt = project.json(&["fmt", "--check", "demo/src"], 1);
+
+    assert_eq!(lint["findings"], fmt["findings"]);
+    assert_eq!(lint["findings"][0]["id"], "source.parse");
+}
+
+#[test]
+fn lint_uses_compiler_diagnostics_on_stderr() {
+    let project = Project::new("fn f() {}\n");
+
+    let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
+        .current_dir(project.0.path())
+        .args(["lint", "demo/src/lib.rs"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.stdout, b"");
+
+    let error = String::from_utf8(output.stderr).unwrap();
+
+    assert_eq!(
+        error,
+        "error: Begin the file with //! documentation describing its responsibility.\n --> demo/src/lib.rs:1:1\n  |\n1 | fn f() {}\n  | ^\n  |\n  = note: `source.module_docs` is set to `error`\n\nerror: aborting due to 1 previous error\n\n"
+    );
 }
 
 #[test]
@@ -300,13 +331,13 @@ fn paths_are_deduplicated_and_stable() {
 
     project.write("demo/src/a.rs", "fn a() {}\n");
 
-    let report = project.json(&["check", "demo/src/lib.rs", "demo/src"], 1);
+    let report = project.json(&["lint", "demo/src/lib.rs", "demo/src"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 2);
     assert_eq!(report["findings"][0]["path"], "demo/src/a.rs");
-    assert_eq!(report, project.json(&["check", "demo/src", "demo/src/a.rs"], 1));
+    assert_eq!(report, project.json(&["lint", "demo/src", "demo/src/a.rs"], 1));
 
-    project.json(&["check", "demo/src/lib.rs", "missing.rs"], 2);
+    project.json(&["lint", "demo/src/lib.rs", "missing.rs"], 2);
 }
 
 #[test]
@@ -324,7 +355,7 @@ fn short_messages_are_one_location_per_diagnostic() {
     for option in ["-m", "--message-format"] {
         let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
             .current_dir(project.0.path())
-            .args(["check", option, "short", "demo/src/lib.rs"])
+            .args(["lint", option, "short", "demo/src/lib.rs"])
             .output()
             .unwrap();
 
@@ -338,10 +369,29 @@ fn short_messages_are_one_location_per_diagnostic() {
 }
 
 #[test]
+fn short_warning_colors_only_the_level() {
+    let project = Project::new("fn demo() {}\n");
+
+    project.write("tydi.toml", "source.rules.module_docs.severity = 'warning'");
+
+    let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
+        .current_dir(project.0.path())
+        .args(["lint", "-m", "short", "--color=always", "demo/src"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "demo/src/lib.rs:1:1: \x1b[1m\x1b[33mwarning\x1b[0m: Begin the file with //! documentation describing its responsibility.\n\x1b[1m\x1b[33mwarning\x1b[0m: 1 warning emitted\n"
+    );
+}
+
+#[test]
 fn source_observation_is_never_an_automatic_edit() {
     let source = "//! Library\r\nfn f() {\r\n    let n = line!();\r\n    return;\r\n}\r\nfn g() { opaque!(column!()); }\r\n";
     let project = Project::new(source);
-    let report = project.json(&["check", "--diff", "demo/src"], 1);
+    let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
 
     assert_eq!(report["edits"].as_array().unwrap().len(), 0);
     assert_ne!(report["diffs"].as_array().unwrap().len(), 0);
@@ -371,12 +421,47 @@ fn statement_constraints_are_independently_selectable() {
         project.write("demo/src/lib.rs", &format!("#[test]\nfn demo() {{\n{body}\n}}\n"));
 
         let id = format!("thought_groups.{rule}");
-        let report = project.json(&["check", "--rule", &id, "demo/src"], 1);
+        let report = project.json(&["fmt", "--check", "--rule", &id, "demo/src"], 1);
         let findings = report["findings"].as_array().unwrap();
 
         assert_eq!(findings.len(), 1, "{report}");
         assert_eq!(findings[0]["id"], id);
     }
+}
+
+#[test]
+fn terminal_colors_match_compiler_and_formatter_streams() {
+    let project = Project::new("fn a() {}\nfn b() {}\n\n\nfn c() {}\n");
+
+    let diagnostics = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
+        .current_dir(project.0.path())
+        .args(["lint", "--color", "always", "--rule", "source.module_docs", "demo/src"])
+        .output()
+        .unwrap();
+
+    let stderr = String::from_utf8(diagnostics.stderr).unwrap();
+
+    assert_eq!(diagnostics.status.code(), Some(1));
+    assert!(stderr.starts_with("\x1b[1m\x1b[91merror\x1b[0m\x1b[1m: "), "{stderr:?}");
+    assert!(stderr.contains("\x1b[1m\x1b[94m--> \x1b[0m"));
+    assert!(stderr.contains("\x1b[1m\x1b[91m^\x1b[0m"));
+    assert!(stderr.contains("\x1b[1mnote\x1b[0m:"));
+    assert!(stderr.ends_with(
+        "\x1b[1m\x1b[91merror\x1b[0m\x1b[1m: aborting due to 1 previous error\x1b[0m\n\n"
+    ));
+
+    let diff = project.run(&["fmt", "--check", "--color=always", "demo/src"], 1);
+    let plain = project.run(&["fmt", "--check", "--color=never", "demo/src"], 1);
+
+    assert!(diff.starts_with("Diff in "));
+    assert!(diff.contains("\x1b[32m+\n\x1b(B\x1b[m"));
+    assert!(diff.contains("\x1b[31m-\n\x1b(B\x1b[m"));
+    assert_eq!(plain, project.run(&["fmt", "--check", "demo/src"], 1));
+    assert!(!plain.contains('\x1b'));
+    assert_eq!(
+        project.json(&["fmt", "--check", "--color=always", "demo/src"], 1),
+        project.json(&["fmt", "--check", "demo/src"], 1)
+    );
 }
 
 #[test]

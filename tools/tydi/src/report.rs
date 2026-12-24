@@ -3,12 +3,24 @@
 use std::collections::BTreeMap;
 use std::{io, ops, path};
 
-use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
+use annotate_snippets::renderer::DEFAULT_EMPHASIS_STYLE;
+use annotate_snippets::{AnnotationKind, Group, Level, Renderer, Snippet};
 use serde::Serialize;
 use similar::TextDiff;
 
 use crate::config::{Config, Severity};
 use crate::rules::PARSE;
+
+/// Select the presentation of findings on the diagnostic stream.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Diagnostics {
+    /// Render only syntax failures; formatting differences go to stdout.
+    Diff,
+    /// Compiler-style source snippets and annotations.
+    Human,
+    /// One location per line.
+    Short,
+}
 
 #[derive(Debug, Serialize)]
 struct Finding {
@@ -96,14 +108,20 @@ impl Report {
     pub fn diagnostics(
         &self,
         out: &mut impl io::Write,
-        short: bool,
-        diff_only: bool,
+        mode: Diagnostics,
+        color: bool,
     ) -> io::Result<()> {
+        let short = mode == Diagnostics::Short;
+
+        let renderer =
+            if color { Renderer::styled().note(DEFAULT_EMPHASIS_STYLE) } else { Renderer::plain() }
+                .short_message(short);
+
         let mut errors = 0;
         let mut warnings = 0;
 
         for finding in &self.findings {
-            if diff_only && finding.id != PARSE {
+            if mode == Diagnostics::Diff && finding.id != PARSE {
                 continue;
             }
 
@@ -112,42 +130,62 @@ impl Report {
                 Severity::Warning => warnings += 1,
             }
 
-            finding.render(out, short)?;
+            finding.render(out, &renderer, short)?;
         }
 
         for error in &self.errors {
-            writeln!(out, "error: {error}")?;
+            writeln!(
+                out,
+                "{}",
+                renderer.render(&[Group::with_title(Level::ERROR.primary_title(error.as_str()))])
+            )?;
+        }
+
+        if errors + warnings == 0 {
+            return Ok(());
         }
 
         let plural = |n| if n == 1 { "" } else { "s" };
+        let warning = format!("{warnings} warning{} emitted", plural(warnings));
 
-        if errors > 0 {
-            write!(out, "error: aborting due to {errors} previous error{}", plural(errors))?;
+        let title = if errors == 0 {
+            Level::WARNING.primary_title(warning)
+        } else {
+            let suffix = if warnings == 0 { String::new() } else { format!("; {warning}") };
 
-            if warnings > 0 {
-                write!(out, "; {warnings} warning{} emitted", plural(warnings))?;
-            }
-        } else if warnings > 0 {
-            write!(out, "warning: {warnings} warning{} emitted", plural(warnings))?;
-        }
+            Level::ERROR.primary_title(format!(
+                "aborting due to {errors} previous error{}{suffix}",
+                plural(errors)
+            ))
+        };
 
-        if errors + warnings > 0 {
-            writeln!(out, "{}", if short { "" } else { "\n" })?;
-        }
-
-        Ok(())
+        writeln!(
+            out,
+            "{}{}",
+            renderer.render(&[Group::with_title(title)]),
+            if short { "" } else { "\n" }
+        )
     }
 
     /// Render three lines of context around each difference, as in rustfmt check mode.
     ///
     /// # Errors
     /// Reports output stream failures.
-    pub fn diffs(&self, out: &mut impl io::Write, root: &path::Path) -> io::Result<()> {
+    pub fn diffs(
+        &self,
+        out: &mut impl io::Write,
+        root: &path::Path,
+        color: bool,
+    ) -> io::Result<()> {
         for hunk in &self.diffs {
             writeln!(out, "Diff in {}:{}:", root.join(&hunk.path).display(), hunk.line)?;
 
             for line in &hunk.lines {
-                writeln!(out, "{line}")?;
+                match (color, line.as_bytes().first()) {
+                    (true, Some(b'-')) => write!(out, "\x1b[31m{line}\n\x1b(B\x1b[m")?,
+                    (true, Some(b'+')) => write!(out, "\x1b[32m{line}\n\x1b(B\x1b[m")?,
+                    _ => writeln!(out, "{line}")?,
+                }
             }
         }
 
@@ -156,19 +194,11 @@ impl Report {
 }
 
 impl Finding {
-    fn render(&self, out: &mut impl io::Write, short: bool) -> io::Result<()> {
+    fn render(&self, out: &mut impl io::Write, renderer: &Renderer, short: bool) -> io::Result<()> {
         let (level, name) = match self.severity {
             Severity::Error => (Level::ERROR, "error"),
             Severity::Warning => (Level::WARNING, "warning"),
         };
-
-        if short {
-            return writeln!(
-                out,
-                "{}:{}:{}: {name}: {}",
-                self.path, self.line, self.column, self.message
-            );
-        }
 
         let start = (self.start - self.snippet_offset).min(self.snippet.len());
         let end = (self.end - self.snippet_offset).min(self.snippet.len());
@@ -183,7 +213,7 @@ impl Finding {
             .element(snippet)
             .element(Level::NOTE.message(format!("`{}` is set to `{name}`", self.id)));
 
-        writeln!(out, "{}\n", Renderer::plain().render(&[group]))
+        writeln!(out, "{}{}", renderer.render(&[group]), if short { "" } else { "\n" })
     }
 }
 
