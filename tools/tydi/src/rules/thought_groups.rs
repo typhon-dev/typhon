@@ -45,22 +45,6 @@ impl Kind {
     }
 }
 
-pub(super) fn check(source: &mut Source<'_>, block: &SyntaxNode, offset: usize) {
-    let mut previous: Option<(SyntaxNode, Kind)> = None;
-
-    for node in block.children().filter(|n| n.kind() != SyntaxKind::ATTR) {
-        let kind = classify(&node);
-
-        if let Some((left, before)) = &previous
-            && let Some(gap) = Gap::between(source, left, &node, offset)
-        {
-            boundary(source, &gap, *before, kind);
-        }
-
-        previous = Some((node, kind));
-    }
-}
-
 fn boundary(source: &mut Source<'_>, gap: &Gap, left: Kind, right: Kind) {
     match (left, right, gap.comment) {
         (Kind::Binding, Kind::Binding, false) => {
@@ -74,6 +58,22 @@ fn boundary(source: &mut Source<'_>, gap: &Gap, left: Kind, right: Kind) {
                 gap.require(source, id, true);
             }
         }
+    }
+}
+
+pub(super) fn check(source: &mut Source<'_>, block: &SyntaxNode, offset: usize) {
+    let mut previous: Option<(SyntaxNode, Kind)> = None;
+
+    for node in block.children().filter(|n| n.kind() != SyntaxKind::ATTR) {
+        let kind = classify(&node);
+
+        if let Some((left, before)) = &previous
+            && let Some(gap) = Gap::between(source, left, &node, offset)
+        {
+            boundary(source, &gap, *before, kind);
+        }
+
+        previous = Some((node, kind));
     }
 }
 

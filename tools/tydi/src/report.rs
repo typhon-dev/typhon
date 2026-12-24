@@ -9,7 +9,7 @@ use serde::Serialize;
 use similar::TextDiff;
 
 use crate::config::{Config, Severity};
-use crate::rules::PARSE;
+use crate::rules::{self, PARSE};
 
 /// Select the presentation of findings on the diagnostic stream.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +40,37 @@ struct Finding {
     start: usize,
 }
 
+impl Finding {
+    fn render(&self, out: &mut impl io::Write, renderer: &Renderer, short: bool) -> io::Result<()> {
+        let (level, name) = match self.severity {
+            Severity::Error => (Level::ERROR, "error"),
+            Severity::Warning => (Level::WARNING, "warning"),
+        };
+
+        let start = (self.start - self.snippet_offset).min(self.snippet.len());
+        let end = (self.end - self.snippet_offset).min(self.snippet.len());
+
+        let snippet = Snippet::source(self.snippet.as_str())
+            .line_start(self.line)
+            .path(self.path.as_str())
+            .annotation(AnnotationKind::Primary.span(start..end));
+
+        let group = level
+            .primary_title(self.message.as_str())
+            .element(snippet)
+            .element(Level::NOTE.message(format!("`{}` is set to `{name}`", self.id)));
+
+        writeln!(out, "{}{}", renderer.render(&[group]), if short { "" } else { "\n" })
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Hunk {
+    line: usize,
+    lines: Vec<String>,
+    path: String,
+}
+
 /// Complete report, including operational failures, in rendering order.
 #[derive(Debug, Default, Serialize)]
 pub struct Report {
@@ -53,22 +84,6 @@ pub struct Report {
     findings: Vec<Finding>,
     limitations: Vec<String>,
     version: u8,
-}
-
-pub(crate) struct Source<'input> {
-    pub(crate) config: &'input Config,
-    gaps: BTreeMap<usize, (usize, bool)>,
-    lines: Vec<usize>,
-    path: &'input str,
-    report: Report,
-    pub(crate) text: &'input str,
-}
-
-#[derive(Debug, Serialize)]
-struct Hunk {
-    line: usize,
-    lines: Vec<String>,
-    path: String,
 }
 
 impl Report {
@@ -193,28 +208,13 @@ impl Report {
     }
 }
 
-impl Finding {
-    fn render(&self, out: &mut impl io::Write, renderer: &Renderer, short: bool) -> io::Result<()> {
-        let (level, name) = match self.severity {
-            Severity::Error => (Level::ERROR, "error"),
-            Severity::Warning => (Level::WARNING, "warning"),
-        };
-
-        let start = (self.start - self.snippet_offset).min(self.snippet.len());
-        let end = (self.end - self.snippet_offset).min(self.snippet.len());
-
-        let snippet = Snippet::source(self.snippet.as_str())
-            .line_start(self.line)
-            .path(self.path.as_str())
-            .annotation(AnnotationKind::Primary.span(start..end));
-
-        let group = level
-            .primary_title(self.message.as_str())
-            .element(snippet)
-            .element(Level::NOTE.message(format!("`{}` is set to `{name}`", self.id)));
-
-        writeln!(out, "{}{}", renderer.render(&[group]), if short { "" } else { "\n" })
-    }
+pub(crate) struct Source<'input> {
+    pub(crate) config: &'input Config,
+    gaps: BTreeMap<usize, (usize, bool)>,
+    lines: Vec<usize>,
+    pub(crate) path: &'input str,
+    report: Report,
+    pub(crate) text: &'input str,
 }
 
 impl<'input> Source<'input> {
@@ -224,6 +224,31 @@ impl<'input> Source<'input> {
         lines.extend(text.match_indices('\n').map(|(at, _)| at + 1));
 
         Self { config, gaps: BTreeMap::new(), lines, path, report: Report::default(), text }
+    }
+
+    fn build_diff(&mut self) {
+        // rustfmt counts the empty line after a terminal newline as context. Give the
+        // line tokenizer a terminator for that final, otherwise invisible, context line.
+        let original = format!("{}\n", self.text);
+        let mut expected = self.expected();
+
+        expected.push('\n');
+
+        let diff = TextDiff::from_lines(original.as_str(), expected.as_str());
+
+        for group in diff.grouped_ops(3) {
+            let line = group[0].old_range().start + 1;
+
+            let lines = group
+                .iter()
+                .flat_map(|op| diff.iter_changes(op))
+                .map(|change| {
+                    format!("{}{}", change.tag(), change.value().trim_end_matches(['\r', '\n']))
+                })
+                .collect();
+
+            self.report.diffs.push(Hunk { path: self.path.to_owned(), line, lines });
+        }
     }
 
     pub(crate) fn emit(&mut self, id: &'static str, range: ops::Range<usize>, message: String) {
@@ -253,39 +278,6 @@ impl<'input> Source<'input> {
             snippet_offset,
             start: range.start,
         });
-    }
-
-    pub(crate) fn finish(mut self, preview: bool) -> Report {
-        if preview && !self.gaps.is_empty() {
-            self.build_diff();
-        }
-
-        self.report
-    }
-
-    fn build_diff(&mut self) {
-        // rustfmt counts the empty line after a terminal newline as context. Give the
-        // line tokenizer a terminator for that final, otherwise invisible, context line.
-        let original = format!("{}\n", self.text);
-        let mut expected = self.expected();
-
-        expected.push('\n');
-
-        let diff = TextDiff::from_lines(original.as_str(), expected.as_str());
-
-        for group in diff.grouped_ops(3) {
-            let line = group[0].old_range().start + 1;
-
-            let lines = group
-                .iter()
-                .flat_map(|op| diff.iter_changes(op))
-                .map(|change| {
-                    format!("{}{}", change.tag(), change.value().trim_end_matches(['\r', '\n']))
-                })
-                .collect();
-
-            self.report.diffs.push(Hunk { path: self.path.to_owned(), line, lines });
-        }
     }
 
     // These are visual comparisons only: they must never become entries in `edits`.
@@ -321,11 +313,30 @@ impl<'input> Source<'input> {
         text
     }
 
-    pub(crate) fn preview(&mut self, range: ops::Range<usize>, separate: bool) {
-        self.gaps.insert(range.start, (range.end, separate));
+    pub(crate) fn finish(mut self, preview: bool) -> Report {
+        if preview && !self.gaps.is_empty() {
+            self.build_diff();
+        }
+
+        self.report
+    }
+
+    pub(crate) fn flag(&mut self, id: &'static str, node: &ra_ap_syntax::SyntaxNode) {
+        let range = node.text_range();
+        let offset = if self.text.starts_with('\u{feff}') { 3 } else { 0 };
+
+        self.emit(
+            id,
+            offset + usize::from(range.start())..offset + usize::from(range.end()),
+            rules::message(id).into(),
+        );
     }
 
     pub(crate) fn limitation(&mut self, reason: &str) {
         self.report.limitations.push(format!("{}: {reason}", self.path));
+    }
+
+    pub(crate) fn preview(&mut self, range: ops::Range<usize>, separate: bool) {
+        self.gaps.insert(range.start, (range.end, separate));
     }
 }

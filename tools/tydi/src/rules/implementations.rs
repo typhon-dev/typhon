@@ -1,0 +1,211 @@
+//! Associate implementation blocks with unique local owners and compare method shapes.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ra_ap_syntax::ast::{self, HasGenericArgs, HasName};
+use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
+
+use super::declarations::{compact, conditional, role};
+use crate::report::Source;
+
+pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
+    let mut owners = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let mut previous: Option<(usize, Option<String>)> = None;
+
+    for (index, node) in scope.children().enumerate() {
+        if matches!(
+            node.kind(),
+            SyntaxKind::STRUCT | SyntaxKind::UNION | SyntaxKind::ENUM | SyntaxKind::TRAIT
+        ) && let Some(name) = node.children().find_map(ast::Name::cast)
+        {
+            owners
+                .entry(name.text().to_string())
+                .and_modify(|entry| *entry = None)
+                .or_insert_with(|| (!conditional(&node)).then_some(index));
+        }
+    }
+
+    for (index, node) in scope.children().enumerate() {
+        let Some(block) = ast::Impl::cast(node.clone()) else {
+            previous = None;
+
+            continue;
+        };
+
+        let Some(target) = block.self_ty() else { continue };
+
+        if conditional(&node) {
+            previous = None;
+
+            continue;
+        }
+
+        let trait_type = block.trait_();
+
+        let identity = node
+            .children()
+            .filter(|child| {
+                matches!(child.kind(), SyntaxKind::GENERIC_PARAM_LIST | SyntaxKind::WHERE_CLAUSE)
+            })
+            .map(|child| compact(&child))
+            .collect::<Vec<_>>();
+
+        let key = (
+            compact(target.syntax()),
+            trait_type.as_ref().map(|ty| compact(ty.syntax())),
+            identity,
+        );
+
+        if !seen.insert(key) {
+            source.flag("implementations.uniqueness", target.syntax());
+        }
+
+        let Some(owner) = owner(&block, &owners) else {
+            previous = None;
+
+            continue;
+        };
+
+        let name = trait_type.as_ref().and_then(type_name);
+        let id = "implementations.ordering";
+
+        if let Some((last, prior)) = &previous
+            && *last == owner
+        {
+            if inverted(source, id, prior.as_deref(), name.as_deref()) {
+                source.flag(id, target.syntax());
+            }
+        } else if index != owner + 1 {
+            source.flag("implementations.adjacency", target.syntax());
+        }
+
+        previous = Some((owner, name));
+    }
+}
+
+fn inverted(source: &Source<'_>, id: &str, prior: Option<&str>, next: Option<&str>) -> bool {
+    match (prior, next) {
+        (Some(_), None) => true,
+        (Some(left), Some(right)) => source.config.get(id).inverted(left, right),
+        _ => false,
+    }
+}
+
+fn method_kind(function: &ast::Fn, shadowed: &BTreeSet<String>) -> Option<usize> {
+    if function.param_list()?.self_param().is_some() {
+        return Some(1);
+    }
+
+    let Some(mut ty) = function.ret_type().and_then(|ret| ret.ty()) else { return Some(2) };
+
+    loop {
+        let ast::Type::PathType(path) = ty else { return Some(2) };
+        let path = path.path()?;
+        let segment = path.segment()?;
+        let name = segment.name_ref()?.text().to_string();
+
+        if name == "Self" {
+            return Some(0);
+        }
+
+        if !matches!(name.as_str(), "Box" | "Rc" | "Arc" | "Option" | "Result" | "Pin") {
+            return Some(2);
+        }
+
+        if path.qualifier().is_none()
+            && (shadowed.contains(&name)
+                || shadowed.contains("*")
+                || matches!(name.as_str(), "Arc" | "Rc" | "Pin")
+                    && !shadowed.contains(&format!("std::{name}")))
+        {
+            return None;
+        }
+
+        if let Some(prefix) = path.qualifier()
+            && !matches!(
+                compact(prefix.syntax()).as_str(),
+                "std::boxed"
+                    | "std::sync"
+                    | "std::rc"
+                    | "std::option"
+                    | "std::result"
+                    | "std::pin"
+                    | "core::pin"
+                    | "alloc::boxed"
+            )
+        {
+            return None;
+        }
+
+        let ast::GenericArg::TypeArg(inner) = segment.generic_arg_list()?.generic_args().next()?
+        else {
+            return None;
+        };
+
+        ty = inner.ty()?;
+    }
+}
+
+pub(super) fn methods(source: &mut Source<'_>, scope: &SyntaxNode, shadowed: &BTreeSet<String>) {
+    let mut previous: Option<(_, usize, String)> = None;
+    let id = "method_ordering.kind_order";
+
+    for function in scope.children().filter_map(ast::Fn::cast) {
+        let Some(name) = function.name() else { continue };
+
+        let Some(current) = role(source, &function, id) else {
+            previous = None;
+
+            continue;
+        };
+
+        let Some(kind) = method_kind(&function, shadowed) else {
+            previous = None;
+
+            continue;
+        };
+
+        let names = [
+            "method_ordering.constructors",
+            "method_ordering.instance_methods",
+            "method_ordering.associated_functions",
+        ][kind];
+
+        if let Some((last, category, text)) = &previous {
+            if (current, kind) < (*last, *category) {
+                source.flag(id, name.syntax());
+            } else if (current, kind) == (*last, *category)
+                && source.config.get(names).inverted(text, name.text())
+            {
+                source.flag(names, name.syntax());
+            }
+        }
+
+        previous = Some((current, kind, name.text().to_string()));
+    }
+}
+
+fn owner(block: &ast::Impl, owners: &BTreeMap<String, Option<usize>>) -> Option<usize> {
+    let mut matches = BTreeSet::new();
+
+    for ty in block.self_ty().into_iter().chain(block.trait_()) {
+        for path in
+            ty.syntax().descendants().filter_map(ast::PathType::cast).filter_map(|t| t.path())
+        {
+            if let Some(name) = path.as_single_name_ref()
+                && let Some(index) = owners.get(name.text())
+            {
+                matches.insert((*index)?);
+            }
+        }
+    }
+
+    (matches.len() == 1).then(|| matches.first().copied()).flatten()
+}
+
+fn type_name(ty: &ast::Type) -> Option<String> {
+    let ast::Type::PathType(ty) = ty else { return None };
+
+    Some(ty.path()?.segment()?.name_ref()?.text().to_string())
+}

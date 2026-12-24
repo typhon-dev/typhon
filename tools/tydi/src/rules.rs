@@ -1,5 +1,7 @@
 //! Shared identifiers and default expectations for the compiled rule catalog.
 
+mod declarations;
+mod implementations;
 mod source;
 mod spacing;
 mod thought_groups;
@@ -8,10 +10,10 @@ use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode, WalkEve
 
 use crate::report::Source;
 
-pub(crate) const PARSE: &str = "source.parse";
-pub(crate) const DOCS: &str = "source.module_docs";
 pub(crate) const COHESION: &str = "file_lines.cohesion";
+pub(crate) const DOCS: &str = "source.module_docs";
 pub(crate) const EXCESSIVE: &str = "file_lines.excessive";
+pub(crate) const PARSE: &str = "source.parse";
 
 pub(crate) const RULES: &[Rule] = &[
     Rule {
@@ -129,6 +131,67 @@ pub(crate) const RULES: &[Rule] = &[
         "Keep consecutive single-line bindings together.",
         "let x = 1;\nlet y = 2;",
     ),
+    lint(
+        "modules.named_modules",
+        "Use a named module file instead of mod.rs.",
+        "Use parser.rs with leaves under parser/.",
+    ),
+    lint(
+        "modules.test_module_name",
+        "Name extracted unit-test modules tests.",
+        "#[cfg(test)] mod tests;",
+    ),
+    lint(
+        "declarations.grouping",
+        "Keep declaration kinds and callable roles in order.",
+        "Put constants before traits and ordinary functions before tests.",
+    ),
+    lint(
+        "declarations.group_ordering",
+        "Order names within comparable groups and constants before associated types and methods.",
+        "fn a() {} followed by fn b() {}",
+    ),
+    lint(
+        "implementations.adjacency",
+        "Keep implementations next to their owning declaration.",
+        "struct Item; followed by impl Item {}",
+    ),
+    lint(
+        "implementations.ordering",
+        "Put inherent implementations first, then sort trait implementations by name.",
+        "impl Item {} before impl Display for Item {}",
+    ),
+    lint(
+        "implementations.uniqueness",
+        "Keep equivalent implementations together in one block.",
+        "Combine two inherent impl Item blocks.",
+    ),
+    lint(
+        "method_ordering.kind_order",
+        "Order by role, then constructors, receiver methods and associated functions.",
+        "Place from_parts() -> Self before run(&self).",
+    ),
+    lint("method_ordering.constructors", "Order constructors by name.", "from_parts before new"),
+    lint(
+        "method_ordering.instance_methods",
+        "Order receiver methods by name.",
+        "read(&self) before write(&self)",
+    ),
+    lint(
+        "method_ordering.associated_functions",
+        "Order other associated functions by name.",
+        "check() before validate()",
+    ),
+    lint(
+        "conventions.lifetime_name",
+        "Give declared lifetimes descriptive names.",
+        "Use 'input instead of 'a.",
+    ),
+    lint(
+        "conventions.vector_construction",
+        "Prefer vec![] for an empty standard vector.",
+        "let values: Vec<u8> = vec![];",
+    ),
 ];
 
 /// A request selects exactly one family of rules. Parser integrity is shared.
@@ -181,7 +244,13 @@ pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
 
     match domain {
         // Physical lines and the module header do not require a valid tree.
-        Domain::Lint => source::lint(source, rust, offset),
+        Domain::Lint => {
+            source::lint(source, rust, offset);
+
+            if errors.is_empty() {
+                declarations::lint(source, &parsed.syntax_node());
+            }
+        }
         Domain::Format if errors.is_empty() => structure(source, &parsed.syntax_node(), offset),
         Domain::Format => {
             source.limitation("skipped formatting because the file contains syntax errors");
@@ -189,16 +258,48 @@ pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
     }
 }
 
-const fn thought_group(id: &'static str, message: &'static str, example: &'static str) -> Rule {
+const fn lint(id: &'static str, message: &'static str, example: &'static str) -> Rule {
     Rule {
         id,
-        example,
         message,
+        example,
         minimum: None,
-        owner: Some(Domain::Format),
-        rationale: "Keep related statements together and separate them from the next operation.",
-        scope: "Between statements, never at block edges. Comments interrupt runs. Assertion groups require a #[test] function.",
+        owner: Some(Domain::Lint),
+        rationale: "Keep related definitions easy to locate and their intent explicit.",
+        scope: "Authored declarations with sufficient syntax evidence. No automatic rewrites.",
     }
+}
+
+pub(super) fn message(id: &str) -> &'static str {
+    RULES.iter().find(|rule| rule.id == id).expect("registered rule").message
+}
+
+fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
+    for attr in node.children().filter_map(ast::Attr::cast) {
+        let skip = attr
+            .syntax()
+            .descendants()
+            .filter_map(ast::Meta::cast)
+            .filter_map(|meta| meta.as_simple_path())
+            .any(|path| path.segments().map(|part| part.syntax().text()).eq(["rustfmt", "skip"]));
+
+        if !skip {
+            continue;
+        }
+
+        // Honor a possible skip without choosing a host configuration.
+        if matches!(attr.meta(), Some(ast::Meta::CfgAttrMeta(_))) {
+            let at = offset + usize::from(attr.syntax().text_range().start());
+
+            source.limitation(&format!(
+                "conditional rustfmt::skip at byte {at}; skipped formatting this region"
+            ));
+        }
+
+        return true;
+    }
+
+    false
 }
 
 fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
@@ -229,30 +330,14 @@ fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
     }
 }
 
-fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
-    for attr in node.children().filter_map(ast::Attr::cast) {
-        let skip = attr
-            .syntax()
-            .descendants()
-            .filter_map(ast::Meta::cast)
-            .filter_map(|meta| meta.as_simple_path())
-            .any(|path| path.segments().map(|part| part.syntax().text()).eq(["rustfmt", "skip"]));
-
-        if !skip {
-            continue;
-        }
-
-        // Honor a possible skip without choosing a host configuration.
-        if matches!(attr.meta(), Some(ast::Meta::CfgAttrMeta(_))) {
-            let at = offset + usize::from(attr.syntax().text_range().start());
-
-            source.limitation(&format!(
-                "conditional rustfmt::skip at byte {at}; skipped formatting this region"
-            ));
-        }
-
-        return true;
+const fn thought_group(id: &'static str, message: &'static str, example: &'static str) -> Rule {
+    Rule {
+        id,
+        example,
+        message,
+        minimum: None,
+        owner: Some(Domain::Format),
+        rationale: "Keep related statements together and separate them from the next operation.",
+        scope: "Between statements, never at block edges. Comments interrupt runs. Assertion groups require a #[test] function.",
     }
-
-    false
 }

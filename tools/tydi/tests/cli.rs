@@ -2,8 +2,12 @@
 
 #[path = "cli/config.rs"]
 mod config;
+#[path = "cli/inputs.rs"]
+mod inputs;
 #[path = "cli/spacing.rs"]
 mod spacing;
+#[path = "cli/structure.rs"]
+mod structure;
 
 use std::{fs, process};
 
@@ -45,6 +49,17 @@ impl Project {
         assert_eq!(report["exit_code"], code);
 
         report
+    }
+
+    fn rule(&self, id: &str, source: &str, count: usize) {
+        self.write("demo/src/lib.rs", source);
+
+        let report = self.json(&["lint", "--rule", id, "demo/src/lib.rs"], i32::from(count != 0));
+        let findings = report["findings"].as_array().unwrap();
+
+        assert_eq!(findings.len(), count, "{source}: {report}");
+        assert!(findings.iter().all(|item| item["id"] == id && item["severity"] == "error"));
+        assert_eq!(report["edits"], serde_json::json!([]));
     }
 
     fn run(&self, args: &[&str], code: i32) -> String {
