@@ -3,7 +3,7 @@
 use std::{collections, ops};
 
 use ra_ap_syntax::ast::{self, HasAttrs, HasName};
-use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
+use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode, TextRange, TextSize};
 
 use super::declarations::{Role, compact, conditional};
 use super::imports;
@@ -14,6 +14,79 @@ use crate::rules;
 
 const AMBIGUOUS: &str = "fixtures.ambiguous_call";
 const DIRECT: &str = "fixtures.direct_call";
+
+struct Binding {
+    name: String,
+    scope: TextRange,
+    target: Option<String>,
+}
+
+impl Binding {
+    fn pattern(pat: &ast::IdentPat) -> Option<Self> {
+        let name = pat.name()?.text().to_owned();
+
+        let scope = pat
+            .syntax()
+            .ancestors()
+            .find(|n| {
+                matches!(
+                    n.kind(),
+                    SyntaxKind::FN
+                        | SyntaxKind::STMT_LIST
+                        | SyntaxKind::CLOSURE_EXPR
+                        | SyntaxKind::MATCH_ARM
+                        | SyntaxKind::FOR_EXPR
+                )
+            })?
+            .text_range();
+
+        if let Some(stmt) = pat.syntax().ancestors().find_map(ast::LetStmt::cast) {
+            let start = stmt.syntax().text_range().end();
+
+            if start <= scope.end() {
+                let target = match stmt.initializer() {
+                    Some(ast::Expr::PathExpr(value)) => Some(compact(value.syntax())),
+                    _ => None,
+                };
+
+                return Some(Self { name, scope: TextRange::new(start, scope.end()), target });
+            }
+        }
+
+        Some(Self { name, scope, target: None })
+    }
+
+    fn collect(function: &ast::Fn) -> Vec<Self> {
+        let mut bindings = vec![];
+
+        for node in function.syntax().descendants().skip(1) {
+            if let Some(pat) = ast::IdentPat::cast(node.clone()) {
+                bindings.extend(Self::pattern(&pat));
+            } else if let Some(scope) =
+                node.parent().filter(|parent| parent.kind() == SyntaxKind::STMT_LIST)
+            {
+                bindings.extend(Self::items(&node, scope.text_range()));
+            }
+        }
+
+        bindings
+    }
+
+    fn items(node: &SyntaxNode, scope: TextRange) -> Vec<Self> {
+        if let Some(item) = ast::Use::cast(node.clone()) {
+            return imports::leaves(&item)
+                .into_iter()
+                .map(|import| Self { name: import.alias, scope, target: None })
+                .collect();
+        }
+
+        node.children()
+            .find_map(ast::Name::cast)
+            .map(|name| Self { name: name.text().to_owned(), scope, target: None })
+            .into_iter()
+            .collect()
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Providers {
@@ -65,41 +138,22 @@ impl Providers {
     }
 
     fn function_calls(&mut self, function: &ast::Fn, offset: usize) {
-        let mut shadowed = collections::BTreeSet::new();
-
-        for pat in function.syntax().descendants().filter_map(ast::IdentPat::cast) {
-            if let Some(name) = pat.name() {
-                shadowed.insert(name.text().to_owned());
-            }
-        }
-
-        let bindings: collections::BTreeMap<_, _> = function
-            .syntax()
-            .descendants()
-            .filter_map(ast::LetStmt::cast)
-            .filter_map(|stmt| {
-                let ast::Pat::IdentPat(pat) = stmt.pat()? else { return None };
-                let ast::Expr::PathExpr(value) = stmt.initializer()? else { return None };
-
-                Some((pat.name()?.text().to_owned(), compact(value.syntax())))
-            })
-            .collect();
-
+        let bindings = Binding::collect(function);
         let framework = !attributes(function, &self.aliases).is_empty();
 
-        let mut record = |name: String, range: ra_ap_syntax::TextRange| {
-            let indirect = bindings.get(&name);
-            let target = indirect.unwrap_or(&name);
+        let mut record = |name: String, range: TextRange| {
+            let Some((target, indirect)) = binding_target(&bindings, &name, range.start()) else {
+                return;
+            };
 
-            if !shadowed.contains(target)
-                && (self.definitions.contains_key(target)
-                    || self.aliases.contains_key(target)
-                    || target.contains("::"))
+            if self.definitions.contains_key(target)
+                || self.aliases.contains_key(target)
+                || target.contains("::")
             {
                 self.calls.push((
-                    target.clone(),
+                    target.to_owned(),
                     offset + usize::from(range.start())..offset + usize::from(range.end()),
-                    indirect.is_some(),
+                    indirect,
                 ));
             }
         };
@@ -152,6 +206,24 @@ fn attributes(
             Some((path, role))
         })
         .collect()
+}
+
+fn binding_target<'input>(
+    bindings: &'input [Binding],
+    name: &'input str,
+    at: TextSize,
+) -> Option<(&'input str, bool)> {
+    let active = |key: &str| {
+        bindings.iter().rev().find(|b| b.scope.contains(at) && (b.name == key || b.name == "*"))
+    };
+
+    if let Some(binding) = active(name) {
+        let target = binding.target.as_deref()?;
+
+        return active(target).is_none().then_some((target, true));
+    }
+
+    Some((name, false))
 }
 
 pub(super) fn calls(config: &Config) -> bool {
@@ -318,7 +390,7 @@ fn terminology(text: &str) -> bool {
         || text.contains("test double")
 }
 
-fn token_calls(tree: &ast::TokenTree, record: &mut impl FnMut(String, ra_ap_syntax::TextRange)) {
+fn token_calls(tree: &ast::TokenTree, record: &mut impl FnMut(String, TextRange)) {
     let mut previous = None;
     let mut qualified = false;
 

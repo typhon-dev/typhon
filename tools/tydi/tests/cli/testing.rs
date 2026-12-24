@@ -46,6 +46,10 @@ fn calls_distinguish_injection_opaque_tokens_and_shadowing() {
     let p = Project::new("");
     let id = "fixtures.direct_call";
 
+    p.rule(id, "#[rstest::fixture] fn input() {} fn f() { fn input() {} input(); }", 0);
+    p.rule(id, "#[rstest::fixture] fn input() {} fn f() { use other::input; input(); }", 0);
+    p.rule(id, "#[rstest::fixture] fn input() {} fn f() { let input = input(); }", 1);
+
     p.rule(id,"#[rstest::fixture] fn input() {} fn f() { input(); assert!(input()); quote!(input()); log(\"input()\"); }",2);
     p.rule(id,"#[rstest::fixture] fn input() {} #[rstest::rstest] #[case::one(input())] fn f(#[case] value:u8) {}",1);
     p.rule(id,"#[rstest::fixture] fn input() {} fn f(input: fn()) { input(); } fn g(){ let input=other; input(); }",0);

@@ -19,6 +19,26 @@ fn project() -> Project {
 }
 
 #[test]
+fn a_shortcut_cannot_replace_an_intermediate_feature_edge() {
+    let p = project();
+
+    fs::create_dir_all(p.0.path().join("middle/src")).unwrap();
+    p.write("middle/src/lib.rs", "//! Intermediate\n");
+    p.write("Cargo.toml", "[workspace]\nmembers=['demo','middle','provider']\nresolver='3'\n");
+    p.write("middle/Cargo.toml", "[package]\nname='middle'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nprovider={path='../provider'}\n[features]\npass=['provider/export']\n");
+    p.write("demo/Cargo.toml", "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nprovider={path='../provider'}\nmiddle={path='../middle'}\n[features]\nsend=['provider/export']\n");
+    p.write("tydi.toml", "features.rules.forwarding.settings.chains=[['demo/send','middle/pass','provider/export']]\n");
+
+    let report = p.json(&["lint", "--rule", "features.forwarding"], 1);
+
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(report["findings"][0]["path"], "demo/Cargo.toml");
+    assert!(
+        report["findings"][0]["message"].as_str().unwrap().contains("demo/send -> middle/pass")
+    );
+}
+
+#[test]
 fn configured_feature_edges_use_aliases_and_require_each_hop() {
     let p = project();
     let package = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nlocal={package='provider',path='../provider',optional=true}\n[features]\n";
