@@ -16,72 +16,118 @@ pub(crate) const EXCESSIVE: &str = "file_lines.excessive";
 pub(crate) const RULES: &[Rule] = &[
     Rule {
         id: PARSE,
+        example: "Close the parameter list in `fn run( {}` before checking layout.",
+        rationale: "A broken syntax tree cannot establish reliable formatting boundaries.",
+        scope: "Rust 2024 syntax only, not type checking. This error cannot be disabled.",
         owner: None,
         minimum: None,
         message: "Correct invalid Rust before checking structure.",
     },
     Rule {
         id: DOCS,
+        example: "Start a parser module with `//! Parse tokens into expressions.`",
+        rationale: "A module header tells readers what the file owns.",
+        scope: "Checks the initial marker after an optional UTF-8 BOM, not prose quality.",
         owner: Some(Domain::Lint),
         minimum: None,
         message: "Begin the file with //! documentation describing its responsibility.",
     },
     Rule {
         id: COHESION,
+        example: "At the defaults, 501 lines prompt a review; 500 do not.",
+        rationale: "Long files can hide unrelated responsibilities. Review cohesion before splitting.",
+        scope: "Physical lines, including comments and blanks. Only the highest enabled threshold fires.",
         owner: Some(Domain::Lint),
         minimum: Some(501),
         message: "Review whether this file has distinct responsibilities.",
     },
     Rule {
         id: EXCESSIVE,
+        example: "At the defaults, 1,000 lines produce one error, not an additional warning.",
+        rationale: "Oversized files make independent responsibilities difficult to navigate.",
+        scope: "Physical lines, including comments and blanks. A final newline adds no extra line.",
         owner: Some(Domain::Lint),
         minimum: Some(1000),
         message: "Extract distinct responsibilities from this oversized file.",
     },
-    formatting("spacing.declaration_spacing", "Leave one blank line between sibling declarations."),
-    formatting(
+    Rule {
+        id: "spacing.declaration_spacing",
+        example: "struct Item;\n\nimpl Item {}",
+        rationale: "Separate sibling declarations without detaching their documentation.",
+        scope: "Includes bodyless functions, not fields, variants or constant runs.",
+        owner: Some(Domain::Format),
+        minimum: None,
+        message: "Leave one blank line between sibling declarations.",
+    },
+    thought_group(
         "thought_groups.blank_after_assert_group",
         "Leave one blank line after a test assertion group.",
+        "assert!(ready);\n\nfinish();",
     ),
-    formatting(
+    thought_group(
         "thought_groups.blank_after_binding_group",
         "Leave one blank line after a binding group.",
+        "let id = read();\n\nsave(id);",
     ),
-    formatting("thought_groups.blank_after_block", "Leave one blank line after a block statement."),
-    formatting(
+    thought_group(
+        "thought_groups.blank_after_block",
+        "Leave one blank line after a block statement.",
+        "if ready { run(); }\n\nfinish();",
+    ),
+    thought_group(
         "thought_groups.blank_after_multiline_let",
         "Leave one blank line after a multiline binding.",
+        "let id = input\n    .read();\n\nsave(id);",
     ),
-    formatting(
+    thought_group(
         "thought_groups.blank_before_assert_group",
         "Leave one blank line before a test assertion group.",
+        "prepare();\n\nassert!(ready);",
     ),
-    formatting(
+    thought_group(
         "thought_groups.blank_before_binding_group",
         "Leave one blank line before a binding group.",
+        "prepare();\n\nlet id = read();",
     ),
-    formatting(
+    thought_group(
         "thought_groups.blank_before_block",
         "Leave one blank line before a block statement.",
+        "prepare();\n\nif ready { run(); }",
     ),
-    formatting("thought_groups.blank_before_break", "Leave one blank line before `break`."),
-    formatting("thought_groups.blank_before_continue", "Leave one blank line before `continue`."),
-    formatting(
+    thought_group(
+        "thought_groups.blank_before_break",
+        "Leave one blank line before `break`.",
+        "save();\n\nbreak;",
+    ),
+    thought_group(
+        "thought_groups.blank_before_continue",
+        "Leave one blank line before `continue`.",
+        "skip();\n\ncontinue;",
+    ),
+    thought_group(
         "thought_groups.blank_before_multiline_let",
         "Leave one blank line before a multiline binding.",
+        "prepare();\n\nlet id = input\n    .read();",
     ),
-    formatting("thought_groups.blank_before_return", "Leave one blank line before `return`."),
-    formatting(
+    thought_group(
+        "thought_groups.blank_before_return",
+        "Leave one blank line before `return`.",
+        "save();\n\nreturn;",
+    ),
+    thought_group(
         "thought_groups.blank_before_tail_expr",
         "Leave one blank line before the final value expression.",
+        "save();\n\nOk(())",
     ),
-    formatting(
+    thought_group(
         "thought_groups.group_consecutive_asserts",
         "Keep consecutive test assertions together.",
+        "assert!(ready);\nassert_eq!(count, 1);",
     ),
-    formatting(
+    thought_group(
         "thought_groups.group_consecutive_bindings",
         "Keep consecutive single-line bindings together.",
+        "let x = 1;\nlet y = 2;",
     ),
 ];
 
@@ -107,10 +153,13 @@ impl Domain {
 /// A single configurable constraint. The ID also supplies the configuration namespace.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rule {
+    pub(crate) example: &'static str,
     pub(crate) id: &'static str,
     pub(crate) message: &'static str,
     pub(crate) minimum: Option<usize>,
     pub(crate) owner: Option<Domain>,
+    pub(crate) rationale: &'static str,
+    pub(crate) scope: &'static str,
 }
 
 pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
@@ -140,8 +189,16 @@ pub(crate) fn analyze(source: &mut Source<'_>, domain: Domain) {
     }
 }
 
-const fn formatting(id: &'static str, message: &'static str) -> Rule {
-    Rule { id, message, minimum: None, owner: Some(Domain::Format) }
+const fn thought_group(id: &'static str, message: &'static str, example: &'static str) -> Rule {
+    Rule {
+        id,
+        example,
+        message,
+        minimum: None,
+        owner: Some(Domain::Format),
+        rationale: "Keep related statements together and separate them from the next operation.",
+        scope: "Between statements, never at block edges. Comments interrupt runs. Assertion groups require a #[test] function.",
+    }
 }
 
 fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {

@@ -1,5 +1,8 @@
 //! Exercise the installed command boundary in isolated Rust 2024 workspaces.
 
+#[path = "cli/config.rs"]
+mod config;
+
 use std::{fs, process};
 
 use annotate_snippets as _;
@@ -90,37 +93,6 @@ fn command_boundary() {
 }
 
 #[test]
-fn configuration_round_trip() {
-    let project = Project::new("");
-    let defaults = project.run(&["config", "show"], 0);
-    let parsed: toml::Table = toml::from_str(&defaults).unwrap();
-
-    assert_eq!(
-        parsed["file_lines"]["rules"]["cohesion"]["settings"]["minimum"].as_integer(),
-        Some(501)
-    );
-
-    project.write("tydi.toml", &defaults);
-
-    assert_eq!(project.run(&["config", "show"], 0), defaults);
-
-    project.write("tydi.toml", "[source.rules]\nmodule_docs.severity='warning'");
-
-    let dotted = project.run(&["config", "show"], 0);
-
-    project.write("tydi.toml", "[source.rules.module_docs]\nseverity='warning'");
-
-    assert_eq!(project.run(&["config", "show"], 0), dotted);
-
-    let report = project.json(&["lint", "demo/src/lib.rs"], 0);
-
-    assert_eq!(report["findings"][0]["severity"], "warning");
-
-    project.json(&["lint", "--deny-warnings", "demo/src/lib.rs"], 1);
-    project.run(&["config", "validate"], 0);
-}
-
-#[test]
 fn declaration_boundaries_keep_comments_attached() {
     let project = Project::new(
         "//! Library\nstruct A; // trailing\n/// leading\n#[derive(Debug)]\nstruct B;\n\ntrait T {\n fn a();\n fn b();\n}\n\nunsafe extern \"C\" {\n fn a();\n fn b();\n}\n",
@@ -135,16 +107,6 @@ fn declaration_boundaries_keep_comments_attached() {
 
     project.write("demo/src/lib.rs", "//! Header\nconst X:u8=0;\nconst Y:u8=0;\nstruct S {\n x:u8,\n y:u8,\n}\n\nenum E {\n A,\n B,\n}\n");
     project.run(&["fmt", "--check", "demo/src"], 0);
-}
-
-#[test]
-fn explanation_contains_a_loadable_settings_table() {
-    let project = Project::new("");
-    let output = project.run(&["explain", "file_lines.cohesion"], 0);
-    let (_, example) = output.split_once("\n\n").unwrap();
-
-    project.write("tydi.toml", example);
-    project.run(&["config", "validate"], 0);
 }
 
 #[test]
@@ -201,30 +163,6 @@ fn independent_rules_share_one_boundary() {
 
     project.write("tydi.toml", "[thought_groups.rules]\nblank_before_return.enabled=false\nblank_after_binding_group.enabled=false\n");
     project.run(&["fmt", "--check", "demo/src"], 0);
-}
-
-#[test]
-fn invalid_configuration_fails_closed() {
-    let project = Project::new("");
-
-    for input in [
-        "source.enabled=true",
-        "source.rules.bad.enabled=true",
-        "source.rules.module_docs.fix=true",
-        "source.rules.module_docs.enabled=1",
-        "source.rules.module_docs.severity='fatal'",
-        "file_lines.rules.cohesion.minimum=50",
-        "file_lines.rules.cohesion.settings.minimum=1000",
-        "file_lines.rules.excessive.settings.minimum=0",
-        "source.rules.module_docs.enabled=false\nsource.rules.module_docs.enabled=true",
-    ] {
-        project.write("tydi.toml", input);
-        project.run(&["config", "validate"], 2);
-
-        let report = project.json(&["lint", "demo/src/lib.rs"], 2);
-
-        assert!(report["errors"][0].as_str().unwrap().contains("tydi.toml"));
-    }
 }
 
 #[test]

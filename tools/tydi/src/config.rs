@@ -1,6 +1,6 @@
 //! Resolve the single workspace policy against the statically compiled rule catalog.
 
-use std::{collections, fs, io, path};
+use std::{collections, fs, io, ops, path};
 
 use serde::{Deserialize, Serialize};
 use toml::Spanned;
@@ -25,7 +25,7 @@ struct Category {
 struct Override {
     enabled: Option<Spanned<bool>>,
     fix: Option<Spanned<bool>>,
-    settings: Option<Spanned<Settings>>,
+    settings: Option<Settings<Spanned<usize>>>,
     severity: Option<Spanned<Severity>>,
 }
 
@@ -40,8 +40,8 @@ pub(crate) struct Policy {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Settings {
-    pub(crate) minimum: usize,
+pub(crate) struct Settings<T = usize> {
+    pub(crate) minimum: T,
 }
 
 /// Validated effective policy. Rule selection only narrows this set.
@@ -69,14 +69,28 @@ impl Config {
     /// Fails if the ID is not registered.
     pub fn explain(&self, id: &str) -> Result<String, String> {
         let rule = lookup(id)?;
-        let selected = Self(collections::BTreeMap::from([(rule.id, self.0[id])]));
+
+        // A custom threshold may be invalid without its companion override.
+        let mut selected = Self(collections::BTreeMap::from([(rule.id, self.0[id])]));
+
+        if matches!(id, rules::COHESION | rules::EXCESSIVE) {
+            for threshold in [rules::COHESION, rules::EXCESSIVE] {
+                selected.0.insert(threshold, self.0[threshold]);
+            }
+        }
+
         let settings = selected.show()?;
         let owner = rule.owner.map_or("tydi lint and tydi fmt --check", Domain::command);
 
         Ok(format!(
-            "{id}: {}\nCommand: {owner}\nManual review only; automatic corrections are unavailable.\nDefault severity: {:?}\n\n{settings}",
+            "{id}: {}\nCommand: {owner}\nDefault severity: {:?}\n\n\
+             Why: {}\nScope: {}\nManual review only; automatic corrections are unavailable.\n\n\
+             Example:\n{}\n\nEffective configuration:\n\n{settings}",
             rule.message,
-            default_policy(rule).severity
+            default_policy(rule).severity,
+            rule.rationale,
+            rule.scope,
+            rule.example,
         ))
     }
 
@@ -138,14 +152,14 @@ impl Config {
         let mut policies: collections::BTreeMap<_, _> =
             RULES.iter().map(|r| (r.id, default_policy(r))).collect();
 
-        for (category, group) in categories {
+        for (category, group) in &categories {
             let prefix = category.get_ref();
 
             if !RULES.iter().any(|r| parts(r.id).0 == prefix) {
                 return Err(format!("unknown category {prefix} at bytes {:?}", category.span()));
             }
 
-            for (name, changes) in group.rules {
+            for (name, changes) in &group.rules {
                 let id = format!("{prefix}.{}", name.get_ref());
 
                 let policy = policies
@@ -156,41 +170,74 @@ impl Config {
             }
         }
 
-        if policies[rules::COHESION].settings.unwrap().minimum
-            >= policies[rules::EXCESSIVE].settings.unwrap().minimum
+        if let Some(group) = categories.get("file_lines")
+            && policies[rules::COHESION].settings.unwrap().minimum
+                >= policies[rules::EXCESSIVE].settings.unwrap().minimum
         {
-            return Err("file_lines.rules.cohesion.settings.minimum must be below excessive.settings.minimum".into());
+            let [lower, upper] = [rules::COHESION, rules::EXCESSIVE].map(|id| {
+                let (_, name) = parts(id);
+
+                let location =
+                    group.rules.get(name).and_then(|rule| rule.settings.as_ref()).map_or_else(
+                        || " (default)".to_owned(),
+                        |settings| format!(" at bytes {:?}", settings.minimum.span()),
+                    );
+
+                format!("file_lines.rules.{name}.settings.minimum{location}")
+            });
+
+            return Err(format!("{lower} must be below {upper}"));
         }
 
         Ok(Self(policies))
     }
 }
 
-fn apply(policy: &mut Policy, id: &str, changes: Override) -> Result<(), String> {
-    if let Some(enabled) = changes.enabled {
-        policy.enabled = enabled.into_inner();
-    }
+fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String> {
+    let (category, name) = parts(id);
 
-    if let Some(severity) = changes.severity {
-        policy.severity = severity.into_inner();
-    }
+    let invalid = |field: &str, span: ops::Range<usize>, reason: &str| {
+        format!("{category}.rules.{name}.{field} at bytes {span:?}: {reason}")
+    };
 
-    if id == rules::PARSE && (!policy.enabled || policy.severity != Severity::Error) {
-        return Err("source.parse is a mandatory error".into());
-    }
-
-    if let Some(fix) = changes.fix
-        && *fix.get_ref()
-    {
-        return Err(format!("{id}.fix: no safe correction at bytes {:?}", fix.span()));
-    }
-
-    if let Some(settings) = changes.settings {
-        if policy.settings.is_none() || settings.get_ref().minimum == 0 {
-            return Err(format!("invalid {id}.settings at bytes {:?}", settings.span()));
+    if let Some(enabled) = &changes.enabled {
+        if id == rules::PARSE && !enabled.get_ref() {
+            return Err(invalid("enabled", enabled.span(), "source.parse is mandatory"));
         }
 
-        policy.settings = Some(settings.into_inner());
+        policy.enabled = *enabled.get_ref();
+    }
+
+    if let Some(severity) = &changes.severity {
+        if id == rules::PARSE && *severity.get_ref() != Severity::Error {
+            return Err(invalid("severity", severity.span(), "source.parse must be an error"));
+        }
+
+        policy.severity = *severity.get_ref();
+    }
+
+    if let Some(fix) = &changes.fix
+        && *fix.get_ref()
+    {
+        return Err(invalid("fix", fix.span(), "no safe correction"));
+    }
+
+    if let Some(settings) = &changes.settings {
+        let minimum = *settings.minimum.get_ref();
+
+        if policy.settings.is_none() {
+            return Err(invalid(
+                "settings.minimum",
+                settings.minimum.span(),
+                "unsupported setting",
+            ));
+        }
+
+        if minimum == 0 {
+            return Err(invalid("settings.minimum", settings.minimum.span(), "must be positive"));
+        }
+
+        policy.settings = Some(Settings { minimum });
     }
 
     Ok(())
