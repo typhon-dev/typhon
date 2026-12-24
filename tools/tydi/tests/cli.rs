@@ -2,6 +2,8 @@
 
 #[path = "cli/config.rs"]
 mod config;
+#[path = "cli/spacing.rs"]
+mod spacing;
 
 use std::{fs, process};
 
@@ -90,23 +92,6 @@ fn command_boundary() {
     project.run(&["lint", "--package", "demo"], 0);
 
     assert!(project.run(&["explain", "source.module_docs"], 0).contains("//!"));
-}
-
-#[test]
-fn declaration_boundaries_keep_comments_attached() {
-    let project = Project::new(
-        "//! Library\nstruct A; // trailing\n/// leading\n#[derive(Debug)]\nstruct B;\n\ntrait T {\n fn a();\n fn b();\n}\n\nunsafe extern \"C\" {\n fn a();\n fn b();\n}\n",
-    );
-
-    let report = project.json(&["fmt", "--check", "demo/src"], 1);
-    let issues = report["findings"].as_array().unwrap();
-
-    assert_eq!(issues.len(), 3, "{report}");
-    assert_eq!(issues[0]["line"], 3);
-    assert!(issues.iter().all(|f| f["id"] == "spacing.declaration_spacing"));
-
-    project.write("demo/src/lib.rs", "//! Header\nconst X:u8=0;\nconst Y:u8=0;\nstruct S {\n x:u8,\n y:u8,\n}\n\nenum E {\n A,\n B,\n}\n");
-    project.run(&["fmt", "--check", "demo/src"], 0);
 }
 
 #[test]

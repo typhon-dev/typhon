@@ -209,7 +209,7 @@ fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
             continue;
         };
 
-        if node.kind() == SyntaxKind::TOKEN_TREE || skipped(&node) {
+        if node.kind() == SyntaxKind::TOKEN_TREE || skipped(source, &node, offset) {
             walk.skip_subtree();
 
             continue;
@@ -229,8 +229,30 @@ fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
     }
 }
 
-fn skipped(node: &SyntaxNode) -> bool {
-    node.children()
-        .filter_map(ast::Attr::cast)
-        .any(|attr| attr.path().is_some_and(|path| path.syntax().text() == "rustfmt::skip"))
+fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
+    for attr in node.children().filter_map(ast::Attr::cast) {
+        let skip = attr
+            .syntax()
+            .descendants()
+            .filter_map(ast::Meta::cast)
+            .filter_map(|meta| meta.as_simple_path())
+            .any(|path| path.segments().map(|part| part.syntax().text()).eq(["rustfmt", "skip"]));
+
+        if !skip {
+            continue;
+        }
+
+        // Honor a possible skip without choosing a host configuration.
+        if matches!(attr.meta(), Some(ast::Meta::CfgAttrMeta(_))) {
+            let at = offset + usize::from(attr.syntax().text_range().start());
+
+            source.limitation(&format!(
+                "conditional rustfmt::skip at byte {at}; skipped formatting this region"
+            ));
+        }
+
+        return true;
+    }
+
+    false
 }
