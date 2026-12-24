@@ -1,8 +1,11 @@
 //! Classify adjacent statements once and apply independent, non-additive spacing constraints.
 
-use ra_ap_syntax::ast::{self, HasAttrs};
+use std::collections;
+
+use ra_ap_syntax::ast::{self, HasAttrs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
+use super::imports;
 use super::spacing::Gap;
 use crate::report::Source;
 
@@ -61,11 +64,16 @@ fn boundary(source: &mut Source<'_>, gap: &Gap, left: Kind, right: Kind) {
     }
 }
 
-pub(super) fn check(source: &mut Source<'_>, block: &SyntaxNode, offset: usize) {
+pub(super) fn check(
+    source: &mut Source<'_>,
+    block: &SyntaxNode,
+    offset: usize,
+    shadowed: &collections::BTreeSet<String>,
+) {
     let mut previous: Option<(SyntaxNode, Kind)> = None;
 
     for node in block.children().filter(|n| n.kind() != SyntaxKind::ATTR) {
-        let kind = classify(&node);
+        let kind = classify(&node, shadowed);
 
         if let Some((left, before)) = &previous
             && let Some(gap) = Gap::between(source, left, &node, offset)
@@ -77,7 +85,7 @@ pub(super) fn check(source: &mut Source<'_>, block: &SyntaxNode, offset: usize) 
     }
 }
 
-fn classify(node: &SyntaxNode) -> Kind {
+fn classify(node: &SyntaxNode, shadowed: &collections::BTreeSet<String>) -> Kind {
     if node.kind() == SyntaxKind::LET_STMT {
         return if node.text().contains_char('\n') { Kind::Multiline } else { Kind::Binding };
     }
@@ -96,7 +104,7 @@ fn classify(node: &SyntaxNode) -> Kind {
         ast::Expr::BreakExpr(_) => Kind::Break,
         ast::Expr::ContinueExpr(_) => Kind::Continue,
         ast::Expr::ReturnExpr(_) => Kind::Return,
-        ast::Expr::MacroExpr(call) if test_assertion(&call) => Kind::Assertion,
+        ast::Expr::MacroExpr(call) if test_assertion(&call, shadowed) => Kind::Assertion,
         ast::Expr::BlockExpr(_)
         | ast::Expr::IfExpr(_)
         | ast::Expr::ForExpr(_)
@@ -108,18 +116,38 @@ fn classify(node: &SyntaxNode) -> Kind {
     }
 }
 
-fn test_assertion(expr: &ast::MacroExpr) -> bool {
-    let Some(path) = expr.macro_call().and_then(|call| call.path()) else { return false };
+pub(super) fn shadowed_names(root: &SyntaxNode) -> collections::BTreeSet<String> {
+    let mut shadowed = collections::BTreeSet::new();
 
-    if !matches!(
-        path.syntax().text().to_string().as_str(),
-        "assert"
-            | "assert_eq"
-            | "assert_ne"
-            | "debug_assert"
-            | "debug_assert_eq"
-            | "debug_assert_ne"
-    ) {
+    for node in root.descendants() {
+        if let Some(name) = ast::MacroRules::cast(node.clone())
+            .and_then(|item| item.name())
+            .or_else(|| ast::MacroDef::cast(node.clone())?.name())
+        {
+            shadowed.insert(name.text().to_owned());
+        } else if let Some(item) = ast::Use::cast(node) {
+            shadowed.extend(imports::leaves(&item).into_iter().map(|import| import.alias));
+        }
+    }
+
+    shadowed
+}
+
+fn test_assertion(expr: &ast::MacroExpr, shadowed: &collections::BTreeSet<String>) -> bool {
+    let Some(path) = expr.macro_call().and_then(|call| call.path()) else { return false };
+    let name = path.syntax().text().to_string();
+
+    if shadowed.contains(&name)
+        || !matches!(
+            name.as_str(),
+            "assert"
+                | "assert_eq"
+                | "assert_ne"
+                | "debug_assert"
+                | "debug_assert_eq"
+                | "debug_assert_ne"
+        )
+    {
         return false;
     }
 

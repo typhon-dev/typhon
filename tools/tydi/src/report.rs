@@ -81,8 +81,13 @@ pub struct Report {
     /// Zero for clean, one for violations, two for operational failure.
     pub exit_code: u8,
     findings: Vec<Finding>,
+    #[serde(skip)]
+    fragments: collections::BTreeSet<String>,
     limitations: Vec<String>,
     version: u8,
+    /// Work performed during initial Rust analysis, excluded from diagnostic JSON.
+    #[serde(skip)]
+    pub work: Work,
 }
 
 impl Report {
@@ -96,12 +101,19 @@ impl Report {
         let mut result = Self { version: 1, ..Self::default() };
 
         for report in reports {
+            result.work.bytes += report.work.bytes;
+            result.work.reads += report.work.reads;
+            result.work.parses += report.work.parses;
             result.findings.extend(report.findings);
+            result.fragments.extend(report.fragments);
             result.diffs.extend(report.diffs);
             result.errors.extend(report.errors);
             result.limitations.extend(report.limitations);
         }
 
+        result.findings.retain(|finding| {
+            finding.id != rules::DOCS || !result.fragments.contains(&finding.path)
+        });
         result.findings.sort_unstable_by(|a, b| {
             (&a.path, a.start, a.end, a.id, &a.message)
                 .cmp(&(&b.path, b.start, b.end, b.id, &b.message))
@@ -212,7 +224,7 @@ pub(crate) struct Source<'input> {
     gaps: collections::BTreeMap<usize, (usize, bool)>,
     lines: Vec<usize>,
     pub(crate) path: &'input str,
-    report: Report,
+    pub(crate) report: Report,
     pub(crate) text: &'input str,
 }
 
@@ -338,6 +350,10 @@ impl<'input> Source<'input> {
         );
     }
 
+    pub(crate) fn fragment(&mut self, path: String) {
+        self.report.fragments.insert(path);
+    }
+
     pub(crate) fn limitation(&mut self, reason: &str) {
         self.report.limitations.push(format!("{}: {reason}", self.path));
     }
@@ -345,4 +361,19 @@ impl<'input> Source<'input> {
     pub(crate) fn preview(&mut self, range: ops::Range<usize>, separate: bool) {
         self.gaps.insert(range.start, (range.end, separate));
     }
+}
+
+/// Initial selected Rust inputs only; excludes manifest and context-only reads.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Work {
+    /// Total size of successfully read Rust inputs in bytes.
+    pub bytes: usize,
+    /// Number of unique Rust files selected by discovery.
+    pub files: usize,
+    /// Number of cross-file indexes built for this request.
+    pub indexes: usize,
+    /// Number of selected-source parser invocations.
+    pub parses: usize,
+    /// Number of attempted selected-source reads, including failures.
+    pub reads: usize,
 }

@@ -129,3 +129,37 @@ fn skip_paths_are_matched_by_segments_not_source_spelling() {
     );
     project.run(&["fmt", "--check", "demo/src"], 1);
 }
+
+#[test]
+fn visibility_and_guard_boundaries_are_formatting_only() {
+    let p = Project::new("");
+
+    for (rule, bad, good) in [
+        (
+            "spacing.module_groups",
+            "pub mod api;\nmod internal;\n",
+            "pub mod api;\n\nmod internal;\n",
+        ),
+        (
+            "spacing.import_groups",
+            "#[cfg(test)] use a::One;\n#[cfg(test)] use b::Two;\nuse c::Three;\n",
+            "#[cfg(test)] use a::One;\n#[cfg(test)] use b::Two;\n\nuse c::Three;\n",
+        ),
+        (
+            "spacing.import_groups",
+            "use a as _;\nuse b as _;\nuse c::Three;\n",
+            "use a as _;\nuse b as _;\n\nuse c::Three;\n",
+        ),
+    ] {
+        let args = ["fmt", "--check", "--rule", rule, "demo/src"];
+
+        p.write("demo/src/lib.rs", bad);
+        p.run(&["lint", "--rule", rule, "demo/src"], 2);
+        p.run(&args, 1);
+        p.write("demo/src/lib.rs", good);
+        p.run(&args, 0);
+    }
+
+    p.write("demo/src/lib.rs", "#[macro_use] mod macros;\npub mod api;\n");
+    p.run(&["fmt", "--check", "--rule", "spacing.module_groups", "demo/src"], 0);
+}

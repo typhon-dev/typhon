@@ -2,8 +2,11 @@
 
 use std::ops;
 
-use ra_ap_syntax::{SyntaxKind, SyntaxNode};
+use ra_ap_syntax::ast::{self, HasVisibility};
+use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
+use super::declarations::compact;
+use super::imports;
 use crate::report::Source;
 use crate::rules;
 
@@ -88,5 +91,61 @@ pub(super) fn declarations(source: &mut Source<'_>, node: &SyntaxNode, offset: u
         }
 
         previous = Some(item);
+    }
+}
+
+fn group(item: &SyntaxNode) -> Option<String> {
+    let attrs = item
+        .children()
+        .filter_map(ast::Attr::cast)
+        .map(|attr| compact(attr.syntax()))
+        .collect::<Vec<_>>();
+
+    if attrs.iter().any(|attr| attr.starts_with("#[macro_use") || attr.contains("rustfmt::skip")) {
+        return None;
+    }
+
+    if let Some(module) = ast::Module::cast(item.clone()) {
+        module.semicolon_token()?;
+
+        return Some(if attrs.is_empty() {
+            module.visibility().map_or_else(String::new, |v| compact(v.syntax()))
+        } else {
+            "attributed".into()
+        });
+    }
+
+    let import = ast::Use::cast(item.clone())?;
+    let visibility = import.visibility().map(|v| compact(v.syntax()));
+    let leaves = imports::leaves(&import);
+    let marker = leaves.len() == 1 && leaves[0].alias == "_" && !leaves[0].path.contains("::");
+
+    (marker || !attrs.is_empty()).then(|| format!("{visibility:?}:{attrs:?}:{marker}"))
+}
+
+pub(super) fn groups(source: &mut Source<'_>, scope: &SyntaxNode, offset: usize) {
+    let items: Vec<_> = scope.children().map(|node| (node.clone(), group(&node))).collect();
+
+    for (index, pair) in items.windows(2).enumerate() {
+        let [(left, a), (right, b)] = pair else { continue };
+
+        if left.kind() != right.kind() || a == b {
+            continue;
+        }
+
+        let id = match left.kind() {
+            SyntaxKind::MODULE if a.is_some() && b.is_some() => "spacing.module_groups",
+            SyntaxKind::USE
+                if a.is_some() && index > 0 && items[index - 1].1 == *a
+                    || b.is_some() && items.get(index + 2).is_some_and(|item| item.1 == *b) =>
+            {
+                "spacing.import_groups"
+            }
+            _ => continue,
+        };
+
+        if let Some(gap) = Gap::between(source, left, right, offset) {
+            gap.require(source, id, true);
+        }
     }
 }

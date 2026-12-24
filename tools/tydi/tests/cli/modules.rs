@@ -46,6 +46,10 @@ fn facade_globs_need_positive_evidence_in_the_selected_scope() {
     assert_eq!(report["findings"][0]["path"], "demo/src/api.rs");
     assert_eq!(report["findings"][0]["line"], 3);
 
+    p.write("demo/src/api.rs", "mod leaf; pub use leaf::internal as namespace;");
+    p.run(&args, 1);
+    p.write("demo/src/api.rs", "mod leaf; pub use leaf::Value;");
+    p.run(&args, 0);
     p.write("demo/src/api/leaf.rs", "#[cfg(windows)] pub mod internal {}");
     p.write("demo/src/api.rs", "mod leaf; #[cfg(unix)] pub use leaf::*;");
     p.run(&args, 0);
@@ -68,7 +72,8 @@ fn roots_facades_and_inline_modules_have_distinct_policies() {
     p.rule("modules.routing_facade", "mod implementation; #[proc_macro] pub fn make() {}", 0);
     p.rule("modules.library_exports", "mod child; pub use child::Thing;", 1);
     p.rule("modules.library_exports", "pub mod child; use child::Thing;", 0);
-    p.write("demo/src/main.rs", "mod child; pub use child::Thing;");
+    p.write("demo/src/main.rs", "mod child; pub use child::Thing; fn main() {}");
+    p.run(&["lint", "--rule", "modules.routing_facade", "demo/src/main.rs"], 0);
     p.run(&["lint", "--rule", "modules.library_exports", "demo/src/main.rs"], 0);
     fs::create_dir(p.0.path().join("demo/src/outer")).unwrap();
     p.write("demo/src/outer.rs", "mod inner;");

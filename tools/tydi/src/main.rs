@@ -5,7 +5,8 @@ use std::{env, io, path, process};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 #[cfg(test)]
-use tempfile as _;
+#[rustfmt::skip]
+use {criterion as _, insta as _, proptest as _, tempfile as _};
 use tydi::config::Config;
 use tydi::report::{Diagnostics, Report};
 use tydi::rules::Domain;

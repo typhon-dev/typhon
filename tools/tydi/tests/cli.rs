@@ -8,6 +8,8 @@ mod inputs;
 mod manifests;
 #[path = "cli/modules.rs"]
 mod modules;
+#[path = "cli/regression.rs"]
+mod regression;
 #[path = "cli/spacing.rs"]
 mod spacing;
 #[path = "cli/structure.rs"]
@@ -29,7 +31,7 @@ use {
     rayon as _,
     serde as _,
     similar as _,
-    tydi as _,
+    criterion as _,
     toml_edit as _,
     walkdir as _,
 };

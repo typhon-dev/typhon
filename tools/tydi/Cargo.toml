@@ -1,5 +1,9 @@
 lints.workspace = true
 
+[[bench]]
+  harness = false
+  name    = "analysis"
+
 [dependencies]
   cargo_metadata.workspace = true
   ra_ap_syntax.workspace   = true
@@ -35,7 +39,16 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
+  insta.workspace    = true
   tempfile.workspace = true
+
+  [dev-dependencies.criterion]
+    features  = ["cargo_bench_support"]
+    workspace = true
+
+  [dev-dependencies.proptest]
+    features  = ["std"]
+    workspace = true
 
 [package]
   authors.workspace    = true

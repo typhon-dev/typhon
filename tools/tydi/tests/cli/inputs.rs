@@ -34,6 +34,25 @@ fn explicit_paths_require_rust_inputs_and_no_cargo() {
 }
 
 #[test]
+fn literal_includes_do_not_require_module_headers() {
+    let project = Project::new("//! Library\ninclude!(\"part.rs\");\n");
+
+    project.write("demo/src/part.rs", "fn helper() {}\n");
+    project.write("demo/src/other.rs", "fn other() {}\n");
+
+    let report = project.json(&["lint", "--rule", "source.module_docs", "demo/src"], 1);
+
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(report["findings"][0]["path"], "demo/src/other.rs");
+
+    project.write("demo/src/lib.rs", "//! Library\ninclude_str!(\"part.rs\");\n");
+
+    let report = project.json(&["lint", "--rule", "source.module_docs", "demo/src"], 1);
+
+    assert_eq!(report["findings"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn mixed_reads_retain_findings_but_operational_failure_wins() {
     let project = Project::new("\u{feff}fn demo() {}\n");
 
@@ -98,4 +117,31 @@ fn thought_group_controls_do_not_pad_edges_or_reclassify_transfers() {
     project.write("demo/src/lib.rs", "fn demo() { loop { a(); break }\n\na(); return }\n");
     project
         .run(&["fmt", "--check", "--rule", "thought_groups.blank_before_tail_expr", "demo/src"], 0);
+}
+
+#[test]
+fn uncertain_assertions_and_source_observers_are_never_rewritten() {
+    let project = Project::new(
+        "macro_rules! assert { ($e:expr) => {} }\n#[test] fn t() { run(); assert!(ok); }\n",
+    );
+
+    project.run(
+        &["fmt", "--check", "--rule", "thought_groups.blank_before_assert_group", "demo/src"],
+        0,
+    );
+
+    for expr in
+        ["line!()", "column!()", "tracked_caller()", "include_str!(\"lib.rs\")", "opaque!()"]
+    {
+        let source =
+            format!("//! Demo\r\nfn t() {{\r\n    let position = {expr};\r\n    return;\r\n}}\r\n");
+
+        project.write("demo/src/lib.rs", &source);
+
+        let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
+
+        assert_eq!(report["edits"], serde_json::json!([]));
+        assert_eq!(report["applied"], serde_json::json!([]));
+        assert_eq!(fs::read_to_string(project.0.path().join("demo/src/lib.rs")).unwrap(), source);
+    }
 }

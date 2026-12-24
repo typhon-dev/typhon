@@ -8,4 +8,5 @@ pub mod workspace;
 
 use clap as _;
 #[cfg(test)]
-use tempfile as _;
+#[rustfmt::skip]
+use {criterion as _, insta as _, proptest as _, tempfile as _};

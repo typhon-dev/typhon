@@ -11,14 +11,20 @@ use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules;
 
+struct Export {
+    alias: String,
+    path: String,
+    span: ops::Range<usize>,
+}
+
 #[derive(Default)]
 pub(super) struct Facts {
     children: collections::BTreeMap<String, String>,
-    exports: Vec<(String, ops::Range<usize>)>,
+    exports: Vec<Export>,
     facade: bool,
     namespaces: collections::BTreeSet<String>,
     providers: fixtures::Providers,
-    visible: bool,
+    visible: collections::BTreeSet<String>,
 }
 
 fn child(file: &str, module: &ast::Module, name: &str) -> Option<String> {
@@ -101,12 +107,28 @@ fn entry(file: &str) -> bool {
         || file.split_once("/tests/").is_some_and(|(_, leaf)| !leaf.contains('/'))
 }
 
-fn exposes(info: &Facts, path: &str, visible: &collections::BTreeSet<&String>) -> bool {
-    info.namespaces.contains(path)
-        || path
-            .strip_suffix("::*")
-            .and_then(|name| info.children.get(name))
-            .is_some_and(|child| visible.contains(child))
+fn exposed(
+    info: &Facts,
+    export: &Export,
+    visible: &collections::BTreeMap<String, collections::BTreeSet<String>>,
+) -> Vec<String> {
+    if info.namespaces.contains(&export.path) {
+        return vec![export.alias.clone()];
+    }
+
+    let Some((child, member)) = export.path.split_once("::") else { return vec![] };
+
+    let Some(names) = info.children.get(child).and_then(|file| visible.get(file)) else {
+        return vec![];
+    };
+
+    if member == "*" {
+        names.iter().cloned().collect()
+    } else if names.contains(member) {
+        vec![export.alias.clone()]
+    } else {
+        vec![]
+    }
 }
 
 fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
@@ -128,7 +150,9 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
             continue;
         }
 
-        result.visible |= module.visibility().is_some();
+        if module.visibility().is_some() {
+            result.visible.insert(name.clone());
+        }
 
         if module.semicolon_token().is_some() {
             result.facade = true;
@@ -140,6 +164,7 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
     }
 
     for name in ambiguous {
+        result.visible.remove(&name);
         result.children.remove(&name);
         result.namespaces.remove(&name);
     }
@@ -153,10 +178,11 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
             if item.visibility().is_some() {
                 let span = import.node.text_range();
 
-                result.exports.push((
-                    path.to_owned(),
-                    offset + usize::from(span.start())..offset + usize::from(span.end()),
-                ));
+                result.exports.push(Export {
+                    alias: import.alias,
+                    path: path.to_owned(),
+                    span: offset + usize::from(span.start())..offset + usize::from(span.end()),
+                });
             } else if result.namespaces.contains(path) {
                 result.namespaces.insert(import.alias);
             }
@@ -187,7 +213,12 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
             source.flag("modules.library_exports", &node);
         }
 
-        if !info.facade || !ast::Item::can_cast(node.kind()) || source.path.contains("/tests/") {
+        if !info.facade
+            || !ast::Item::can_cast(node.kind())
+            || source.path.contains("/tests/")
+            || source.path.ends_with("/main.rs")
+            || source.path.contains("/src/bin/")
+        {
             continue;
         }
 
@@ -258,11 +289,13 @@ fn provider(index: &collections::BTreeMap<String, Facts>, file: &str, name: &str
 pub(super) fn resolve(
     base: &path::Path,
     config: &Config,
+    files: &[String],
     selected: Vec<(String, String, Facts)>,
 ) -> Vec<Report> {
     let mut index = collections::BTreeMap::new();
     let mut texts = collections::BTreeMap::new();
     let mut pending = collections::BTreeSet::new();
+    let mut visited: collections::BTreeSet<_> = files.iter().cloned().collect();
 
     for (path, text, info) in selected {
         pending.extend(info.children.values().cloned());
@@ -271,7 +304,7 @@ pub(super) fn resolve(
     }
 
     while let Some(file) = pending.pop_first() {
-        if index.contains_key(&file) {
+        if !visited.insert(file.clone()) {
             continue;
         }
 
@@ -281,20 +314,26 @@ pub(super) fn resolve(
         }
     }
 
-    let mut visible: collections::BTreeSet<_> =
-        index.iter().filter(|(_, info)| info.visible).map(|(file, _)| file).collect();
+    let mut visible: collections::BTreeMap<_, _> =
+        index.iter().map(|(path, facts)| (path.clone(), facts.visible.clone())).collect();
 
-    // Only positive namespace evidence propagates. A cycle alone proves nothing.
+    // A finite set of names can only grow. Cycles cannot introduce a namespace without
+    // evidence from an actual module declaration or an explicit alias of one.
     loop {
-        let before = visible.len();
+        let mut changed = false;
 
         for (file, info) in &index {
-            if info.exports.iter().any(|(path, _)| exposes(info, path, &visible)) {
-                visible.insert(file);
-            }
+            let exported: Vec<_> =
+                info.exports.iter().flat_map(|export| exposed(info, export, &visible)).collect();
+
+            let names = visible.entry(file.clone()).or_default();
+            let before = names.len();
+
+            names.extend(exported);
+            changed |= names.len() != before;
         }
 
-        if visible.len() == before {
+        if !changed {
             break;
         }
     }
@@ -313,11 +352,11 @@ pub(super) fn resolve(
             continue;
         }
 
-        for (path, range) in &info.exports {
-            if exposes(info, path, &visible) {
+        for export in &info.exports {
+            if !exposed(info, export, &visible).is_empty() {
                 source.emit(
                     "modules.facade_exports",
-                    range.clone(),
+                    export.span.clone(),
                     rules::message("modules.facade_exports").into(),
                 );
             }

@@ -75,6 +75,7 @@
 /tools/*
 !/tools/compiler-testing-advisory.sh
 !/tools/tydi/
+!/tools/tydi/benches/
 !/tools/tydi/src/
 !/tools/tydi/src/**/
 !/tools/tydi/tests/

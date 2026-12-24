@@ -80,10 +80,20 @@ pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, Str
         .map(|file| {
             let text = match fs::read_to_string(base.join(file)) {
                 Ok(text) => text,
-                Err(error) => return (Report::failure(format!("{file}: {error}")), None),
+                Err(error) => {
+                    let mut report = Report::failure(format!("{file}: {error}"));
+
+                    report.work.reads += 1;
+
+                    return (report, None);
+                }
             };
 
             let mut source = Source::new(file, &text, &config);
+
+            source.report.work.reads += 1;
+            source.report.work.bytes += text.len();
+
             let facts = inspect(&mut source, domain);
             let report = source.finish(preview);
 
@@ -91,22 +101,36 @@ pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, Str
         })
         .unzip();
 
-    if config.enabled("modules.facade_exports")
+    let indexed = config.enabled("modules.facade_exports")
         || config.enabled("modules.nesting")
-        || fixtures::calls(&config)
-    {
-        reports.extend(modules::resolve(&base, &config, facts.into_iter().flatten().collect()));
+        || fixtures::calls(&config);
+
+    if indexed {
+        reports.extend(modules::resolve(
+            &base,
+            &config,
+            &files,
+            facts.into_iter().flatten().collect(),
+        ));
     }
 
     reports.extend(cargo);
 
-    Ok(Report::merge(reports, deny_warnings))
+    let mut report = Report::merge(reports, deny_warnings);
+
+    report.work.files = files.len();
+    report.work.indexes = usize::from(indexed);
+
+    Ok(report)
 }
 
 fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
     let text = source.text;
     let rust = text.strip_prefix('\u{feff}').unwrap_or(text);
     let offset = text.len() - rust.len();
+
+    source.report.work.parses += 1;
+
     let parsed = SourceFile::parse(rust, Edition::Edition2024);
     let errors = parsed.errors();
 
@@ -128,7 +152,23 @@ fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
             if errors.is_empty() {
                 let root = parsed.syntax_node();
 
-                declarations::lint(source, &root);
+                if source.config.enabled("source.module_docs") && rust.contains("include") {
+                    source::fragments(source, &root);
+                }
+
+                if [
+                    "conventions.",
+                    "declarations.",
+                    "method_ordering.",
+                    "implementations.",
+                    "modules.named_modules",
+                    "modules.test_module_name",
+                ]
+                .iter()
+                .any(|id| source.config.enabled(id))
+                {
+                    declarations::lint(source, &root);
+                }
 
                 if source.config.enabled("imports.") {
                     imports::lint(source, &root);
@@ -184,6 +224,7 @@ fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
 }
 
 fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
+    let shadowed = thought_groups::shadowed_names(root);
     let mut walk = root.preorder();
 
     while let Some(event) = walk.next() {
@@ -198,13 +239,16 @@ fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
         }
 
         match node.kind() {
-            SyntaxKind::SOURCE_FILE
-            | SyntaxKind::ITEM_LIST
-            | SyntaxKind::ASSOC_ITEM_LIST
-            | SyntaxKind::EXTERN_ITEM_LIST => spacing::declarations(source, &node, offset),
+            SyntaxKind::SOURCE_FILE | SyntaxKind::ITEM_LIST => {
+                spacing::declarations(source, &node, offset);
+                spacing::groups(source, &node, offset);
+            }
+            SyntaxKind::ASSOC_ITEM_LIST | SyntaxKind::EXTERN_ITEM_LIST => {
+                spacing::declarations(source, &node, offset);
+            }
             SyntaxKind::STMT_LIST => {
                 spacing::declarations(source, &node, offset);
-                thought_groups::check(source, &node, offset);
+                thought_groups::check(source, &node, offset, &shadowed);
             }
             _ => {}
         }
