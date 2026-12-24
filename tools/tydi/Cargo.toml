@@ -1,0 +1,47 @@
+lints.workspace = true
+
+[dependencies]
+  cargo_metadata.workspace = true
+  ra_ap_syntax.workspace   = true
+  rayon.workspace          = true
+  walkdir.workspace        = true
+
+  [dependencies.annotate-snippets]
+    features  = ["std"]
+    workspace = true
+
+  [dependencies.clap]
+    features  = ["derive", "error-context", "help", "std", "usage"]
+    workspace = true
+
+  [dependencies.serde]
+    features  = ["derive", "std"]
+    workspace = true
+
+  [dependencies.serde_json]
+    features  = ["std"]
+    workspace = true
+
+  [dependencies.similar]
+    features  = ["text"]
+    workspace = true
+
+  [dependencies.toml]
+    features  = ["display", "parse", "serde", "std"]
+    workspace = true
+
+[dev-dependencies]
+  tempfile.workspace = true
+
+[package]
+  authors.workspace    = true
+  categories           = ["development-tools"]
+  description          = "Rust source conventions and formatting checks for Typhon"
+  edition.workspace    = true
+  keywords             = ["formatting", "lint", "typhon"]
+  license.workspace    = true
+  name                 = "tydi"
+  publish.workspace    = true
+  readme               = "README.md"
+  repository.workspace = true
+  version.workspace    = true
