@@ -17,7 +17,6 @@ pub(super) fn fragments(source: &mut Source<'_>, root: &SyntaxNode) {
 
         let Some(tokens) = call.token_tree() else { continue };
         let text = tokens.syntax().text().to_string();
-
         let Some(file) = text
             .get(1..text.len().saturating_sub(1))
             .and_then(|value| value.trim().strip_prefix('"')?.strip_suffix('"'))
@@ -53,6 +52,12 @@ pub(super) fn lint(source: &mut Source<'_>, rust: &str, offset: usize) {
 
             break;
         }
+    }
+
+    if source.path.ends_with("/tests/fixtures.rs") && !source.path.contains("/src/") {
+        let id = "fixtures.entrypoint";
+
+        source.emit(id, offset..offset, message(id).into());
     }
 
     if !rust.starts_with("//!") {

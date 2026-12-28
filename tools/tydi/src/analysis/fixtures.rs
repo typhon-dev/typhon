@@ -5,9 +5,9 @@ use std::{collections, ops};
 use ra_ap_syntax::ast::{self, HasAttrs, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode, TextRange, TextSize};
 
-use super::declarations::{Role, compact, conditional};
-use super::imports;
+use super::declarations::{Role, compact, conditional, test_function};
 use super::patterns::Patterns;
+use super::{imports, setup};
 use crate::config::Config;
 use crate::report::Source;
 use crate::rules;
@@ -24,7 +24,6 @@ struct Binding {
 impl Binding {
     fn pattern(pat: &ast::IdentPat) -> Option<Self> {
         let name = pat.name()?.text().to_owned();
-
         let scope = pat
             .syntax()
             .ancestors()
@@ -93,10 +92,11 @@ pub(super) struct Providers {
     aliases: collections::BTreeMap<String, String>,
     calls: Vec<(String, ops::Range<usize>, bool)>,
     definitions: collections::BTreeMap<String, bool>,
+    pub(super) setup: setup::Scope,
 }
 
 impl Providers {
-    pub(super) fn collect(scope: &SyntaxNode, offset: usize) -> Self {
+    pub(super) fn collect(scope: &SyntaxNode, offset: usize, analyze_setup: bool) -> Self {
         let mut facts = Self { aliases: imports::aliases(scope), ..Self::default() };
         let mut seen: collections::BTreeSet<_> = facts.aliases.keys().cloned().collect();
 
@@ -105,6 +105,12 @@ impl Providers {
             let attrs = attributes(&function, &facts.aliases);
             let provider = attrs.iter().any(|(_, role)| *role == Role::Fixture);
             let unique = seen.insert(name.text().to_owned());
+            let test = test_function(&function)
+                || attrs.iter().any(|(_, role)| *role == Role::Parameterized);
+
+            if analyze_setup && (test || provider) {
+                facts.setup.record(&function, offset, test, provider);
+            }
 
             if !unique {
                 facts.aliases.remove(name.text());
@@ -120,6 +126,8 @@ impl Providers {
         for function in scope.children().filter_map(ast::Fn::cast) {
             facts.function_calls(&function, offset);
         }
+
+        facts.setup.resolve_names(&facts.aliases, &facts.definitions);
 
         facts
     }
@@ -140,7 +148,6 @@ impl Providers {
     fn function_calls(&mut self, function: &ast::Fn, offset: usize) {
         let bindings = Binding::collect(function);
         let framework = !attributes(function, &self.aliases).is_empty();
-
         let mut record = |name: String, range: TextRange| {
             let Some((target, indirect)) = binding_target(&bindings, &name, range.start()) else {
                 return;
@@ -196,7 +203,6 @@ fn attributes(
         .filter_map(|meta| meta.path())
         .filter_map(|path| {
             let text = compact(path.syntax());
-
             let role = match aliases.get(&text).unwrap_or(&text).as_str() {
                 "rstest::fixture" => Role::Fixture,
                 "rstest::rstest" => Role::Parameterized,
@@ -227,7 +233,7 @@ fn binding_target<'input>(
 }
 
 pub(super) fn calls(config: &Config) -> bool {
-    config.get(DIRECT).enabled || config.get(AMBIGUOUS).enabled
+    config.get(DIRECT).enabled || config.get(AMBIGUOUS).enabled || setup::enabled(config)
 }
 
 fn data_parameter(param: &ast::Param) -> bool {
@@ -266,12 +272,10 @@ fn fixture(source: &mut Source<'_>, scope: &SyntaxNode, function: &ast::Fn) {
     let Some(name) = function.name() else { return };
     let unit = source.path.ends_with("/src/fixtures.rs") || source.path.contains("/src/fixtures/");
     let integration = source.path.contains("/tests/fixtures/");
-
     let inline = scope
         .ancestors()
         .filter_map(ast::Module::cast)
         .any(|module| module.name().is_some_and(|name| name.text() == "fixtures"));
-
     let routing = scope
         .children()
         .filter_map(ast::Module::cast)
@@ -291,7 +295,7 @@ fn function_policy(
     aliases: &collections::BTreeMap<String, String>,
 ) {
     let attrs = attributes(func, aliases);
-    let test = func.attrs().any(|attr| attr.as_simple_atom().as_deref() == Some("test"));
+    let test = test_function(func);
 
     if attrs.is_empty() && !test {
         return;
@@ -331,6 +335,15 @@ fn function_policy(
         }
     }
 
+    for binding in func.syntax().descendants().filter_map(ast::IdentPat::cast) {
+        if let Some(name) = binding.name()
+            && terminology(name.text())
+            && binding.syntax().ancestors().find_map(ast::Fn::cast).as_ref() == Some(func)
+        {
+            source.flag("fixtures.terminology", name.syntax());
+        }
+    }
+
     for doc in func.syntax().children().filter_map(ast::DocComment::cast) {
         if terminology(&doc.syntax().text().to_string()) {
             source.flag("fixtures.terminology", doc.syntax());
@@ -359,9 +372,7 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
         for func in scope.children().filter_map(ast::Fn::cast) {
             function_policy(source, &scope, &func, &aliases);
 
-            if func.attrs().any(|attr| attr.as_simple_atom().as_deref() == Some("test"))
-                && attributes(&func, &aliases).is_empty()
-            {
+            if test_function(&func) && attributes(&func, &aliases).is_empty() {
                 patterns.record(source, &func);
             }
         }
@@ -369,9 +380,12 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
         patterns.check(source);
 
         if scope != *root && calls(source.config) {
-            let providers = Providers::collect(&scope, offset);
+            let providers = Providers::collect(&scope, offset, setup::enabled(source.config));
+            let mut index = setup::Index::default();
 
             providers.check(source, |name| providers.lookup(name));
+            index.add(source.path, &providers.setup);
+            index.review(source.config, |_| true).emit(source);
         }
     }
 }

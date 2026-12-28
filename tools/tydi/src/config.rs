@@ -5,21 +5,9 @@ use std::{collections, fs, io, ops, path};
 use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
+use crate::policy::{Policy, Settings, Severity, default_policy, requires_data};
 use crate::rules::{self, Domain, RULES, Rule};
 use crate::workspace;
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Severity {
-    Error,
-    Warning,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Category {
-    rules: collections::BTreeMap<Spanned<String>, Override>,
-}
 
 /// Validated effective policy. Rule selection only narrows this set.
 #[derive(Debug)]
@@ -41,38 +29,18 @@ impl Config {
     }
 
     fn parse(input: &str) -> Result<Self, String> {
-        let categories: collections::BTreeMap<Spanned<String>, Category> =
-            toml::from_str(input).map_err(|e| e.to_string())?;
+        let input: FileConfig = toml::from_str(input).map_err(|e| e.to_string())?;
+        let mut config = Self(RULES.iter().map(|r| (r.id, default_policy(r))).collect());
 
-        let mut policies: collections::BTreeMap<_, _> =
-            RULES.iter().map(|r| (r.id, default_policy(r))).collect();
+        configure(&mut config, Domain::Format, &input.fmt)?;
+        configure(&mut config, Domain::Lint, &input.lint)?;
 
-        for (category, group) in &categories {
-            let prefix = category.get_ref();
-
-            if !RULES.iter().any(|r| parts(r.id).0 == prefix) {
-                return Err(format!("unknown category {prefix} at bytes {:?}", category.span()));
-            }
-
-            for (name, changes) in &group.rules {
-                let id = format!("{prefix}.{}", name.get_ref());
-
-                let policy = policies
-                    .get_mut(id.as_str())
-                    .ok_or_else(|| format!("unknown rule {id} at bytes {:?}", name.span()))?;
-
-                apply(policy, &id, changes)?;
-            }
-        }
-
-        if let Some(group) = categories.get("file_lines")
-            && policies[rules::COHESION].minimum() >= policies[rules::EXCESSIVE].minimum()
+        if let Some(group) = input.lint.get("file_lines")
+            && config.get(rules::COHESION).minimum() >= config.get(rules::EXCESSIVE).minimum()
         {
             let [lower, upper] = [rules::COHESION, rules::EXCESSIVE].map(|id| {
                 let (_, name) = parts(id);
-
                 let location = group
-                    .rules
                     .get(name)
                     .and_then(|rule| rule.settings.as_ref()?.minimum.as_ref())
                     .map_or_else(
@@ -80,13 +48,13 @@ impl Config {
                         |settings| format!(" at bytes {:?}", settings.span()),
                     );
 
-                format!("file_lines.rules.{name}.settings.minimum{location}")
+                format!("lint.file_lines.{name}.settings.minimum{location}")
             });
 
             return Err(format!("{lower} must be below {upper}"));
         }
 
-        Ok(Self(policies))
+        Ok(config)
     }
 
     pub(crate) fn enabled(&self, prefix: &str) -> bool {
@@ -109,13 +77,28 @@ impl Config {
             }
         }
 
-        let settings = selected.show()?;
+        let settings = if rule.owner.is_none() {
+            "Parsing is mandatory and cannot be configured.".to_owned()
+        } else {
+            let defaults = Self(collections::BTreeMap::from([(rule.id, default_policy(rule))]));
+
+            format!(
+                "Defaults:\n\n{}\nEffective configuration:\n\n{}",
+                defaults.show()?,
+                selected.show()?
+            )
+        };
         let owner = rule.owner.map_or("tydi lint and tydi fmt --check", Domain::command);
+        let correction = if rule.correctable() {
+            "tydi fmt can adjust validated line breaks when fix is enabled."
+        } else {
+            "Manual review only; automatic corrections are unavailable."
+        };
 
         Ok(format!(
             "{id}: {}\nCommand: {owner}\nDefault severity: {:?}\n\n\
-             Why: {}\nScope: {}\nManual review only; automatic corrections are unavailable.\n\n\
-             Example:\n{}\n\nEffective configuration:\n\n{settings}",
+             Why: {}\nScope: {}\n{correction}\n\n\
+             Example:\n{}\n\n{settings}",
             rule.message,
             default_policy(rule).severity,
             rule.rationale,
@@ -158,6 +141,14 @@ impl Config {
         Ok(())
     }
 
+    pub(crate) fn shared_leaves(&self) -> &[String] {
+        self.get("dependencies.tool_dependency")
+            .settings
+            .as_ref()
+            .and_then(|settings| settings.shared_leaves.as_deref())
+            .unwrap_or_default()
+    }
+
     /// Emit a complete, reloadable configuration in stable key order.
     ///
     /// # Errors
@@ -165,15 +156,24 @@ impl Config {
     pub fn show(&self) -> Result<String, String> {
         let mut groups = collections::BTreeMap::new();
 
-        for (id, policy) in &self.0 {
-            let (group, name) = parts(id);
+        for rule in RULES {
+            let (Some(domain), Some(policy)) = (rule.owner, self.0.get(rule.id)) else {
+                continue;
+            };
+            let (category, name) = parts(rule.id);
+            let fields = RuleFields {
+                enabled: policy.enabled,
+                fix: (domain == Domain::Format).then_some(policy.fix),
+                severity: (domain == Domain::Lint).then_some(policy.severity),
+                settings: policy.settings.as_ref(),
+            };
 
             groups
-                .entry(group)
+                .entry(domain.namespace())
                 .or_insert_with(collections::BTreeMap::new)
-                .entry("rules")
+                .entry(category)
                 .or_insert_with(collections::BTreeMap::new)
-                .insert(name, policy);
+                .insert(name, fields);
         }
 
         toml::to_string(&groups).map_err(|e| e.to_string())
@@ -184,7 +184,6 @@ impl Config {
         project: &cargo_metadata::Metadata,
     ) -> Result<(), String> {
         let members = project.workspace_packages();
-
         let check = |name: &str| {
             if members.iter().any(|m| m.name.as_str() == name) {
                 Ok(())
@@ -193,25 +192,9 @@ impl Config {
             }
         };
 
-        for tool in self.packages("dependencies.tool_dependency") {
+        for tool in self.packages("dependencies.tool_dependency").iter().chain(self.shared_leaves())
+        {
             check(tool)?;
-        }
-
-        if let Some(edges) =
-            self.get("dependencies.direction").settings.as_ref().and_then(|s| s.forbidden.as_ref())
-        {
-            for edge in edges {
-                check(&edge[0])?;
-                check(&edge[1])?;
-            }
-        }
-
-        if let Some(chains) =
-            self.get("features.forwarding").settings.as_ref().and_then(|s| s.chains.as_ref())
-        {
-            for (name, _) in chains.iter().flatten().filter_map(|step| step.split_once('/')) {
-                check(name)?;
-            }
         }
 
         Ok(())
@@ -228,6 +211,13 @@ impl Config {
     }
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FileConfig {
+    fmt: Categories,
+    lint: Categories,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Override {
@@ -242,52 +232,33 @@ struct Override {
 struct Overrides {
     alphabetical: Option<Spanned<bool>>,
     case_sensitive: Option<Spanned<bool>>,
-    chains: Option<Spanned<Vec<Vec<String>>>>,
-    forbidden: Option<Spanned<Vec<[String; 2]>>>,
+    forbidden: Option<Spanned<Vec<String>>>,
     minimum: Option<Spanned<usize>>,
     packages: Option<Spanned<Vec<String>>>,
-    paths: Option<Spanned<Vec<String>>>,
+    shared_leaves: Option<Spanned<Vec<String>>>,
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct Policy {
-    pub(crate) enabled: bool,
-    fix: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) settings: Option<Settings>,
-    pub(crate) severity: Severity,
+#[derive(Debug, Serialize)]
+struct RuleFields<'policy> {
+    enabled: bool,
+    fix: Option<bool>,
+    settings: Option<&'policy Settings>,
+    severity: Option<Severity>,
 }
 
-impl Policy {
-    pub(crate) fn inverted(&self, left: &str, right: &str) -> bool {
-        match &self.settings {
-            Some(Settings { alphabetical: Some(false), .. }) => false,
-            Some(Settings { case_sensitive: Some(true), .. }) => left > right,
-            _ => left.to_ascii_lowercase() > right.to_ascii_lowercase(),
-        }
-    }
+type Categories =
+    collections::BTreeMap<Spanned<String>, collections::BTreeMap<Spanned<String>, Override>>;
 
-    pub(crate) fn minimum(&self) -> Option<usize> {
-        self.settings.as_ref()?.minimum
-    }
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct Settings {
-    pub(crate) alphabetical: Option<bool>,
-    pub(crate) case_sensitive: Option<bool>,
-    pub(crate) chains: Option<Vec<Vec<String>>>,
-    pub(crate) forbidden: Option<Vec<[String; 2]>>,
-    pub(crate) minimum: Option<usize>,
-    pub(crate) packages: Option<Vec<String>>,
-    pub(crate) paths: Option<Vec<String>>,
-}
-
-fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String> {
-    let (category, name) = parts(id);
-
+fn apply(
+    policy: &mut Policy,
+    domain: Domain,
+    rule: &Rule,
+    changes: &Override,
+) -> Result<(), String> {
+    let id = rule.id;
+    let command = domain.namespace();
     let invalid = |field: &str, span: ops::Range<usize>, reason: &str| {
-        format!("{category}.rules.{name}.{field} at bytes {span:?}: {reason}")
+        format!("{command}.{id}.{field} at bytes {span:?}: {reason}")
     };
 
     if let Some(settings) = &changes.settings {
@@ -299,36 +270,61 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
             return Err(invalid("enabled", enabled.span(), "project settings required"));
         }
 
-        if id == rules::PARSE && !enabled.get_ref() {
-            return Err(invalid("enabled", enabled.span(), "source.parse is mandatory"));
-        }
-
         policy.enabled = *enabled.get_ref();
     }
 
     if let Some(severity) = &changes.severity {
-        if id == rules::PARSE && *severity.get_ref() != Severity::Error {
-            return Err(invalid("severity", severity.span(), "source.parse must be an error"));
+        if domain == Domain::Format {
+            return Err(invalid("severity", severity.span(), "formatting violations always block"));
         }
 
         policy.severity = *severity.get_ref();
     }
 
-    if let Some(fix) = &changes.fix
-        && *fix.get_ref()
-    {
-        return Err(invalid("fix", fix.span(), "no safe correction"));
+    if let Some(fix) = &changes.fix {
+        if domain == Domain::Lint {
+            return Err(invalid("fix", fix.span(), "lint rules are read-only"));
+        }
+
+        if *fix.get_ref() && !rule.correctable() {
+            return Err(invalid("fix", fix.span(), "no safe correction"));
+        }
+
+        policy.fix = *fix.get_ref();
     }
 
     if let Some(settings) = &changes.settings {
+        if let Some(value) = &settings.forbidden {
+            if id != rules::EXPLICIT_FEATURES
+                || !value.get_ref().iter().all(|pair| valid_pair(pair))
+            {
+                return Err(invalid(
+                    "settings.forbidden",
+                    value.span(),
+                    "expected package/feature entries for dependencies.explicit_features",
+                ));
+            }
+
+            policy.settings =
+                Some(Settings { forbidden: Some(value.get_ref().clone()), ..Settings::default() });
+        }
+
         if let Some(value) = &settings.minimum {
             let minimum = *value.get_ref();
+
+            if matches!(id, rules::PARAMETERIZED_SETUP | rules::REPEATED_SETUP) && minimum < 2 {
+                return Err(invalid(
+                    "settings.minimum",
+                    value.span(),
+                    "expected at least two tests",
+                ));
+            }
 
             if policy.minimum().is_none() || minimum == 0 {
                 return Err(invalid(
                     "settings.minimum",
                     value.span(),
-                    "expected a positive line threshold on a file_lines rule",
+                    "expected a positive threshold on a rule that supports settings.minimum",
                 ));
             }
 
@@ -340,7 +336,6 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
             ("settings.case_sensitive", &settings.case_sensitive),
         ] {
             let Some(value) = value else { continue };
-
             let Some(options) = policy.settings.as_mut().filter(|s| s.alphabetical.is_some())
             else {
                 return Err(invalid(name, value.span(), "unsupported setting"));
@@ -357,37 +352,36 @@ fn apply(policy: &mut Policy, id: &str, changes: &Override) -> Result<(), String
     Ok(())
 }
 
-fn default_policy(rule: &Rule) -> Policy {
-    Policy {
-        enabled: !requires_data(rule.id),
-        fix: false,
-        settings: match rule.id {
-            "declarations.group_ordering"
-            | "implementations.ordering"
-            | "method_ordering.constructors"
-            | "method_ordering.instance_methods"
-            | "method_ordering.associated_functions" => Some(Settings {
-                alphabetical: Some(true),
-                case_sensitive: Some(false),
-                ..Settings::default()
-            }),
-            _ => rule
-                .minimum
-                .map(|minimum| Settings { minimum: Some(minimum), ..Settings::default() }),
-        },
-        severity: if matches!(
-            rule.id,
-            rules::COHESION
-                | "fixtures.ambiguous_call"
-                | "fixtures.terminology"
-                | "tests.parameterized_cases"
-                | "tests.repeated_setup"
-        ) {
-            Severity::Warning
-        } else {
-            Severity::Error
-        },
+fn configure(config: &mut Config, domain: Domain, categories: &Categories) -> Result<(), String> {
+    let command = domain.namespace();
+
+    for (category, group) in categories {
+        let prefix = category.get_ref();
+
+        if !RULES.iter().any(|r| parts(r.id).0 == prefix) {
+            return Err(format!(
+                "unknown category {command}.{prefix} at bytes {:?}",
+                category.span()
+            ));
+        }
+
+        for (name, changes) in group {
+            let id = format!("{prefix}.{}", name.get_ref());
+            let path = format!("{command}.{id} at bytes {:?}", name.span());
+            let rule = lookup(&id).map_err(|_| format!("unknown rule {path}"))?;
+            let Some(owner) = rule.owner else {
+                return Err(format!("{path}: {id} is mandatory and cannot be configured"));
+            };
+
+            if owner != domain {
+                return Err(format!("{path}: use [{}.{}] instead", owner.namespace(), id));
+            }
+
+            apply(config.0.get_mut(rule.id).unwrap(), domain, rule, changes)?;
+        }
     }
+
+    Ok(())
 }
 
 fn lookup(id: &str) -> Result<&'static Rule, String> {
@@ -399,88 +393,49 @@ fn parts(id: &str) -> (&str, &str) {
 }
 
 fn project_settings(id: &str, raw: &Overrides, policy: &mut Policy) -> Result<(), String> {
-    let mut settings = Settings::default();
-
-    if let Some(paths) = &raw.paths {
-        if id != "imports.qualified_macros"
-            || paths.get_ref().is_empty()
-            || paths
-                .get_ref()
-                .iter()
-                .any(|item| !item.contains("::") || item.split("::").any(str::is_empty))
-        {
-            return Err(format!(
-                "{id}.settings.paths at bytes {:?}: expected qualified macro paths",
-                paths.span()
-            ));
-        }
-
-        settings.paths = Some(paths.get_ref().clone());
+    if let Some(leaves) = &raw.shared_leaves
+        && (id != "dependencies.tool_dependency"
+            || leaves.get_ref().iter().any(|leaf| {
+                leaf.is_empty()
+                    || raw.packages.as_ref().is_some_and(|tools| tools.get_ref().contains(leaf))
+            }))
+    {
+        return Err(format!(
+            "invalid lint.{id}.settings.shared_leaves at bytes {:?}",
+            leaves.span()
+        ));
     }
 
-    if let Some(packages) = &raw.packages {
-        if !matches!(
-            id,
-            "dependencies.tool_dependency"
-                | "dependencies.binary_only"
-                | "features.optional_dependency_gate"
-        ) || packages.get_ref().is_empty()
-            || packages.get_ref().iter().any(String::is_empty)
-        {
-            return Err(format!("invalid {id}.settings.packages at bytes {:?}", packages.span()));
-        }
+    let Some(packages) = &raw.packages else {
+        return if requires_data(id) {
+            Err(format!("lint.{id}: incomplete project settings"))
+        } else {
+            Ok(())
+        };
+    };
 
-        settings.packages = Some(packages.get_ref().clone());
+    if !requires_data(id)
+        || packages.get_ref().is_empty()
+        || packages.get_ref().iter().any(String::is_empty)
+    {
+        return Err(format!("invalid lint.{id}.settings.packages at bytes {:?}", packages.span()));
     }
 
-    if let Some(edges) = &raw.forbidden {
-        if id != "dependencies.direction" || edges.get_ref().is_empty() {
-            return Err(format!("invalid {id}.settings.forbidden at bytes {:?}", edges.span()));
-        }
-
-        settings.forbidden = Some(edges.get_ref().clone());
-    }
-
-    if let Some(chains) = &raw.chains {
-        if id != "features.forwarding"
-            || chains.get_ref().is_empty()
-            || chains.get_ref().iter().any(|chain| {
-                chain.len() < 2
-                    || chain.iter().any(|step| {
-                        step.split('/').count() != 2 || step.split('/').any(str::is_empty)
-                    })
-            })
-        {
-            return Err(format!("invalid {id}.settings.chains at bytes {:?}", chains.span()));
-        }
-
-        settings.chains = Some(chains.get_ref().clone());
-    }
-
-    if requires_data(id) {
-        if settings.paths.is_none()
-            && settings.packages.is_none()
-            && settings.chains.is_none()
-            && settings.forbidden.is_none()
-        {
-            return Err(format!("{id}: incomplete project settings"));
-        }
-
-        policy.enabled = true;
-        policy.settings = Some(settings);
-    }
+    policy.enabled = true;
+    policy.settings = Some(Settings {
+        packages: Some(packages.get_ref().clone()),
+        shared_leaves: raw.shared_leaves.as_ref().map(|leaves| leaves.get_ref().clone()),
+        ..Settings::default()
+    });
 
     Ok(())
 }
 
-fn requires_data(id: &str) -> bool {
-    matches!(
-        id,
-        "imports.qualified_macros"
-            | "dependencies.tool_dependency"
-            | "dependencies.binary_only"
-            | "dependencies.direction"
-            | "features.optional_dependency_gate"
-            | "features.forwarding"
-    )
+fn valid_pair(pair: &str) -> bool {
+    let Some((package, feature)) = pair.split_once('/') else { return false };
+
+    !package.is_empty()
+        && !feature.is_empty()
+        && package.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+        && feature.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '+' | '.'))
 }

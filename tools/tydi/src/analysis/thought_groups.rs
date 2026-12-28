@@ -2,7 +2,7 @@
 
 use std::collections;
 
-use ra_ap_syntax::ast::{self, HasAttrs, HasName};
+use ra_ap_syntax::ast::{self, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
 use super::imports;
@@ -16,7 +16,6 @@ enum Kind {
     Block,
     Break,
     Continue,
-    Multiline,
     Other,
     Return,
     Tail,
@@ -28,7 +27,6 @@ impl Kind {
             Self::Assertion => Some("thought_groups.blank_after_assert_group"),
             Self::Binding => Some("thought_groups.blank_after_binding_group"),
             Self::Block => Some("thought_groups.blank_after_block"),
-            Self::Multiline => Some("thought_groups.blank_after_multiline_let"),
             _ => None,
         }
     }
@@ -40,7 +38,6 @@ impl Kind {
             Self::Block => Some("thought_groups.blank_before_block"),
             Self::Break => Some("thought_groups.blank_before_break"),
             Self::Continue => Some("thought_groups.blank_before_continue"),
-            Self::Multiline => Some("thought_groups.blank_before_multiline_let"),
             Self::Other => None,
             Self::Return => Some("thought_groups.blank_before_return"),
             Self::Tail => Some("thought_groups.blank_before_tail_expr"),
@@ -87,17 +84,15 @@ pub(super) fn check(
 
 fn classify(node: &SyntaxNode, shadowed: &collections::BTreeSet<String>) -> Kind {
     if node.kind() == SyntaxKind::LET_STMT {
-        return if node.text().contains_char('\n') { Kind::Multiline } else { Kind::Binding };
+        return Kind::Binding;
     }
 
     let tail = ast::Expr::can_cast(node.kind());
-
     let expression = if tail {
         ast::Expr::cast(node.clone())
     } else {
         ast::ExprStmt::cast(node.clone()).and_then(|stmt| stmt.expr())
     };
-
     let Some(expr) = expression else { return Kind::Other };
 
     match expr {
@@ -151,7 +146,8 @@ fn test_assertion(expr: &ast::MacroExpr, shadowed: &collections::BTreeSet<String
         return false;
     }
 
-    expr.syntax().ancestors().find_map(ast::Fn::cast).is_some_and(|function| {
-        function.attrs().any(|attr| attr.as_simple_atom().as_deref() == Some("test"))
-    })
+    expr.syntax()
+        .ancestors()
+        .find_map(ast::Fn::cast)
+        .is_some_and(|function| super::declarations::test_function(&function))
 }

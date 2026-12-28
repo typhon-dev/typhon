@@ -2,8 +2,10 @@
 
 use std::cmp;
 
-use rustc_hash as _;
+use typhon_macros::unused_deps;
 use typhon_source::types::Position;
+
+unused_deps![rustc_hash];
 
 #[test]
 fn test_ordering_cross_line_uses_line_before_column() {

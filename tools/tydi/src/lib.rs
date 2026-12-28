@@ -1,12 +1,15 @@
-//! Read-only checks of authored Rust 2024 sources in the Typhon workspace.
+//! Lint and format authored Rust 2024 sources in the Typhon workspace.
 
 pub mod analysis;
 pub mod config;
+pub mod policy;
 pub mod report;
 pub mod rules;
 pub mod workspace;
 
-use clap as _;
+use typhon_macros::unused_deps;
+
+unused_deps![clap, serde_json];
+
 #[cfg(test)]
-#[rustfmt::skip]
-use {criterion as _, insta as _, proptest as _, tempfile as _};
+unused_deps![criterion, insta, proptest, rstest];

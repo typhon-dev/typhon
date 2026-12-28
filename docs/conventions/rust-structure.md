@@ -98,9 +98,9 @@ After module declarations, imports, attributes, and macros, group declarations i
 5. Type aliases and unions.
 6. Callables.
 
-Within callables, group ordinary functions, fixtures, command handlers, ordinary tests, then
-parameterized tests. Do not combine incompatible callable roles on one function. Keep inline test
-modules at the end of their owning source file.
+Within callables, group ordinary functions, fixtures, ordinary tests, then parameterized tests. Do
+not combine incompatible callable roles on one function. Keep inline test modules at the end of
+their owning source file.
 
 Alphabetize declarations within their existing kind or callable-role group using ASCII
 case-insensitive names. Apply the same policy within contiguous constant/static runs. Do not
@@ -126,11 +126,18 @@ installed lint.
 
 ## Imports, Lifetimes, and Construction
 
-- Import standard-library modules and qualify their members rather than importing descendants
-  directly. Recognized extension traits may be imported anonymously with `as _` for method
-  resolution. For example, use `std::fmt::Write as _` when the trait is needed only for its methods.
-- When using `tracing`, invoke logging macros through `tracing::...` instead of importing them.
-  Typhon currently uses `log`; the qualified-macro rule applies where `tracing` is used.
+- Import types and traits directly from their defining public paths. Write `use std::path::PathBuf;`
+  and refer to `PathBuf`, not `path::PathBuf`. Prefer aliases such as
+  `use std::io::Error as IoError;` for name collisions. A trait used only for method resolution may
+  use `as _`.
+- For explicit dependency markers, import the [shared macro](../../crates/typhon-macros/README.md)
+  with `use typhon_macros::unused_deps;` and write `unused_deps![criterion, insta];` instead of
+  anonymous crate imports. Keep conditional guards on each invocation. If the macro is only
+  available in test builds, gate the import too. Let rustfmt wrap the list.
+- Import the source module for free functions: `use std::fs;` followed by
+  `fs::read_to_string(path)`. Apply these conventions to standard-library, external and workspace
+  imports. Clippy limits absolute paths but does not distinguish all of these cases. Review the rest
+  manually.
 - Use descriptive declared lifetime parameter names, not single-character names. The special
   lifetimes `'static` and `'_` are not declared lifetime parameters.
 - Use `vec![]` rather than `Vec::new()` for empty vectors, including qualified and explicitly
@@ -141,10 +148,10 @@ installed lint.
 
 ## Statement-Group Whitespace
 
-- Group consecutive single-line `let` bindings without intervening blank lines.
-- Separate multiline bindings, control-flow statements, return-like statements, and trailing
-  return-value expressions where appropriate. A sole statement in a block does not need artificial
-  padding.
+- Group consecutive `let` bindings regardless of line count, including `let ... else`. Separate the
+  group from other operations with one blank line. An intervening comment interrupts the group.
+- Separate control-flow statements, return-like statements, and trailing return-value expressions
+  where appropriate. A sole statement in a block does not need artificial padding.
 - Keep consecutive test assertions together.
 - Preserve comment attachment and line endings when making whitespace-only corrections.
 

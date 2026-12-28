@@ -1,4 +1,4 @@
-//! Compare sibling test signatures and exact setup prefixes without proposing rewrites.
+//! Compare sibling test signatures without proposing rewrites.
 
 use std::collections;
 
@@ -9,12 +9,10 @@ use super::declarations::compact;
 use crate::report::Source;
 
 const CASES: &str = "tests.parameterized_cases";
-const SETUP: &str = "tests.repeated_setup";
 
 #[derive(Default)]
 pub(super) struct Patterns {
     bodies: collections::BTreeMap<Vec<String>, Vec<(String, SyntaxNode)>>,
-    prefixes: collections::BTreeMap<Vec<String>, Vec<SyntaxNode>>,
 }
 
 impl Patterns {
@@ -23,22 +21,6 @@ impl Patterns {
             if group.len() >= 3 && group.iter().any(|(body, _)| body != &group[0].0) {
                 source.flag(CASES, &group[0].1);
             }
-        }
-
-        for (prefix, group) in &self.prefixes {
-            if group.len() < 3 {
-                continue;
-            }
-
-            if prefix.len() == 1
-                && self.prefixes.iter().any(|(other, tests)| {
-                    other.len() == 2 && other.starts_with(prefix) && group == tests
-                })
-            {
-                continue;
-            }
-
-            source.flag(SETUP, &group[0]);
         }
     }
 
@@ -60,28 +42,7 @@ impl Patterns {
                 .or_default()
                 .push((tokens(body.syntax(), false).join(" "), function.syntax().clone()));
         }
-
-        let Some(statements) = body.stmt_list() else { return };
-        let mut prefix = vec![];
-
-        for statement in statements.statements().take(2) {
-            let ast::Stmt::LetStmt(binding) = statement else { break };
-
-            if !binding.initializer().is_some_and(|value| has_call(&value)) {
-                break;
-            }
-
-            prefix.push(tokens(binding.syntax(), false).join(" "));
-            self.prefixes.entry(prefix.clone()).or_default().push(function.syntax().clone());
-        }
     }
-}
-
-fn has_call(value: &ast::Expr) -> bool {
-    value
-        .syntax()
-        .descendants()
-        .any(|node| matches!(node.kind(), SyntaxKind::CALL_EXPR | SyntaxKind::METHOD_CALL_EXPR))
 }
 
 fn named_loop(node: &ast::ForExpr) -> bool {
@@ -99,14 +60,19 @@ fn named_loop(node: &ast::ForExpr) -> bool {
             })
 }
 
-fn tokens(node: &SyntaxNode, normalize: bool) -> Vec<String> {
+pub(super) fn tokens(node: &SyntaxNode, normalize: bool) -> Vec<String> {
     node.descendants_with_tokens()
         .filter_map(ra_ap_syntax::NodeOrToken::into_token)
         .filter(|token| !token.kind().is_trivia())
         .map(|token| {
             let kind = token.kind();
 
-            if normalize && kind.is_literal() {
+            if normalize
+                && node.kind() == SyntaxKind::LET_STMT
+                && token.parent().is_some_and(|parent| parent.kind() == SyntaxKind::NAME)
+            {
+                "binding".into()
+            } else if normalize && kind.is_literal() {
                 format!("{kind:?}")
             } else if normalize && matches!(kind, SyntaxKind::TRUE_KW | SyntaxKind::FALSE_KW) {
                 "bool".into()

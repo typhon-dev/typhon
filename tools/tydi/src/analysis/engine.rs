@@ -1,19 +1,29 @@
 //! Select and check immutable Rust inputs without building any analyzed package.
 
-use std::{fs, path};
+use std::io::Read as _;
+use std::{fs, io, path};
 
 use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode, WalkEvent, ast};
 use rayon::prelude::*;
-use serde_json as _;
 
 use super::modules::{self, Facts};
-use super::{declarations, fixtures, imports, manifests, source, spacing, thought_groups};
+use super::{
+    declarations,
+    edits,
+    fixtures,
+    imports,
+    manifests,
+    source,
+    spacing,
+    thought_groups,
+    writer,
+};
 use crate::config::Config;
 use crate::report::{Report, Source};
-use crate::rules::{Domain, PARSE};
+use crate::rules::{Domain, IMPORT_GROUPS, PARSE};
 use crate::workspace;
 
-/// Select inputs and reporting policy for one read-only pass.
+/// Select inputs and reporting policy for one analysis.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Request<'input> {
     /// Fail for advisories without changing their severity.
@@ -26,7 +36,7 @@ pub struct Request<'input> {
     pub packages: &'input [String],
     /// Paths relative to the working directory.
     pub paths: &'input [path::PathBuf],
-    /// Generate manual formatting previews, not machine-applicable edits.
+    /// Include formatting differences, including manual-only suggestions.
     pub preview: bool,
 }
 
@@ -35,96 +45,31 @@ pub struct Request<'input> {
 /// # Errors
 /// Returns a selection, configuration or workspace error before scanning.
 pub fn analyze(current: &path::Path, request: Request<'_>) -> Result<Report, String> {
-    let Request { paths, packages, ids, domain, deny_warnings, preview } = request;
-
-    if !paths.is_empty() && !packages.is_empty() {
-        return Err("choose paths or packages, not both".into());
-    }
-
-    let base = workspace::find_root(current)?;
-    let mut config = Config::load(&base)?;
-
-    config.select(ids, domain)?;
-
-    let explicit = paths.iter().any(|path| path.ends_with("Cargo.toml"));
-    let only_manifests = !ids.is_empty() && ids.iter().all(|id| manifests::policy(id));
-    let data = (explicit || paths.is_empty()).then(|| workspace::metadata(&base)).transpose()?;
-    let mut cargo = vec![];
-
-    if let Some(metadata) = &data {
-        config.validate_members(metadata)?;
-
-        if explicit {
-            if !manifests::enabled(&config) || ids.iter().any(|id| !manifests::policy(id)) {
-                return Err("select manifest rules for Cargo.toml".into());
-            }
-
-            let selected = manifests::members(current, paths, metadata)?;
-
-            cargo = manifests::analyze(&base, metadata, &selected, &config)?;
-        } else if manifests::enabled(&config) {
-            cargo = manifests::analyze(&base, metadata, packages, &config)?;
-        }
-    } else if ids.iter().any(|id| manifests::policy(id)) {
-        return Err("select a package or workspace for manifest rules".into());
-    }
-
-    if explicit || only_manifests {
-        return Ok(Report::merge(cargo, deny_warnings));
-    }
-
-    let files = workspace::discover(data.as_ref(), &base, current, paths, packages)?;
-
-    let (mut reports, facts): (Vec<_>, Vec<_>) = files
-        .par_iter()
-        .map(|file| {
-            let text = match fs::read_to_string(base.join(file)) {
-                Ok(text) => text,
-                Err(error) => {
-                    let mut report = Report::failure(format!("{file}: {error}"));
-
-                    report.work.reads += 1;
-
-                    return (report, None);
-                }
-            };
-
-            let mut source = Source::new(file, &text, &config);
-
-            source.report.work.reads += 1;
-            source.report.work.bytes += text.len();
-
-            let facts = inspect(&mut source, domain);
-            let report = source.finish(preview);
-
-            (report, facts.map(|facts| (file.clone(), text, facts)))
-        })
-        .unzip();
-
-    let indexed = config.enabled("modules.facade_exports")
-        || config.enabled("modules.nesting")
-        || fixtures::calls(&config);
-
-    if indexed {
-        reports.extend(modules::resolve(
-            &base,
-            &config,
-            &files,
-            facts.into_iter().flatten().collect(),
-        ));
-    }
-
-    reports.extend(cargo);
-
-    let mut report = Report::merge(reports, deny_warnings);
-
-    report.work.files = files.len();
-    report.work.indexes = usize::from(indexed);
-
-    Ok(report)
+    run(current, request, false)
 }
 
-fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
+/// Apply only validated whitespace edits and report any unresolved formatting issues.
+///
+/// # Errors
+/// Rejects lint requests, unsupported inputs and invalid configuration before writing.
+/// Per-file failures are recorded in the report, including any paths already replaced.
+pub fn format(current: &path::Path, request: Request<'_>) -> Result<Report, String> {
+    if request.domain != Domain::Format {
+        return Err("only formatting requests can write files".into());
+    }
+
+    for path in request.paths {
+        writer::check_path(&current.join(path)).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+
+    run(current, request, true)
+}
+
+fn inspect(
+    source: &mut Source<'_>,
+    domain: Domain,
+    preview: bool,
+) -> (Option<Facts>, Option<edits::Candidate>) {
     let text = source.text;
     let rust = text.strip_prefix('\u{feff}').unwrap_or(text);
     let offset = text.len() - rust.len();
@@ -162,7 +107,9 @@ fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
                     "method_ordering.",
                     "implementations.",
                     "modules.named_modules",
+                    "modules.test_depth",
                     "modules.test_module_name",
+                    "modules.unit_test_gate",
                 ]
                 .iter()
                 .any(|id| source.config.enabled(id))
@@ -170,7 +117,7 @@ fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
                     declarations::lint(source, &root);
                 }
 
-                if source.config.enabled("imports.") {
+                if source.config.enabled("imports.") || source.config.get(IMPORT_GROUPS).enabled {
                     imports::lint(source, &root);
                 }
 
@@ -182,17 +129,135 @@ fn inspect(source: &mut Source<'_>, domain: Domain) -> Option<Facts> {
                 }
 
                 if source.config.enabled("modules.") || fixtures::calls(source.config) {
-                    return Some(modules::inspect(source, &root));
+                    return (Some(modules::inspect(source, &root)), None);
                 }
             }
         }
-        Domain::Format if errors.is_empty() => structure(source, &parsed.syntax_node(), offset),
+        Domain::Format if errors.is_empty() => {
+            let root = parsed.syntax_node();
+
+            structure(source, &root, offset);
+
+            return (None, edits::plan(source, &root, offset, preview));
+        }
         Domain::Format => {
             source.limitation("skipped formatting because the file contains syntax errors");
         }
     }
 
-    None
+    (None, None)
+}
+
+fn read(path: &path::Path, write: bool) -> io::Result<(String, Option<fs::Metadata>)> {
+    if !write {
+        return Ok((fs::read_to_string(path)?, None));
+    }
+
+    writer::check_path(path)?;
+
+    let mut file = fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    let mut text = String::new();
+
+    file.read_to_string(&mut text)?;
+
+    Ok((text, Some(metadata)))
+}
+
+fn run(current: &path::Path, request: Request<'_>, write: bool) -> Result<Report, String> {
+    let Request { paths, packages, ids, domain, deny_warnings, preview } = request;
+
+    if !paths.is_empty() && !packages.is_empty() {
+        return Err("choose paths or packages, not both".into());
+    }
+
+    let base = workspace::find_root(current)?;
+    let mut config = Config::load(&base)?;
+
+    config.select(ids, domain)?;
+
+    let explicit = paths.iter().any(|path| path.ends_with("Cargo.toml"));
+    let only_manifests = !ids.is_empty() && ids.iter().all(|id| manifests::policy(id));
+    let data = (explicit || paths.is_empty()).then(|| workspace::metadata(&base)).transpose()?;
+    let mut cargo = vec![];
+
+    if let Some(metadata) = &data {
+        config.validate_members(metadata)?;
+
+        if explicit && (!manifests::enabled(&config) || ids.iter().any(|id| !manifests::policy(id)))
+        {
+            return Err("select manifest rules for Cargo.toml".into());
+        }
+
+        if manifests::enabled(&config) {
+            cargo = manifests::analyze(current, metadata, paths, packages, &config)?;
+        }
+    } else if ids.iter().any(|id| manifests::policy(id)) {
+        return Err("select a package or workspace for manifest rules".into());
+    }
+
+    if explicit || only_manifests {
+        return Ok(Report::merge(cargo, deny_warnings));
+    }
+
+    let files = workspace::discover(data.as_ref(), &base, current, paths, packages)?;
+    let results: Vec<_> = files
+        .par_iter()
+        .map(|file| {
+            let (text, metadata) = match read(&base.join(file), write) {
+                Ok(text) => text,
+                Err(error) => {
+                    let mut report = Report::failure(format!("{file}: {error}"));
+
+                    report.work.reads += 1;
+
+                    return (report, None, None);
+                }
+            };
+            let mut source = Source::new(file, &text, &config);
+
+            source.report.work.reads += 1;
+            source.report.work.bytes += text.len();
+
+            let (facts, candidate) = inspect(&mut source, domain, preview);
+            let report = source.finish(preview);
+
+            if let Some((candidate, metadata)) = candidate.zip(metadata) {
+                let change = writer::Change { candidate, metadata, original: text };
+
+                return (report, None, Some(change));
+            }
+
+            (report, facts.map(|facts| (file.clone(), text, facts)), None)
+        })
+        .collect();
+    let (mut reports, facts, changes): (Vec<_>, Vec<_>, Vec<_>) = results.into_iter().collect();
+
+    if write {
+        writer::apply(&base, &files, changes, &mut reports);
+    }
+
+    let indexed = config.enabled("modules.facade_exports")
+        || config.enabled("modules.nesting")
+        || fixtures::calls(&config);
+
+    if indexed {
+        reports.extend(modules::resolve(
+            &base,
+            &config,
+            &files,
+            facts.into_iter().flatten().collect(),
+        ));
+    }
+
+    reports.extend(cargo);
+
+    let mut report = Report::merge(reports, deny_warnings);
+
+    report.work.files = files.len();
+    report.work.indexes = usize::from(indexed);
+
+    Ok(report)
 }
 
 fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
@@ -223,7 +288,7 @@ fn skipped(source: &mut Source<'_>, node: &SyntaxNode, offset: usize) -> bool {
     false
 }
 
-fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
+pub(super) fn structure(source: &mut Source<'_>, root: &SyntaxNode, offset: usize) {
     let shadowed = thought_groups::shadowed_names(root);
     let mut walk = root.preorder();
 

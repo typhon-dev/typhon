@@ -7,15 +7,16 @@
 //! - Handles Python-specific scoping rules such as hoisting and loop variables
 //! - Detects duplicate declaration definitions
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
-
 mod fixtures;
 
 use fixtures::{ASTFixtureBuilder, AnalyzerAST};
 use rstest::rstest;
 use typhon_analyzer::symbol::{ScopeKind, SymbolKind};
 use typhon_analyzer::visitors::SymbolCollector;
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror];
 
 type ASTFactory = fn() -> AnalyzerAST;
 

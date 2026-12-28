@@ -19,6 +19,7 @@
     typhon-ast.path           = "crates/typhon-ast"
     typhon-codegen-llvm.path  = "crates/typhon-codegen-llvm"
     typhon-lexer.path         = "crates/typhon-lexer"
+    typhon-macros.path        = "crates/typhon-macros"
     typhon-mir.path           = "crates/typhon-mir"
     typhon-mir-builder.path   = "crates/typhon-mir-builder"
     typhon-mir-optimizer.path = "crates/typhon-mir-optimizer"
@@ -29,16 +30,10 @@
     typhon-stdlib.path        = "crates/typhon-stdlib"
 
     # External dependencies
-    bitflags          = "2.4.1"
-    colored           = "3.1.1"
-    cute              = "0.3.0"
-    llvm-sys          = "181.2.0"
-    log               = "0.4"
-    paste             = "1.0.14"
-    strum_macros      = "0.26.1"
-    unic-ucd-category = "0.9.0"
-    walkdir           = "2.5.0"
-    zerocopy          = "=0.8.55"
+    bitflags = "2.4.1"
+    colored  = "3.1.1"
+    log      = "0.4"
+    walkdir  = "2.5.0"
 
     [workspace.dependencies.annotate-snippets]
       default-features = false
@@ -51,10 +46,6 @@
     [workspace.dependencies.cargo_metadata]
       default-features = false
       version          = "0.23.1"
-
-    [workspace.dependencies.chumsky]
-      default-features = false
-      version          = "0.9.3"
 
     [workspace.dependencies.clap]
       default-features = false
@@ -72,10 +63,6 @@
       default-features = false
       version          = "0.11.13"
 
-    [workspace.dependencies.indenter]
-      default-features = false
-      version          = "0.3.3"
-
     [workspace.dependencies.indexmap]
       default-features = false
       version          = "2.12.1"
@@ -91,10 +78,6 @@
     [workspace.dependencies.logos]
       default-features = false
       version          = "0.14.0"
-
-    [workspace.dependencies.miette]
-      default-features = false
-      version          = "7.0.0"
 
     [workspace.dependencies.parking_lot]
       default-features = false
@@ -144,14 +127,6 @@
       default-features = false
       version          = "2.7.0"
 
-    [workspace.dependencies.strum]
-      default-features = false
-      version          = "0.26.1"
-
-    [workspace.dependencies.taplo]
-      default-features = false
-      version          = "0.14.0"
-
     [workspace.dependencies.tempfile]
       default-features = false
       version          = "3.8"
@@ -176,25 +151,17 @@
       default-features = false
       version          = "0.20"
 
-    [workspace.dependencies.unicode-xid]
-      default-features = false
-      version          = "0.2.4"
-
     [workspace.dependencies.url]
       default-features = false
       version          = "2.5.9"
 
   [workspace.package]
-    authors     = ["Jonathan Howard <howard.jonathan.21@gmail.com>"]
-    categories  = ["compilers", "development-tools", "programming-languages"]
-    description = "A statically and strongly typed programming language based on Python 3"
-    edition     = "2024"
-    keywords    = ["compiler", "language", "llvm", "static-typing"]
-    license     = "Apache-2.0"
-    publish     = false
-    readme      = "README.md"
-    repository  = "https://github.com/typhon-dev/typhon"
-    version     = "0.1.0"
+    authors    = ["Jonathan Howard <howard.jonathan.21@gmail.com>"]
+    edition    = "2024"
+    license    = "Apache-2.0"
+    publish    = false
+    repository = "https://github.com/typhon-dev/typhon"
+    version    = "0.1.0"
 
   [workspace.lints.rust]
     # Correctness and safety-related lints
@@ -258,11 +225,13 @@
     arbitrary_source_item_ordering = "deny"
 
     # Elevate certain lints to deny level
-    absolute_paths                 = "deny"
-    derive_partial_eq_without_eq   = "deny"
-    missing_safety_doc             = "deny"
-    suspicious_operation_groupings = "deny"
-    undocumented_unsafe_blocks     = "deny"
+    absolute_paths                  = "deny"
+    allow_attributes                = "deny"
+    allow_attributes_without_reason = "deny"
+    derive_partial_eq_without_eq    = "deny"
+    missing_safety_doc              = "deny"
+    suspicious_operation_groupings  = "deny"
+    undocumented_unsafe_blocks      = "deny"
 
     # Keep the existing disallowed restriction lints
     dbg_macro                       = "warn"
@@ -280,6 +249,9 @@
     debug_assert_with_mut_call = "warn"
     redundant_clone            = "warn"
     unused_peekable            = "warn"
+
+    # Duplicate dependency checks are managed in deny.toml.
+    multiple_crate_versions = "allow"
 
     # Style/Miscellaneous
     upper_case_acronyms = "allow"

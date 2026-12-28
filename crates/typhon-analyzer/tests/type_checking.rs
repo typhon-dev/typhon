@@ -1,14 +1,15 @@
 //! Tests for type checking and inference functionality.
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _, typhon_ast as _, typhon_source as _};
-
 mod fixtures;
 
 use std::collections;
 
 use rstest::rstest;
 use typhon_analyzer::types::Type;
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror, typhon_ast, typhon_source];
 
 #[rstest]
 #[case::float_is_numeric(Type::Float)]

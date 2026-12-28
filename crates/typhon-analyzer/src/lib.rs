@@ -35,16 +35,6 @@
 //! }
 //! ```
 
-#[cfg(test)]
-use {
-    bitflags as _,
-    rstest as _,
-    rustc_hash as _,
-    thiserror as _,
-    typhon_ast as _,
-    typhon_source as _,
-};
-
 pub mod analysis;
 pub mod context;
 pub mod error;
@@ -55,3 +45,9 @@ pub mod symbol_collector;
 pub mod type_checker;
 pub mod types;
 pub mod visitors;
+
+#[cfg(test)]
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rstest, rustc_hash, thiserror, typhon_ast, typhon_source];

@@ -2,10 +2,10 @@
 
 use std::collections;
 
-use ra_ap_syntax::ast::{self, HasGenericArgs, HasName};
+use ra_ap_syntax::ast::{self, HasGenericArgs, HasGenericParams, HasName};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
-use super::declarations::{compact, conditional, role};
+use super::declarations::{compact, conditional, guards, role};
 use super::imports;
 use crate::report::Source;
 
@@ -33,7 +33,6 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
 
             continue;
         };
-
         let Some(target) = block.self_ty() else { continue };
 
         if conditional(&node) {
@@ -43,20 +42,7 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
         }
 
         let trait_type = block.trait_();
-
-        let identity = node
-            .children()
-            .filter(|child| {
-                matches!(child.kind(), SyntaxKind::GENERIC_PARAM_LIST | SyntaxKind::WHERE_CLAUSE)
-            })
-            .map(|child| compact(&child))
-            .collect::<Vec<_>>();
-
-        let key = (
-            compact(target.syntax()),
-            trait_type.as_ref().map(|ty| compact(ty.syntax())),
-            identity,
-        );
+        let key = identity(&block);
 
         if !seen.insert(key) {
             source.flag("implementations.uniqueness", target.syntax());
@@ -67,7 +53,6 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
 
             continue;
         };
-
         let name = trait_type.as_ref().and_then(type_name);
         let id = "implementations.ordering";
 
@@ -83,6 +68,46 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
 
         previous = Some((owner, name));
     }
+}
+
+// Canonicalize type parameters by position, never the member in a qualified path.
+// Keep all bounds, where clauses and concrete arguments in the comparison key.
+fn identity(block: &ast::Impl) -> Vec<String> {
+    let parameters: collections::BTreeMap<_, _> = block
+        .generic_param_list()
+        .into_iter()
+        .flat_map(|list| list.generic_params())
+        .enumerate()
+        .filter_map(|(index, param)| {
+            let ast::GenericParam::TypeParam(ty) = param else { return None };
+
+            Some((ty.name()?.text().to_string(), format!("#{index}")))
+        })
+        .collect();
+
+    block
+        .syntax()
+        .descendants_with_tokens()
+        .skip_while(|part| part.kind() != SyntaxKind::IMPL_KW)
+        .take_while(|part| part.kind() != SyntaxKind::ASSOC_ITEM_LIST)
+        .filter_map(ra_ap_syntax::NodeOrToken::into_token)
+        .filter(|token| !token.kind().is_trivia())
+        .map(|token| {
+            if let Some(replacement) = parameters.get(token.text())
+                && let Some(parent) = token.parent().and_then(|name| name.parent())
+                && (parent.kind() == SyntaxKind::TYPE_PARAM
+                    || ast::PathSegment::cast(parent)
+                        .and_then(|segment| segment.syntax().parent().and_then(ast::Path::cast))
+                        .is_some_and(|path| {
+                            path.qualifier().is_none() && path.coloncolon_token().is_none()
+                        }))
+            {
+                return replacement.clone();
+            }
+
+            token.text().to_owned()
+        })
+        .collect()
 }
 
 fn inverted(source: &Source<'_>, id: &str, prior: Option<&str>, next: Option<&str>) -> bool {
@@ -153,9 +178,8 @@ pub(super) fn methods(
     scope: &SyntaxNode,
     shadowed: &collections::BTreeSet<String>,
 ) {
-    let mut previous: Option<(_, usize, String)> = None;
+    let mut previous: Option<(_, usize, String, Vec<String>)> = None;
     let id = "method_ordering.kind_order";
-
     let aliases = scope
         .ancestors()
         .find(|n| matches!(n.kind(), SyntaxKind::SOURCE_FILE | SyntaxKind::ITEM_LIST))
@@ -163,26 +187,30 @@ pub(super) fn methods(
 
     for function in scope.children().filter_map(ast::Fn::cast) {
         let Some(name) = function.name() else { continue };
+        let Some(guard) = guards(function.syntax()) else {
+            previous = None;
 
+            continue;
+        };
         let Some(current) = role(source, &function, id, &aliases) else {
             previous = None;
 
             continue;
         };
-
         let Some(kind) = method_kind(&function, shadowed) else {
             previous = None;
 
             continue;
         };
-
         let names = [
             "method_ordering.constructors",
             "method_ordering.instance_methods",
             "method_ordering.associated_functions",
         ][kind];
 
-        if let Some((last, category, text)) = &previous {
+        if let Some((last, category, text, before)) = &previous
+            && *before == guard
+        {
             if (current, kind) < (*last, *category) {
                 source.flag(id, name.syntax());
             } else if (current, kind) == (*last, *category)
@@ -192,7 +220,7 @@ pub(super) fn methods(
             }
         }
 
-        previous = Some((current, kind, name.text().to_string()));
+        previous = Some((current, kind, name.text().to_string(), guard));
     }
 }
 

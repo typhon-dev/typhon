@@ -3,10 +3,10 @@
 use std::fs;
 
 use super::Project;
+use super::workspaces::project;
 
-#[test]
-fn declaration_groups_and_comparisons_are_independent() {
-    let p = Project::new("");
+#[rstest::rstest]
+fn declaration_groups_and_comparisons_are_independent(#[from(project)] p: Project) {
     let order = "declarations.group_ordering";
     let group = "declarations.grouping";
 
@@ -14,23 +14,25 @@ fn declaration_groups_and_comparisons_are_independent() {
     p.rule(group, "#[test] fn a() {} fn z() {}", 1);
     p.rule(group, "#[rstest::fixture] #[test] fn f() {}", 1);
     p.rule(group, "#[cfg_attr(test, test)] fn f() {} fn g() {}", 0);
+    p.rule(group, "#[tokio::test] async fn a() {} fn b() {}", 1);
+    p.rule(order, "#[cfg(unix)] fn z() {} #[cfg(unix)] fn a() {}", 1);
+    p.rule(order, "#[cfg(unix)] fn z() {} #[cfg(windows)] fn a() {}", 0);
     p.rule(order, "const Z:u8=0; static A:u8=1;", 1);
     p.rule(order, "struct C; impl C {} struct a;", 1);
     p.rule(order, "trait T { fn f(); type A; }", 1);
     p.rule(order, "fn z() {} #[test] fn a() {}", 0);
     p.rule(order, "fn a() {} fn A() {}", 0);
-    p.write("tydi.toml", "declarations.rules.group_ordering.settings.case_sensitive=true");
+    p.write("tydi.toml", "lint.declarations.group_ordering.settings.case_sensitive=true");
     p.rule(order, "fn a() {} fn A() {}", 1);
-    p.write("tydi.toml", "declarations.rules.group_ordering.settings.alphabetical=false");
+    p.write("tydi.toml", "lint.declarations.group_ordering.settings.alphabetical=false");
     p.rule(order, "fn z() {} fn a() {}", 0);
     p.rule(group, "fn z() {} struct S;", 1);
-    p.write("tydi.toml", "source.rules.module_docs.settings.alphabetical=true");
+    p.write("tydi.toml", "lint.source.module_docs.settings.alphabetical=true");
     p.run(&["config", "validate"], 2);
 }
 
-#[test]
-fn implementation_clusters_require_unique_evidence() {
-    let p = Project::new("");
+#[rstest::rstest]
+fn implementation_clusters_require_unique_evidence(#[from(project)] p: Project) {
     let unique = "implementations.uniqueness";
     let adjacent = "implementations.adjacency";
     let order = "implementations.ordering";
@@ -43,13 +45,17 @@ fn implementation_clusters_require_unique_evidence() {
     p.rule(order, "struct A; impl Z for A {} impl B for A {}", 1);
     p.rule(unique, "struct A; impl A {} impl A {}", 1);
     p.rule(unique, "struct A; impl T for A {} impl T for A {}", 1);
+    p.rule(unique, "struct A<T>(T); impl<T> A<T> {} impl<U> A<U> {}", 1);
+    p.rule(unique, "impl<T: Read> A<T> {} impl<U: Write> A<U> {}", 0);
+    p.rule(unique, "impl<T> A<T, m::T> {} impl<U> A<U, m::U> {}", 0);
+    p.rule(unique, "impl<T> Trait<T> for A<T> {} impl<U> Trait<U> for A<U> {}", 1);
+    p.rule(unique, "/// a\nimpl A {} /// b\nimpl A {}", 1);
     p.rule(unique, "struct A<T>(T); impl A<u8> {} impl A<u16> {}", 0);
     p.rule(unique, "struct A; #[cfg(unix)] impl A {} #[cfg(windows)] impl A {}", 0);
 }
 
-#[test]
-fn method_kinds_use_return_shapes_not_names() {
-    let p = Project::new("");
+#[rstest::rstest]
+fn method_kinds_use_return_shapes_not_names(#[from(project)] p: Project) {
     let kinds = "method_ordering.kind_order";
 
     p.rule(kinds, "impl A { fn run(&self) {} fn make() -> Self {} }", 1);
@@ -68,9 +74,8 @@ fn method_kinds_use_return_shapes_not_names() {
     p.rule("method_ordering.associated_functions", "impl A { fn z() {} fn a() {} }", 1);
 }
 
-#[test]
-fn naming_and_construction_check_declarations_not_spelling_alone() {
-    let p = Project::new("");
+#[rstest::rstest]
+fn naming_and_construction_check_declarations_not_spelling_alone(#[from(project)] p: Project) {
     let vector = "conventions.vector_construction";
     let lifetime = "conventions.lifetime_name";
 

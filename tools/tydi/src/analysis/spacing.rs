@@ -6,7 +6,6 @@ use ra_ap_syntax::ast::{self, HasVisibility};
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 
 use super::declarations::compact;
-use super::imports;
 use crate::report::Source;
 use crate::rules;
 
@@ -47,9 +46,12 @@ impl Gap {
         }
     }
 
+    pub(super) fn breaks(&self, source: &Source<'_>) -> usize {
+        source.text[self.range.clone()].bytes().filter(|&b| b == b'\n').count()
+    }
+
     pub(super) fn require(&self, source: &mut Source<'_>, id: &'static str, separate: bool) {
-        let whitespace = &source.text[self.range.clone()];
-        let breaks = whitespace.bytes().filter(|&b| b == b'\n').count();
+        let breaks = self.breaks(source);
 
         if !source.config.get(id).enabled || (if separate { breaks == 2 } else { breaks <= 1 }) {
             return;
@@ -57,11 +59,10 @@ impl Gap {
 
         let rule =
             rules::RULES.iter().find(|rule| rule.id == id).expect("registered spacing constraint");
-
         let at = self.range.end;
 
         source.emit(id, at..at, rule.message.into());
-        source.preview(self.range.clone(), separate);
+        source.propose(self.range.clone(), separate, id);
     }
 }
 
@@ -95,6 +96,10 @@ pub(super) fn declarations(source: &mut Source<'_>, node: &SyntaxNode, offset: u
 }
 
 fn group(item: &SyntaxNode) -> Option<String> {
+    let module = ast::Module::cast(item.clone())?;
+
+    module.semicolon_token()?;
+
     let attrs = item
         .children()
         .filter_map(ast::Attr::cast)
@@ -105,47 +110,30 @@ fn group(item: &SyntaxNode) -> Option<String> {
         return None;
     }
 
-    if let Some(module) = ast::Module::cast(item.clone()) {
-        module.semicolon_token()?;
-
-        return Some(if attrs.is_empty() {
-            module.visibility().map_or_else(String::new, |v| compact(v.syntax()))
-        } else {
-            "attributed".into()
-        });
-    }
-
-    let import = ast::Use::cast(item.clone())?;
-    let visibility = import.visibility().map(|v| compact(v.syntax()));
-    let leaves = imports::leaves(&import);
-    let marker = leaves.len() == 1 && leaves[0].alias == "_" && !leaves[0].path.contains("::");
-
-    (marker || !attrs.is_empty()).then(|| format!("{visibility:?}:{attrs:?}:{marker}"))
+    Some(if attrs.is_empty() {
+        module.visibility().map_or_else(String::new, |v| compact(v.syntax()))
+    } else {
+        "attributed".into()
+    })
 }
 
 pub(super) fn groups(source: &mut Source<'_>, scope: &SyntaxNode, offset: usize) {
-    let items: Vec<_> = scope.children().map(|node| (node.clone(), group(&node))).collect();
+    let mut previous = None;
 
-    for (index, pair) in items.windows(2).enumerate() {
-        let [(left, a), (right, b)] = pair else { continue };
+    for item in scope.children() {
+        let Some(key) = group(&item) else {
+            previous = None;
 
-        if left.kind() != right.kind() || a == b {
             continue;
-        }
-
-        let id = match left.kind() {
-            SyntaxKind::MODULE if a.is_some() && b.is_some() => "spacing.module_groups",
-            SyntaxKind::USE
-                if a.is_some() && index > 0 && items[index - 1].1 == *a
-                    || b.is_some() && items.get(index + 2).is_some_and(|item| item.1 == *b) =>
-            {
-                "spacing.import_groups"
-            }
-            _ => continue,
         };
 
-        if let Some(gap) = Gap::between(source, left, right, offset) {
-            gap.require(source, id, true);
+        if let Some((left, before)) = &previous
+            && *before != key
+            && let Some(gap) = Gap::between(source, left, &item, offset)
+        {
+            gap.require(source, "spacing.module_groups", true);
         }
+
+        previous = Some((item, key));
     }
 }

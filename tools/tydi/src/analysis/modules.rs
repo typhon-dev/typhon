@@ -6,7 +6,7 @@ use ra_ap_syntax::ast::{self, HasAttrs, HasName, HasVisibility};
 use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode};
 
 use super::declarations::{compact, conditional};
-use super::{fixtures, imports};
+use super::{fixtures, imports, setup};
 use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules;
@@ -82,7 +82,6 @@ fn declarations(source: &mut Source<'_>, root: &SyntaxNode) {
         }
 
         let visibility = module.visibility().map(|v| compact(v.syntax()));
-
         let rank = match visibility.as_deref() {
             Some("pub") => 0,
             Some("pub(crate)") => 1,
@@ -90,7 +89,6 @@ fn declarations(source: &mut Source<'_>, root: &SyntaxNode) {
             Some(_) => 3,
             None => 4,
         };
-
         let key = (!attrs.is_empty(), attrs, rank, name.text().to_ascii_lowercase());
 
         if imported || prior.as_ref().is_some_and(|last| last > &key) {
@@ -117,7 +115,6 @@ fn exposed(
     }
 
     let Some((child, member)) = export.path.split_once("::") else { return vec![] };
-
     let Some(names) = info.children.get(child).and_then(|file| visible.get(file)) else {
         return vec![];
     };
@@ -131,11 +128,11 @@ fn exposed(
     }
 }
 
-fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
+fn facts(file: &str, root: &SyntaxNode, offset: usize, config: &Config) -> Facts {
     let mut result = Facts::default();
 
-    if calls {
-        result.providers = fixtures::Providers::collect(root, offset);
+    if fixtures::calls(config) {
+        result.providers = fixtures::Providers::collect(root, offset, setup::enabled(config));
     }
 
     let mut ambiguous = collections::BTreeSet::new();
@@ -194,14 +191,29 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize, calls: bool) -> Facts {
 
 pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
     let offset = source.text.len() - source.text.trim_start_matches('\u{feff}').len();
-    let info = facts(source.path, root, offset, fixtures::calls(source.config));
-    let library = source.path.ends_with("/src/lib.rs");
+    let info = facts(source.path, root, offset, source.config);
+    let library = path::Path::new(source.path).ends_with("src/lib.rs");
 
     if library || info.facade {
         declarations(source, root);
     }
 
+    let integration = source.path.contains("/tests/")
+        && !source.path.contains("/tests/fixtures/")
+        && !source.path.contains("/src/tests/");
+    let routing = library
+        || (info.facade
+            && !integration
+            && !source.path.ends_with("/main.rs")
+            && !source.path.contains("/src/bin/"));
+
     for node in root.children() {
+        // A guard can change name resolution, but a guarded implementation still
+        // belongs in a leaf on every platform where it is compiled.
+        if routing && ast::Item::can_cast(node.kind()) && !routing_item(&node) {
+            source.flag("modules.routing_facade", &node);
+        }
+
         if conditional(&node) {
             continue;
         }
@@ -213,45 +225,20 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
             source.flag("modules.library_exports", &node);
         }
 
-        if !info.facade
-            || !ast::Item::can_cast(node.kind())
-            || source.path.contains("/tests/")
-            || source.path.ends_with("/main.rs")
-            || source.path.contains("/src/bin/")
-        {
-            continue;
-        }
-
-        if !entry(source.path)
+        if routing
+            && !library
+            && !entry(source.path)
             && let Some(module) = ast::Module::cast(node.clone())
             && let Some(vis) = module.visibility()
         {
             source.flag("modules.facade_exports", vis.syntax());
-        }
-
-        if !matches!(
-            node.kind(),
-            SyntaxKind::MODULE
-                | SyntaxKind::USE
-                | SyntaxKind::EXTERN_CRATE
-                | SyntaxKind::ATTR
-                | SyntaxKind::MACRO_CALL
-        ) && !node.children().filter_map(ast::Attr::cast).filter_map(|attr| attr.path()).any(
-            |path| {
-                matches!(
-                    compact(path.syntax()).as_str(),
-                    "proc_macro" | "proc_macro_derive" | "proc_macro_attribute"
-                )
-            },
-        ) {
-            source.flag("modules.routing_facade", &node);
         }
     }
 
     info
 }
 
-fn load(base: &path::Path, file: &str, calls: bool) -> Option<Facts> {
+fn load(base: &path::Path, file: &str, config: &Config) -> Option<Facts> {
     let path = base.join(file);
 
     if path.canonicalize().ok()? != path || !path.is_file() {
@@ -265,7 +252,7 @@ fn load(base: &path::Path, file: &str, calls: bool) -> Option<Facts> {
     parsed
         .errors()
         .is_empty()
-        .then(|| facts(file, &parsed.syntax_node(), text.len() - rust.len(), calls))
+        .then(|| facts(file, &parsed.syntax_node(), text.len() - rust.len(), config))
 }
 
 fn provider(index: &collections::BTreeMap<String, Facts>, file: &str, name: &str) -> Option<bool> {
@@ -308,7 +295,7 @@ pub(super) fn resolve(
             continue;
         }
 
-        if let Some(info) = load(base, &file, fixtures::calls(config)) {
+        if let Some(info) = load(base, &file, config) {
             pending.extend(info.children.values().cloned());
             index.insert(file, info);
         }
@@ -325,7 +312,6 @@ pub(super) fn resolve(
         for (file, info) in &index {
             let exported: Vec<_> =
                 info.exports.iter().flat_map(|export| exposed(info, export, &visible)).collect();
-
             let names = visible.entry(file.clone()).or_default();
             let before = names.len();
 
@@ -338,12 +324,26 @@ pub(super) fn resolve(
         }
     }
 
+    let mut setups = setup::Index::default();
+
+    if setup::enabled(config) {
+        for (file, info) in &index {
+            setups.add(file, &info.providers.setup);
+
+            for (name, child) in &info.children {
+                setups.child(file, name, child);
+            }
+        }
+    }
+
+    let mut advice = setups.review(config, |file| texts.contains_key(file));
     let mut reports = vec![];
 
     for (file, text) in &texts {
         let info = &index[file];
         let mut source = Source::new(file, text, config);
 
+        advice.emit(&mut source);
         info.providers.check(&mut source, |name| provider(&index, file, name));
 
         if entry(file) || !info.facade {
@@ -373,4 +373,27 @@ pub(super) fn resolve(
     }
 
     reports
+}
+
+fn routing_item(node: &SyntaxNode) -> bool {
+    match node.kind() {
+        SyntaxKind::MODULE | SyntaxKind::USE | SyntaxKind::EXTERN_CRATE => true,
+        SyntaxKind::MACRO_CALL => {
+            ast::MacroCall::cast(node.clone()).and_then(|call| call.path()).is_some_and(|path| {
+                matches!(
+                    compact(path.syntax()).as_str(),
+                    "unused_deps" | "typhon_macros::unused_deps" | "::typhon_macros::unused_deps"
+                )
+            })
+        }
+        SyntaxKind::FN => {
+            node.children().filter_map(ast::Attr::cast).filter_map(|attr| attr.path()).any(|path| {
+                matches!(
+                    compact(path.syntax()).as_str(),
+                    "proc_macro" | "proc_macro_derive" | "proc_macro_attribute"
+                )
+            })
+        }
+        _ => false,
+    }
 }

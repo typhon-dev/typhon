@@ -19,6 +19,8 @@ lints.workspace = true
 [dev-dependencies]
   insta.workspace = true # Snapshot testing
 
+  typhon-macros.workspace = true
+
   [dev-dependencies.proptest] # Property-based testing
     features  = ["std"]
     workspace = true

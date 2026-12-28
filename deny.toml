@@ -14,12 +14,13 @@
 
 [bans]
   # Path wildcards are permitted only for unpublished crates by cargo-deny.
-  allow-wildcard-paths       = true
-  external-default-features  = "allow"
-  highlight                  = "all"
-  multiple-versions          = "warn"
-  wildcards                  = "deny"
-  workspace-default-features = "allow"
+  allow-wildcard-paths          = true
+  external-default-features     = "allow"
+  highlight                     = "all"
+  multiple-versions             = "deny"
+  multiple-versions-include-dev = true
+  wildcards                     = "deny"
+  workspace-default-features    = "allow"
 
   [bans.workspace-dependencies]
     duplicates                = "allow"
@@ -89,15 +90,27 @@
 
   [[bans.skip]]
     crate  = "hashbrown@0.14.5"
-    reason = "tower-lsp 0.20 requires dashmap 5, which uses hashbrown 0.14; IndexMap uses hashbrown 0.16."
+    reason = "DashMap 5 and rowan require hashbrown 0.14; IndexMap requires 0.17."
 
   [[bans.skip]]
     crate  = "hashbrown@0.15.5"
-    reason = "petgraph 0.8 requires hashbrown 0.15, while IndexMap uses hashbrown 0.16."
+    reason = "petgraph 0.8 requires hashbrown 0.15; IndexMap requires 0.17."
+
+  [[bans.skip]]
+    crate  = "itertools@0.13.0"
+    reason = "Criterion and criterion-plot require itertools 0.13; ra_ap_syntax and ra_ap_stdx require 0.15."
+
+  [[bans.skip]]
+    crate  = "rustc-hash@1.1.0"
+    reason = "rowan requires rustc-hash 1; ra_ap_syntax and Typhon require 2."
 
   [[bans.skip]]
     crate  = "syn@2.0.111"
     reason = "Serde, rstest, Logos, and LSP derive macros require syn 2; newer derive macros require syn 3."
+
+  [[bans.skip]]
+    crate  = "winnow@0.7.15"
+    reason = "ra_ap_parser requires winnow 0.7; toml and toml_edit require 1."
 
 [graph]
   # Include dev-dependencies so stage-local tests remain visible. An empty target

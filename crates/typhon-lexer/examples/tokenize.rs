@@ -3,12 +3,11 @@
 use std::io;
 
 use io::Write;
-use logos as _;
-use rstest as _;
-use rustc_hash as _;
-use thiserror as _;
 use typhon_lexer::{Lexer, TokenKind};
+use typhon_macros::unused_deps;
 use typhon_source::types::FileID;
+
+unused_deps![logos, rstest, rustc_hash, thiserror];
 
 const SOURCE: &str = r"class Example:
     def public(self: Example, value: int) -> int:

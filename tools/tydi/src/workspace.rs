@@ -129,7 +129,6 @@ pub fn find_root(current: &path::Path) -> Result<path::PathBuf, String> {
 
         if path.is_file() {
             let manifest = fs::read_to_string(path).map_err(|e| e.to_string())?;
-
             let table: toml::Table =
                 toml::from_str(&manifest).map_err(|e| format!("Cargo.toml: {e}"))?;
 

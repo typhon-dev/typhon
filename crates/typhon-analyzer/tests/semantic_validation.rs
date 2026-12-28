@@ -2,9 +2,6 @@
 //!
 //! These tests exercise analyzer-owned semantic validation on direct AST fixtures.
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
-
 mod fixtures;
 
 use fixtures::semantics::{self, SemanticFixture};
@@ -15,6 +12,10 @@ use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_analyzer::types::Type;
 use typhon_ast::nodes::CallExpr;
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror];
 
 type ASTFactory = fn() -> AnalyzerAST;
 type SemanticFactory = fn() -> SemanticFixture;

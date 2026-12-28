@@ -6,13 +6,24 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use ra_ap_syntax::{Edition, SourceFile};
 use tydi::analysis::{self, Request};
 use tydi::rules::Domain;
+use typhon_macros::unused_deps;
 
-#[rustfmt::skip]
-use {
-    annotate_snippets as _, cargo_metadata as _, clap as _, insta as _, proptest as _,
-    rayon as _, serde as _, serde_json as _, similar as _, tempfile as _, toml as _,
-    toml_edit as _, walkdir as _,
-};
+unused_deps![
+    annotate_snippets,
+    cargo_metadata,
+    clap,
+    insta,
+    proptest,
+    rayon,
+    rstest,
+    serde,
+    serde_json,
+    similar,
+    tempfile,
+    toml,
+    toml_edit,
+    walkdir,
+];
 
 fn analysis_costs(criterion: &mut Criterion) {
     let root = path::Path::new(env!("CARGO_MANIFEST_DIR"));

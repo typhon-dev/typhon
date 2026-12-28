@@ -1,15 +1,16 @@
 //! Tests for symbol table functionality.
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
-
 mod fixtures;
 
 use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
 use typhon_ast::nodes::NodeID;
+use typhon_macros::unused_deps;
 use typhon_source::types::Span;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror];
 
 #[rstest]
 #[case::new_table_has_module_scope(1)]

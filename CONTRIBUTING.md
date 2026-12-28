@@ -176,11 +176,16 @@ Repeat `-p` or `--package` to select several packages, for example
 `just test::package typhon-source typhon-lexer`. Without a selection, `just check` and `just test`
 target the full workspace.
 
-Run `just lint::tydi` for Typhon-specific source and manifest conventions, or `just format::tydi`
-for read-only spacing diffs. Both accept `-p`, `--rule`, `-m short` and `-m json`. Use an explicit
-path instead of `-p` to narrow a check. See [tydi](tools/tydi/README.md) for coverage and examples.
-These commands return 1 for violations and 2 for operational errors. CI treats existing violations
-as advisory; neither command is part of `just verify`.
+Run `just format::rust` to apply pinned nightly rustfmt followed by tydi. Add `--check` for a
+read-only check, or repeat `-p` to restrict both steps to the same packages. The first failure stops
+the recipe. Run `just format::rustfmt` or `just format::tydi` for a single formatter. Both write by
+default and accept `--check`.
+
+Run `just lint::tydi` for Typhon-specific source and manifest conventions. It and
+`just format::tydi --check` accept `-p`, `--rule`, `-m short` and `-m json`, or explicit Rust paths
+instead of `-p`. See [tydi](tools/tydi/README.md) for coverage and examples. Tydi returns 1 for
+blocking violations and 2 for operational errors. Local `just verify` includes tydi formatting via
+`format::check`, not tydi linting. CI still reports existing tydi violations as advisory.
 
 `just format` formats files in place. Use `just format::check` to check without writing or
 `just --list format` to list the formatters. For tools that write by default, use

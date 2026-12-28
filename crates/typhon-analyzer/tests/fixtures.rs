@@ -4,9 +4,6 @@
 #![allow(unreachable_pub)]
 #![allow(unused_imports)]
 
-#[cfg(test)]
-use {bitflags as _, rstest as _, rustc_hash as _, thiserror as _, typhon_analyzer as _};
-
 #[path = "fixtures/ast.rs"]
 mod ast;
 
@@ -14,3 +11,7 @@ mod ast;
 pub mod semantics;
 
 pub use ast::{ASTFixtureBuilder, AnalyzerAST};
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rstest, rustc_hash, thiserror, typhon_analyzer];

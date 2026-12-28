@@ -1,13 +1,14 @@
 //! Versioned, deterministic diagnostics shared by the command's human and JSON renderers.
 
-use std::{collections, io, ops, path};
+use std::{borrow, collections, io, ops, path};
 
 use annotate_snippets::renderer::DEFAULT_EMPHASIS_STYLE;
 use annotate_snippets::{AnnotationKind, Group, Level, Renderer, Snippet};
 use serde::Serialize;
 use similar::TextDiff;
 
-use crate::config::{Config, Severity};
+use crate::config::Config;
+use crate::policy::Severity;
 use crate::rules::{self, PARSE};
 
 /// Select the presentation of findings on the diagnostic stream.
@@ -22,11 +23,21 @@ pub enum Diagnostics {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct Edit {
+    pub(crate) end: usize,
+    pub(crate) path: String,
+    pub(crate) replacement: String,
+    pub(crate) start: usize,
+}
+
+#[derive(Debug, Serialize)]
 struct Finding {
     column: usize,
     confidence: &'static str,
     correction: &'static str,
     end: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    help: Option<&'static str>,
     id: &'static str,
     line: usize,
     message: String,
@@ -45,22 +56,34 @@ impl Finding {
             Severity::Error => (Level::ERROR, "error"),
             Severity::Warning => (Level::WARNING, "warning"),
         };
-
         let start = (self.start - self.snippet_offset).min(self.snippet.len());
         let end = (self.end - self.snippet_offset).min(self.snippet.len());
-
         let snippet = Snippet::source(self.snippet.as_str())
             .line_start(self.line)
             .path(self.path.as_str())
             .annotation(AnnotationKind::Primary.span(start..end));
-
-        let group = level
-            .primary_title(self.message.as_str())
+        let title = match (short, self.help) {
+            (true, Some(help)) => borrow::Cow::Owned(format!("{} {help}", self.message)),
+            _ => borrow::Cow::Borrowed(self.message.as_str()),
+        };
+        let mut group = level
+            .primary_title(title)
             .element(snippet)
             .element(Level::NOTE.message(format!("`{}` is set to `{name}`", self.id)));
 
+        if let Some(help) = self.help.filter(|_| !short) {
+            group = group.element(Level::HELP.message(help));
+        }
+
         writeln!(out, "{}{}", renderer.render(&[group]), if short { "" } else { "\n" })
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Gap {
+    pub(crate) allowed: bool,
+    pub(crate) end: usize,
+    pub(crate) separate: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -76,7 +99,7 @@ pub struct Report {
     applied: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     diffs: Vec<Hunk>,
-    edits: Vec<String>,
+    edits: Vec<Edit>,
     errors: Vec<String>,
     /// Zero for clean, one for violations, two for operational failure.
     pub exit_code: u8,
@@ -101,6 +124,8 @@ impl Report {
         let mut result = Self { version: 1, ..Self::default() };
 
         for report in reports {
+            result.applied.extend(report.applied);
+            result.edits.extend(report.edits);
             result.work.bytes += report.work.bytes;
             result.work.reads += report.work.reads;
             result.work.parses += report.work.parses;
@@ -127,6 +152,15 @@ impl Report {
         result
     }
 
+    pub(crate) fn applied(&mut self, path: String, original: &Self) {
+        self.applied.push(path);
+        self.work = original.work;
+    }
+
+    pub(crate) fn blocked(&self) -> bool {
+        !self.errors.is_empty() || self.findings.iter().any(|f| f.id == PARSE)
+    }
+
     /// Render compiler-style diagnostics to stderr, leaving format differences to stdout.
     ///
     /// # Errors
@@ -138,11 +172,9 @@ impl Report {
         color: bool,
     ) -> io::Result<()> {
         let short = mode == Diagnostics::Short;
-
         let renderer =
             if color { Renderer::styled().note(DEFAULT_EMPHASIS_STYLE) } else { Renderer::plain() }
                 .short_message(short);
-
         let mut errors = 0;
         let mut warnings = 0;
 
@@ -159,6 +191,14 @@ impl Report {
             finding.render(out, &renderer, short)?;
         }
 
+        if mode != Diagnostics::Diff {
+            for limitation in &self.limitations {
+                let note = Level::NOTE.primary_title(limitation.as_str());
+
+                writeln!(out, "{}", renderer.render(&[Group::with_title(note)]))?;
+            }
+        }
+
         for error in &self.errors {
             writeln!(
                 out,
@@ -173,7 +213,6 @@ impl Report {
 
         let plural = |n| if n == 1 { "" } else { "s" };
         let warning = format!("{warnings} warning{} emitted", plural(warnings));
-
         let title = if errors == 0 {
             Level::WARNING.primary_title(warning)
         } else {
@@ -217,11 +256,22 @@ impl Report {
 
         Ok(())
     }
+
+    pub(crate) fn validated(&mut self, edits: Vec<Edit>) {
+        for finding in &mut self.findings {
+            if edits.binary_search_by_key(&finding.start, |e| e.end).is_ok() {
+                finding.correction = "automatic";
+            }
+        }
+
+        self.edits = edits;
+    }
 }
 
 pub(crate) struct Source<'input> {
     pub(crate) config: &'input Config,
-    gaps: collections::BTreeMap<usize, (usize, bool)>,
+    pub(crate) conflict: bool,
+    pub(crate) gaps: collections::BTreeMap<usize, Gap>,
     lines: Vec<usize>,
     pub(crate) path: &'input str,
     pub(crate) report: Report,
@@ -236,6 +286,7 @@ impl<'input> Source<'input> {
 
         Self {
             config,
+            conflict: false,
             gaps: collections::BTreeMap::new(),
             lines,
             path,
@@ -256,7 +307,6 @@ impl<'input> Source<'input> {
 
         for group in diff.grouped_ops(3) {
             let line = group[0].old_range().start + 1;
-
             let lines = group
                 .iter()
                 .flat_map(|op| diff.iter_changes(op))
@@ -286,6 +336,7 @@ impl<'input> Source<'input> {
             column,
             confidence: if id == "fixtures.ambiguous_call" { "uncertain" } else { "confirmed" },
             correction: "manual",
+            help: rules::help(id),
             end: range.end,
             id,
             line,
@@ -303,7 +354,7 @@ impl<'input> Source<'input> {
         let mut text = String::with_capacity(self.text.len());
         let mut from = 0;
 
-        for (&start, &(end, separate)) in &self.gaps {
+        for (&start, &Gap { end, separate, .. }) in &self.gaps {
             text.push_str(&self.text[from..start]);
 
             let whitespace = &self.text[start..end];
@@ -332,7 +383,7 @@ impl<'input> Source<'input> {
     }
 
     pub(crate) fn finish(mut self, preview: bool) -> Report {
-        if preview && !self.gaps.is_empty() {
+        if preview && !self.conflict && !self.gaps.is_empty() {
             self.build_diff();
         }
 
@@ -358,8 +409,28 @@ impl<'input> Source<'input> {
         self.report.limitations.push(format!("{}: {reason}", self.path));
     }
 
-    pub(crate) fn preview(&mut self, range: ops::Range<usize>, separate: bool) {
-        self.gaps.insert(range.start, (range.end, separate));
+    pub(crate) fn propose(&mut self, range: ops::Range<usize>, separate: bool, id: &str) {
+        let allowed = self.config.get(id).fix;
+        let start = range.start;
+        let end = range.end;
+
+        if let Some(previous) = self.gaps.get_mut(&start) {
+            self.conflict |= previous.end != end || previous.separate != separate;
+            previous.allowed &= allowed;
+
+            return;
+        }
+
+        if self.text.get(range).is_none()
+            || self.gaps.range(..start).next_back().is_some_and(|(_, prev)| prev.end > start)
+            || self.gaps.range(start..).next().is_some_and(|(&next, _)| next < end)
+        {
+            self.conflict = true;
+
+            return;
+        }
+
+        self.gaps.insert(start, Gap { allowed, end, separate });
     }
 }
 

@@ -4,17 +4,11 @@
 #![allow(unreachable_pub)]
 #![allow(unused_imports)]
 
-#[cfg(test)]
-use {
-    criterion as _,
-    insta as _,
-    thiserror as _,
-    typhon_ast as _,
-    typhon_lexer as _,
-    typhon_source as _,
-};
-
 #[path = "fixtures/parsers.rs"]
 mod parsers;
 
 pub use parsers::{ParserSource, parser, source};
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![criterion, insta, thiserror, typhon_ast, typhon_lexer, typhon_source];

@@ -1,30 +1,30 @@
-//! Command-line entry point for the read-only Typhon policy checker.
+//! Command-line entry point for the Typhon linter and formatter.
 
 use std::io::Write as _;
 use std::{env, io, path, process};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-#[cfg(test)]
-#[rustfmt::skip]
-use {criterion as _, insta as _, proptest as _, tempfile as _};
 use tydi::config::Config;
 use tydi::report::{Diagnostics, Report};
 use tydi::rules::Domain;
 use tydi::{analysis, workspace};
+use typhon_macros::unused_deps;
 
-// Keep dependency markers together rather than interleaving them with named imports.
-#[rustfmt::skip]
-use {
-    annotate_snippets as _,
-    cargo_metadata as _,
-    ra_ap_syntax as _,
-    rayon as _,
-    serde as _,
-    similar as _,
-    toml as _,
-    toml_edit as _,
-    walkdir as _,
-};
+unused_deps![
+    annotate_snippets,
+    cargo_metadata,
+    ra_ap_syntax,
+    rayon,
+    serde,
+    similar,
+    tempfile,
+    toml,
+    toml_edit,
+    walkdir,
+];
+
+#[cfg(test)]
+unused_deps![criterion, insta, proptest, rstest];
 
 #[derive(Debug, Subcommand)]
 enum Action {
@@ -33,13 +33,13 @@ enum Action {
     Config(Configuration),
     /// Show an individual category.rule and its effective configuration.
     Explain { rule: String },
-    /// Check formatting without writing files.
+    /// Format Rust source, or check it without writing.
     Fmt {
         /// Report differences without modifying files.
-        #[arg(long, required = true)]
-        check: bool,
-        /// Include a manual spacing preview in short or JSON output.
         #[arg(long)]
+        check: bool,
+        /// Include a spacing preview in short or JSON output.
+        #[arg(long, requires = "check")]
         diff: bool,
         #[command(flatten)]
         selection: Selection,
@@ -106,7 +106,7 @@ struct Selection {
     /// Select a member package (repeatable).
     #[arg(short, long = "package", conflicts_with_all = ["paths", "workspace"])]
     packages: Vec<String>,
-    /// Source files or directories, relative to the current directory.
+    /// Rust paths or, for lint only, Cargo.toml paths relative to the current directory.
     paths: Vec<path::PathBuf>,
     /// Select an enabled category.rule (repeatable).
     #[arg(long = "rule")]
@@ -132,13 +132,12 @@ fn main() -> process::ExitCode {
 fn run(action: Action) -> Result<u8, String> {
     let current = env::current_dir().map_err(|e| e.to_string())?;
     let mut out = io::stdout().lock();
-
-    let (selection, domain, preview) = match action {
-        Action::Lint(options) => (options, Domain::Lint, false),
-        Action::Fmt { selection, diff, .. } => {
+    let (selection, domain, preview, write) = match action {
+        Action::Lint(options) => (options, Domain::Lint, false, false),
+        Action::Fmt { selection, diff, check } => {
             let preview = diff || selection.format == Format::Human;
 
-            (selection, Domain::Format, preview)
+            (selection, Domain::Format, preview, !check)
         }
         Action::Config(command) => {
             let root = workspace::find_root(&current)?;
@@ -160,7 +159,6 @@ fn run(action: Action) -> Result<u8, String> {
             return Ok(0);
         }
     };
-
     let request = analysis::Request {
         paths: &selection.paths,
         packages: &selection.packages,
@@ -169,8 +167,12 @@ fn run(action: Action) -> Result<u8, String> {
         deny_warnings: selection.deny_warnings,
         preview,
     };
-
-    let report = analysis::analyze(&current, request).unwrap_or_else(Report::failure);
+    let report = if write {
+        analysis::format(&current, request)
+    } else {
+        analysis::analyze(&current, request)
+    }
+    .unwrap_or_else(Report::failure);
 
     if selection.format == Format::Json {
         writeln!(out, "{}", serde_json::to_string(&report).map_err(|e| e.to_string())?)
@@ -181,7 +183,6 @@ fn run(action: Action) -> Result<u8, String> {
             _ if domain == Domain::Format => Diagnostics::Diff,
             _ => Diagnostics::Human,
         };
-
         let mut err = io::stderr().lock();
         let stderr_color = selection.color.enabled(&err);
 

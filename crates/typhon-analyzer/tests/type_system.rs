@@ -1,14 +1,15 @@
 //! Tests for type system functionality.
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
-
 mod fixtures;
 
 use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::types::{Type, TypeEnvironment, TypeID};
 use typhon_ast::nodes::NodeID;
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror];
 
 #[rstest]
 #[case::new_environment_has_no_first_type(TypeID::new(0))]

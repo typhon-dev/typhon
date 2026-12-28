@@ -81,4 +81,5 @@
 !/tools/tydi/tests/
 !/tools/tydi/tests/**/
 !/tools/tydi/tests/snapshots/*.snap
+!/tools/tydi/tydi.default.toml
 !/deny.toml

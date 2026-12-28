@@ -1,6 +1,16 @@
-# Typhon package policies. Built-in source conventions need no overrides.
-[dependencies.rules.binary_only.settings]
-  packages = ["anyhow"]
+# Configure tydi, Typhon's Rust formatter and linter. See tools/tydi/README.md for more information.
+# For all rules and their default settings, see tools/tydi/tydi.default.toml
 
-[dependencies.rules.tool_dependency.settings]
-  packages = ["tydi"]
+[lint.dependencies.binary_only]
+  enabled           = true
+  settings.packages = ["anyhow"]
+
+[lint.dependencies.explicit_features]
+  settings.forbidden = ["tokio/full"]
+
+[lint.dependencies.tool_dependency]
+  enabled = true
+
+  [lint.dependencies.tool_dependency.settings]
+    packages      = ["tydi"]
+    shared_leaves = ["typhon-macros"]

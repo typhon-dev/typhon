@@ -3,14 +3,13 @@
 use std::{error, io, sync};
 
 use io::Write;
-use rustc_hash as _;
-use thiserror as _;
-use typhon_analyzer as _;
 use typhon_ast::nodes::AnyNode;
-use typhon_mir as _;
+use typhon_macros::unused_deps;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
+
+unused_deps![rustc_hash, thiserror, typhon_analyzer, typhon_mir];
 
 type MainResult<T> = Result<T, Box<dyn error::Error>>;
 

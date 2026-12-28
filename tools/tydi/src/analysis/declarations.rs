@@ -31,6 +31,22 @@ pub(super) fn conditional(node: &SyntaxNode) -> bool {
         .any(|attr| matches!(attr.meta(), Some(ast::Meta::CfgAttrMeta(_) | ast::Meta::CfgMeta(_))))
 }
 
+// Compare conditional siblings only when their guards match exactly. A cfg_attr may
+// change the role itself, so it remains an ordering barrier.
+pub(super) fn guards(node: &SyntaxNode) -> Option<Vec<String>> {
+    let mut guards = vec![];
+
+    for attr in node.children().filter_map(ast::Attr::cast) {
+        match attr.meta()? {
+            ast::Meta::CfgMeta(meta) => guards.push(compact(meta.syntax())),
+            ast::Meta::CfgAttrMeta(_) => return None,
+            _ => {}
+        }
+    }
+
+    Some(guards)
+}
+
 fn import_name(
     root: &SyntaxNode,
     tree: &ast::UseTree,
@@ -100,11 +116,38 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
 
 fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
     let Some(module) = ast::Module::cast(node.clone()) else { return };
+    let Some(name) = module.name() else { return };
+    let Some((_, file)) = source.path.rsplit_once("/src/") else { return };
+    let child = module.semicolon_token().is_some();
+    let test_file = file.starts_with("tests/") || file.ends_with("/tests.rs");
 
-    if module.semicolon_token().is_some()
-        && module.attrs().any(|attr| compact(attr.syntax()) == "#[cfg(test)]")
-        && let Some(name) = module.name()
+    if child && test_file {
+        source.flag("modules.test_depth", name.syntax());
+    }
+
+    if test_file || file == "tests.rs" {
+        return;
+    }
+
+    // Abstain on conditional attributes or compound guards that may imply test.
+    let gated = node.ancestors().any(|parent| {
+        parent.children().filter_map(ast::Attr::cast).any(|attr| match attr.meta() {
+            Some(ast::Meta::CfgAttrMeta(_)) => true,
+            Some(ast::Meta::CfgMeta(meta)) => meta
+                .syntax()
+                .descendants_with_tokens()
+                .any(|token| token.as_token().is_some_and(|value| value.text() == "test")),
+            _ => false,
+        })
+    });
+
+    if name.text() == "tests" && !gated {
+        source.flag("modules.unit_test_gate", name.syntax());
+    }
+
+    if child
         && name.text().ends_with("_tests")
+        && module.attrs().any(|attr| compact(attr.syntax()) == "#[cfg(test)]")
     {
         source.flag("modules.test_module_name", name.syntax());
     }
@@ -112,23 +155,29 @@ fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
 
 fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
     let aliases = imports::aliases(scope);
-    let mut previous: Option<(u8, SyntaxKind, String)> = None;
+    let mut previous: Option<(u8, SyntaxKind, String, Vec<String>)> = None;
 
     for item in scope.children() {
         if item.kind() == SyntaxKind::IMPL {
             continue;
         }
 
+        let Some(guard) = guards(&item) else {
+            previous = None;
+
+            continue;
+        };
         let Some((rank, name)) = rank(source, &item, in_trait, &aliases) else {
             previous = None;
 
             continue;
         };
-
         let id = "declarations.group_ordering";
         let group_id = if in_trait { id } else { "declarations.grouping" };
 
-        if let Some((prior, kind, text)) = &previous {
+        if let Some((prior, kind, text, last)) = &previous
+            && *last == guard
+        {
             if rank < *prior {
                 source.flag(group_id, name.syntax());
             } else if rank == *prior
@@ -139,7 +188,7 @@ fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
             }
         }
 
-        previous = Some((rank, item.kind(), name.text().to_string()));
+        previous = Some((rank, item.kind(), name.text().to_string(), guard));
     }
 }
 
@@ -149,10 +198,6 @@ fn rank(
     in_trait: bool,
     aliases: &collections::BTreeMap<String, String>,
 ) -> Option<(u8, ast::Name)> {
-    if conditional(node) {
-        return None;
-    }
-
     let rank = match node.kind() {
         SyntaxKind::CONST | SyntaxKind::STATIC => 0,
         SyntaxKind::TRAIT => 1,
@@ -175,21 +220,16 @@ pub(super) fn role(
     id: &'static str,
     aliases: &collections::BTreeMap<String, String>,
 ) -> Option<Role> {
-    if conditional(function.syntax()) {
-        return None;
-    }
-
     let mut role = Role::Ordinary;
 
     for attr in function.attrs() {
         let Some(path) = attr.path() else { continue };
         let text = compact(path.syntax());
-
         let next = match aliases.get(&text).unwrap_or(&text).as_str() {
-            "test" => Role::Test,
+            "test" | "tokio::test" => Role::Test,
             "rstest::fixture" => Role::Fixture,
             "rstest::rstest" => Role::Parameterized,
-            "rstest" | "fixture" | "tauri::command" => return None,
+            "rstest" | "fixture" => return None,
             _ => continue,
         };
 
@@ -228,6 +268,12 @@ fn shadowed_names(root: &SyntaxNode) -> collections::BTreeSet<String> {
     names
 }
 
+pub(super) fn test_function(function: &ast::Fn) -> bool {
+    function.attrs().filter_map(|attr| attr.path()).any(|path| {
+        matches!(compact(path.syntax()).as_str(), "test" | "tokio::test" | "rstest::rstest")
+    })
+}
+
 fn vector(source: &mut Source<'_>, node: &SyntaxNode, shadowed: &collections::BTreeSet<String>) {
     let Some(call) = ast::CallExpr::cast(node.clone()) else { return };
     let Some(ast::Expr::PathExpr(callee)) = call.expr() else { return };
@@ -239,7 +285,6 @@ fn vector(source: &mut Source<'_>, node: &SyntaxNode, shadowed: &collections::BT
 
     let parts: Vec<_> =
         path.segments().filter_map(|s| s.name_ref().map(|name| name.text().to_string())).collect();
-
     let standard = parts == ["Vec", "new"] && !shadowed.contains("Vec") && !shadowed.contains("*")
         || parts == ["std", "vec", "Vec", "new"] && !shadowed.contains("std")
         || parts == ["alloc", "vec", "Vec", "new"] && !shadowed.contains("alloc");

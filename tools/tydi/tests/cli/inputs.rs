@@ -2,11 +2,44 @@
 
 use std::{fs, process};
 
-use super::Project;
+use super::workspaces::project;
+use super::{LIBRARY, Project};
 
+#[cfg(unix)]
 #[test]
-fn explicit_paths_require_rust_inputs_and_no_cargo() {
-    let project = Project::new("//! Library\n");
+fn symlinks_cannot_expand_scope() {
+    use std::os::unix::fs as unix_fs;
+
+    let project = Project::new("//! Demo\n");
+    let other = Project::new("fn invalid(\n");
+
+    unix_fs::symlink(other.0.path(), project.0.path().join("demo/src/out")).unwrap();
+    project.run(&["lint", "demo/src"], 0);
+    project.json(&["lint", "demo/src/out/demo/src/lib.rs"], 2);
+}
+
+#[rstest::rstest]
+#[case::line("line!()", false)]
+#[case::column("column!()", false)]
+#[case::unresolved_call("tracked_caller()", true)]
+#[case::included("include_str!(\"lib.rs\")", false)]
+#[case::opaque("opaque!()", true)]
+fn check_distinguishes_direct_observers_from_opaque_calls(
+    #[case] expr: &str,
+    #[case] eligible: bool,
+) {
+    let source =
+        format!("//! Demo\r\nfn t() {{\r\n    let position = {expr};\r\n    return;\r\n}}\r\n");
+    let project = Project::new(&source);
+    let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
+
+    assert_eq!(report["edits"].as_array().unwrap().len(), usize::from(eligible));
+    assert_eq!(report["applied"], serde_json::json!([]));
+    assert_eq!(fs::read_to_string(project.0.path().join("demo/src/lib.rs")).unwrap(), source);
+}
+
+#[rstest::rstest]
+fn explicit_paths_require_rust_inputs_and_no_cargo(#[with(LIBRARY)] project: Project) {
     let root = project.0.path();
 
     for dir in ["empty", "generated", "target", "vendor"] {
@@ -33,10 +66,10 @@ fn explicit_paths_require_rust_inputs_and_no_cargo() {
     }
 }
 
-#[test]
-fn literal_includes_do_not_require_module_headers() {
-    let project = Project::new("//! Library\ninclude!(\"part.rs\");\n");
-
+#[rstest::rstest]
+fn literal_includes_do_not_require_module_headers(
+    #[with("//! Library\ninclude!(\"part.rs\");\n")] project: Project,
+) {
     project.write("demo/src/part.rs", "fn helper() {}\n");
     project.write("demo/src/other.rs", "fn other() {}\n");
 
@@ -52,10 +85,10 @@ fn literal_includes_do_not_require_module_headers() {
     assert_eq!(report["findings"].as_array().unwrap().len(), 2);
 }
 
-#[test]
-fn mixed_reads_retain_findings_but_operational_failure_wins() {
-    let project = Project::new("\u{feff}fn demo() {}\n");
-
+#[rstest::rstest]
+fn mixed_reads_retain_findings_but_operational_failure_wins(
+    #[with("\u{feff}mod worker;\n")] project: Project,
+) {
     fs::write(project.0.path().join("demo/src/bad.rs"), [0xff]).unwrap();
 
     let report = project.json(&["lint", "--color=always", "demo/src"], 2);
@@ -69,10 +102,10 @@ fn mixed_reads_retain_findings_but_operational_failure_wins() {
     assert!(!report.to_string().contains("\\u001b"));
 }
 
-#[test]
-fn package_includes_nonstandard_targets_without_running_build_scripts() {
-    let project = Project::new("//! Library\n");
-
+#[rstest::rstest]
+fn package_includes_nonstandard_targets_without_running_build_scripts(
+    #[with(LIBRARY)] project: Project,
+) {
     project.write("demo/Cargo.toml", "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\nbuild='build.rs'\n[[bin]]\nname='example'\npath='custom.rs'\n");
     project.write("demo/custom.rs", "fn main() {}\n");
     project.write("demo/build.rs", "//! Build\nfn main() { panic!() }\n");
@@ -83,23 +116,19 @@ fn package_includes_nonstandard_targets_without_running_build_scripts() {
     assert_eq!(report["findings"][0]["path"], "demo/custom.rs");
 }
 
-#[cfg(unix)]
-#[test]
-fn symlinks_cannot_expand_scope() {
-    use std::os::unix::fs as unix_fs;
-
-    let project = Project::new("//! Demo\n");
-    let other = Project::new("fn invalid(\n");
-
-    unix_fs::symlink(other.0.path(), project.0.path().join("demo/src/out")).unwrap();
-    project.run(&["lint", "demo/src"], 0);
-    project.json(&["lint", "demo/src/out/demo/src/lib.rs"], 2);
+#[rstest::rstest]
+fn shadowed_assertions_are_not_grouped(
+    #[with("macro_rules! assert { ($e:expr) => {} }\n#[test] fn t() { run(); assert!(ok); }\n")]
+    project: Project,
+) {
+    project.run(
+        &["fmt", "--check", "--rule", "thought_groups.blank_before_assert_group", "demo/src"],
+        0,
+    );
 }
 
-#[test]
-fn thought_group_controls_do_not_pad_edges_or_reclassify_transfers() {
-    let project = Project::new("");
-
+#[rstest::rstest]
+fn thought_group_controls_do_not_pad_edges_or_reclassify_transfers(project: Project) {
     for body in [
         "",
         "return",
@@ -117,31 +146,4 @@ fn thought_group_controls_do_not_pad_edges_or_reclassify_transfers() {
     project.write("demo/src/lib.rs", "fn demo() { loop { a(); break }\n\na(); return }\n");
     project
         .run(&["fmt", "--check", "--rule", "thought_groups.blank_before_tail_expr", "demo/src"], 0);
-}
-
-#[test]
-fn uncertain_assertions_and_source_observers_are_never_rewritten() {
-    let project = Project::new(
-        "macro_rules! assert { ($e:expr) => {} }\n#[test] fn t() { run(); assert!(ok); }\n",
-    );
-
-    project.run(
-        &["fmt", "--check", "--rule", "thought_groups.blank_before_assert_group", "demo/src"],
-        0,
-    );
-
-    for expr in
-        ["line!()", "column!()", "tracked_caller()", "include_str!(\"lib.rs\")", "opaque!()"]
-    {
-        let source =
-            format!("//! Demo\r\nfn t() {{\r\n    let position = {expr};\r\n    return;\r\n}}\r\n");
-
-        project.write("demo/src/lib.rs", &source);
-
-        let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
-
-        assert_eq!(report["edits"], serde_json::json!([]));
-        assert_eq!(report["applied"], serde_json::json!([]));
-        assert_eq!(fs::read_to_string(project.0.path().join("demo/src/lib.rs")).unwrap(), source);
-    }
 }
