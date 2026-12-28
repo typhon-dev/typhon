@@ -74,6 +74,25 @@ impl Project {
 
         assert_eq!(report["exit_code"], code);
 
+        if args[0] == "lint" || args.contains(&"--check") {
+            assert_eq!(report["applied"], serde_json::json!([]));
+
+            for finding in report["findings"].as_array().unwrap() {
+                let file = self.0.path().join(finding["path"].as_str().unwrap());
+                let text = fs::read_to_string(file).unwrap();
+                let start = usize::try_from(finding["start"].as_u64().unwrap()).unwrap();
+                let end = usize::try_from(finding["end"].as_u64().unwrap()).unwrap();
+                let prefix = &text[..start];
+
+                assert!(text.get(start..end).is_some(), "{finding}");
+                assert_eq!(finding["line"], prefix.split('\n').count());
+                assert_eq!(
+                    finding["column"],
+                    prefix.rsplit('\n').next().unwrap().chars().count() + 1
+                );
+            }
+        }
+
         report
     }
 
@@ -86,6 +105,7 @@ impl Project {
         assert_eq!(findings.len(), count, "{source}: {report}");
         assert!(findings.iter().all(|item| item["id"] == id && item["severity"] == "error"));
         assert_eq!(report["edits"], serde_json::json!([]));
+        assert_eq!(fs::read_to_string(self.0.path().join("demo/src/lib.rs")).unwrap(), source);
     }
 
     fn run(&self, args: &[&str], code: i32) -> String {
@@ -359,33 +379,47 @@ fn short_warning_colors_only_the_level(#[with("mod worker;\n")] project: Project
 }
 
 #[rstest::rstest]
-#[case::blank_before_multiline_let("blank_before_binding_group", "x();\nlet v =\n  1;")]
-#[case::blank_after_multiline_let("blank_after_binding_group", "let v =\n  1;\nx();")]
-#[case::blank_before_binding_group("blank_before_binding_group", "x();\nlet a = 1;")]
-#[case::blank_after_binding_group("blank_after_binding_group", "let a = 1;\nx();")]
-#[case::blank_before_tail_expr("blank_before_tail_expr", "x();\ny()")]
-#[case::blank_before_return("blank_before_return", "x();\nreturn")]
-#[case::blank_before_break("blank_before_break", "loop { x();\nbreak; }")]
-#[case::blank_before_continue("blank_before_continue", "loop { x();\ncontinue; }")]
-#[case::blank_before_block("blank_before_block", "x();\nif true {}")]
-#[case::blank_after_block("blank_after_block", "while true {}\nx();")]
-#[case::group_consecutive_bindings("group_consecutive_bindings", "let x = 1;\n\nlet y = 2;")]
-#[case::blank_before_assert_group("blank_before_assert_group", "x();\nassert!(true);")]
-#[case::blank_after_assert_group("blank_after_assert_group", "assert!(true);\nx();")]
-#[case::group_consecutive_asserts("group_consecutive_asserts", "assert!(true);\n\nassert!(false);")]
+#[case::blank_before_multiline_let("blank_before_binding_group", "x();", "let v =\n  1;")]
+#[case::blank_after_multiline_let("blank_after_binding_group", "let v =\n  1;", "x();")]
+#[case::blank_before_binding_group("blank_before_binding_group", "x();", "let a = 1;")]
+#[case::blank_after_binding_group("blank_after_binding_group", "let a = 1;", "x();")]
+#[case::blank_before_tail_expr("blank_before_tail_expr", "x();", "y()")]
+#[case::blank_before_return("blank_before_return", "x();", "return")]
+#[case::blank_before_break("blank_before_break", "loop { x();", "break; }")]
+#[case::blank_before_continue("blank_before_continue", "loop { x();", "continue; }")]
+#[case::blank_before_block("blank_before_block", "x();", "if true {}")]
+#[case::blank_after_block("blank_after_block", "while true {}", "x();")]
+#[case::group_consecutive_bindings("group_consecutive_bindings", "let x = 1;", "let y = 2;")]
+#[case::blank_before_assert_group("blank_before_assert_group", "x();", "assert!(true);")]
+#[case::blank_after_assert_group("blank_after_assert_group", "assert!(true);", "x();")]
+#[case::group_consecutive_asserts("group_consecutive_asserts", "assert!(true);", "assert!(false);")]
 fn statement_constraints_are_independently_selectable(
     project: Project,
     #[case] rule: &str,
-    #[case] body: &str,
+    #[case] left: &str,
+    #[case] right: &str,
 ) {
-    project.write("demo/src/lib.rs", &format!("#[test]\nfn demo() {{\n{body}\n}}\n"));
-
+    let file = "demo/src/lib.rs";
+    let (wrong, correct) = if rule.starts_with("group_") { ("\n\n", "\n") } else { ("\n", "\n\n") };
+    let prefix = format!("#[test]\nfn demo() {{\n{left}");
+    let source = format!("{prefix}{wrong}{right}\n}}\n");
     let id = format!("thought_groups.{rule}");
-    let report = project.json(&["fmt", "--check", "--rule", &id, "demo/src"], 1);
+    let args = ["fmt", "--check", "--rule", &id, file];
+
+    project.write(file, &source);
+
+    let report = project.json(&args, 1);
     let findings = report["findings"].as_array().unwrap();
 
     assert_eq!(findings.len(), 1, "{report}");
     assert_eq!(findings[0]["id"], id);
+    assert_eq!(findings[0]["severity"], "error");
+    assert_eq!(findings[0]["start"], findings[0]["end"]);
+    assert_eq!(fs::read_to_string(project.0.path().join(file)).unwrap(), source);
+    assert_eq!(findings[0]["start"], prefix.len() + wrong.len());
+
+    project.write(file, &format!("{prefix}{correct}{right}\n}}\n"));
+    project.json(&args, 0);
 }
 
 #[rstest::rstest]

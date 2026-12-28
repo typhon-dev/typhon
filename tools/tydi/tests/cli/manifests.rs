@@ -310,11 +310,24 @@ fn unavailable_metadata_is_not_a_default_feature_violation(#[from(feature_worksp
 
 #[rstest::rstest]
 fn workspace_names_and_inheritance_are_manifest_only(#[from(workspace)] p: Project) {
-    p.write("demo/Cargo.toml", "[package]\nname='utils'\nversion='0.1.0'\nedition='2024'\n");
-    p.run(&["lint", "--rule", "workspace.crate_name", "-p", "utils"], 1);
-    p.run(&["lint", "--rule", "workspace.workspace_lints", "-p", "utils"], 1);
-    p.write("demo/Cargo.toml", "[package]\nname='demo'\nversion='0.1.0'\nedition.workspace=true\n[lints]\nworkspace=true\n[dependencies]\nprovider={workspace=true,features=['export']}\n");
-    p.run(&["lint", "-p", "demo"], 0);
+    let file = "demo/Cargo.toml";
+    let manifest = "[package]\nname='utils'\nversion='0.1.0'\nedition='2024'\n";
+
+    p.write(file, manifest);
+
+    for id in ["workspace.crate_name", "workspace.workspace_lints"] {
+        let report = p.json(&["lint", "--rule", id, "-p", "utils"], 1);
+        let finding = &report["findings"][0];
+
+        assert_eq!(finding["id"], id);
+        assert_eq!(finding["path"], file);
+        assert_eq!(finding["severity"], "error");
+        assert_eq!(finding["start"], manifest.find("'utils'").unwrap());
+        assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), manifest);
+    }
+
+    p.write(file, "[package]\nname='demo-utils'\nversion='0.1.0'\nautotests=true\nedition.workspace=true\n[lints]\nworkspace=true\n[dependencies]\nprovider={workspace=true,features=['export']}\n");
+    p.run(&["lint", "-p", "demo-utils"], 0);
 }
 
 #[rstest::rstest]

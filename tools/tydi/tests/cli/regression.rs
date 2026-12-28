@@ -32,6 +32,14 @@ fn exercise_rule(p: &Project, command: &str, category: &str, name: &str, rule: &
 
     assert_eq!(report["findings"], serde_json::json!([]), "{id}");
 
+    if command == "fmt" {
+        p.json(&["lint", "--rule", &id, "demo/src/lib.rs"], 2);
+    } else {
+        p.json(&["fmt", "--check", "--rule", &id, "demo/src/lib.rs"], 2);
+    }
+
+    assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), clean);
+
     let broken = if manifest { "[package" } else { "//! Demo\nfn broken( {\n" };
 
     p.write(file, broken);

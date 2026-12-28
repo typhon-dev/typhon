@@ -13,6 +13,7 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
     let mut owners = collections::BTreeMap::new();
     let mut seen = collections::BTreeSet::new();
     let mut previous: Option<(usize, Option<String>)> = None;
+    let mut uncertain = vec![];
 
     for (index, node) in scope.children().enumerate() {
         if matches!(
@@ -30,13 +31,16 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
     for (index, node) in scope.children().enumerate() {
         let Some(block) = ast::Impl::cast(node.clone()) else {
             previous = None;
+            uncertain.clear();
 
             continue;
         };
         let Some(target) = block.self_ty() else { continue };
+        let candidates = owner_candidates(&block, &owners);
 
         if conditional(&node) {
             previous = None;
+            uncertain = candidates;
 
             continue;
         }
@@ -48,8 +52,11 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
             source.flag("implementations.uniqueness", target.syntax());
         }
 
-        let Some(owner) = owner(&block, &owners) else {
+        // An ambiguous block interrupts ordering, but may still belong to the
+        // next block's cluster. It is not evidence of a gap in that cluster.
+        let &[Some(owner)] = candidates.as_slice() else {
             previous = None;
+            uncertain = candidates;
 
             continue;
         };
@@ -62,15 +69,16 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
             if inverted(source, id, prior.as_deref(), name.as_deref()) {
                 source.flag(id, target.syntax());
             }
-        } else if index != owner + 1 {
+        } else if index != owner + 1 && !uncertain.contains(&Some(owner)) {
             source.flag("implementations.adjacency", target.syntax());
         }
 
+        uncertain.clear();
         previous = Some((owner, name));
     }
 }
 
-// Canonicalize type parameters by position, never the member in a qualified path.
+// Canonicalize type and lifetime parameters by position, never qualified members.
 // Keep all bounds, where clauses and concrete arguments in the comparison key.
 fn identity(block: &ast::Impl) -> Vec<String> {
     let parameters: collections::BTreeMap<_, _> = block
@@ -78,10 +86,15 @@ fn identity(block: &ast::Impl) -> Vec<String> {
         .into_iter()
         .flat_map(|list| list.generic_params())
         .enumerate()
-        .filter_map(|(index, param)| {
-            let ast::GenericParam::TypeParam(ty) = param else { return None };
-
-            Some((ty.name()?.text().to_string(), format!("#{index}")))
+        .filter_map(|(index, param)| match param {
+            ast::GenericParam::TypeParam(ty) => {
+                Some((ty.name()?.text().to_string(), format!("#{index}")))
+            }
+            ast::GenericParam::LifetimeParam(param) => Some((
+                param.lifetime()?.lifetime_ident_token()?.text().to_owned(),
+                format!("'#{index}"),
+            )),
+            ast::GenericParam::ConstParam(_) => None,
         })
         .collect();
 
@@ -93,14 +106,20 @@ fn identity(block: &ast::Impl) -> Vec<String> {
         .filter_map(ra_ap_syntax::NodeOrToken::into_token)
         .filter(|token| !token.kind().is_trivia())
         .map(|token| {
-            if let Some(replacement) = parameters.get(token.text())
-                && let Some(parent) = token.parent().and_then(|name| name.parent())
+            let Some(replacement) = parameters.get(token.text()) else {
+                return token.text().to_owned();
+            };
+
+            if token.parent().is_some_and(|parent| parent.kind() == SyntaxKind::LIFETIME) {
+                return replacement.clone();
+            }
+
+            if let Some(parent) = token.parent().and_then(|name| name.parent())
                 && (parent.kind() == SyntaxKind::TYPE_PARAM
                     || ast::PathSegment::cast(parent)
                         .and_then(|segment| segment.syntax().parent().and_then(ast::Path::cast))
-                        .is_some_and(|path| {
-                            path.qualifier().is_none() && path.coloncolon_token().is_none()
-                        }))
+                        .and_then(|path| unqualified_name(&path))
+                        .is_some())
             {
                 return replacement.clone();
             }
@@ -224,29 +243,46 @@ pub(super) fn methods(
     }
 }
 
-fn owner(
+fn owner_candidates(
     block: &ast::Impl,
     owners: &collections::BTreeMap<String, Option<usize>>,
-) -> Option<usize> {
-    let mut matches = collections::BTreeSet::new();
+) -> Vec<Option<usize>> {
+    let mut matches = vec![];
+    let parameters = block
+        .generic_param_list()
+        .into_iter()
+        .flat_map(|list| list.generic_params())
+        .filter_map(|param| match param {
+            ast::GenericParam::TypeParam(ty) => Some(ty.name()?.text().to_string()),
+            _ => None,
+        })
+        .collect::<collections::BTreeSet<_>>();
 
     for ty in block.self_ty().into_iter().chain(block.trait_()) {
         for path in
             ty.syntax().descendants().filter_map(ast::PathType::cast).filter_map(|t| t.path())
         {
-            if let Some(name) = path.as_single_name_ref()
+            if let Some(name) = unqualified_name(&path)
                 && let Some(index) = owners.get(name.text())
+                && !parameters.contains(name.text())
             {
-                matches.insert((*index)?);
+                matches.push(*index);
             }
         }
     }
 
-    (matches.len() == 1).then(|| matches.first().copied()).flatten()
+    matches.sort_unstable();
+    matches.dedup();
+
+    matches
 }
 
 fn type_name(ty: &ast::Type) -> Option<String> {
     let ast::Type::PathType(ty) = ty else { return None };
 
     Some(ty.path()?.segment()?.name_ref()?.text().to_string())
+}
+
+fn unqualified_name(path: &ast::Path) -> Option<ast::NameRef> {
+    path.as_single_segment().filter(|segment| segment.coloncolon_token().is_none())?.name_ref()
 }

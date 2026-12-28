@@ -233,6 +233,23 @@ fn routing_exempts_dependency_markers_and_proc_macro_entries(#[from(project)] p:
 }
 
 #[rstest::rstest]
+#[case::negated("not(test)", 1)]
+#[case::double_negative("not(not(test))", 0)]
+#[case::compound_negative("all(unix, not(test))", 1)]
+#[case::alternative("any(test, unix)", 1)]
+#[case::required("any(all(test, unix), all(windows, test))", 0)]
+#[case::negated_alternatives("not(any(not(test), windows))", 0)]
+#[case::feature("feature = \"test\"", 1)]
+#[case::unreachable("any()", 0)]
+fn test_gate_respects_predicate_polarity(
+    #[from(project)] p: Project,
+    #[case] predicate: &str,
+    #[case] count: usize,
+) {
+    p.rule("modules.unit_test_gate", &format!("#[cfg({predicate})] mod tests;"), count);
+}
+
+#[rstest::rstest]
 fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p: Project) {
     let gate = "modules.unit_test_gate";
 
@@ -242,6 +259,8 @@ fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p
     p.rule(gate, "#[cfg(all(unix, test))] mod tests;", 0);
     p.rule(gate, "#[cfg(test)] mod tests;", 0);
     p.rule(gate, "#[cfg(test)] mod inner { mod tests; }", 0);
+    p.rule(gate, "#[cfg(test)] mod inner { #[cfg(not(test))] mod tests; }", 0);
+    p.rule(gate, "#[cfg_attr(unix, cfg(test))] mod tests;", 0);
     fs::create_dir_all(p.0.path().join("demo/tests/fixtures")).unwrap();
     fs::create_dir_all(p.0.path().join("demo/src/tests")).unwrap();
     p.write("demo/tests/fixtures.rs", "mod helpers;");
@@ -264,6 +283,7 @@ fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p
     }
 
     p.run(&["lint", "--rule", gate, "demo/tests"], 0);
+    p.run(&["lint", "--rule", "fixtures.entrypoint", "demo/tests/fixtures/support.rs"], 0);
     p.run(&["lint", "--rule", "modules.test_depth", "demo/src/tests.rs"], 0);
     p.run(&["lint", "--rule", "modules.routing_facade", "demo/tests/other.rs"], 0);
 }

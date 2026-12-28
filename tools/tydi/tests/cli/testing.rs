@@ -28,6 +28,8 @@ fn parameterization_needs_real_variation_or_a_named_assertion_loop() {
     advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(1);} #[test] fn c(){run(1);}", 0);
     advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(2);} #[test] fn c(){run(\"2\");}", 0);
     advice(id, "#[test] fn t() { for _ in 0..10 { for a in inputs { assert!(a); } } }", 1);
+    advice(id, "#[test] fn t() { for _ in 0..10 { assert!(ready()); } }", 0);
+    advice(id, "#[test] fn t() { for a in inputs { consume(a); } }", 0);
 }
 
 #[test]
@@ -92,6 +94,7 @@ fn calls_distinguish_injection_opaque_tokens_and_shadowing(#[from(project)] p: P
         "#[cfg(test)] #[rstest::fixture] fn input() {} fn f() {input();}",
         1,
     );
+    advice("fixtures.ambiguous_call", "#[rstest::fixture] fn input() {} fn f() {input();}", 0);
 }
 
 #[rstest::rstest]

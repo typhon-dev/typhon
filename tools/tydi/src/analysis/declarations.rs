@@ -114,6 +114,39 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
     }
 }
 
+// With `test` false, can this predicate have the requested value? Treat platform
+// and feature flags as independent. Abstain on unsupported or deeply nested cfgs.
+fn matches_production(predicate: ast::CfgPredicate, wanted: bool, depth: u8) -> bool {
+    if depth == 0 {
+        return false;
+    }
+
+    match predicate {
+        ast::CfgPredicate::CfgAtom(atom) => match compact(atom.syntax()).as_str() {
+            "test" | "false" => !wanted,
+            "true" => wanted,
+            _ => true,
+        },
+        ast::CfgPredicate::CfgComposite(group) => {
+            let Some(keyword) = group.keyword() else { return false };
+            let mut children = group.cfg_predicates();
+
+            match (keyword.text(), wanted) {
+                ("not", _) => children.next().is_some_and(|child| {
+                    children.next().is_none() && matches_production(child, !wanted, depth - 1)
+                }),
+                ("all", true) | ("any", false) => {
+                    children.all(|child| matches_production(child, wanted, depth - 1))
+                }
+                ("any", true) | ("all", false) => {
+                    children.any(|child| matches_production(child, wanted, depth - 1))
+                }
+                _ => false,
+            }
+        }
+    }
+}
+
 fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
     let Some(module) = ast::Module::cast(node.clone()) else { return };
     let Some(name) = module.name() else { return };
@@ -129,19 +162,17 @@ fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
         return;
     }
 
-    // Abstain on conditional attributes or compound guards that may imply test.
-    let gated = node.ancestors().any(|parent| {
-        parent.children().filter_map(ast::Attr::cast).any(|attr| match attr.meta() {
-            Some(ast::Meta::CfgAttrMeta(_)) => true,
-            Some(ast::Meta::CfgMeta(meta)) => meta
-                .syntax()
-                .descendants_with_tokens()
-                .any(|token| token.as_token().is_some_and(|value| value.text() == "test")),
-            _ => false,
-        })
-    });
-
-    if name.text() == "tests" && !gated {
+    if name.text() == "tests"
+        && node.ancestors().flat_map(|parent| parent.children()).filter_map(ast::Attr::cast).all(
+            |attr| match attr.meta() {
+                Some(ast::Meta::CfgAttrMeta(_)) => false,
+                Some(ast::Meta::CfgMeta(meta)) => meta
+                    .cfg_predicate()
+                    .is_some_and(|predicate| matches_production(predicate, true, 64)),
+                _ => true,
+            },
+        )
+    {
         source.flag("modules.unit_test_gate", name.syntax());
     }
 
