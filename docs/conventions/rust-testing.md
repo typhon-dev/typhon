@@ -16,10 +16,8 @@ make a report green.
 - Use inline `#[cfg(test)]` modules, sibling `tests.rs` files for extracted unit tests, or
   integration tests under the package-root `tests/` directory. Do not name extracted files
   `*_tests.rs`.
-- Use qualified function attributes: `#[rstest::rstest]`, `#[rstest::fixture]`, and, if applicable,
-  `#[tauri::command]`. Recognize supported local aliases and nested `cfg_attr` forms during review;
-  unrelated derive-helper attributes are unaffected. The Tauri attribute rule applies only where
-  that framework is used.
+- Qualify `#[rstest::rstest]` and `#[rstest::fixture]`. Recognize supported local aliases and nested
+  `cfg_attr` forms during review; unrelated derive-helper attributes are unaffected.
 - Give parameterized cases names, such as `#[case::empty_input(...)]`. Parameter-level `#[case]`
   remains valid. Naming syntax is required; the quality of a name still needs human review.
 - Cover successful behavior, invalid inputs, boundaries, and diagnostic quality. Use property
@@ -104,9 +102,13 @@ These findings are review suggestions, not blocking violations:
 - **Parameterization:** suggest described cases for assertion-containing loops with named iteration
   bindings. Also flag at least three parameterless sibling tests whose bodies have the same
   structure but differ in literal values. Discard-only repetition loops are exempt.
-- **Reusable setup:** suggest injected fixtures when at least three sibling tests share a leading
-  one- or two-statement setup prefix involving function or method calls. Literal-only input
-  declarations do not qualify by themselves.
+- **Reusable setup:** suggest fixture injection for repeated leading call bindings across related
+  tests. Prefer parameterized fixtures when inputs vary. Literal-only bindings and actions on
+  injected values are not setup. See [tydi configuration](../../tools/tydi/README.md#configure) for
+  thresholds.
+- **Existing fixtures:** prefer an accessible fixture wrapping the same constructor over repeating
+  that construction, including in other fixtures. Use `#[with(...)]` for different inputs and
+  `#[from(...)]` to rename a binding.
 
 Do not introduce meaningless fixture abstractions or parameterization merely to silence a
 suggestion. Keep cases independently understandable and failures diagnostic.

@@ -2,15 +2,13 @@
 
 use std::{env, error, fs, io, sync};
 
-use criterion as _;
-use insta as _;
 use io::Write;
-use rstest as _;
-use thiserror as _;
 use typhon_ast::nodes::{ASTNode, AnyNode};
-use typhon_lexer as _;
+use typhon_macros::unused_deps;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
+
+unused_deps![criterion, insta, rstest, thiserror, typhon_lexer];
 
 type MainResult<T> = Result<T, Box<dyn error::Error>>;
 

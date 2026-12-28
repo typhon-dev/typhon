@@ -1,0 +1,14 @@
+lints.workspace = true
+
+[package]
+  authors.workspace    = true
+  categories           = ["development-tools"]
+  description          = "Dependency-free declarative macros shared by Typhon crates and tools"
+  edition.workspace    = true
+  keywords             = ["macros", "typhon"]
+  license.workspace    = true
+  name                 = "typhon-macros"
+  publish.workspace    = true
+  readme               = "README.md"
+  repository.workspace = true
+  version.workspace    = true

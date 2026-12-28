@@ -21,8 +21,9 @@ See [README.md](README.md) for orientation and [ROADMAP.md](ROADMAP.md) for impl
   `just` to list recipes and `just --usage <recipe>` to inspect arguments.
 - Use [native commands](CONTRIBUTING.md#development-commands) only for operations without a recipe.
   Run Cargo from the workspace root.
-- Use `just format::rust` for pinned nightly formatting. Add `--check` to verify without writing. If
-  the recipe cannot run, report the blocker; never invoke `cargo fmt` or `rustfmt` directly.
+- Use `just format::rust` for pinned nightly rustfmt followed by tydi. Add `--check` to verify
+  without writing. For rustfmt alone use `just format::rustfmt`. Report blockers; never invoke
+  `cargo fmt` or `rustfmt` directly.
 
 ## Task Guidance
 

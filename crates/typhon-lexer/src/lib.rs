@@ -25,9 +25,6 @@
 //! let warnings = lexer.take_warnings();
 //! ```
 
-#[cfg(test)]
-use rstest as _;
-
 mod error;
 mod lexer;
 mod rules;
@@ -46,3 +43,8 @@ pub use rules::{
     soft_keywords,
 };
 pub use token::{BracketType, Token, TokenKind};
+#[cfg(test)]
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![rstest];

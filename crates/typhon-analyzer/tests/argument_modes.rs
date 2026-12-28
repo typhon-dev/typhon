@@ -21,9 +21,11 @@ use typhon_ast::nodes::{
     TupleExpr,
     VariableExpr,
 };
+use typhon_macros::unused_deps;
 use typhon_source::types::Span;
+
 #[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
+unused_deps![bitflags, rustc_hash, thiserror];
 
 #[derive(Clone, Copy, Debug)]
 enum TrailingParameter {

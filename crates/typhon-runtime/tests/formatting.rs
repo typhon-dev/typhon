@@ -2,18 +2,11 @@
 
 use std::{cell, collections, fmt, rc};
 
+use typhon_macros::unused_deps;
 use typhon_runtime::object::Value;
+
 #[cfg(test)]
-use {
-    crossbeam as _,
-    inkwell as _,
-    insta as _,
-    log as _,
-    proptest as _,
-    serde as _,
-    thiserror as _,
-    typhon_stdlib as _,
-};
+unused_deps![crossbeam, inkwell, insta, log, proptest, serde, thiserror, typhon_stdlib];
 
 struct BoundedSink {
     failed: bool,

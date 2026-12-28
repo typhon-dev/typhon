@@ -19,14 +19,6 @@
 #![allow(unreachable_pub)]
 #![allow(unused_imports)]
 
-// Pull in the lib's `[dependencies]` (`logos`, `rustc-hash`, `thiserror`)
-// as anonymous imports so the test target's `unused_crate_dependencies`
-// lint doesn't fire in every test file. The lib re-exports types from
-// these crates indirectly, so keeping them in scope is harmless.
-use logos as _;
-use rustc_hash as _;
-use thiserror as _;
-
 #[path = "fixtures/lexers.rs"]
 pub mod lexers;
 #[path = "fixtures/runners.rs"]
@@ -36,3 +28,6 @@ pub mod sources;
 
 pub use lexers::lexer;
 pub use runners::{lex_with_diagnostics, spans, token_kinds, tokens};
+use typhon_macros::unused_deps;
+
+unused_deps![logos, rustc_hash, thiserror];

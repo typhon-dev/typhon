@@ -39,10 +39,16 @@ markdown check *paths: (documents ["*.md"] check paths)
 
 [arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
 [arg("check", long, flag, help="Check without writing files")]
+[doc("Format Rust with pinned rustfmt followed by tydi")]
+[group("format")]
+rust check packages=[]: (rustfmt check packages) && (tydi check packages)
+
+[arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
+[arg("check", long, flag, help="Check without writing files")]
 [doc("Format Rust with the pinned nightly formatter")]
 [group("format")]
 [working-directory(root_dir)]
-rust check packages=[]:
+rustfmt check packages=[]:
     {{ info(banner(["cargo fmt", check && "--check"], cargo_scope_label(packages))) }}
 
     {{ cargo }} +{{ rustfmt_toolchain }} fmt \
@@ -56,6 +62,25 @@ rust check packages=[]:
 [doc("Format TOML configuration")]
 [group("format")]
 toml check *paths: (tools::ensure "taplo") (files ["taplo format", check && "--check"] taplo ["*.toml"] paths ["format", check && "--check"])
+
+[arg("paths", help="Select workspace-relative paths instead of packages")]
+[arg("diff", long, value="--diff", help="Include a spacing preview with --check and short or JSON output")]
+[arg("rules", long="rule", multiple, help="Select an enabled category.rule (repeatable)")]
+[arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
+[arg("deny-warnings", long, value="--deny-warnings", help="Fail on advisories as well as errors")]
+[arg("message-format", long, short, pattern="human|short|json", help="Select the tydi report format")]
+[arg("check", long, flag, help="Check without writing files")]
+[doc("Format Typhon-specific Rust spacing")]
+[group("format")]
+[working-directory(root_dir)]
+tydi check packages=[] message-format=[] rules=[] deny-warnings=false diff=false *paths:
+    {{ info(banner(["tydi fmt", check && "--check"], args_label(paths, cargo_scope_label(packages)))) }}
+
+    {{ cargo }} run --quiet --locked --release --package tydi -- fmt {{ quote(check && ["--check"]) }} \
+      {{ (!paths || packages) && cargo_scope(packages) }} \
+      {{ quote([deny-warnings, diff, message_args(message-format)]) }} {{ prepend("--rule ", quote(rules)) }} -- {{ quote(paths) }}
+
+    {{ info(done_msg()) }}
 
 [arg("paths", help="Select YAML files instead of tracked YAML")]
 [arg("check", long, flag, help="Check without writing files")]

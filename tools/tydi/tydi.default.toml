@@ -1,0 +1,383 @@
+# tydi built-in defaults
+#
+# This reference is not loaded. Configure the workspace in tydi.toml. Run `tydi config validate`
+# to check it and `tydi config show` to see the resulting policy. Use `tydi explain category.rule`
+# for examples. Invalid Rust syntax (source.parse) always blocks both commands.
+#
+# Categories only organize rules. Set enabled = false to remove a rule's constraint without
+# changing other rules at the same location. Only the settings shown for each rule are valid.
+
+# Formatting (tydi fmt)
+#
+# Formatting violations always block a check. Set fix = false to report a gap but prevent
+# edits there, even if another rule agrees. Only validated line breaks can be changed.
+#
+# Leave one blank line between sibling declarations, excluding constant runs.
+[fmt.spacing.declaration_spacing]
+  enabled = true
+  fix     = true
+
+# Leave one blank line between distinct groups of external module declarations.
+[fmt.spacing.module_groups]
+  enabled = true
+  fix     = true
+
+# Thought groups apply between statements, not at block edges. Comments interrupt groups.
+# Assertion grouping applies only inside recognized test functions.
+#
+# Leave one blank line after a group of test assertions.
+[fmt.thought_groups.blank_after_assert_group]
+  enabled = true
+  fix     = true
+
+# Leave one blank line after a group of let statements.
+[fmt.thought_groups.blank_after_binding_group]
+  enabled = true
+  fix     = true
+
+# Leave one blank line after a block statement.
+[fmt.thought_groups.blank_after_block]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before a group of test assertions.
+[fmt.thought_groups.blank_before_assert_group]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before a group of let statements.
+[fmt.thought_groups.blank_before_binding_group]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before a block statement.
+[fmt.thought_groups.blank_before_block]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before break.
+[fmt.thought_groups.blank_before_break]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before continue.
+[fmt.thought_groups.blank_before_continue]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before return.
+[fmt.thought_groups.blank_before_return]
+  enabled = true
+  fix     = true
+
+# Leave one blank line before the block's final value expression.
+[fmt.thought_groups.blank_before_tail_expr]
+  enabled = true
+  fix     = true
+
+# Keep consecutive test assertions together without blank lines.
+[fmt.thought_groups.group_consecutive_asserts]
+  enabled = true
+  fix     = true
+
+# Keep consecutive let statements together, including multiline bindings.
+[fmt.thought_groups.group_consecutive_bindings]
+  enabled = true
+  fix     = true
+
+# Linting (tydi lint)
+#
+# Lints never change files. Severity "error" blocks success; "warning" blocks only with
+# --deny-warnings. For ordering rules, alphabetical = false skips name comparisons, not
+# structural ordering. With alphabetical = true, case_sensitive selects exact comparison
+# (true) or comparison ignoring ASCII case (false).
+#
+# Name each rstest case, e.g. #[case::empty_input("")].
+[lint.attributes.case_description]
+  enabled  = true
+  severity = "error"
+
+# Use the defining crate's path for framework attributes, e.g. #[rstest::fixture].
+[lint.attributes.qualified_attributes]
+  enabled  = true
+  severity = "error"
+
+# Give declared lifetimes descriptive names, e.g. 'input instead of 'a.
+[lint.conventions.lifetime_name]
+  enabled  = true
+  severity = "error"
+
+# Prefer vec![] for empty standard vectors.
+[lint.conventions.vector_construction]
+  enabled  = true
+  severity = "error"
+
+# Order names within groups; put associated constants before types and methods.
+[lint.declarations.group_ordering]
+  enabled  = true
+  severity = "error"
+
+  [lint.declarations.group_ordering.settings]
+    alphabetical   = true
+    case_sensitive = false
+
+# Group declarations by kind and functions by role, with tests after regular functions.
+[lint.declarations.grouping]
+  enabled  = true
+  severity = "error"
+
+# The two disabled dependency rules have no built-in package lists. The commented examples
+# show Typhon's policy, not defaults. Set enabled = true and provide settings.packages to
+# activate a rule. A nonempty list also enables it when enabled is omitted. An explicit
+# enabled = false takes precedence. Use package names, not local dependency aliases.
+#
+# Reserve listed dependencies for packages without a library target.
+[lint.dependencies.binary_only]
+  enabled  = false
+  severity = "error"
+
+  # settings.packages = ["anyhow"]
+
+# Declare dependency versions in the workspace manifest.
+[lint.dependencies.centralized_versions]
+  enabled  = true
+  severity = "error"
+
+# Select features in each member rather than in the workspace dependency table.
+[lint.dependencies.consumer_features]
+  enabled  = true
+  severity = "error"
+
+# Disable defaults at the root when the package defines default, including default = [].
+[lint.dependencies.disable_default_features]
+  enabled  = true
+  severity = "error"
+
+# Reject direct requests for default, including forwarding in member feature definitions.
+# Add package/feature pairs to forbidden for other bundles. Use package names, not aliases.
+[lint.dependencies.explicit_features]
+  enabled            = true
+  settings.forbidden = []
+  severity           = "error"
+
+# Inherit workspace dependencies and their default-feature policy.
+[lint.dependencies.inherit_workspace]
+  enabled  = true
+  severity = "error"
+
+# Forbid dependencies between tools and compiler crates in either direction.
+[lint.dependencies.tool_dependency]
+  enabled  = false
+  severity = "error"
+
+  # Tools and shared leaves must be distinct workspace members. Both sides may use the
+  # optional shared_leaves (none by default), which must declare no dependencies of any kind.
+  # [lint.dependencies.tool_dependency.settings]
+  #   packages      = ["tydi"]
+  #   shared_leaves = ["typhon-macros"]
+
+# Both minimums are inclusive counts of physical lines, including comments and blanks.
+# Both must be positive, with cohesion below excessive. Only the highest enabled match fires.
+#
+# Review whether a long file has more than one responsibility.
+[lint.file_lines.cohesion]
+  enabled          = true
+  settings.minimum = 501
+  severity         = "warning"
+
+# Flag oversized files for splitting.
+[lint.file_lines.excessive]
+  enabled          = true
+  settings.minimum = 1000
+  severity         = "error"
+
+# Review calls that might refer to a fixture provider.
+[lint.fixtures.ambiguous_call]
+  enabled  = true
+  severity = "warning"
+
+# Inject a fixture instead of calling its provider directly.
+[lint.fixtures.direct_call]
+  enabled  = true
+  severity = "error"
+
+# Keep shared helpers under tests/fixtures/, not in the test target tests/fixtures.rs.
+[lint.fixtures.entrypoint]
+  enabled  = true
+  severity = "error"
+
+# Define providers in the owning fixture scope, outside routing facades.
+[lint.fixtures.location]
+  enabled  = true
+  severity = "error"
+
+# Name providers after the value they supply, without the word "fixture".
+[lint.fixtures.naming]
+  enabled  = true
+  severity = "error"
+
+# Suggest a visible fixture that already wraps the same constructor call.
+[lint.fixtures.prefer_injection]
+  enabled  = true
+  severity = "warning"
+
+# Prefer fixture terminology over mock, fake, dummy or test double in tests.
+[lint.fixtures.terminology]
+  enabled  = true
+  severity = "warning"
+
+# Place implementations next to the type they implement.
+[lint.implementations.adjacency]
+  enabled  = true
+  severity = "error"
+
+# Put inherent impls first, then order trait impls by name.
+[lint.implementations.ordering]
+  enabled  = true
+  severity = "error"
+
+  [lint.implementations.ordering.settings]
+    alphabetical   = true
+    case_sensitive = false
+
+# Combine equivalent implementations in one block.
+[lint.implementations.uniqueness]
+  enabled  = true
+  severity = "error"
+
+# Group imports with matching attributes and visibility by module.
+[lint.imports.attributed_imports]
+  enabled  = true
+  severity = "error"
+
+# Use unused_deps! for bare dependency markers, not for anonymous trait imports.
+[lint.imports.unused_deps]
+  enabled  = true
+  severity = "error"
+
+# Order non-constructor associated functions by name.
+[lint.method_ordering.associated_functions]
+  enabled  = true
+  severity = "error"
+
+  [lint.method_ordering.associated_functions.settings]
+    alphabetical   = true
+    case_sensitive = false
+
+# Order constructors by name.
+[lint.method_ordering.constructors]
+  enabled  = true
+  severity = "error"
+
+  [lint.method_ordering.constructors.settings]
+    alphabetical   = true
+    case_sensitive = false
+
+# Order methods with a receiver by name.
+[lint.method_ordering.instance_methods]
+  enabled  = true
+  severity = "error"
+
+  [lint.method_ordering.instance_methods.settings]
+    alphabetical   = true
+    case_sensitive = false
+
+# Within each role, put constructors before methods, then other associated functions.
+[lint.method_ordering.kind_order]
+  enabled  = true
+  severity = "error"
+
+# Group external modules by visibility and attributes before imports.
+[lint.modules.declarations]
+  enabled  = true
+  severity = "error"
+
+# Export members rather than child modules from non-root facades.
+[lint.modules.facade_exports]
+  enabled  = true
+  severity = "error"
+
+# Export modules rather than individual members from the library root.
+[lint.modules.library_exports]
+  enabled  = true
+  severity = "error"
+
+# Use named module files such as parser.rs instead of parser/mod.rs.
+[lint.modules.named_modules]
+  enabled  = true
+  severity = "error"
+
+# Keep file-backed children of production facades as leaves.
+[lint.modules.nesting]
+  enabled  = true
+  severity = "error"
+
+# Keep implementation items out of src/lib.rs and submodule facades.
+[lint.modules.routing_facade]
+  enabled  = true
+  severity = "error"
+
+# Keep extracted children of unit-test modules as leaves.
+[lint.modules.test_depth]
+  enabled  = true
+  severity = "error"
+
+# Name extracted unit-test modules tests.
+[lint.modules.test_module_name]
+  enabled  = true
+  severity = "error"
+
+# Gate unit-test entry modules with #[cfg(test)].
+[lint.modules.unit_test_gate]
+  enabled  = true
+  severity = "error"
+
+# Start Rust files with //! documentation describing the module.
+[lint.source.module_docs]
+  enabled  = true
+  severity = "error"
+
+# Separate attributed import groups from adjacent imports. Review grouping manually.
+[lint.spacing.import_groups]
+  enabled  = true
+  severity = "error"
+
+# Suggest named cases for tests that repeat the same behavior with different inputs.
+[lint.tests.parameterized_cases]
+  enabled  = true
+  severity = "warning"
+
+# Both setup rules compare one or two leading call bindings. Each minimum counts matching
+# tests, not bindings, and must be at least 2.
+#
+# Suggest a fixture when setup differs in literal inputs or binding names.
+[lint.tests.parameterized_setup]
+  enabled          = true
+  settings.minimum = 3
+  severity         = "warning"
+
+# Suggest a fixture for identical setup across tests.
+[lint.tests.repeated_setup]
+  enabled          = true
+  settings.minimum = 3
+  severity         = "warning"
+
+# Avoid generic package names: common, core, shared and utils.
+[lint.workspace.crate_name]
+  enabled  = true
+  severity = "error"
+
+# Inherit Rust 2024 from the workspace.
+[lint.workspace.edition]
+  enabled  = true
+  severity = "error"
+
+# Keep Cargo integration-test autodiscovery enabled.
+[lint.workspace.test_autodiscovery]
+  enabled  = true
+  severity = "error"
+
+# Inherit the workspace lint policy in each member manifest.
+[lint.workspace.workspace_lints]
+  enabled  = true
+  severity = "error"

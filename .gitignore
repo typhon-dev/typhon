@@ -14,6 +14,7 @@
 !/clippy.toml
 !/rust-toolchain.toml
 !/rustfmt.toml
+!/tydi.toml
 
 # Whitelist patterns found anywhere in project
 !.gitignore
@@ -69,8 +70,16 @@
 # Accepted parser regression snapshots, not generated proposals
 !/crates/typhon-parser/tests/snapshots/*.snap
 
-# Include only the reviewed standalone advisory tooling
+# Include reviewed developer tools, not arbitrary local tools
 !/tools/
 /tools/*
 !/tools/compiler-testing-advisory.sh
+!/tools/tydi/
+!/tools/tydi/benches/
+!/tools/tydi/src/
+!/tools/tydi/src/**/
+!/tools/tydi/tests/
+!/tools/tydi/tests/**/
+!/tools/tydi/tests/snapshots/*.snap
+!/tools/tydi/tydi.default.toml
 !/deny.toml

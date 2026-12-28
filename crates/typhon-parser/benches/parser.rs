@@ -13,17 +13,11 @@ use std::hint;
 use std::sync::Arc;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+use typhon_macros::unused_deps;
 use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, SourceManager};
 
-#[rustfmt::skip]
-use {
-    insta as _,
-    rstest as _,
-    thiserror as _,
-    typhon_ast as _,
-    typhon_lexer as _,
-};
+unused_deps![insta, rstest, thiserror, typhon_ast, typhon_lexer];
 
 // Test data for benchmarks
 const SIMPLE_FUNCTION: &str = r"

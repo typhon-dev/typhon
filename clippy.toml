@@ -43,9 +43,6 @@ disallowed-names = ["bar", "baz", "foo", "temp", "tmp"]
 absolute-paths-allowed-crates = ["tokio"]
 absolute-paths-max-segments   = 2
 
-# Acknowledged duplicate transitive crates reported by `clippy::multiple_crate_versions`
-allowed-duplicate-crates = ["syn"]
-
 # Method restrictions include reasons in clippy::disallowed_methods diagnostics.
 [[disallowed-methods]]
   path   = "std::env::remove_var"

@@ -1,14 +1,15 @@
 //! Tests for name resolution and closure analysis.
 
-#[cfg(test)]
-use {bitflags as _, rustc_hash as _, thiserror as _};
-
 mod fixtures;
 
 use fixtures::{ASTFixtureBuilder, AnalyzerAST};
 use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
+use typhon_macros::unused_deps;
+
+#[cfg(test)]
+unused_deps![bitflags, rustc_hash, thiserror];
 
 type ASTFactory = fn() -> AnalyzerAST;
 
