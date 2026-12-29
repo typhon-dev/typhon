@@ -52,3 +52,28 @@ pub enum LoweringError {
 
 /// Result type for lowering operations
 pub type LoweringResult<T> = Result<T, LoweringError>;
+
+#[cfg(test)]
+mod tests {
+    use typhon_ast::node::NodeID;
+    use typhon_source::types::Span;
+
+    use super::LoweringError;
+
+    #[test]
+    fn preserves_node_generation_and_index() {
+        let node_id = NodeID::new(9, 2);
+        let span = Span::default();
+        let symbol = LoweringError::MissingSymbolInfo { node_id, span };
+        let ty = LoweringError::MissingTypeInfo { node_id, span };
+
+        assert_eq!(
+            symbol.to_string(),
+            "missing symbol information for node NodeID { generation: 2, index: 9 }"
+        );
+        assert_eq!(
+            ty.to_string(),
+            "missing type information for node NodeID { generation: 2, index: 9 }"
+        );
+    }
+}

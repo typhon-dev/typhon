@@ -21,7 +21,7 @@ fn test_missing_local_error(#[by_ref] context: &Context) {
     let instr = MIRInstr::Load { local: LocalID(999), ty: MIRType::Int };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
-    assert!(result.is_err());
+    assert_eq!(result.unwrap_err().to_string(), "Local not found: LocalID(999)");
 }
 
 #[rstest::rstest]
@@ -32,7 +32,7 @@ fn test_missing_value_error(#[by_ref] context: &Context) {
     let instr = MIRInstr::IncRef(ValueID(999));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
-    assert!(result.is_err());
+    assert_eq!(result.unwrap_err().to_string(), "Value not found: ValueID(999)");
 }
 
 #[rstest::rstest]
@@ -282,12 +282,22 @@ fn test_translate_store(#[by_ref] context: &Context) {
 }
 
 #[rstest::rstest]
-fn test_unsupported_instruction(#[by_ref] context: &Context) {
+fn test_unresolved_callee(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-
-    // Try to translate an unsupported instruction (Call is not implemented yet)
     let instr = MIRInstr::Call { callee: ValueID(0), args: vec![], ty: MIRType::Void };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_err());
+}
+
+#[rstest::rstest]
+fn test_unsupported_instruction(#[by_ref] context: &Context) {
+    let mut ctx = context.for_instructions();
+    let instr = MIRInstr::SetCapture { closure: ValueID(2), index: 3, value: ValueID(5) };
+    let error = instructions::translate_instruction(&mut ctx, &instr).unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "Instruction translation failed: Unsupported instruction: SetCapture { closure: ValueID(2), index: 3, value: ValueID(5) }"
+    );
 }

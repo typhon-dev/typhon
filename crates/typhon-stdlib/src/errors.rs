@@ -89,3 +89,19 @@ impl StdError for Error {}
 
 /// Result type for standard-library operations.
 pub type Result<T> = StdResult<T, Box<dyn StdError>>;
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn preserves_error_categories() {
+        assert_eq!(Error::custom("message").to_string(), "Custom: message");
+        assert_eq!(Error::index("bounds").to_string(), "Index: bounds");
+        assert_eq!(Error::io("disk").to_string(), "IO: disk");
+        assert_eq!(Error::key("name").to_string(), "Key: name");
+        assert_eq!(Error::runtime("failure").to_string(), "Runtime: failure");
+        assert_eq!(Error::type_error("type").to_string(), "Type: type");
+        assert_eq!(Error::value("value").to_string(), "Value: value");
+    }
+}
