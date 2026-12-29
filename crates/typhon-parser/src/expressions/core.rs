@@ -408,7 +408,7 @@ impl Parser<'_> {
 
         let token = self.current_token().clone();
         let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
+        let span = Self::token_to_span(&token);
         let mut parameter = ParameterIdent::new(name);
 
         self.skip();

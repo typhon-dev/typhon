@@ -9,7 +9,7 @@ use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for CallableType {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
-        let start_span = parser.token_to_span(&parser.current);
+        let start_span = Parser::token_to_span(&parser.current);
 
         parser.skip();
 
@@ -61,7 +61,7 @@ impl Parse for CallableType {
 
         parser.skip();
 
-        let end_span = parser.token_to_span(&parser.current);
+        let end_span = Parser::token_to_span(&parser.current);
         let span = Span::new(start_span.start, end_span.end);
         let function_type = Self::new(param_ids.clone(), return_type_id);
         let node_id =

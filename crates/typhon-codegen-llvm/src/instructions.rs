@@ -509,7 +509,7 @@ pub fn translate_instruction<'ctx>(
 /// - `Raise(exception)` - Raise an exception and mark code as unreachable
 /// - `Invoke` - Not yet implemented, returns error
 pub fn translate_terminator(
-    ctx: &mut CodegenContext<'_>,
+    ctx: &CodegenContext<'_>,
     terminator: &Terminator,
 ) -> CodegenResult<()> {
     match terminator {

@@ -46,7 +46,7 @@ impl RefCounter {
 
     /// Get the current reference count.
     #[must_use]
-    pub const fn count(&self) -> usize {
+    pub const fn count(self) -> usize {
         self.count
     }
 

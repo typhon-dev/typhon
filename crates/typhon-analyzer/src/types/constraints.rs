@@ -1,7 +1,7 @@
 //! Type constraint system for type inference.
 //!
-//! This module implements a constraint-based type inference system that collects
-//! type constraints during AST traversal and solves them to determine concrete types.
+//! The solver checks equality and subtype constraints against existing types.
+//! Attribute and method constraints are not yet checked.
 
 use std::collections::HashMap;
 
@@ -27,11 +27,7 @@ pub enum TypeConstraint {
     Subtype(TypeID, TypeID),
 }
 
-/// Solves type constraints to determine concrete types.
-///
-/// The constraint solver uses a unification algorithm to solve collected
-/// type constraints, determining concrete types for type variables and
-/// validating type compatibility.
+/// Collects constraints for validation without changing the type environment.
 #[derive(Debug)]
 pub struct ConstraintSolver {
     /// Collected type constraints
@@ -58,22 +54,17 @@ impl ConstraintSolver {
         self.substitutions.get(var_name).copied()
     }
 
-    /// Solves all collected constraints.
+    /// Check collected constraints against the existing types in insertion order.
     ///
-    /// This performs constraint solving using unification, updating the type
-    /// environment with inferred types and substitutions.
+    /// This validates equality and subtyping without inferring new substitutions.
     ///
     /// ## Errors
     ///
     /// Returns semantic errors if constraints cannot be satisfied (type mismatches).
-    pub fn solve(&mut self, type_env: &mut TypeEnvironment) -> Result<(), Vec<SemanticError>> {
+    pub fn solve(&self, type_env: &TypeEnvironment) -> Result<(), Vec<SemanticError>> {
         let mut errors = vec![];
 
-        // Clone constraints to avoid borrow checker issues
-        let constraints = self.constraints.clone();
-
-        // Process each constraint
-        for constraint in &constraints {
+        for constraint in &self.constraints {
             if let Err(err) = Self::solve_constraint(constraint, type_env) {
                 errors.push(err);
             }

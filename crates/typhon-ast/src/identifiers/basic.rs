@@ -32,7 +32,7 @@ impl BasicIdent {
 
     /// Returns true if this is a constant identifier (all uppercase with optional underscores).
     #[must_use]
-    pub fn is_const_with(&self, interner: &Interner) -> bool {
+    pub fn is_const_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_const_name)
     }
 
@@ -40,7 +40,7 @@ impl BasicIdent {
     ///
     /// Examples: `__init__`, `__repr__`, `__add__`
     #[must_use]
-    pub fn is_dunder_with(&self, interner: &Interner) -> bool {
+    pub fn is_dunder_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_dunder_name)
     }
 
@@ -49,19 +49,19 @@ impl BasicIdent {
     /// Names starting with `__` (but not ending with `__`) trigger name mangling
     /// in class contexts, becoming `_ClassName__attribute`.
     #[must_use]
-    pub fn is_mangled_with(&self, interner: &Interner) -> bool {
+    pub fn is_mangled_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_mangled_name)
     }
 
     /// Returns true if this is a private constant (private + constant naming).
     #[must_use]
-    pub fn is_private_const_with(&self, interner: &Interner) -> bool {
+    pub fn is_private_const_with(self, interner: &Interner) -> bool {
         self.is_private_with(interner) && self.is_const_with(interner)
     }
 
     /// Returns true if this is a private identifier (starts with single underscore).
     #[must_use]
-    pub fn is_private_with(&self, interner: &Interner) -> bool {
+    pub fn is_private_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_private_name)
     }
 }

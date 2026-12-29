@@ -488,13 +488,6 @@ impl<'src> Parser<'src> {
         }
     }
 
-    /// Convert a token's span to a source span
-    #[inline]
-    #[must_use]
-    pub const fn token_to_span(&self, token: &Token<'src>) -> Span {
-        Span::new(token.span.start, token.span.end)
-    }
-
     /// Create an unexpected token error
     #[must_use]
     pub fn unexpected_token(&self, expected: TokenKind) -> ParseError {
@@ -507,5 +500,12 @@ impl<'src> Parser<'src> {
 
         // Create a builder and construct the error
         ParseErrorBuilder::new().token(token).expected(expected).span(span).build()
+    }
+
+    /// Convert a token's span to a source span
+    #[inline]
+    #[must_use]
+    pub const fn token_to_span(token: &Token<'src>) -> Span {
+        Span::new(token.span.start, token.span.end)
     }
 }

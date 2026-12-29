@@ -37,7 +37,7 @@ fn test_branch_terminator(#[by_ref] context: &Context) {
     ctx.builder.position_at_end(bb0);
 
     let terminator = Terminator::Branch(BasicBlockID(1));
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
@@ -178,7 +178,7 @@ fn test_cond_branch_with_i1(#[by_ref] context: &Context) {
         then_block: BasicBlockID(1),
         else_block: BasicBlockID(2),
     };
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
@@ -210,7 +210,7 @@ fn test_cond_branch_with_object(#[by_ref] context: &Context) {
         then_block: BasicBlockID(1),
         else_block: BasicBlockID(2),
     };
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
@@ -297,7 +297,7 @@ fn test_invoke_terminator_not_implemented(#[by_ref] context: &Context) {
         unwind: BasicBlockID(2),
         ty: MIRType::None,
     };
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_err());
     assert!(matches!(result, Err(CodegenError::InstructionTranslationError(_))));
@@ -355,14 +355,14 @@ fn test_raise_terminator(#[by_ref] context: &Context) {
     ctx.builder.position_at_end(bb);
 
     let terminator = Terminator::Raise(value_id);
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
 
 #[rstest::rstest]
 fn test_return_terminator_void(#[by_ref] context: &Context) {
-    let mut ctx = context.with_runtime();
+    let ctx = context.with_runtime();
     let func = create_test_function(&ctx, "test_func");
 
     // Create block
@@ -371,7 +371,7 @@ fn test_return_terminator_void(#[by_ref] context: &Context) {
     ctx.builder.position_at_end(bb);
 
     let terminator = Terminator::Return(None);
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
@@ -393,14 +393,14 @@ fn test_return_terminator_with_value(#[by_ref] context: &Context) {
     ctx.builder.position_at_end(bb);
 
     let terminator = Terminator::Return(Some(value_id));
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }
 
 #[rstest::rstest]
 fn test_unreachable_terminator(#[by_ref] context: &Context) {
-    let mut ctx = context.with_runtime();
+    let ctx = context.with_runtime();
     let func = create_test_function(&ctx, "test_func");
 
     // Create block
@@ -409,7 +409,7 @@ fn test_unreachable_terminator(#[by_ref] context: &Context) {
     ctx.builder.position_at_end(bb);
 
     let terminator = Terminator::Unreachable;
-    let result = instructions::translate_terminator(&mut ctx, &terminator);
+    let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
 }

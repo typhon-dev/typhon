@@ -400,7 +400,7 @@ impl LoweringContext<'_, '_> {
     ///
     /// This helper method queries type information from the semantic analysis context
     /// for captured variables. Falls back to [`MIRType::Object`] when unavailable.
-    fn query_captured_type(&mut self, name: &str) -> MIRType {
+    fn query_captured_type(&self, name: &str) -> MIRType {
         self.query_name_type(name).unwrap_or(MIRType::Object { type_id: None })
     }
 

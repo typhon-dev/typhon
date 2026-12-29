@@ -31,7 +31,7 @@
 //!
 //! # fn example(ast: &AST, semantic_ctx: &AnalysisContext) {
 //! // Create context with semantic analysis for type information
-//! let mut ctx = LoweringContext::new_with_semantics(
+//! let ctx = LoweringContext::new_with_semantics(
 //!     ast,
 //!     "my_module".to_string(),
 //!     semantic_ctx,
@@ -525,7 +525,8 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Queries type of a variable/name from symbol table
-    pub fn query_name_type(&mut self, name: &str) -> Option<MIRType> {
+    #[must_use]
+    pub fn query_name_type(&self, name: &str) -> Option<MIRType> {
         let ctx = self.analysis_context?;
         let symbol = ctx.symbol_table.lookup_symbol(name)?;
         let type_id = symbol.type_id?;

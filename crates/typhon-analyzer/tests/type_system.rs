@@ -5,7 +5,8 @@ pub mod fixtures;
 
 use fixtures::environment;
 use typhon_analyzer::context::AnalysisContext;
-use typhon_analyzer::types::{Type, TypeEnvironment, TypeID};
+use typhon_analyzer::error::SemanticError;
+use typhon_analyzer::types::{ConstraintSolver, Type, TypeConstraint, TypeEnvironment, TypeID};
 use typhon_ast::node::NodeID;
 use typhon_macros::unused_deps;
 
@@ -190,6 +191,33 @@ fn rejects_type_relationship(#[case] left: Type, #[case] right: Type) {
 #[case::union_int_str_displays_as_int_or_str(Type::Union(vec![Type::Int, Type::Str]), "int | str")]
 fn renders_type_display(#[case] input: Type, #[case] expected: &'static str) {
     assert_eq!(format!("{input}"), expected);
+}
+
+#[rstest::rstest]
+fn replays_constraint_errors_in_order(mut environment: TypeEnvironment) {
+    let int = environment.add_type(Type::Int);
+    let string = environment.add_type(Type::Str);
+    let mut solver = ConstraintSolver::new();
+
+    solver.add_constraint(TypeConstraint::Equality(int, string));
+    solver.add_constraint(TypeConstraint::Subtype(int, int));
+    solver.add_constraint(TypeConstraint::Subtype(int, string));
+
+    for _ in 0..2 {
+        let errors = solver.solve(&environment).unwrap_err();
+        let [
+            SemanticError::TypeMismatch { expected: left, found: right, .. },
+            SemanticError::TypeMismatch { expected: parent, found: child, .. },
+        ] = errors.as_slice()
+        else {
+            panic!("expected equality and subtype errors, got {errors:?}");
+        };
+
+        assert_eq!(**left, Type::Int);
+        assert_eq!(**right, Type::Str);
+        assert_eq!(**parent, Type::Str);
+        assert_eq!(**child, Type::Int);
+    }
 }
 
 #[rstest::rstest]

@@ -25,25 +25,25 @@ impl VariableExpr {
 
     /// Returns true if this is a constant variable (all uppercase with optional underscores).
     #[must_use]
-    pub fn is_const_with(&self, interner: &Interner) -> bool {
+    pub fn is_const_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_const_name)
     }
 
     /// Returns true if this is a dunder/magic method reference (starts and ends with `__`).
     #[must_use]
-    pub fn is_dunder_with(&self, interner: &Interner) -> bool {
+    pub fn is_dunder_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_dunder_name)
     }
 
     /// Returns true if this is a mangled variable (starts with `__` but doesn't end with `__`).
     #[must_use]
-    pub fn is_mangled_with(&self, interner: &Interner) -> bool {
+    pub fn is_mangled_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_mangled_name)
     }
 
     /// Returns true if this is a private variable (starts with single underscore).
     #[must_use]
-    pub fn is_private_with(&self, interner: &Interner) -> bool {
+    pub fn is_private_with(self, interner: &Interner) -> bool {
         interner.get(self.name).is_some_and(is_private_name)
     }
 }

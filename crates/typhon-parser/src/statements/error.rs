@@ -20,7 +20,7 @@ impl Parse for ExceptHandler {
             if parser.check(TokenKind::Identifier) {
                 let name_token = parser.current_token().clone();
                 let name = parser.ast.intern(name_token.lexeme);
-                let var_span = parser.token_to_span(&name_token);
+                let var_span = Parser::token_to_span(&name_token);
                 let variable = VariableExpr::new(name);
                 let var_node_id = parser.ast.alloc_node(
                     NodeKind::Expression,
@@ -33,7 +33,7 @@ impl Parse for ExceptHandler {
                 Some(var_node_id)
             } else {
                 let token = parser.current_token();
-                let span = parser.token_to_span(token);
+                let span = Parser::token_to_span(token);
 
                 return Err(ParseError::unexpected_token(
                     token.kind,
@@ -140,7 +140,7 @@ impl Parse for TryStmt {
 
         if !parser.check(TokenKind::Except) {
             let token = parser.current_token();
-            let span = parser.token_to_span(token);
+            let span = Parser::token_to_span(token);
 
             return Err(ParseError::unexpected_token(
                 token.kind,
