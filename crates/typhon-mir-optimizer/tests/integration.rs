@@ -59,8 +59,8 @@ fn test_constant_folding() {
     let mut pass = ConstantFolder::new();
     let result = pass.fold_constants(&mut func);
 
-    assert!(result.is_ok());
-    // After constant folding, the multiplication should be replaced with a constant
+    assert_eq!(result, 1);
+    assert!(matches!(func.blocks[0].instrs[2], MIRInstr::Const(MIRConst::Int(6))));
 }
 
 #[test]
@@ -93,8 +93,8 @@ fn test_dead_code_elimination() {
     let mut pass = DeadCodeEliminator::new();
     let result = pass.eliminate_dead_code(&mut func);
 
-    assert!(result.is_ok());
-    // After DCE, unused instructions should be removed
+    assert_eq!(result, (0, 1));
+    assert_eq!(func.blocks[0].instrs.len(), 4);
 }
 
 #[test]

@@ -131,7 +131,7 @@ pub fn generate_function<'ctx>(
     ctx.current_function = Some(llvm_func);
 
     // 2. Create basic blocks FIRST so we can position in them
-    blocks::create_basic_blocks(ctx, &mir_func.blocks, llvm_func)?;
+    blocks::create_basic_blocks(ctx, &mir_func.blocks, llvm_func);
 
     // 3. Setup parameters with stack allocations at start of first block
     setup_parameters(ctx, mir_func, llvm_func)?;
@@ -264,11 +264,11 @@ pub fn setup_parameters<'ctx>(
 ///
 /// ```rust,ignore
 /// // def add(a: Int, b: Int) -> Int
-/// let llvm_func = translate_function_signature(&mut ctx, &mir_func)?;
+/// let llvm_func = translate_function_signature(&ctx, &mir_func)?;
 /// // Creates: define %TyphonInt* @add(%TyphonInt* %a, %TyphonInt* %b)
 /// ```
 pub fn translate_function_signature<'ctx>(
-    ctx: &mut CodegenContext<'ctx>,
+    ctx: &CodegenContext<'ctx>,
     mir_func: &MIRFunction,
 ) -> CodegenResult<FunctionValue<'ctx>> {
     // Translate parameter types

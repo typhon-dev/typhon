@@ -27,8 +27,7 @@ fn test_chain_elimination() {
     let mut func = create_function_with_instrs("test_chain", instrs);
     let initial_count = count_instrs(&func);
     let mut eliminator = DeadCodeEliminator::new();
-    let (blocks_removed, instrs_removed) =
-        eliminator.eliminate_dead_code(&mut func).expect("DCE failed");
+    let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the entire chain of unused computations
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove chain of unused computations");
@@ -57,8 +56,7 @@ fn test_dead_branch() {
 
     let initial_blocks = count_blocks(&func);
     let mut eliminator = DeadCodeEliminator::new();
-    let (blocks_removed, _instrs_removed) =
-        eliminator.eliminate_dead_code(&mut func).expect("DCE failed");
+    let (blocks_removed, _instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the unreachable block
     if initial_blocks > 1 {
@@ -93,8 +91,7 @@ fn test_unused_computation() {
     let mut func = create_function_with_instrs("test_unused", instrs);
     let initial_count = count_instrs(&func);
     let mut eliminator = DeadCodeEliminator::new();
-    let (blocks_removed, instrs_removed) =
-        eliminator.eliminate_dead_code(&mut func).expect("DCE failed");
+    let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the unused BinOp
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove dead code");
@@ -115,8 +112,7 @@ fn test_unused_phi() {
     let mut func = create_function_with_instrs("test_unused_phi", instrs);
     let initial_count = count_instrs(&func);
     let mut eliminator = DeadCodeEliminator::new();
-    let (blocks_removed, instrs_removed) =
-        eliminator.eliminate_dead_code(&mut func).expect("DCE failed");
+    let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the unused phi node
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove unused phi nodes");

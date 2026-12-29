@@ -48,10 +48,10 @@ pub enum Type {
     Str,
     /// Tuple type with element types.
     Tuple(Vec<Self>),
-    /// Type variable for generics.
-    TypeVar(String),
     /// Union type with multiple possible types.
     Union(Vec<Self>),
+    /// Type variable for generics.
+    Variable(String),
 }
 
 impl Type {
@@ -232,7 +232,7 @@ impl Type {
             | Self::Set(_)
             | Self::Str
             | Self::Tuple(_)
-            | Self::TypeVar(_)
+            | Self::Variable(_)
             | Self::Union(_) => None,
         }
     }
@@ -261,7 +261,7 @@ impl Type {
             | Self::None
             | Self::Optional(_)
             | Self::Tuple(_)
-            | Self::TypeVar(_)
+            | Self::Variable(_)
             | Self::Union(_) => None,
         }
     }
@@ -320,7 +320,7 @@ impl Type {
     #[must_use]
     pub fn substitute(&self, substitutions: &collections::HashMap<String, Self>) -> Self {
         match self {
-            Self::TypeVar(name) => {
+            Self::Variable(name) => {
                 // Look up the substitution for this type variable
                 substitutions.get(name).cloned().unwrap_or_else(|| self.clone())
             }
@@ -346,52 +346,52 @@ impl Type {
         }
     }
 
-    /// Attempts to unify this type with another, returning the most specific common type.
+    /// Unifies two types, falling back to a union in operand order.
     ///
-    /// Unification finds a type that both types can be considered instances of.
-    /// Returns None if the types cannot be unified.
+    /// `Any` yields the other operand, then `Never` does the same. An `Int` and a `Float`
+    /// unify to `Float`.
     #[must_use]
-    pub fn unify(&self, other: &Self) -> Option<Self> {
+    pub fn unify(&self, other: &Self) -> Self {
         // If types are equal, return one of them
         if self == other {
-            return Some(self.clone());
+            return self.clone();
         }
 
         // Handle Any as the top type
         if matches!(self, Self::Any) {
-            return Some(other.clone());
+            return other.clone();
         }
 
         if matches!(other, Self::Any) {
-            return Some(self.clone());
+            return self.clone();
         }
 
         // Handle Never as the bottom type
         if matches!(self, Self::Never) {
-            return Some(other.clone());
+            return other.clone();
         }
 
         if matches!(other, Self::Never) {
-            return Some(self.clone());
+            return self.clone();
         }
 
         // Numeric type unification: int + float = float
         match (self, other) {
-            (Self::Int, Self::Float) | (Self::Float, Self::Int) => return Some(Self::Float),
+            (Self::Int, Self::Float) | (Self::Float, Self::Int) => return Self::Float,
             _ => {}
         }
 
         // Try subtyping relationships
         if self.is_subtype_of(other) {
-            return Some(other.clone());
+            return other.clone();
         }
 
         if other.is_subtype_of(self) {
-            return Some(self.clone());
+            return self.clone();
         }
 
         // Create union type as a fallback
-        Some(Self::Union(vec![self.clone(), other.clone()]))
+        Self::Union(vec![self.clone(), other.clone()])
     }
 }
 
@@ -435,7 +435,7 @@ impl fmt::Display for Type {
 
                 write!(formatter, ")")
             }
-            Self::TypeVar(name) => write!(formatter, "{name}"),
+            Self::Variable(name) => write!(formatter, "{name}"),
             Self::Union(types) => {
                 write_types(formatter, types, " | ")?;
 

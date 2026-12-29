@@ -17,7 +17,7 @@ fn test_arithmetic_folding() {
     ];
     let mut func = create_function_with_instrs("test_arithmetic", instrs);
     let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+    let constants_folded = folder.fold_constants(&mut func);
 
     // Should have folded the addition
     assert!(constants_folded > 0, "should fold at least one constant");
@@ -38,7 +38,7 @@ fn test_comparison_folding() {
     ];
     let mut func = create_function_with_instrs("test_comparison", instrs);
     let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+    let constants_folded = folder.fold_constants(&mut func);
 
     // Should have folded the comparison
     assert!(constants_folded > 0, "should fold at least one constant");
@@ -67,7 +67,7 @@ fn test_constant_propagation() {
     ];
     let mut func = create_function_with_instrs("test_propagation", instrs);
     let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+    let constants_folded = folder.fold_constants(&mut func);
 
     // Should fold multiple constants through propagation
     assert!(constants_folded > 0, "should fold constants");
@@ -88,7 +88,7 @@ fn test_logical_folding() {
     ];
     let mut func = create_function_with_instrs("test_logical", instrs);
     let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+    let constants_folded = folder.fold_constants(&mut func);
 
     // Should have folded the logical operation
     assert!(constants_folded > 0, "should fold at least one constant");
@@ -109,7 +109,7 @@ fn test_string_concat() {
     ];
     let mut func = create_function_with_instrs("test_string_concat", instrs);
     let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+    let constants_folded = folder.fold_constants(&mut func);
 
     // Should have folded the string concatenation
     assert!(constants_folded > 0, "should fold at least one constant");

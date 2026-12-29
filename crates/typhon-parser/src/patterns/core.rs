@@ -121,7 +121,7 @@ impl Parser<'_> {
 impl Parse for WildcardPattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let token = parser.current_token().clone();
-        let span = parser.token_to_span(&token);
+        let span = Parser::token_to_span(&token);
 
         parser.skip();
 

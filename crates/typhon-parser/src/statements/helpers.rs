@@ -2,15 +2,11 @@
 
 use typhon_lexer::token::TokenKind;
 
-use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Handle indentation tokens (indent/dedent) to track Python's block structure.
-    ///
-    /// ## Errors
-    ///
-    /// Currently returns `Ok(())`; the result type is retained for parser helper consistency.
-    pub fn handle_indentation(&mut self) -> ParseResult<()> {
+    pub fn handle_indentation(&mut self) {
         match self.current_token().kind {
             TokenKind::Indent => {
                 // Process indent and update context
@@ -35,8 +31,6 @@ impl Parser<'_> {
             }
             _ => {}
         }
-
-        Ok(())
     }
 
     /// Check if the current token could be the start of an annotated assignment.

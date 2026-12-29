@@ -35,7 +35,7 @@ impl Parser<'_> {
 
         self.skip();
 
-        let end_span = self.token_to_span(&self.current);
+        let end_span = Self::token_to_span(&self.current);
         let span = Span::new(base_span.start, end_span.end);
         let generic_type = GenericType::new(base_id, arg_ids.clone());
         let node_id = self.ast.alloc_node(NodeKind::Type, AnyNode::GenericType(generic_type), span);

@@ -256,13 +256,13 @@ impl NodeID {
 
     /// Returns the generation of this node.
     #[must_use]
-    pub const fn generation(&self) -> u32 {
+    pub const fn generation(self) -> u32 {
         self.generation
     }
 
     /// Returns the index of this node.
     #[must_use]
-    pub const fn index(&self) -> u32 {
+    pub const fn index(self) -> u32 {
         self.index
     }
 }

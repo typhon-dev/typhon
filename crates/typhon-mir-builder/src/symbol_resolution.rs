@@ -4,8 +4,6 @@
 
 use typhon_analyzer::symbol::{Symbol, SymbolKind, SymbolTable};
 
-use crate::error::LoweringResult;
-
 /// Classification of a name's scope and binding.
 ///
 /// Used to determine the correct MIR instruction for variable access.
@@ -33,35 +31,22 @@ pub enum NameClassification {
 ///
 /// ## Returns
 ///
-/// The classification of the name, or `None` if it cannot be classified.
+/// Builtins take precedence over locals, then captures. Other resolved symbols are global.
 #[must_use]
-pub fn classify_name(
+pub const fn classify_name(
     symbol: &Symbol,
     in_closure: bool,
     is_local: bool,
-) -> Option<NameClassification> {
-    // Check if it's a builtin
-    if symbol.kind == SymbolKind::Builtin {
-        return Some(NameClassification::Builtin);
+) -> NameClassification {
+    if is_builtin(symbol) {
+        NameClassification::Builtin
+    } else if is_local {
+        NameClassification::Local
+    } else if in_closure {
+        NameClassification::Captured
+    } else {
+        NameClassification::Global
     }
-
-    // Check if it's a local variable
-    if is_local {
-        return Some(NameClassification::Local);
-    }
-
-    // Check if it's captured (in closure and not in current scope)
-    if in_closure && !is_local {
-        return Some(NameClassification::Captured);
-    }
-
-    // Check if it's a global
-    if symbol.is_global() {
-        return Some(NameClassification::Global);
-    }
-
-    // If none of the above, it's likely a global
-    Some(NameClassification::Global)
 }
 
 /// Checks if a symbol represents a builtin.
@@ -119,16 +104,9 @@ pub fn resolve_base_class(symbol_table: &SymbolTable, name: &str) -> Option<usiz
 ///
 /// - `symbol_table` - The symbol table to query
 /// - `name` - The name to resolve
-///
-/// ## Errors
-///
-/// Returns [`LoweringError`](crate::error::LoweringError) if symbol resolution fails.
-pub fn resolve_name<'sym>(
-    symbol_table: &'sym SymbolTable,
-    name: &'sym str,
-) -> LoweringResult<Option<&'sym Symbol>> {
-    // Look up the symbol in the scope chain
-    Ok(symbol_table.lookup_in_scope_chain(name))
+#[must_use]
+pub fn resolve_name<'sym>(symbol_table: &'sym SymbolTable, name: &str) -> Option<&'sym Symbol> {
+    symbol_table.lookup_in_scope_chain(name)
 }
 
 #[cfg(test)]
@@ -147,7 +125,7 @@ mod tests {
         let symbol = create_test_symbol("len", SymbolKind::Builtin);
         let classification = classify_name(&symbol, false, false);
 
-        assert_eq!(classification, Some(NameClassification::Builtin));
+        assert_eq!(classification, NameClassification::Builtin);
     }
 
     #[test]
@@ -155,7 +133,7 @@ mod tests {
         let symbol = create_test_symbol("x", SymbolKind::Variable);
         let classification = classify_name(&symbol, true, false);
 
-        assert_eq!(classification, Some(NameClassification::Captured));
+        assert_eq!(classification, NameClassification::Captured);
     }
 
     #[test]
@@ -166,7 +144,7 @@ mod tests {
 
         let classification = classify_name(&symbol, false, false);
 
-        assert_eq!(classification, Some(NameClassification::Global));
+        assert_eq!(classification, NameClassification::Global);
     }
 
     #[test]
@@ -174,7 +152,7 @@ mod tests {
         let symbol = create_test_symbol("x", SymbolKind::Variable);
         let classification = classify_name(&symbol, false, true);
 
-        assert_eq!(classification, Some(NameClassification::Local));
+        assert_eq!(classification, NameClassification::Local);
     }
 
     #[test]

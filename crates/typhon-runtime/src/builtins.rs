@@ -40,6 +40,10 @@ pub fn len(args: &[Value]) -> Result<Value, RuntimeError> {
 /// ## Panics
 ///
 /// Panics if writing to stdout fails, matching Rust's print macros.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Keep the same callable signature as the other builtins; stdout errors currently panic."
+)]
 pub fn print(args: &[Value]) -> Result<Value, RuntimeError> {
     for (i, arg) in args.iter().enumerate() {
         if i > 0 {

@@ -93,7 +93,7 @@ impl Parser<'_> {
             return Err(self.unexpected_token(TokenKind::Indent));
         }
 
-        self.handle_indentation()?;
+        self.handle_indentation();
 
         // Parse the block's statements
         let statements = self.parse_statement_list()?;
@@ -146,7 +146,7 @@ impl Parser<'_> {
     /// - Indentation is incorrect
     pub fn parse_statement(&mut self) -> ParseResult<NodeID> {
         // Check for indentation changes
-        self.handle_indentation()?;
+        self.handle_indentation();
 
         // Skip any leading newlines (e.g., from comment-only lines)
         self.skip_newlines();
@@ -274,7 +274,7 @@ impl Parser<'_> {
         while !self.check(TokenKind::EndOfFile) {
             // Check if we've reached the end of the block (dedent)
             let transition = if self.check(TokenKind::Dedent) {
-                self.resume_after_dedent(start_indent)?
+                self.resume_after_dedent(start_indent)
             } else {
                 None
             };
@@ -300,23 +300,23 @@ impl Parser<'_> {
     }
 
     /// Process a dedent transition, including a blank-line re-indent inside the current block.
-    fn resume_after_dedent(&mut self, start_indent: usize) -> ParseResult<Option<bool>> {
-        self.handle_indentation()?;
+    fn resume_after_dedent(&mut self, start_indent: usize) -> Option<bool> {
+        self.handle_indentation();
         self.skip_newlines();
 
         if self.check(TokenKind::Indent) {
-            self.handle_indentation()?;
+            self.handle_indentation();
 
             if self.context_stack.current_indent_level() >= start_indent {
-                return Ok(Some(true));
+                return Some(true);
             }
         }
 
         if self.context_stack.current_indent_level() <= start_indent {
-            return Ok(Some(false));
+            return Some(false);
         }
 
-        Ok(None)
+        None
     }
 }
 

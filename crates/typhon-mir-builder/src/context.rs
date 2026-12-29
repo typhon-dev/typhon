@@ -31,7 +31,7 @@
 //!
 //! # fn example(ast: &AST, semantic_ctx: &AnalysisContext) {
 //! // Create context with semantic analysis for type information
-//! let mut ctx = LoweringContext::new_with_semantics(
+//! let ctx = LoweringContext::new_with_semantics(
 //!     ast,
 //!     "my_module".to_string(),
 //!     semantic_ctx,
@@ -269,7 +269,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         let symbol = ctx.symbol_table.lookup_in_scope_chain(name)?;
         let is_local = self.locals.contains_key(name);
 
-        classify_name(symbol, self.in_closure(), is_local)
+        Some(classify_name(symbol, self.in_closure(), is_local))
     }
 
     /// Clears the current class
@@ -367,6 +367,10 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Note: Semantic integration is implemented via [`query_expr_type`](Self::query_expr_type()) and
     /// [`query_name_type`](Self::query_name_type()) methods which query the analysis context.
     #[must_use]
+    #[expect(
+        clippy::unused_self,
+        reason = "Node IDs belong to this context; node type lookup currently returns only the fallback."
+    )]
     pub const fn get_type(&self, _node_id: NodeID) -> MIRType {
         // Use Object type as safe default - actual type determined at runtime
         MIRType::Object { type_id: None }
@@ -384,6 +388,10 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     ///
     /// Local type tracking now supported via `query_name_type()` method.
     #[must_use]
+    #[expect(
+        clippy::unused_self,
+        reason = "Local IDs belong to this function; local type lookup currently returns only the fallback."
+    )]
     pub const fn get_type_for_local(&self, _local_id: LocalID) -> MIRType {
         // Use Object type as safe default - actual type determined at runtime
         MIRType::Object { type_id: None }
@@ -525,7 +533,8 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Queries type of a variable/name from symbol table
-    pub fn query_name_type(&mut self, name: &str) -> Option<MIRType> {
+    #[must_use]
+    pub fn query_name_type(&self, name: &str) -> Option<MIRType> {
         let ctx = self.analysis_context?;
         let symbol = ctx.symbol_table.lookup_symbol(name)?;
         let type_id = symbol.type_id?;

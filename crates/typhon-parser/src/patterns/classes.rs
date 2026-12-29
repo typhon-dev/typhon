@@ -25,7 +25,7 @@ impl Parse for ClassPattern {
                 seen_keyword = true;
 
                 let name_token = parser.current_token();
-                let name_span = parser.token_to_span(name_token);
+                let name_span = Parser::token_to_span(name_token);
                 let name_str = parser.ast.intern(name_token.lexeme);
                 let variable = VariableExpr::new(name_str);
                 let name_node_id = parser.ast.alloc_node(

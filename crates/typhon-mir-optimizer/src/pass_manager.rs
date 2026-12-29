@@ -74,7 +74,7 @@ impl PassManager {
             // Constant folding pass
             if self.config.constant_folding_enabled() {
                 let mut folder = ConstantFolder::new();
-                let constants_folded = folder.fold_constants(func)?;
+                let constants_folded = folder.fold_constants(func);
 
                 self.stats.constants_folded += constants_folded;
 
@@ -84,7 +84,7 @@ impl PassManager {
             // Dead code elimination pass
             if self.config.dead_code_enabled() {
                 let mut eliminator = DeadCodeEliminator::new();
-                let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(func)?;
+                let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(func);
 
                 self.stats.dead_blocks_removed += blocks_removed;
                 self.stats.dead_instrs_removed += instrs_removed;
@@ -111,7 +111,7 @@ impl PassManager {
             // Full interprocedural analysis requires module-level context
 
             let mut optimizer = RefCountOptimizer::new(liveness, escape);
-            let refcounts_removed = optimizer.optimize_refcounts(func)?;
+            let refcounts_removed = optimizer.optimize_refcounts(func);
 
             self.stats.refcounts_eliminated += refcounts_removed;
             self.stats.incref_removed += optimizer.incref_removed();
@@ -138,7 +138,7 @@ impl PassManager {
         // Inlining operates across functions and may expose new optimization opportunities
         if self.config.inlining_enabled() {
             let mut inliner = FunctionInliner::new();
-            let call_sites_inlined = inliner.inline_functions(module, &self.config)?;
+            let call_sites_inlined = inliner.inline_functions(module, &self.config);
 
             self.stats.functions_inlined += inliner.functions_inlined();
             self.stats.call_sites_inlined += call_sites_inlined;

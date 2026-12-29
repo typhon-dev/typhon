@@ -95,6 +95,12 @@ impl VM {
     /// ## Errors
     ///
     /// Function execution currently always returns `Ok(Value::None)`.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        clippy::unused_self,
+        clippy::unnecessary_wraps,
+        reason = "Function calls will mutate the call stack and propagate runtime errors."
+    )]
     pub fn call_function(
         &mut self,
         _function: Rc<Function>,
@@ -114,6 +120,12 @@ impl VM {
     /// ## Errors
     ///
     /// Bytecode execution currently always returns `Ok(Value::None)`.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        clippy::unused_self,
+        clippy::unnecessary_wraps,
+        reason = "Bytecode execution will mutate VM state and propagate runtime errors."
+    )]
     pub const fn execute(&mut self, _code: &[u8]) -> Result<Value, RuntimeError> {
         // TODO: This is a simplified placeholder implementation; need to parse and execute the
         // bytecode

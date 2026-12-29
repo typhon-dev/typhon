@@ -36,9 +36,10 @@ fn test_declare_all_object_types(#[by_ref] context: &Context, #[case] type_name:
     let module = context.create_module("test_module");
     let builder = context.create_builder();
     let mut ctx = CodegenContext::new(context, module, builder);
-    let result = object_layout::declare_object_types(&mut ctx);
 
-    assert!(result.is_ok(), "Failed to declare object types: {result:?}");
+    object_layout::declare_object_types(&mut ctx);
+
+    assert_eq!(ctx.struct_types.len(), 11);
     assert!(ctx.get_struct_type(type_name).is_ok(), "Missing struct type: {type_name}");
 }
 
@@ -49,7 +50,7 @@ fn test_struct_types_have_correct_structure(#[by_ref] context: &Context) {
     let builder = context.create_builder();
     let mut ctx = CodegenContext::new(context, module, builder);
 
-    object_layout::declare_object_types(&mut ctx).unwrap();
+    object_layout::declare_object_types(&mut ctx);
 
     // TyphonObject has 2 fields (ref_count, type_id)
     let typhon_object = ctx.get_struct_type("TyphonObject").unwrap();

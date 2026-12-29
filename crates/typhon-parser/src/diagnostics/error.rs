@@ -35,7 +35,7 @@ pub enum DiagnosticLevel {
 impl DiagnosticLevel {
     /// Returns a string representation of the diagnostic level
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Error => "error",
             Self::Info => "info",
@@ -46,7 +46,7 @@ impl DiagnosticLevel {
 
     /// Returns the ANSI color code for the level
     #[must_use]
-    pub const fn color_code(&self) -> &'static str {
+    pub const fn color_code(self) -> &'static str {
         match self {
             Self::Error => "\x1b[31m",   // Red
             Self::Info => "\x1b[36m",    // Cyan

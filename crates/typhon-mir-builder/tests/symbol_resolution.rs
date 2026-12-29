@@ -20,7 +20,8 @@ fn test_lowering_context_with_semantics() {
     let ctx = LoweringContext::new_with_semantics(&ast, "test_module".to_string(), &analysis_ctx);
     let classification = ctx.classify_name("len");
 
-    assert!(classification.is_some());
+    assert_eq!(classification, Some(NameClassification::Builtin));
+    assert_eq!(ctx.classify_name("unknown_name"), None);
 }
 
 #[rstest::rstest]
@@ -90,7 +91,7 @@ fn test_name_classification_builtin(
 ) {
     let classification = symbol_resolution::classify_name(&symbol, false, is_local);
 
-    assert_eq!(classification, Some(NameClassification::Builtin));
+    assert_eq!(classification, NameClassification::Builtin);
 }
 
 #[rstest::rstest]
@@ -99,11 +100,12 @@ fn test_name_classification_global(mut symbol: Symbol) {
 
     let classification = symbol_resolution::classify_name(&symbol, false, false);
 
-    assert_eq!(classification, Some(NameClassification::Global));
+    assert_eq!(classification, NameClassification::Global);
 }
 
 #[rstest::rstest]
 #[case::captured(true, false, NameClassification::Captured)]
+#[case::global_fallback(false, false, NameClassification::Global)]
 #[case::local(false, true, NameClassification::Local)]
 #[case::local_takes_precedence_over_captured(true, true, NameClassification::Local)]
 fn test_name_classification_variable(
@@ -114,7 +116,7 @@ fn test_name_classification_variable(
 ) {
     let classification = symbol_resolution::classify_name(&symbol, in_closure, is_local);
 
-    assert_eq!(classification, Some(expected));
+    assert_eq!(classification, expected);
 }
 
 #[rstest::rstest]
@@ -153,7 +155,7 @@ fn test_resolve_base_class_not_found(table: SymbolTable) {
 #[rstest::rstest]
 fn test_resolve_name_builtin(table: SymbolTable) {
     // Builtins are registered automatically
-    let result = symbol_resolution::resolve_name(&table, "len").unwrap();
+    let result = symbol_resolution::resolve_name(&table, "len");
 
     assert!(result.is_some());
     assert_eq!(result.unwrap().kind, SymbolKind::Builtin);
@@ -165,7 +167,7 @@ fn test_resolve_name_from_symbol_table(mut table: SymbolTable, #[with("test_var"
     table.define_symbol("test_var".to_string(), symbol).unwrap();
 
     // Resolve it
-    let result = symbol_resolution::resolve_name(&table, "test_var").unwrap();
+    let result = symbol_resolution::resolve_name(&table, "test_var");
 
     assert!(result.is_some());
     assert_eq!(result.unwrap().name, "test_var");
@@ -173,7 +175,7 @@ fn test_resolve_name_from_symbol_table(mut table: SymbolTable, #[with("test_var"
 
 #[rstest::rstest]
 fn test_resolve_name_not_found(table: SymbolTable) {
-    let result = symbol_resolution::resolve_name(&table, "nonexistent").unwrap();
+    let result = symbol_resolution::resolve_name(&table, "nonexistent");
 
     assert!(result.is_none());
 }
@@ -191,7 +193,7 @@ fn test_symbol_table_scope_chain(mut table: SymbolTable, #[with("parent_var")] s
     table.enter_scope(child_scope);
 
     // Should be able to resolve parent_var from child scope
-    let result = symbol_resolution::resolve_name(&table, "parent_var").unwrap();
+    let result = symbol_resolution::resolve_name(&table, "parent_var");
 
     assert!(result.is_some());
     assert_eq!(result.unwrap().name, "parent_var");

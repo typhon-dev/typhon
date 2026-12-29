@@ -14,12 +14,22 @@ impl MemoryManager {
     }
 
     /// Allocate memory for an object.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        clippy::unused_self,
+        reason = "Allocation requires exclusive access to the heap once the allocator is implemented."
+    )]
     pub const fn allocate(&mut self, _size: usize) -> *mut u8 {
         // TODO: This is just a placeholder implementation
         ptr::null_mut()
     }
 
     /// Collect garbage (unused objects).
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        clippy::unused_self,
+        reason = "Collection requires exclusive access to the heap once the collector is implemented."
+    )]
     pub const fn collect_garbage(&mut self) {
         // TODO: Placeholder for GC implementation
     }
@@ -46,7 +56,7 @@ impl RefCounter {
 
     /// Get the current reference count.
     #[must_use]
-    pub const fn count(&self) -> usize {
+    pub const fn count(self) -> usize {
         self.count
     }
 

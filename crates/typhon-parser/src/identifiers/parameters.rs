@@ -17,7 +17,7 @@ impl Parse for ParameterIdent {
 
         let token = parser.current.clone();
         let name = parser.ast.intern(token.lexeme);
-        let span = parser.token_to_span(&token);
+        let span = Parser::token_to_span(&token);
 
         // Consume the parameter name
         parser.skip();

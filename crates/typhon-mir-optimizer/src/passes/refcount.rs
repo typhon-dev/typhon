@@ -19,7 +19,6 @@ use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BasicBlockID, MIRInstr, ValueID};
 
 use crate::analysis::LivenessAnalysis;
-use crate::error::OptimizerResult;
 use crate::passes::EscapeAnalysis;
 
 /// Reference count operation type.
@@ -174,11 +173,7 @@ impl RefCountOptimizer {
     /// 1. Eliminate refcounts on non-escaping objects
     /// 2. Remove adjacent incref/decref pairs
     /// 3. Coalesce redundant operations
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if the function has invalid structure.
-    pub fn optimize_refcounts(&mut self, func: &mut MIRFunction) -> OptimizerResult<usize> {
+    pub fn optimize_refcounts(&mut self, func: &mut MIRFunction) -> usize {
         let initial_removed = self.incref_removed + self.decref_removed;
 
         // Pass 1: Eliminate refcounts on non-escaping objects
@@ -190,7 +185,7 @@ impl RefCountOptimizer {
         // Pass 3: Coalesce redundant operations across blocks
         self.coalesce_refcount_ops(func);
 
-        Ok((self.incref_removed + self.decref_removed) - initial_removed)
+        (self.incref_removed + self.decref_removed) - initial_removed
     }
 
     /// Get the number of incref/decref pairs eliminated.
@@ -293,7 +288,7 @@ mod tests {
         let liveness = LivenessAnalysis::analyze(&func).unwrap();
         let escape = EscapeAnalysis::new();
         let mut optimizer = RefCountOptimizer::new(liveness, escape);
-        let removed = optimizer.optimize_refcounts(&mut func).unwrap();
+        let removed = optimizer.optimize_refcounts(&mut func);
 
         assert_eq!(removed, 2, "should remove both incref and decref");
         assert_eq!(optimizer.pairs_eliminated(), 1, "should count one pair eliminated");
@@ -330,7 +325,7 @@ mod tests {
         escape.analyze_module(&module).expect("escape analysis should succeed");
 
         let mut optimizer = RefCountOptimizer::new(liveness, escape);
-        let removed = optimizer.optimize_refcounts(&mut func).unwrap();
+        let removed = optimizer.optimize_refcounts(&mut func);
 
         // Non-escaping allocation should have refcounts removed
         assert!(removed >= 2, "should remove refcount operations on non-escaping value");
@@ -355,7 +350,7 @@ mod tests {
         let liveness = LivenessAnalysis::analyze(&func).unwrap();
         let escape = EscapeAnalysis::new();
         let mut optimizer = RefCountOptimizer::new(liveness, escape);
-        let removed = optimizer.optimize_refcounts(&mut func).unwrap();
+        let removed = optimizer.optimize_refcounts(&mut func);
 
         assert_eq!(removed, 0, "should not remove non-adjacent operations");
         assert_eq!(func.blocks[0].instrs.len(), 4, "should preserve all instructions");

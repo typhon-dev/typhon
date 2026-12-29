@@ -28,14 +28,15 @@ pub struct SSAValidator;
 impl SSAValidator {
     /// Check that all value uses are dominated by their definitions.
     ///
-    /// This is a simplified check that verifies values are defined before use
-    /// within each block. A full check would require dominance information.
-    ///
     /// This check is not implemented and currently always succeeds.
     ///
     /// ## Errors
     ///
     /// No errors are currently returned.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "Keep the validator result type until dominance violations can be reported."
+    )]
     pub const fn check_dominance(_func: &MIRFunction) -> OptimizerResult<()> {
         // Simplified implementation - proper dominance checking requires
         // the dominance tree from analysis::dominance
@@ -46,7 +47,6 @@ impl SSAValidator {
     ///
     /// Checks:
     /// - Each variable is defined exactly once
-    /// - All uses are dominated by their definitions
     /// - Phi nodes are only at block starts
     /// - Phi nodes have correct number of predecessors
     ///

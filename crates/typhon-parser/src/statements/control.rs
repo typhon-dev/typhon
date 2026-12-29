@@ -94,7 +94,7 @@ impl Parse for AsyncForStmt {
 impl Parse for BreakStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let token = parser.current_token().clone();
-        let span = parser.token_to_span(&token);
+        let span = Parser::token_to_span(&token);
 
         parser.skip();
 
@@ -111,7 +111,7 @@ impl Parse for BreakStmt {
 impl Parse for ContinueStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         let token = parser.current_token().clone();
-        let span = parser.token_to_span(&token);
+        let span = Parser::token_to_span(&token);
 
         parser.skip();
 

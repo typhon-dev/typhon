@@ -33,7 +33,7 @@ impl Parser<'_> {
 
         self.skip();
 
-        let end_span = self.token_to_span(&self.current);
+        let end_span = Self::token_to_span(&self.current);
         let span = Span::new(base_span.start, end_span.end);
         let tuple_type = TupleType::new(element_type_ids.clone());
         let node_id = self.ast.alloc_node(NodeKind::Type, AnyNode::TupleType(tuple_type), span);

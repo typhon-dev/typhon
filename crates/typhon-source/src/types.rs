@@ -36,7 +36,7 @@ impl FileID {
 
     /// Returns the inner value of the `FileID`.
     #[must_use]
-    pub const fn value(&self) -> usize {
+    pub const fn value(self) -> usize {
         self.0
     }
 }

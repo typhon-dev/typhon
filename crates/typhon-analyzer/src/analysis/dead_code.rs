@@ -41,19 +41,12 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     }
 
     /// Performs dead code analysis.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the analysis cannot be completed (though currently
-    /// this always succeeds as warnings are collected).
-    pub fn analyze(&mut self, ast: &AST) -> Result<(), String> {
+    pub fn analyze(&mut self, ast: &AST) {
         // Compute reachability first
         let reachable = self.cfg.compute_reachable().clone();
 
         self.detect_unreachable_blocks(ast, &reachable);
         self.detect_unused_variables(ast);
-
-        Ok(())
     }
 
     /// Detects unreachable basic blocks in the CFG.

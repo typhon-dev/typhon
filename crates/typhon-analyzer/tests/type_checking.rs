@@ -51,26 +51,6 @@ fn accepts_compatible_type(#[case] left: Type, #[case] right: Type) {
 }
 
 #[rstest::rstest]
-#[case::int_unifies_with_float(Type::Int, Type::Float)]
-#[case::int_unifies_with_str(Type::Int, Type::Str)]
-fn accepts_incompatible_type_unification(#[case] left: Type, #[case] right: Type) {
-    assert!(left.unify(&right).is_some());
-}
-
-#[rstest::rstest]
-#[case::list_int_unifies_with_list_any(
-    Type::List(Box::new(Type::Int)),
-    Type::List(Box::new(Type::Any))
-)]
-#[case::list_int_unifies_with_list_int(
-    Type::List(Box::new(Type::Int)),
-    Type::List(Box::new(Type::Int))
-)]
-fn accepts_list_type_unification(#[case] left: Type, #[case] right: Type) {
-    assert!(left.unify(&right).is_some());
-}
-
-#[rstest::rstest]
 #[case::bool_is_subtype_of_any(Type::Bool, Type::Any)]
 #[case::float_is_subtype_of_any(Type::Float, Type::Any)]
 #[case::float_is_subtype_of_float(Type::Float, Type::Float)]
@@ -202,11 +182,23 @@ fn resolves_known_method_type(
 #[case::bool_unifies_with_bool(Type::Bool, Type::Bool, Type::Bool)]
 #[case::float_unifies_with_float(Type::Float, Type::Float, Type::Float)]
 #[case::int_unifies_with_any(Type::Int, Type::Any, Type::Int)]
+#[case::int_unifies_with_float(Type::Int, Type::Float, Type::Float)]
 #[case::int_unifies_with_int(Type::Int, Type::Int, Type::Int)]
+#[case::int_unifies_with_str(Type::Int, Type::Str, Type::Union(vec![Type::Int, Type::Str]))]
+#[case::list_int_unifies_with_list_any(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Any)),
+    Type::Union(vec![Type::List(Box::new(Type::Int)), Type::List(Box::new(Type::Any))])
+)]
+#[case::list_int_unifies_with_list_int(
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Int)),
+    Type::List(Box::new(Type::Int))
+)]
 #[case::str_unifies_with_any(Type::Str, Type::Any, Type::Str)]
 #[case::str_unifies_with_str(Type::Str, Type::Str, Type::Str)]
 fn resolves_unified_type(#[case] left: Type, #[case] right: Type, #[case] expected: Type) {
-    assert_eq!(left.unify(&right), Some(expected));
+    assert_eq!(left.unify(&right), expected);
 }
 
 #[rstest::rstest]

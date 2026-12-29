@@ -77,7 +77,7 @@ impl Parser<'_> {
         // Get the identifier name and span
         let token = self.current.clone();
         let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
+        let span = Self::token_to_span(&token);
 
         // Consume the identifier token
         self.skip();
@@ -145,7 +145,7 @@ impl Parser<'_> {
         // Get the identifier name and span
         let token = self.current.clone();
         let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
+        let span = Self::token_to_span(&token);
 
         // Consume the module name
         self.skip();
@@ -207,7 +207,7 @@ impl Parser<'_> {
         // Get the keyword name and span
         let token = self.current.clone();
         let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
+        let span = Self::token_to_span(&token);
 
         // Consume the soft keyword token
         self.skip();
@@ -274,7 +274,7 @@ impl Parser<'_> {
         // Get the identifier name and span
         let token = self.current.clone();
         let name = self.ast.intern(token.lexeme);
-        let span = self.token_to_span(&token);
+        let span = Self::token_to_span(&token);
 
         // Consume the identifier token
         self.skip();

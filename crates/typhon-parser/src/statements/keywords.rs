@@ -176,7 +176,7 @@ impl Parse for GlobalStmt {
             if parser.check(TokenKind::Identifier) {
                 let name_token = parser.current_token().clone();
                 let name = parser.ast.intern(name_token.lexeme);
-                let var_span = parser.token_to_span(&name_token);
+                let var_span = Parser::token_to_span(&name_token);
 
                 // Create a Variable node for each name
                 let variable = VariableExpr::new(name);
@@ -249,7 +249,7 @@ impl Parse for NonlocalStmt {
             if parser.check(TokenKind::Identifier) {
                 let name_token = parser.current_token().clone();
                 let name = parser.ast.intern(name_token.lexeme);
-                let var_span = parser.token_to_span(&name_token);
+                let var_span = Parser::token_to_span(&name_token);
 
                 // Create a Variable node for each name
                 let variable = VariableExpr::new(name);
@@ -318,7 +318,7 @@ impl Parse for PassStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
         // Get the span of the 'pass' token
         let token = parser.current_token().clone();
-        let span = parser.token_to_span(&token);
+        let span = Parser::token_to_span(&token);
 
         // Consume the 'pass' token
         parser.skip();

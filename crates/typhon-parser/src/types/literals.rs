@@ -9,7 +9,7 @@ use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for LiteralType {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
-        let start_span = parser.token_to_span(&parser.current);
+        let start_span = Parser::token_to_span(&parser.current);
 
         parser.skip();
 
@@ -39,7 +39,7 @@ impl Parse for LiteralType {
 
         parser.skip();
 
-        let end_span = parser.token_to_span(&parser.current);
+        let end_span = Parser::token_to_span(&parser.current);
         let span = Span::new(start_span.start, end_span.end);
         let literal_type = Self::new(value_ids.clone());
         let node_id =
