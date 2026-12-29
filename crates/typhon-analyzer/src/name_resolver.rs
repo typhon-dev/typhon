@@ -6,4 +6,4 @@ mod modules;
 mod resolver;
 mod statements;
 
-pub use resolver::*;
+pub use resolver::NameResolver;

@@ -198,8 +198,8 @@ relationships, `Any`, and `Never`. General class/protocol subtyping is not estab
 
 [SSA construction](crates/typhon-mir-optimizer/src/passes/ssa.rs) includes dominance-based phi
 insertion and renaming routines.
-[Phi operand updates](crates/typhon-mir-optimizer/src/passes/ssa/renaming.rs) are unfinished, and
-the [pass manager](crates/typhon-mir-optimizer/src/pass_manager.rs) does not currently invoke SSA
+[Phi operand updates](crates/typhon-mir-optimizer/src/passes/ssa.rs) are unfinished, and the
+[pass manager](crates/typhon-mir-optimizer/src/pass_manager.rs) does not currently invoke SSA
 construction. Core IR structures exist independently of complete SSA behavior.
 
 ### Type inference engine
@@ -274,8 +274,9 @@ Core functionality implemented in [`typhon-mir`](crates/typhon-mir) crate:
 | Builder API                               | 🟢 Complete | Ergonomic MIR construction                                                           |
 | Pretty-printer                            | 🟢 Complete | Human-readable debug output                                                          |
 
-The completed rows describe available [MIR data structures](crates/typhon-mir/src/lib.rs) and
-construction/debugging APIs, not full semantic validation or backend support for every variant.
+The completed rows describe the [MIR types](crates/typhon-mir/src/types.rs),
+[instructions](crates/typhon-mir/src/instr.rs), and [builder](crates/typhon-mir/src/builder.rs), not
+full semantic validation or backend support for every variant.
 [SSA construction](#intermediate-representation-ir-design) and downstream instruction coverage
 remain incomplete. For example, the backend rejects exception-aware `Invoke` instructions.
 

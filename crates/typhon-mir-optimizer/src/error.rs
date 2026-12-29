@@ -1,10 +1,6 @@
 //! Error types for MIR optimization.
-
 use thiserror::Error;
 use typhon_mir::instr::{BasicBlockID, ValueID};
-
-/// Result type for optimizer operations.
-pub type OptimizerResult<T> = Result<T, OptimizerError>;
 
 /// Errors that can occur during MIR optimization.
 #[derive(Debug, Error)]
@@ -25,3 +21,6 @@ pub enum OptimizerError {
     #[error("SSA violation: {0}")]
     SSAViolation(String),
 }
+
+/// Result type for optimizer operations.
+pub type OptimizerResult<T> = Result<T, OptimizerError>;

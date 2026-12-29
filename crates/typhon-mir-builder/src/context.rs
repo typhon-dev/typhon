@@ -49,7 +49,7 @@
 //! ### Type Queries
 //!
 //! ```rust,ignore
-//! use typhon_ast::node::NodeID;
+//! use typhon_ast::node::{NodeID};
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::AST;
 //! # use typhon_mir_builder::context::LoweringContext;
@@ -125,15 +125,6 @@ use crate::error::{LoweringError, LoweringResult};
 use crate::symbol_resolution::{NameClassification, classify_name, resolve_base_class};
 use crate::type_mapping::ToMIRType;
 
-/// Context for a loop (break/continue targets)
-#[derive(Debug, Clone, Copy)]
-pub struct LoopContext {
-    /// Block to jump to on break
-    pub break_block: BasicBlockID,
-    /// Block to jump to on continue
-    pub continue_block: BasicBlockID,
-}
-
 /// Capture information for closures
 #[derive(Debug, Clone)]
 pub struct CaptureInfo {
@@ -152,6 +143,15 @@ pub struct ExceptionContext {
     pub cleanup_block: Option<BasicBlockID>,
     /// Handler block for exceptions
     pub handler_block: BasicBlockID,
+}
+
+/// Context for a loop (break/continue targets)
+#[derive(Debug, Clone, Copy)]
+pub struct LoopContext {
+    /// Block to jump to on break
+    pub break_block: BasicBlockID,
+    /// Block to jump to on continue
+    pub continue_block: BasicBlockID,
 }
 
 /// Context for AST→MIR lowering
@@ -190,17 +190,17 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     pub fn new(ast: &'ast AST, module_name: String) -> Self {
         Self {
             ast,
-            capture_stack: Vec::new(),
+            capture_stack: vec![],
             current_class: None,
             current_function: None,
-            exception_stack: Vec::new(),
+            exception_stack: vec![],
             locals: HashMap::new(),
-            loop_stack: Vec::new(),
+            loop_stack: vec![],
             module: MIRModule {
                 name: module_name,
-                functions: Vec::new(),
-                globals: Vec::new(),
-                types: Vec::new(),
+                functions: vec![],
+                globals: vec![],
+                types: vec![],
                 value_names: FxHashMap::default(),
             },
             next_type_id: 1,
@@ -219,17 +219,17 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     ) -> Self {
         Self {
             ast,
-            capture_stack: Vec::new(),
+            capture_stack: vec![],
             current_class: None,
             current_function: None,
-            exception_stack: Vec::new(),
+            exception_stack: vec![],
             locals: HashMap::new(),
-            loop_stack: Vec::new(),
+            loop_stack: vec![],
             module: MIRModule {
                 name: module_name,
-                functions: Vec::new(),
-                globals: Vec::new(),
-                types: Vec::new(),
+                functions: vec![],
+                globals: vec![],
+                types: vec![],
                 value_names: FxHashMap::default(),
             },
             next_type_id: 1,
@@ -242,6 +242,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Allocates a new unique type ID
     pub const fn allocate_type_id(&mut self) -> TypeID {
         let id = self.next_type_id;
+
         self.next_type_id += 1;
 
         id
@@ -500,6 +501,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     pub fn query_expr_type(&mut self, node_id: NodeID) -> Option<MIRType> {
         // Check cache first
         let cache_key = node_id.index() as usize;
+
         if let Some(cached) = self.type_cache.get(&cache_key) {
             return Some(cached.clone());
         }
@@ -511,6 +513,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
         // Convert and cache
         let mir_type = ty.to_mir_type();
+
         self.type_cache.insert(cache_key, mir_type.clone());
 
         Some(mir_type)
@@ -557,6 +560,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     #[must_use]
     pub fn resolve_symbol(&self, name: &str) -> Option<&Symbol> {
         let ctx = self.analysis_context?;
+
         ctx.symbol_table.lookup_in_scope_chain(name)
     }
 

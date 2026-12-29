@@ -3,110 +3,65 @@
 //! Verifies that expression lowering uses type information from semantic
 //! analysis when available, and gracefully falls back when unavailable.
 
-use typhon_ast::ast::AST;
+#[path = "fixtures/lowering.rs"]
+mod lowering;
+
+use lowering::{node_id, untyped_context};
 use typhon_ast::node::NodeID;
 use typhon_mir::types::MIRType;
 use typhon_mir_builder::context::LoweringContext;
 
-#[test]
-fn test_backward_compatibility_no_semantic_context() {
-    // Verify expressions work without semantic context (legacy mode)
-    let ast = AST::new();
-    let ctx = LoweringContext::new(&ast, "test_module".to_string());
-
-    assert!(!ctx.has_semantic_context());
-    // Expression lowering should work with Object as default type
+#[rstest::rstest]
+fn test_backward_compatibility_no_semantic_context(untyped_context: LoweringContext<'_, '_>) {
+    assert!(!untyped_context.has_semantic_context());
 }
 
-#[test]
-fn test_binary_op_falls_back_to_object() {
-    // Without semantic context, binary operations should use Object type
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let dummy_node_id = NodeID::new(1, 0);
-    let result_type = ctx.query_expr_type_or_default(dummy_node_id);
-
-    assert_eq!(result_type, MIRType::Object { type_id: None });
+#[rstest::rstest]
+fn test_context_creation_modes(untyped_context: LoweringContext<'_, '_>) {
+    assert!(!untyped_context.has_semantic_context());
 }
 
-#[test]
-fn test_unary_op_falls_back_to_object() {
-    // Without semantic context, unary operations should use Object type
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let dummy_node_id = NodeID::new(2, 0);
-    let result_type = ctx.query_expr_type_or_default(dummy_node_id);
+#[rstest::rstest]
+#[case::attribute(4)]
+#[case::binary_op(1)]
+#[case::call(3)]
+#[case::unary_op(2)]
+fn test_expression_falls_back_to_object(
+    mut untyped_context: LoweringContext<'_, '_>,
+    #[case] index: u32,
+    #[with(index)] node_id: NodeID,
+) {
+    let result_type = untyped_context.query_expr_type_or_default(node_id);
 
-    assert_eq!(result_type, MIRType::Object { type_id: None });
+    assert_eq!(result_type, MIRType::Object { type_id: None }, "fallback for node {index}");
 }
 
-#[test]
-fn test_call_falls_back_to_object() {
-    // Without semantic context, calls should use Object as return type
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let dummy_node_id = NodeID::new(3, 0);
-    let return_type = ctx.query_expr_type_or_default(dummy_node_id);
+#[rstest::rstest]
+fn test_multiple_query_calls_same_node(
+    mut untyped_context: LoweringContext<'_, '_>,
+    #[with(11)] node_id: NodeID,
+) {
+    let first = untyped_context.query_expr_type_or_default(node_id);
+    let second = untyped_context.query_expr_type_or_default(node_id);
 
-    assert_eq!(return_type, MIRType::Object { type_id: None });
+    assert_eq!(first, second);
+    assert_eq!(first, MIRType::Object { type_id: None });
 }
 
-#[test]
-fn test_attribute_falls_back_to_object() {
-    // Without semantic context, attributes should use Object type
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let dummy_node_id = NodeID::new(4, 0);
-    let attr_type = ctx.query_expr_type_or_default(dummy_node_id);
-
-    assert_eq!(attr_type, MIRType::Object { type_id: None });
+#[rstest::rstest]
+fn test_query_expr_type_returns_none_without_context(
+    mut untyped_context: LoweringContext<'_, '_>,
+    #[with(10)] node_id: NodeID,
+) {
+    assert_eq!(untyped_context.query_expr_type(node_id), None);
 }
 
-#[test]
-fn test_type_cache_behavior() {
-    // Verify type cache works correctly
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
+#[rstest::rstest]
+fn test_type_cache_behavior(
+    mut untyped_context: LoweringContext<'_, '_>,
+    #[with(5)] node_id: NodeID,
+) {
+    untyped_context.clear_type_cache();
 
-    ctx.clear_type_cache();
-
-    // Cache should be empty after clear
-    let node_id = NodeID::new(5, 0);
-
-    assert_eq!(ctx.query_expr_type(node_id), None);
-}
-
-#[test]
-fn test_context_creation_modes() {
-    // Test both context creation modes
-    let ast = AST::new();
-    let ctx_without = LoweringContext::new(&ast, "test_module".to_string());
-
-    assert!(!ctx_without.has_semantic_context());
-
-    // Note: Testing with semantic context requires actual AnalysisContext
-    // which would be created in integration tests
-}
-
-#[test]
-fn test_query_expr_type_returns_none_without_context() {
-    // Verify query_expr_type returns None when no semantic context
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let node_id = NodeID::new(10, 0);
-
-    assert_eq!(ctx.query_expr_type(node_id), None);
-}
-
-#[test]
-fn test_multiple_query_calls_same_node() {
-    // Verify multiple queries for the same node are consistent
-    let ast = AST::new();
-    let mut ctx = LoweringContext::new(&ast, "test_module".to_string());
-    let node_id = NodeID::new(11, 0);
-    let result1 = ctx.query_expr_type_or_default(node_id);
-    let result2 = ctx.query_expr_type_or_default(node_id);
-
-    assert_eq!(result1, result2);
-    assert_eq!(result1, MIRType::Object { type_id: None });
+    assert_eq!(untyped_context.query_expr_type(node_id), None);
 }

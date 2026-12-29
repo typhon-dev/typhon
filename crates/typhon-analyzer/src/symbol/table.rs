@@ -32,12 +32,13 @@ impl SymbolTable {
         let mut table = Self {
             next_scope_id: 0,
             node_to_scope: FxHashMap::default(),
-            scope_stack: Vec::new(),
-            scopes: Vec::new(),
+            scope_stack: vec![],
+            scopes: vec![],
         };
 
         // Create the module scope
         let module_scope_id = table.create_scope(ScopeKind::Module, None);
+
         table.scope_stack.push(module_scope_id);
 
         // Register Python builtins in module scope
@@ -56,6 +57,7 @@ impl SymbolTable {
     /// Returns the ID of the newly created scope.
     pub fn create_scope(&mut self, kind: ScopeKind, parent: Option<ScopeID>) -> ScopeID {
         let id = ScopeID::new(self.next_scope_id);
+
         self.next_scope_id += 1;
 
         let scope = Scope::new(id, kind, parent);
@@ -68,6 +70,7 @@ impl SymbolTable {
         }
 
         self.scopes.push(scope);
+
         id
     }
 
@@ -141,6 +144,7 @@ impl SymbolTable {
                 return Some(symbol);
             }
         }
+
         None
     }
 
@@ -159,6 +163,32 @@ impl SymbolTable {
         self.scopes.first().map(|scope| scope.id)
     }
 
+    /// Registers Python builtin functions and types in the module scope.
+    fn register_builtins(&mut self) {
+        // Use placeholder NodeID and empty span for builtins since they're not from source
+        let builtin_node_id = NodeID::placeholder();
+        let builtin_span = Span::default();
+        let Some(module_scope_id) = self.module_scope() else {
+            return;
+        };
+
+        for &builtin_name in BUILTINS {
+            let symbol = Symbol::new(
+                builtin_name.to_string(),
+                SymbolKind::Builtin,
+                builtin_node_id,
+                builtin_span,
+                module_scope_id,
+            );
+
+            // Directly insert into module scope, ignoring duplicate errors
+            // (should never happen since we're initializing)
+            if let Some(scope) = self.scopes.get_mut(module_scope_id.value() as usize) {
+                drop(scope.insert_symbol(builtin_name.to_string(), symbol));
+            }
+        }
+    }
+
     /// Returns the total number of scopes in the table.
     #[must_use]
     pub const fn scope_count(&self) -> usize {
@@ -170,31 +200,6 @@ impl SymbolTable {
     /// This is primarily useful for testing and debugging.
     pub fn scopes(&self) -> impl Iterator<Item = (ScopeID, &Scope)> {
         self.scopes.iter().map(|scope| (scope.id, scope))
-    }
-
-    /// Registers Python builtin functions and types in the module scope.
-    fn register_builtins(&mut self) {
-        // Use placeholder NodeID and empty span for builtins since they're not from source
-        let builtin_node_id = NodeID::placeholder();
-        let builtin_span = Span::default();
-
-        if let Some(module_scope_id) = self.module_scope() {
-            for &builtin_name in BUILTINS {
-                let symbol = Symbol::new(
-                    builtin_name.to_string(),
-                    SymbolKind::Builtin,
-                    builtin_node_id,
-                    builtin_span,
-                    module_scope_id,
-                );
-
-                // Directly insert into module scope, ignoring duplicate errors
-                // (should never happen since we're initializing)
-                if let Some(scope) = self.scopes.get_mut(module_scope_id.value() as usize) {
-                    drop(scope.insert_symbol(builtin_name.to_string(), symbol));
-                }
-            }
-        }
     }
 }
 

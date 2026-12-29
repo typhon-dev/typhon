@@ -10,7 +10,13 @@
 
 use typhon_ast::ast::AST;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
-use typhon_ast::expressions::{AttributeExpr, CallExpr, LambdaExpr, SubscriptionExpr, VariableExpr};
+use typhon_ast::expressions::{
+    AttributeExpr,
+    CallExpr,
+    LambdaExpr,
+    SubscriptionExpr,
+    VariableExpr,
+};
 use typhon_ast::identifiers::BasicIdent;
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
 use typhon_ast::node::{NodeID, NodeKind};
@@ -61,28 +67,6 @@ impl<'ast> NameResolver<'ast> {
         Self { ast, current_function: None, errors: vec![], symbol_table, type_env }
     }
 
-    /// Resolves names in a module, returning any errors found.
-    ///
-    /// ## Errors
-    ///
-    /// Returns collected semantic errors if any were found during resolution.
-    pub fn resolve(mut self, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
-        // Visit the module to resolve all names
-        self.visit_any(module_id);
-
-        // Return errors if any were collected
-        if !self.errors.is_empty() {
-            return Err(self.errors);
-        }
-
-        Ok(())
-    }
-
-    /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
-        self.visit_any(node_id)
-    }
-
     /// Looks up a symbol by name and modifies it.
     ///
     /// This is a helper method that finds a symbol in the scope chain and applies
@@ -123,6 +107,119 @@ impl<'ast> NameResolver<'ast> {
         false
     }
 
+    /// Resolves names in a module, returning any errors found.
+    ///
+    /// ## Errors
+    ///
+    /// Returns collected semantic errors if any were found during resolution.
+    pub fn resolve(mut self, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
+        // Visit the module to resolve all names
+        self.visit_any(module_id);
+
+        // Return errors if any were collected
+        if !self.errors.is_empty() {
+            return Err(self.errors);
+        }
+
+        Ok(())
+    }
+
+    /// Resolves type annotations represented by expression nodes.
+    fn resolve_expression_type(&mut self, node_id: NodeID) -> Result<Type, SemanticError> {
+        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(node_id)
+            && let Some(name) = self.ast.resolve(var_expr.name)
+        {
+            return Ok(Self::type_name_to_type(name));
+        }
+
+        let Ok(subscript) = self.ast.get_as::<SubscriptionExpr>(node_id) else {
+            return Ok(Type::Any);
+        };
+        let base_type = self.resolve_type_annotation(subscript.value)?;
+        let Type::Class { name, .. } = base_type else {
+            return Ok(Type::Any);
+        };
+
+        match name.as_str() {
+            "list" | "List" => {
+                let elem_type = self.resolve_type_annotation(subscript.index)?;
+
+                Ok(Type::List(Box::new(elem_type)))
+            }
+            "set" | "Set" => {
+                let elem_type = self.resolve_type_annotation(subscript.index)?;
+
+                Ok(Type::Set(Box::new(elem_type)))
+            }
+            // Dict tuple slices and other subscriptions retain the existing Any fallback.
+            _ => Ok(Type::Any),
+        }
+    }
+
+    /// Resolves the currently supported generic type forms without extending their semantics.
+    fn resolve_generic_type(
+        &mut self,
+        generic: &GenericType,
+    ) -> Result<Option<Type>, SemanticError> {
+        let base_type = self.resolve_type_annotation(generic.base_id)?;
+        let Type::Class { name, .. } = base_type else {
+            return Ok(None);
+        };
+
+        match name.as_str() {
+            "list" | "List" if generic.arg_ids.len() == 1 => {
+                let elem = self.resolve_type_annotation(generic.arg_ids[0])?;
+
+                Ok(Some(Type::List(Box::new(elem))))
+            }
+            "dict" | "Dict" if generic.arg_ids.len() == 2 => {
+                let key = self.resolve_type_annotation(generic.arg_ids[0])?;
+                let value = self.resolve_type_annotation(generic.arg_ids[1])?;
+
+                Ok(Some(Type::Dict(Box::new(key), Box::new(value))))
+            }
+            "set" | "Set" if generic.arg_ids.len() == 1 => {
+                let elem = self.resolve_type_annotation(generic.arg_ids[0])?;
+
+                Ok(Some(Type::Set(Box::new(elem))))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Resolves dedicated union, generic and callable type syntax.
+    fn resolve_syntax_type(&mut self, node_id: NodeID) -> Result<Type, SemanticError> {
+        if let Ok(union) = self.ast.get_as::<UnionType>(node_id) {
+            let mut types = vec![];
+
+            for &id in &union.type_ids {
+                types.push(self.resolve_type_annotation(id)?);
+            }
+
+            return Ok(Type::Union(types));
+        }
+
+        if let Ok(generic) = self.ast.get_as::<GenericType>(node_id)
+            && let Some(ty) = self.resolve_generic_type(generic)?
+        {
+            return Ok(ty);
+        }
+
+        if let Ok(callable) = self.ast.get_as::<CallableType>(node_id) {
+            let mut params = vec![];
+
+            for &id in &callable.param_ids {
+                params.push(self.resolve_type_annotation(id)?);
+            }
+
+            let return_type = self.resolve_type_annotation(callable.return_type_id)?;
+
+            return Ok(Type::Function { params, return_type: Box::new(return_type) });
+        }
+
+        Ok(Type::Any)
+    }
+
     /// Resolves a type annotation node to a Type.
     ///
     /// This converts AST type nodes to internal Type enum values.
@@ -137,73 +234,7 @@ impl<'ast> NameResolver<'ast> {
 
         // Check the node kind
         match node.kind {
-            NodeKind::Type => {
-                // Try different type node types
-                if let Ok(union_type) = self.ast.get_as::<UnionType>(type_node_id) {
-                    // Union type - resolve all member types
-                    let mut types = vec![];
-                    for &type_id in &union_type.type_ids {
-                        types.push(self.resolve_type_annotation(type_id)?);
-                    }
-
-                    return Ok(Type::Union(types));
-                }
-
-                if let Ok(generic_type) = self.ast.get_as::<GenericType>(type_node_id) {
-                    // Generic type like List[int], Dict[str, int]
-                    let base_type = self.resolve_type_annotation(generic_type.base_id)?;
-
-                    // Handle common generic types
-                    if let Type::Class { name, .. } = base_type {
-                        match name.as_str() {
-                            "list" | "List" => {
-                                if generic_type.arg_ids.len() == 1 {
-                                    let elem_type =
-                                        self.resolve_type_annotation(generic_type.arg_ids[0])?;
-
-                                    return Ok(Type::List(Box::new(elem_type)));
-                                }
-                            }
-                            "dict" | "Dict" => {
-                                if generic_type.arg_ids.len() == 2 {
-                                    let key_type =
-                                        self.resolve_type_annotation(generic_type.arg_ids[0])?;
-                                    let val_type =
-                                        self.resolve_type_annotation(generic_type.arg_ids[1])?;
-
-                                    return Ok(Type::Dict(Box::new(key_type), Box::new(val_type)));
-                                }
-                            }
-                            "set" | "Set" if generic_type.arg_ids.len() == 1 => {
-                                let elem_type =
-                                    self.resolve_type_annotation(generic_type.arg_ids[0])?;
-
-                                return Ok(Type::Set(Box::new(elem_type)));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-
-                if let Ok(callable_type) = self.ast.get_as::<CallableType>(type_node_id) {
-                    // Function type
-                    let mut param_types = vec![];
-
-                    for &param_id in &callable_type.param_ids {
-                        param_types.push(self.resolve_type_annotation(param_id)?);
-                    }
-
-                    let return_type = self.resolve_type_annotation(callable_type.return_type_id)?;
-
-                    return Ok(Type::Function {
-                        params: param_types,
-                        return_type: Box::new(return_type),
-                    });
-                }
-
-                // Fall through to identifier check
-                Ok(Type::Any)
-            }
+            NodeKind::Type => self.resolve_syntax_type(type_node_id),
             NodeKind::Identifier => {
                 // Simple type name like "int", "str", etc.
                 if let Ok(ident) = self.ast.get_as::<BasicIdent>(type_node_id)
@@ -214,47 +245,14 @@ impl<'ast> NameResolver<'ast> {
 
                 Ok(Type::Any)
             }
-            NodeKind::Expression => {
-                // Handle variable expressions for simple type names (e.g., "str", "int")
-                // or base types in subscriptions (e.g., "list" in "list[int]")
-                if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(type_node_id)
-                    && let Some(name) = self.ast.resolve(var_expr.name)
-                {
-                    return Ok(Self::type_name_to_type(name));
-                }
-
-                // Type annotations can be subscription expressions like list[int]
-                if let Ok(subscript) = self.ast.get_as::<SubscriptionExpr>(type_node_id) {
-                    // Resolve the base (e.g., "list")
-                    let base_type = self.resolve_type_annotation(subscript.value)?;
-
-                    // Handle common generic types
-                    if let Type::Class { name, .. } = base_type {
-                        match name.as_str() {
-                            "list" | "List" => {
-                                let elem_type = self.resolve_type_annotation(subscript.index)?;
-
-                                return Ok(Type::List(Box::new(elem_type)));
-                            }
-                            "dict" | "Dict" => {
-                                // For dict, slice should be a tuple of two types
-                                // For now, just handle simple case
-                                // TODO: Handle tuple slice for Dict[K, V]
-                                return Ok(Type::Any);
-                            }
-                            "set" | "Set" => {
-                                let elem_type = self.resolve_type_annotation(subscript.index)?;
-
-                                return Ok(Type::Set(Box::new(elem_type)));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Ok(Type::Any)
-            }
+            NodeKind::Expression => self.resolve_expression_type(type_node_id),
             _ => Ok(Type::Any),
         }
+    }
+
+    /// Visits a node by its arena ID.
+    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+        self.visit_any(node_id)
     }
 
     /// Converts a type name string to a Type enum value.

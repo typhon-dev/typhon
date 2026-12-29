@@ -2017,6 +2017,7 @@ dependencies = [
 name = "typhon-mir-builder"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "rustc-hash 2.1.3",
  "thiserror",
  "typhon-analyzer",

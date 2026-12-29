@@ -55,14 +55,16 @@ impl VisitNode<GlobalStmt> for NameResolver<'_> {
         // Mark each name as global in the symbol table
         for &name_id in &global.names {
             // Get the name string from the identifier node
-            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id)
-                && let Some(name) = self.ast.resolve(ident.name)
-            {
-                let name = name.to_string();
-                let _ = self.modify_symbol(&name, |symbol| {
-                    symbol.set_global(true);
-                });
-            }
+            let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id) else {
+                continue;
+            };
+            let Some(name) = self.ast.resolve(ident.name) else {
+                continue;
+            };
+            let name = name.to_string();
+            let _ = self.modify_symbol(&name, |symbol| {
+                symbol.set_global(true);
+            });
         }
 
         Ok(())
@@ -74,14 +76,16 @@ impl VisitNode<NonlocalStmt> for NameResolver<'_> {
         // Mark each name as nonlocal in the symbol table
         for &name_id in &nonlocal.names {
             // Get the name string from the identifier node
-            if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id)
-                && let Some(name) = self.ast.resolve(ident.name)
-            {
-                let name = name.to_string();
-                let _ = self.modify_symbol(&name, |symbol| {
-                    symbol.set_nonlocal(true);
-                });
-            }
+            let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id) else {
+                continue;
+            };
+            let Some(name) = self.ast.resolve(ident.name) else {
+                continue;
+            };
+            let name = name.to_string();
+            let _ = self.modify_symbol(&name, |symbol| {
+                symbol.set_nonlocal(true);
+            });
         }
 
         Ok(())

@@ -1,7 +1,13 @@
 //! Symbol collection pass state and dispatch.
 
 use typhon_ast::ast::AST;
-use typhon_ast::declarations::{AsyncFunctionDecl, ClassDecl, FunctionDecl, TypeDecl, VariableDecl};
+use typhon_ast::declarations::{
+    AsyncFunctionDecl,
+    ClassDecl,
+    FunctionDecl,
+    TypeDecl,
+    VariableDecl,
+};
 use typhon_ast::expressions::{
     DictComprehensionExpr,
     GeneratorExpr,
@@ -84,6 +90,19 @@ impl<'ast> SymbolCollector<'ast> {
         }
     }
 
+    /// Defines a named exception binding without changing ordinary assignment lookup rules.
+    pub(super) fn define_exception_symbol(&mut self, name_id: NodeID) {
+        if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(name_id)
+            && let Some(name) = self.ast.resolve(var_expr.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
+        } else if let Ok(ident) = self.ast.get_as::<BasicIdent>(name_id)
+            && let Some(name) = self.ast.resolve(ident.name)
+        {
+            self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
+        }
+    }
+
     /// Defines a symbol in the current scope.
     ///
     /// ## Errors
@@ -105,7 +124,6 @@ impl<'ast> SymbolCollector<'ast> {
                 return;
             }
         };
-
         let symbol = Symbol::new(name.clone(), kind, node_id, span, scope_id);
 
         if let Err(err) = self.symbol_table.define_symbol(name, symbol) {
@@ -153,19 +171,23 @@ impl<'ast> SymbolCollector<'ast> {
     /// the body.
     pub(super) fn hoist_declarations(&mut self, statements: &[NodeID]) {
         for &stmt_id in statements {
-            if let Some(node) = self.ast.get_node(stmt_id)
-                && node.kind == NodeKind::Declaration
+            let Some(node) = self.ast.get_node(stmt_id) else {
+                continue;
+            };
+
+            if node.kind != NodeKind::Declaration {
+                continue;
+            }
+
+            // Check if it's a function or class declaration
+            if let Ok(func) = self.ast.get_as::<FunctionDecl>(stmt_id)
+                && let Some(name) = self.ast.resolve(func.name)
             {
-                // Check if it's a function or class declaration
-                if let Ok(func) = self.ast.get_as::<FunctionDecl>(stmt_id)
-                    && let Some(name) = self.ast.resolve(func.name)
-                {
-                    self.define_symbol(name.to_string(), SymbolKind::Function, stmt_id);
-                } else if let Ok(class) = self.ast.get_as::<ClassDecl>(stmt_id)
-                    && let Some(name) = self.ast.resolve(class.name)
-                {
-                    self.define_symbol(name.to_string(), SymbolKind::Class, stmt_id);
-                }
+                self.define_symbol(name.to_string(), SymbolKind::Function, stmt_id);
+            } else if let Ok(class) = self.ast.get_as::<ClassDecl>(stmt_id)
+                && let Some(name) = self.ast.resolve(class.name)
+            {
+                self.define_symbol(name.to_string(), SymbolKind::Class, stmt_id);
             }
         }
     }

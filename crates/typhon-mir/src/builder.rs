@@ -30,15 +30,15 @@ impl FunctionBuilder {
     #[must_use]
     pub fn new(name: String, params: Vec<(String, MIRType)>, return_type: MIRType) -> Self {
         let mut builder = Self {
-            blocks: Vec::new(),
-            captures: Vec::new(),
+            blocks: vec![],
+            captures: vec![],
             current_block: None,
-            locals: Vec::new(),
+            locals: vec![],
             name,
             next_block_id: 0,
             next_local_id: 0,
             next_value_id: 0,
-            params: Vec::new(),
+            params: vec![],
             return_type,
         };
 
@@ -63,6 +63,7 @@ impl FunctionBuilder {
 
         if let Some(block_id) = self.current_block {
             let block = self.get_block_mut(block_id);
+
             block.instrs.push(instr);
         } else {
             panic!("No current block set");
@@ -84,6 +85,7 @@ impl FunctionBuilder {
     /// Allocate a new SSA value
     pub const fn allocate_value(&mut self) -> ValueID {
         let id = ValueID(self.next_value_id);
+
         self.next_value_id += 1;
 
         id
@@ -106,20 +108,25 @@ impl FunctionBuilder {
     /// Create a new basic block
     pub fn create_block(&mut self) -> BasicBlockID {
         let id = BasicBlockID(self.next_block_id);
+
         self.next_block_id += 1;
 
         let block = BasicBlock {
             id,
-            instrs: Vec::new(),
+            instrs: vec![],
             landing_pad: None,
-            predecessors: Vec::new(),
-            successors: Vec::new(),
+            predecessors: vec![],
+            successors: vec![],
             terminator: Terminator::Unreachable,
         };
 
         self.blocks.push(block);
 
         id
+    }
+
+    fn get_block_mut(&mut self, id: BasicBlockID) -> &mut BasicBlock {
+        self.blocks.iter_mut().find(|b| b.id == id).expect("Block not found")
     }
 
     /// Check if the current block is terminated
@@ -136,6 +143,11 @@ impl FunctionBuilder {
         false
     }
 
+    /// Set captured variables for this function (for closures)
+    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) {
+        self.captures = captures;
+    }
+
     /// Set the terminator for the current block
     ///
     /// # Panics
@@ -144,23 +156,15 @@ impl FunctionBuilder {
     pub fn set_terminator(&mut self, terminator: Terminator) {
         if let Some(block_id) = self.current_block {
             let block = self.get_block_mut(block_id);
+
             block.terminator = terminator;
         } else {
             panic!("No current block set");
         }
     }
 
-    /// Set captured variables for this function (for closures)
-    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) {
-        self.captures = captures;
-    }
-
     /// Switch to building a specific block
     pub const fn switch_to_block(&mut self, block_id: BasicBlockID) {
         self.current_block = Some(block_id);
-    }
-
-    fn get_block_mut(&mut self, id: BasicBlockID) -> &mut BasicBlock {
-        self.blocks.iter_mut().find(|b| b.id == id).expect("Block not found")
     }
 }

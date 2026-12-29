@@ -1,6 +1,5 @@
 //! Direct AST regressions for function argument modes and the variadic boundary.
 
-use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_ast::ast::AST;
@@ -24,6 +23,11 @@ use typhon_source::types::Span;
 
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
+#[derive(Clone, Copy, Debug)]
+enum ArgumentExpansion {
+    Dict(usize),
+    Tuple(usize),
+}
 
 #[derive(Clone, Copy, Debug)]
 enum TrailingParameter {
@@ -32,12 +36,6 @@ enum TrailingParameter {
     Ordinary,
     Variadic,
     VariadicKeyword,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum ArgumentExpansion {
-    Dict(usize),
-    Tuple(usize),
 }
 
 fn check_argument_mode_call(
@@ -68,6 +66,7 @@ fn check_argument_mode_call(
     if matches!(trailing, TrailingParameter::Ordinary | TrailingParameter::Variadic) {
         let args_name = ast.intern("args");
         let mut args = ParameterIdent::new(args_name).with_type(int_type);
+
         args.var_positional = matches!(trailing, TrailingParameter::Variadic);
         parameters.push(ast.alloc_node(
             NodeKind::Identifier,
@@ -93,6 +92,7 @@ fn check_argument_mode_call(
         .as_keyword_only()
         .with_type(bool_type)
         .with_default(default_value);
+
     parameters.push(ast.alloc_node(
         NodeKind::Identifier,
         AnyNode::ParameterIdent(flag),
@@ -102,6 +102,7 @@ fn check_argument_mode_call(
     if matches!(trailing, TrailingParameter::KeywordOnly | TrailingParameter::VariadicKeyword) {
         let options_name = ast.intern("options");
         let mut options = ParameterIdent::new(options_name).with_type(int_type);
+
         options.var_keyword = matches!(trailing, TrailingParameter::VariadicKeyword);
 
         if !options.var_keyword {
@@ -158,6 +159,7 @@ fn check_argument_mode_call(
 
         args.insert(index, starred);
     }
+
     let keywords = keyword_names
         .iter()
         .map(|&name| {
@@ -190,9 +192,11 @@ fn check_argument_mode_call(
         AnyNode::Module(Module::new(module_name, vec![function_id, call])),
         Span::default(),
     );
+
     ast.set_root(module);
 
     let mut context = AnalysisContext::new();
+
     context
         .collect_symbols(&ast, module)
         .expect("argument-mode fixtures should have valid symbol definitions");
@@ -203,7 +207,45 @@ fn check_argument_mode_call(
     context.check_types(&ast, module)
 }
 
-#[rstest]
+#[test]
+fn accepts_positional_only_name_as_independent_variadic_keyword() {
+    let result =
+        check_argument_mode_call(TrailingParameter::VariadicKeyword, true, 1, &["first"], None);
+
+    assert!(result.is_ok(), "the keyword should be captured by **options: {result:?}");
+}
+
+#[test]
+fn rejects_positional_only_keyword_without_variadic_keyword_capture() {
+    let errors =
+        check_argument_mode_call(TrailingParameter::KeywordOnly, true, 1, &["first"], None)
+            .expect_err("an ordinary keyword-only parameter is not a keyword capture");
+
+    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
+        if message.contains("positional-only") && *span == Span::new(200, 210)));
+}
+
+#[rstest::rstest]
+#[case::empty_tuple_after_fixed(1, ArgumentExpansion::Tuple(1))]
+#[case::empty_dictionary_after_fixed(1, ArgumentExpansion::Dict(1))]
+#[case::tuple_before_fixed(1, ArgumentExpansion::Tuple(0))]
+#[case::dictionary_before_fixed(1, ArgumentExpansion::Dict(0))]
+fn accepts_expansion_without_assuming_one_positional_value(
+    #[case] positional_count: usize,
+    #[case] expansion: ArgumentExpansion,
+) {
+    let result = check_argument_mode_call(
+        TrailingParameter::Absent,
+        false,
+        positional_count,
+        &[],
+        Some(expansion),
+    );
+
+    assert!(result.is_ok(), "expansions are not single positional values: {result:?}");
+}
+
+#[rstest::rstest]
 #[case::zero_extra_uses_keyword_default(1, &[])]
 #[case::one_extra_uses_keyword_default(2, &[])]
 #[case::two_extra_uses_keyword_default(3, &[])]
@@ -225,7 +267,19 @@ fn accepts_varargs_before_defaulted_keyword_only(
     assert!(result.is_ok(), "varargs should absorb extra positional arguments: {result:?}");
 }
 
-#[rstest]
+#[rstest::rstest]
+#[case::tuple_after_invalid_prefix(ArgumentExpansion::Tuple(2))]
+#[case::dictionary_after_invalid_prefix(ArgumentExpansion::Dict(2))]
+fn rejects_known_keyword_only_violation_before_expansion(#[case] expansion: ArgumentExpansion) {
+    let errors =
+        check_argument_mode_call(TrailingParameter::Absent, false, 2, &[], Some(expansion))
+            .expect_err("an expansion must not bypass a preceding fixed-argument violation");
+
+    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
+        if message.contains("keyword-only") && *span == Span::new(102, 103)));
+}
+
+#[rstest::rstest]
 #[case::bare_star(TrailingParameter::Absent, 2, Span::new(102, 103))]
 #[case::ordinary_args_before_bare_star(TrailingParameter::Ordinary, 3, Span::new(104, 105))]
 fn rejects_positional_argument_for_keyword_only(
@@ -244,7 +298,19 @@ fn rejects_positional_argument_for_keyword_only(
     );
 }
 
-#[rstest]
+#[rstest::rstest]
+#[case::tuple_before_keyword(ArgumentExpansion::Tuple(1))]
+#[case::dictionary_before_keyword(ArgumentExpansion::Dict(1))]
+fn rejects_positional_only_keyword_even_with_expansion(#[case] expansion: ArgumentExpansion) {
+    let errors =
+        check_argument_mode_call(TrailingParameter::Absent, true, 1, &["first"], Some(expansion))
+            .expect_err("deferred positional cardinality must not bypass keyword-mode checks");
+
+    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
+        if message.contains("positional-only") && *span == Span::new(200, 210)));
+}
+
+#[rstest::rstest]
 #[case::no_positional_arguments(0)]
 #[case::zero_extra_positional_arguments(1)]
 #[case::one_extra_positional_argument(2)]
@@ -266,66 +332,4 @@ fn rejects_positional_only_keyword_even_with_varargs(#[case] positional_count: u
                 && *span == Span::new(200, 210)),
         "expected a positional-only error at the keyword argument: {errors:?}"
     );
-}
-
-#[rstest]
-#[case::empty_tuple_after_fixed(1, ArgumentExpansion::Tuple(1))]
-#[case::empty_dictionary_after_fixed(1, ArgumentExpansion::Dict(1))]
-#[case::tuple_before_fixed(1, ArgumentExpansion::Tuple(0))]
-#[case::dictionary_before_fixed(1, ArgumentExpansion::Dict(0))]
-fn accepts_expansion_without_assuming_one_positional_value(
-    #[case] positional_count: usize,
-    #[case] expansion: ArgumentExpansion,
-) {
-    let result = check_argument_mode_call(
-        TrailingParameter::Absent,
-        false,
-        positional_count,
-        &[],
-        Some(expansion),
-    );
-
-    assert!(result.is_ok(), "expansions are not single positional values: {result:?}");
-}
-
-#[rstest]
-#[case::tuple_after_invalid_prefix(ArgumentExpansion::Tuple(2))]
-#[case::dictionary_after_invalid_prefix(ArgumentExpansion::Dict(2))]
-fn rejects_known_keyword_only_violation_before_expansion(#[case] expansion: ArgumentExpansion) {
-    let errors =
-        check_argument_mode_call(TrailingParameter::Absent, false, 2, &[], Some(expansion))
-            .expect_err("an expansion must not bypass a preceding fixed-argument violation");
-
-    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
-        if message.contains("keyword-only") && *span == Span::new(102, 103)));
-}
-
-#[rstest]
-#[case::tuple_before_keyword(ArgumentExpansion::Tuple(1))]
-#[case::dictionary_before_keyword(ArgumentExpansion::Dict(1))]
-fn rejects_positional_only_keyword_even_with_expansion(#[case] expansion: ArgumentExpansion) {
-    let errors =
-        check_argument_mode_call(TrailingParameter::Absent, true, 1, &["first"], Some(expansion))
-            .expect_err("deferred positional cardinality must not bypass keyword-mode checks");
-
-    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
-        if message.contains("positional-only") && *span == Span::new(200, 210)));
-}
-
-#[test]
-fn accepts_positional_only_name_as_independent_variadic_keyword() {
-    let result =
-        check_argument_mode_call(TrailingParameter::VariadicKeyword, true, 1, &["first"], None);
-
-    assert!(result.is_ok(), "the keyword should be captured by **options: {result:?}");
-}
-
-#[test]
-fn rejects_positional_only_keyword_without_variadic_keyword_capture() {
-    let errors =
-        check_argument_mode_call(TrailingParameter::KeywordOnly, true, 1, &["first"], None)
-            .expect_err("an ordinary keyword-only parameter is not a keyword capture");
-
-    assert!(matches!(errors.as_slice(), [SemanticError::ArgumentError { message, span }]
-        if message.contains("positional-only") && *span == Span::new(200, 210)));
 }

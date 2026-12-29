@@ -20,7 +20,6 @@ impl Lower<CallExpr> for LoweringContext<'_, '_> {
         } else {
             None
         };
-
         let callee = self.lower_expr(call.func)?;
         let mut args = Vec::with_capacity(call.args.len());
 

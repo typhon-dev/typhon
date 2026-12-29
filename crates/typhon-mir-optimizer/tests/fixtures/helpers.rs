@@ -1,5 +1,4 @@
 //! Common test utilities for MIR optimizer tests.
-
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
 use typhon_mir::instr::{BasicBlockID, LocalID, Terminator};
@@ -7,6 +6,7 @@ use typhon_mir::types::MIRType;
 use typhon_source::types::Span;
 
 /// Helper function to create an empty test function.
+#[must_use]
 pub fn create_empty_function(name: &str) -> MIRFunction {
     MIRFunction {
         name: name.to_string(),
@@ -27,6 +27,7 @@ pub fn create_empty_function(name: &str) -> MIRFunction {
 }
 
 /// Helper function to create a simple test function.
+#[must_use]
 pub fn create_test_function(name: &str) -> MIRFunction {
     MIRFunction {
         name: name.to_string(),

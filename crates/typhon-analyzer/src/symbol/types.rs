@@ -48,7 +48,6 @@ bitflags! {
         const DEFINED = 1 << 4;
     }
 }
-
 /// Represents a symbol in the program.
 ///
 /// A symbol corresponds to a declared name (variable, function, class, etc.)
@@ -86,12 +85,12 @@ impl Symbol {
         scope_id: ScopeID,
     ) -> Self {
         Self {
-            captured_by: Vec::new(),
+            captured_by: vec![],
             definition_node,
             flags: SymbolFlags::empty(),
             kind,
             name,
-            references: Vec::new(),
+            references: vec![],
             scope_id,
             span,
             type_id: None,

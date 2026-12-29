@@ -1,263 +1,197 @@
 //! Tests for symbol resolution integration with MIR builder.
 
+#[path = "fixtures/lowering.rs"]
+mod lowering;
+#[path = "fixtures/symbols.rs"]
+mod symbols;
+
+use lowering::untyped_context;
+use symbols::{symbol, table};
 use typhon_analyzer::context::AnalysisContext;
-use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
+use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind, SymbolTable};
 use typhon_ast::ast::AST;
-use typhon_ast::node::NodeID;
 use typhon_mir_builder::context::LoweringContext;
-use typhon_mir_builder::symbol_resolution::{
-    NameClassification,
-    classify_name,
-    is_builtin,
-    is_global,
-    resolve_base_class,
-    resolve_name,
-};
-use typhon_source::types::Span;
-
-/// Helper to create a test symbol
-fn create_symbol(name: &str, kind: SymbolKind) -> Symbol {
-    Symbol::new(name.to_string(), kind, NodeID::placeholder(), Span::default(), ScopeID::new(0))
-}
-
-#[test]
-fn test_name_classification_builtin() {
-    let symbol = create_symbol("len", SymbolKind::Builtin);
-    let classification = classify_name(&symbol, false, false);
-
-    assert_eq!(classification, Some(NameClassification::Builtin));
-}
-
-#[test]
-fn test_name_classification_local() {
-    let symbol = create_symbol("x", SymbolKind::Variable);
-    let classification = classify_name(&symbol, false, true);
-
-    assert_eq!(classification, Some(NameClassification::Local));
-}
-
-#[test]
-fn test_name_classification_captured() {
-    let symbol = create_symbol("x", SymbolKind::Variable);
-    let classification = classify_name(&symbol, true, false);
-
-    assert_eq!(classification, Some(NameClassification::Captured));
-}
-
-#[test]
-fn test_name_classification_global() {
-    let mut symbol = create_symbol("x", SymbolKind::Variable);
-
-    symbol.set_global(true);
-
-    let classification = classify_name(&symbol, false, false);
-
-    assert_eq!(classification, Some(NameClassification::Global));
-}
-
-#[test]
-fn test_is_builtin_function() {
-    let symbol = create_symbol("len", SymbolKind::Builtin);
-
-    assert!(is_builtin(&symbol));
-
-    let symbol = create_symbol("print", SymbolKind::Builtin);
-
-    assert!(is_builtin(&symbol));
-}
-
-#[test]
-fn test_is_builtin_variable() {
-    let symbol = create_symbol("x", SymbolKind::Variable);
-
-    assert!(!is_builtin(&symbol));
-}
-
-#[test]
-fn test_is_global_variable() {
-    let mut symbol = create_symbol("x", SymbolKind::Variable);
-
-    assert!(!is_global(&symbol));
-
-    symbol.set_global(true);
-
-    assert!(is_global(&symbol));
-}
-
-#[test]
-fn test_resolve_name_from_symbol_table() {
-    let mut table = SymbolTable::new();
-    let symbol = create_symbol("test_var", SymbolKind::Variable);
-
-    // Define symbol in current scope
-    table.define_symbol("test_var".to_string(), symbol).unwrap();
-
-    // Resolve it
-    let result = resolve_name(&table, "test_var").unwrap();
-
-    assert!(result.is_some());
-    assert_eq!(result.unwrap().name, "test_var");
-}
-
-#[test]
-fn test_resolve_name_not_found() {
-    let table = SymbolTable::new();
-    let result = resolve_name(&table, "nonexistent").unwrap();
-
-    assert!(result.is_none());
-}
-
-#[test]
-fn test_resolve_name_builtin() {
-    let table = SymbolTable::new();
-
-    // Builtins are registered automatically
-    let result = resolve_name(&table, "len").unwrap();
-
-    assert!(result.is_some());
-    assert_eq!(result.unwrap().kind, SymbolKind::Builtin);
-}
-
-#[test]
-fn test_resolve_base_class_found() {
-    let mut table = SymbolTable::new();
-    let mut symbol = create_symbol("BaseClass", SymbolKind::Class);
-
-    symbol.type_id = Some(42);
-
-    table.define_symbol("BaseClass".to_string(), symbol).unwrap();
-
-    let type_id = resolve_base_class(&table, "BaseClass");
-
-    assert_eq!(type_id, Some(42));
-}
-
-#[test]
-fn test_resolve_base_class_not_found() {
-    let table = SymbolTable::new();
-    let type_id = resolve_base_class(&table, "NonexistentClass");
-
-    assert!(type_id.is_none());
-}
-
-#[test]
-fn test_resolve_base_class_no_type_id() {
-    let mut table = SymbolTable::new();
-    let symbol = create_symbol("IncompleteClass", SymbolKind::Class);
-
-    table.define_symbol("IncompleteClass".to_string(), symbol).unwrap();
-
-    let type_id = resolve_base_class(&table, "IncompleteClass");
-
-    assert!(type_id.is_none());
-}
-
-#[test]
-fn test_lowering_context_classify_name() {
-    let ast = AST::new();
-    let ctx = LoweringContext::new(&ast, "test_module".to_string());
-
-    // Without semantic context, classification should return None
-    let classification = ctx.classify_name("any_var");
-
-    assert!(classification.is_none());
-}
-
-#[test]
-fn test_lowering_context_resolve_symbol() {
-    let ast = AST::new();
-    let ctx = LoweringContext::new(&ast, "test_module".to_string());
-
-    // Without semantic context, resolution should return None
-    let symbol = ctx.resolve_symbol("any_var");
-
-    assert!(symbol.is_none());
-}
-
-#[test]
-fn test_lowering_context_resolve_base_class() {
-    let ast = AST::new();
-    let ctx = LoweringContext::new(&ast, "test_module".to_string());
-
-    // Without semantic context, resolution should return None
-    let type_id = ctx.resolve_base_class("BaseClass");
-
-    assert!(type_id.is_none());
-}
+use typhon_mir_builder::symbol_resolution::{self, NameClassification};
 
 #[test]
 fn test_lowering_context_with_semantics() {
     let ast = AST::new();
     let analysis_ctx = AnalysisContext::new();
     let ctx = LoweringContext::new_with_semantics(&ast, "test_module".to_string(), &analysis_ctx);
+    let classification = ctx.classify_name("len");
 
-    // With semantic context, classify_name should work
-    // But since we haven't defined any symbols, it still returns None
-    let classification = ctx.classify_name("len"); // builtin
-
-    // Returns None because len is not in locals map
     assert!(classification.is_some());
 }
 
-#[test]
-fn test_classification_priority_local_over_captured() {
-    let symbol = create_symbol("x", SymbolKind::Variable);
-
-    // When a variable is both in closure and local, prefer Local
-    let classification = classify_name(&symbol, true, true);
-
-    assert_eq!(classification, Some(NameClassification::Local));
+#[rstest::rstest]
+#[case::length("len")]
+#[case::print("print")]
+fn test_is_builtin_function(#[case] name: &str, #[with(name, SymbolKind::Builtin)] symbol: Symbol) {
+    assert!(symbol_resolution::is_builtin(&symbol), "{name} should be a builtin");
 }
 
-#[test]
-fn test_classification_builtin_takes_precedence() {
-    let symbol = create_symbol("len", SymbolKind::Builtin);
+#[rstest::rstest]
+fn test_is_builtin_variable(symbol: Symbol) {
+    assert!(!symbol_resolution::is_builtin(&symbol));
+}
 
-    // Builtin should be classified as builtin regardless of other flags
-    let classification = classify_name(&symbol, false, true);
+#[rstest::rstest]
+fn test_is_global_variable(mut symbol: Symbol) {
+    assert!(!symbol_resolution::is_global(&symbol));
+
+    symbol.set_global(true);
+
+    assert!(symbol_resolution::is_global(&symbol));
+}
+
+#[rstest::rstest]
+fn test_lowering_context_classify_name(untyped_context: LoweringContext<'_, '_>) {
+    // Without semantic context, classification should return None
+    let classification = untyped_context.classify_name("any_var");
+
+    assert!(classification.is_none());
+}
+
+#[rstest::rstest]
+fn test_lowering_context_resolve_base_class(untyped_context: LoweringContext<'_, '_>) {
+    // Without semantic context, resolution should return None
+    let type_id = untyped_context.resolve_base_class("BaseClass");
+
+    assert!(type_id.is_none());
+}
+
+#[rstest::rstest]
+fn test_lowering_context_resolve_symbol(untyped_context: LoweringContext<'_, '_>) {
+    // Without semantic context, resolution should return None
+    let symbol = untyped_context.resolve_symbol("any_var");
+
+    assert!(symbol.is_none());
+}
+
+#[rstest::rstest]
+#[case::builtin(SymbolKind::Builtin)]
+#[case::class(SymbolKind::Class)]
+#[case::function(SymbolKind::Function)]
+#[case::import(SymbolKind::Import)]
+#[case::module(SymbolKind::Module)]
+#[case::parameter(SymbolKind::Parameter)]
+#[case::type_parameter(SymbolKind::TypeParameter)]
+#[case::variable(SymbolKind::Variable)]
+fn test_multiple_symbol_kinds(#[case] kind: SymbolKind, #[with("test", kind)] symbol: Symbol) {
+    assert_eq!(symbol_resolution::is_builtin(&symbol), kind == SymbolKind::Builtin);
+}
+
+#[rstest::rstest]
+#[case::builtin(false)]
+#[case::builtin_takes_precedence_over_local(true)]
+fn test_name_classification_builtin(
+    #[with("len", SymbolKind::Builtin)] symbol: Symbol,
+    #[case] is_local: bool,
+) {
+    let classification = symbol_resolution::classify_name(&symbol, false, is_local);
 
     assert_eq!(classification, Some(NameClassification::Builtin));
 }
 
-#[test]
-fn test_multiple_symbol_kinds() {
-    let kinds = vec![
-        SymbolKind::Builtin,
-        SymbolKind::Class,
-        SymbolKind::Function,
-        SymbolKind::Import,
-        SymbolKind::Module,
-        SymbolKind::Parameter,
-        SymbolKind::TypeParameter,
-        SymbolKind::Variable,
-    ];
+#[rstest::rstest]
+fn test_name_classification_global(mut symbol: Symbol) {
+    symbol.set_global(true);
 
-    for kind in kinds {
-        let symbol = create_symbol("test", kind);
+    let classification = symbol_resolution::classify_name(&symbol, false, false);
 
-        // Only Builtin should be detected as builtin
-        assert_eq!(is_builtin(&symbol), kind == SymbolKind::Builtin);
-    }
+    assert_eq!(classification, Some(NameClassification::Global));
 }
 
-#[test]
-fn test_symbol_table_scope_chain() {
-    let mut table = SymbolTable::new();
+#[rstest::rstest]
+#[case::captured(true, false, NameClassification::Captured)]
+#[case::local(false, true, NameClassification::Local)]
+#[case::local_takes_precedence_over_captured(true, true, NameClassification::Local)]
+fn test_name_classification_variable(
+    symbol: Symbol,
+    #[case] in_closure: bool,
+    #[case] is_local: bool,
+    #[case] expected: NameClassification,
+) {
+    let classification = symbol_resolution::classify_name(&symbol, in_closure, is_local);
 
+    assert_eq!(classification, Some(expected));
+}
+
+#[rstest::rstest]
+fn test_resolve_base_class_found(
+    mut table: SymbolTable,
+    #[with("BaseClass", SymbolKind::Class)] mut symbol: Symbol,
+) {
+    symbol.type_id = Some(42);
+
+    table.define_symbol("BaseClass".to_string(), symbol).unwrap();
+
+    let type_id = symbol_resolution::resolve_base_class(&table, "BaseClass");
+
+    assert_eq!(type_id, Some(42));
+}
+
+#[rstest::rstest]
+fn test_resolve_base_class_no_type_id(
+    mut table: SymbolTable,
+    #[with("IncompleteClass", SymbolKind::Class)] symbol: Symbol,
+) {
+    table.define_symbol("IncompleteClass".to_string(), symbol).unwrap();
+
+    let type_id = symbol_resolution::resolve_base_class(&table, "IncompleteClass");
+
+    assert!(type_id.is_none());
+}
+
+#[rstest::rstest]
+fn test_resolve_base_class_not_found(table: SymbolTable) {
+    let type_id = symbol_resolution::resolve_base_class(&table, "NonexistentClass");
+
+    assert!(type_id.is_none());
+}
+
+#[rstest::rstest]
+fn test_resolve_name_builtin(table: SymbolTable) {
+    // Builtins are registered automatically
+    let result = symbol_resolution::resolve_name(&table, "len").unwrap();
+
+    assert!(result.is_some());
+    assert_eq!(result.unwrap().kind, SymbolKind::Builtin);
+}
+
+#[rstest::rstest]
+fn test_resolve_name_from_symbol_table(mut table: SymbolTable, #[with("test_var")] symbol: Symbol) {
+    // Define symbol in current scope
+    table.define_symbol("test_var".to_string(), symbol).unwrap();
+
+    // Resolve it
+    let result = symbol_resolution::resolve_name(&table, "test_var").unwrap();
+
+    assert!(result.is_some());
+    assert_eq!(result.unwrap().name, "test_var");
+}
+
+#[rstest::rstest]
+fn test_resolve_name_not_found(table: SymbolTable) {
+    let result = symbol_resolution::resolve_name(&table, "nonexistent").unwrap();
+
+    assert!(result.is_none());
+}
+
+#[rstest::rstest]
+fn test_symbol_table_scope_chain(mut table: SymbolTable, #[with("parent_var")] symbol: Symbol) {
     // Create a nested scope
     let parent_scope = table.current_scope().unwrap();
     let child_scope = table.create_scope(ScopeKind::Function, Some(parent_scope));
 
     // Define a symbol in parent scope
-    let symbol = create_symbol("parent_var", SymbolKind::Variable);
-
     table.define_symbol("parent_var".to_string(), symbol).unwrap();
 
     // Enter child scope
     table.enter_scope(child_scope);
 
     // Should be able to resolve parent_var from child scope
-    let result = resolve_name(&table, "parent_var").unwrap();
+    let result = symbol_resolution::resolve_name(&table, "parent_var").unwrap();
 
     assert!(result.is_some());
     assert_eq!(result.unwrap().name, "parent_var");

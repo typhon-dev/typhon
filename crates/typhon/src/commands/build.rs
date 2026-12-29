@@ -11,7 +11,7 @@ use typhon_ast::node::AnyNode;
 use typhon_codegen_llvm::compile_module;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_optimizer::config::OptimizerConfig;
-use typhon_mir_optimizer::optimize_module_with_config;
+use typhon_mir_optimizer::optimization;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
@@ -98,7 +98,7 @@ pub fn execute(
             _ => OptimizerConfig::level0(),
         };
 
-        optimize_module_with_config(&mut mir_module, &optimizer_config)
+        optimization::optimize_module_with_config(&mut mir_module, &optimizer_config)
             .context("Failed to optimize MIR")?;
 
         info!("✓ MIR optimization completed");

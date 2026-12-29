@@ -6,4 +6,4 @@ mod expressions;
 mod modules;
 mod statements;
 
-pub use collector::*;
+pub use collector::SymbolCollector;

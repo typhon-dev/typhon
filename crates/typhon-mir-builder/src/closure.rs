@@ -25,7 +25,6 @@ impl LoweringContext<'_, '_> {
             message: format!("Function node {func_id:?} not found"),
             span: Span::default(),
         })?;
-
         let func = node
             .data
             .get_as::<FunctionDecl>()
@@ -104,21 +103,6 @@ impl LoweringContext<'_, '_> {
         Ok(())
     }
 
-    /// Gets the type for a value
-    ///
-    /// ## Type Tracking
-    ///
-    /// Currently returns [`MIRType::Object`] with `type_id: None` as the default type for all
-    /// values. This is a safe default for the MIR phase as Python's dynamic type system
-    /// determines actual types at runtime.
-    ///
-    /// Type tracking now supported via `query_name_type()` from `LoweringContext`.
-    /// Captured values can query their types from the semantic context when available.
-    const fn get_type_for_value(&self, _value: ValueID) -> MIRType {
-        // Use Object type as safe default - actual type determined at runtime
-        MIRType::Object { type_id: None }
-    }
-
     /// Lowers a nested function as a closure
     ///
     /// Analyzes captured variables and creates a closure with an environment.
@@ -156,13 +140,15 @@ impl LoweringContext<'_, '_> {
         );
 
         // Build parameter list
-        let mut params = Vec::new();
+        let mut params = vec![];
+
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
                 && let Some(name) = self.ast().resolve(param_ident.name)
             {
                 let param_ty = self.get_type(*param_id);
+
                 params.push((name.to_string(), param_ty));
             }
         }
@@ -180,7 +166,10 @@ impl LoweringContext<'_, '_> {
             .enumerate()
             .map(|(idx, name)| {
                 let ty = self.query_captured_type(name);
-                #[allow(clippy::cast_possible_truncation)]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
+                )]
                 let source_local = LocalID(idx as u32);
 
                 MIRCapture { name: name.clone(), ty, source_local }
@@ -192,6 +181,7 @@ impl LoweringContext<'_, '_> {
 
         // Create entry block
         let entry_block = builder.create_block();
+
         builder.switch_to_block(entry_block);
 
         // Save the old function builder
@@ -205,8 +195,12 @@ impl LoweringContext<'_, '_> {
             .iter()
             .enumerate()
             .map(|(index, name)| {
-                #[allow(clippy::cast_possible_truncation)]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
+                )]
                 let fallback_local = LocalID(index as u32);
+
                 CaptureInfo {
                     name: name.clone(),
                     ty: self.query_captured_type(name),
@@ -223,7 +217,10 @@ impl LoweringContext<'_, '_> {
                 && let Ok(param_ident) = param_node.data.get_as::<ParameterIdent>()
                 && let Some(name) = self.ast().resolve(param_ident.name)
             {
-                #[allow(clippy::cast_possible_truncation)]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
+                )]
                 let local_id = LocalID(idx as u32);
 
                 self.register_local(name.to_string(), local_id);
@@ -259,6 +256,10 @@ impl LoweringContext<'_, '_> {
         // If we're in an enclosing function, emit CreateClosure instruction
         if self.current_function().is_ok() {
             // Collect local IDs and types first (immutable borrows)
+            #[expect(
+                clippy::needless_collect,
+                reason = "Finish immutable context queries before mutably borrowing its function builder."
+            )]
             let capture_locals: Vec<(LocalID, MIRType)> = captures
                 .iter()
                 .filter_map(|name| {
@@ -371,6 +372,7 @@ impl LoweringContext<'_, '_> {
         // Check if it's a captured variable
         if let Some(capture_idx) = self.get_capture_index(name) {
             let builder = self.current_function()?;
+
             // For SetCapture, we need the closure value itself
             let closure_val = builder.allocate_value();
             let _ = builder.add_instruction(MIRInstr::SetCapture {
@@ -383,7 +385,7 @@ impl LoweringContext<'_, '_> {
         }
 
         // Otherwise it's a new local variable - allocate it
-        let ty = self.get_type_for_value(value);
+        let ty = Self::get_type_for_value(value);
         let name_str = name.to_string();
         let builder = self.current_function()?;
         let local_id = builder.allocate_local(Some(name_str.clone()), ty, true);
@@ -400,5 +402,20 @@ impl LoweringContext<'_, '_> {
     /// for captured variables. Falls back to [`MIRType::Object`] when unavailable.
     fn query_captured_type(&mut self, name: &str) -> MIRType {
         self.query_name_type(name).unwrap_or(MIRType::Object { type_id: None })
+    }
+
+    /// Gets the type for a value
+    ///
+    /// ## Type Tracking
+    ///
+    /// Currently returns [`MIRType::Object`] with `type_id: None` as the default type for all
+    /// values. This is a safe default for the MIR phase as Python's dynamic type system
+    /// determines actual types at runtime.
+    ///
+    /// Type tracking now supported via `query_name_type()` from `LoweringContext`.
+    /// Captured values can query their types from the semantic context when available.
+    const fn get_type_for_value(_value: ValueID) -> MIRType {
+        // Use Object type as safe default - actual type determined at runtime
+        MIRType::Object { type_id: None }
     }
 }

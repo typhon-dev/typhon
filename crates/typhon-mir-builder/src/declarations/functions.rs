@@ -74,6 +74,10 @@ impl Lower<FunctionDecl> for LoweringContext<'_, '_> {
         builder.switch_to_block(entry_block);
 
         for (idx, &param_id) in function.parameters.iter().enumerate() {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
+            )]
             let local_id = LocalID(idx as u32);
 
             if let Some(param_node) = self.ast().get_node(param_id)

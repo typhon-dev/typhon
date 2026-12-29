@@ -1,7 +1,5 @@
 //! Statement symbol collection.
 
-use typhon_ast::expressions::VariableExpr;
-use typhon_ast::identifiers::BasicIdent;
 use typhon_ast::node::NodeID;
 use typhon_ast::statements::{
     AssignmentStmt,
@@ -17,7 +15,7 @@ use typhon_ast::statements::{
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;
-use crate::symbol::{ScopeKind, SymbolKind};
+use crate::symbol::ScopeKind;
 
 impl VisitNode<AssignmentStmt> for SymbolCollector<'_> {
     fn visit_node(&mut self, _node_id: NodeID, assignment: &AssignmentStmt) -> VisitorResult<()> {
@@ -149,30 +147,24 @@ impl VisitNode<TryStmt> for SymbolCollector<'_> {
 
         // Handle exception handlers
         for &handler_id in &try_stmt.handlers {
-            if let Ok(handler) = self.ast.get_as::<ExceptHandler>(handler_id) {
-                // Enter scope for handler
-                let _ = self.enter_scope(ScopeKind::Block);
+            let Ok(handler) = self.ast.get_as::<ExceptHandler>(handler_id) else {
+                continue;
+            };
 
-                // If there's a name for the exception, define it as a variable
-                if let Some(name_id) = handler.name {
-                    if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(name_id)
-                        && let Some(name) = self.ast.resolve(var_expr.name)
-                    {
-                        self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
-                    } else if let Ok(basic_ident) = self.ast.get_as::<BasicIdent>(name_id)
-                        && let Some(name) = self.ast.resolve(basic_ident.name)
-                    {
-                        self.define_symbol(name.to_string(), SymbolKind::Variable, name_id);
-                    }
-                }
+            // Enter scope for handler
+            let _ = self.enter_scope(ScopeKind::Block);
 
-                // Process handler body
-                for &stmt_id in &handler.body {
-                    let _ = self.visit(stmt_id);
-                }
-
-                self.exit_scope();
+            // Exception names are always declarations in the handler scope.
+            if let Some(name_id) = handler.name {
+                self.define_exception_symbol(name_id);
             }
+
+            // Process handler body
+            for &stmt_id in &handler.body {
+                let _ = self.visit(stmt_id);
+            }
+
+            self.exit_scope();
         }
 
         // Handle else body if present

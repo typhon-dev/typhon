@@ -24,22 +24,13 @@ struct ClassBodyAnalysis {
 }
 
 impl LoweringContext<'_, '_> {
-    /// Lowers a class declaration to MIR.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if the class node is not found or if lowering fails.
-    pub fn lower_class(&mut self, class_id: NodeID) -> LoweringResult<TypeID> {
-        self.lower_as::<ClassDecl>(class_id)
-    }
-
     fn analyze_class_body(
         &mut self,
         body: &[NodeID],
         type_id: TypeID,
     ) -> LoweringResult<ClassBodyAnalysis> {
-        let mut fields = Vec::new();
-        let mut methods = Vec::new();
+        let mut fields = vec![];
+        let mut methods = vec![];
         let mut constructor = None;
         let mut initializer = None;
         let mut destructor = None;
@@ -51,27 +42,27 @@ impl LoweringContext<'_, '_> {
                     message: format!("Node {stmt_id:?} not found"),
                     span: Span::default(),
                 })?;
+            let Ok(func) = node.data.get_as::<FunctionDecl>() else {
+                continue;
+            };
+            let method_info =
+                self.create_method_info(func, &self.current_class().unwrap().0, slot_index)?;
+            let method_name =
+                self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
+                    message: format!("Method name not found: {stmt_id:?}"),
+                    span: node.span,
+                })?;
 
-            if let Ok(func) = node.data.get_as::<FunctionDecl>() {
-                let method_info =
-                    self.create_method_info(func, &self.current_class().unwrap().0, slot_index)?;
-                let method_name =
-                    self.ast().resolve(func.name).ok_or_else(|| LoweringError::InternalError {
-                        message: format!("Method name not found: {stmt_id:?}"),
-                        span: node.span,
-                    })?;
-
-                if method_name == "__new__" {
-                    constructor = Some(method_info.function_name.clone());
-                } else if method_name == "__init__" {
-                    initializer = Some(method_info.function_name.clone());
-                } else if method_name == "__del__" {
-                    destructor = Some(method_info.function_name.clone());
-                }
-
-                methods.push(method_info);
-                slot_index += 1;
+            if method_name == "__new__" {
+                constructor = Some(method_info.function_name.clone());
+            } else if method_name == "__init__" {
+                initializer = Some(method_info.function_name.clone());
+            } else if method_name == "__del__" {
+                destructor = Some(method_info.function_name.clone());
             }
+
+            methods.push(method_info);
+            slot_index += 1;
         }
 
         for stmt_id in body {
@@ -86,6 +77,7 @@ impl LoweringContext<'_, '_> {
                 && name == "__init__"
             {
                 fields = self.extract_fields_from_init(func)?;
+
                 break;
             }
         }
@@ -104,7 +96,7 @@ impl LoweringContext<'_, '_> {
             }
         }
 
-        Ok(ClassBodyAnalysis { fields, methods, constructor, initializer, destructor })
+        Ok(ClassBodyAnalysis { constructor, destructor, fields, initializer, methods })
     }
 
     fn create_method_info(
@@ -134,7 +126,7 @@ impl LoweringContext<'_, '_> {
     }
 
     fn extract_fields_from_init(&self, init_func: &FunctionDecl) -> LoweringResult<Vec<MIRField>> {
-        let mut fields = Vec::new();
+        let mut fields = vec![];
         let mut field_offset = 0;
 
         for stmt_id in &init_func.body {
@@ -144,6 +136,15 @@ impl LoweringContext<'_, '_> {
         }
 
         Ok(fields)
+    }
+
+    /// Lowers a class declaration to MIR.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if the class node is not found or if lowering fails.
+    pub fn lower_class(&mut self, class_id: NodeID) -> LoweringResult<TypeID> {
+        self.lower_as::<ClassDecl>(class_id)
     }
 
     fn lower_method(
@@ -196,6 +197,10 @@ impl LoweringContext<'_, '_> {
                 && let Some(name) = self.ast().resolve(param_ident.name)
                 && name != "self"
             {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
+                )]
                 let local_id = LocalID((idx + 1) as u32);
 
                 self.register_local(name.to_string(), local_id);
@@ -222,7 +227,7 @@ impl LoweringContext<'_, '_> {
     }
 
     fn resolve_base_classes(&self, bases: &[NodeID]) -> Vec<TypeID> {
-        let mut base_type_ids = Vec::new();
+        let mut base_type_ids = vec![];
 
         for &base_id in bases {
             if let Some(node) = self.ast().get_node(base_id)
@@ -246,36 +251,34 @@ impl LoweringContext<'_, '_> {
             message: format!("Statement node {stmt_id:?} not found"),
             span: Span::default(),
         })?;
+        let Ok(assign) = node.data.get_as::<AssignmentStmt>() else {
+            return Ok(None);
+        };
+        let target_node =
+            self.ast().get_node(assign.target).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Target node {:?} not found", assign.target),
+                span: Span::default(),
+            })?;
+        let Ok(attr) = target_node.data.get_as::<AttributeExpr>() else {
+            return Ok(None);
+        };
+        let obj_node =
+            self.ast().get_node(attr.value).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Object node {:?} not found", attr.value),
+                span: Span::default(),
+            })?;
 
-        if let Ok(assign) = node.data.get_as::<AssignmentStmt>() {
-            let target_node =
-                self.ast().get_node(assign.target).ok_or_else(|| LoweringError::InternalError {
-                    message: format!("Target node {:?} not found", assign.target),
-                    span: Span::default(),
-                })?;
+        if let Ok(var) = obj_node.data.get_as::<VariableExpr>()
+            && let Some(var_name) = self.ast().resolve(var.name)
+            && var_name == "self"
+            && let Some(attr_name) = self.ast().resolve(attr.name)
+        {
+            let field_ty = self.get_type(assign.value);
+            let field = MIRField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
 
-            if let Ok(attr) = target_node.data.get_as::<AttributeExpr>() {
-                let obj_node = self.ast().get_node(attr.value).ok_or_else(|| {
-                    LoweringError::InternalError {
-                        message: format!("Object node {:?} not found", attr.value),
-                        span: Span::default(),
-                    }
-                })?;
+            *offset += 1;
 
-                if let Ok(var) = obj_node.data.get_as::<VariableExpr>()
-                    && let Some(var_name) = self.ast().resolve(var.name)
-                    && var_name == "self"
-                    && let Some(attr_name) = self.ast().resolve(attr.name)
-                {
-                    let field_ty = self.get_type(assign.value);
-                    let field =
-                        MIRField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
-
-                    *offset += 1;
-
-                    return Ok(Some(field));
-                }
-            }
+            return Ok(Some(field));
         }
 
         Ok(None)

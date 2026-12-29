@@ -25,6 +25,7 @@ pub struct MethodInfo {
     /// Slot index for vtable dispatch
     pub slot_index: usize,
 }
+
 /// Type field
 #[derive(Debug, Clone)]
 pub struct MIRField {

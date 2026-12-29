@@ -14,6 +14,7 @@ impl fmt::Display for MIRModule {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(formatter, "module {}", self.name)?;
         writeln!(formatter)?;
+
         writeln!(
             formatter,
             "{}",

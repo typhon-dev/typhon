@@ -5,4 +5,4 @@ mod declarations;
 mod modules;
 mod statements;
 
-pub use checker::*;
+pub use checker::TypeChecker;

@@ -36,7 +36,6 @@ impl LoweringContext<'_, '_> {
                 message: format!("Node not found: {node_id}"),
                 span: Span::default(),
             })?;
-
         let node = ast_node
             .data
             .get_as::<N>()

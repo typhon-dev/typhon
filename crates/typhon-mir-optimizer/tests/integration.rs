@@ -1,7 +1,10 @@
 //! Integration tests for the MIR optimizer.
 //!
 //! These tests verify that optimization passes work correctly end-to-end.
+#[path = "fixtures/arithmetic.rs"]
+mod fixtures;
 
+use fixtures::sum_of_locals;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
 use typhon_mir::instr::{
@@ -20,74 +23,6 @@ use typhon_mir_optimizer::pass_manager::PassManager;
 use typhon_mir_optimizer::passes::{ConstantFolder, DeadCodeEliminator};
 use typhon_mir_optimizer::validation::{CFGValidator, SSAValidator};
 use typhon_source::types::Span;
-
-/// Helper to create a simple function for testing.
-fn create_test_function() -> MIRFunction {
-    MIRFunction {
-        name: "test_func".to_string(),
-        params: vec![MIRParam { name: "x".to_string(), local: LocalID(0), ty: MIRType::Int }],
-        return_type: MIRType::Int,
-        locals: vec![
-            MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: false },
-            MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: false },
-            MIRLocal { name: Some("z".to_string()), ty: MIRType::Int, mutable: false },
-        ],
-        blocks: vec![BasicBlock {
-            id: BasicBlockID(0),
-            instrs: vec![
-                MIRInstr::Const(MIRConst::Int(10)),
-                MIRInstr::Store { local: LocalID(1), value: ValueID(0) },
-                MIRInstr::Const(MIRConst::Int(20)),
-                MIRInstr::Store { local: LocalID(2), value: ValueID(1) },
-                MIRInstr::Load { local: LocalID(1), ty: MIRType::Int },
-                MIRInstr::Load { local: LocalID(2), ty: MIRType::Int },
-                MIRInstr::BinOp {
-                    op: BinOpKind::Add,
-                    lhs: ValueID(2),
-                    rhs: ValueID(3),
-                    ty: MIRType::Int,
-                },
-            ],
-            terminator: Terminator::Return(Some(ValueID(4))),
-            landing_pad: None,
-            predecessors: vec![],
-            successors: vec![],
-        }],
-        captures: vec![],
-        span: Span::default(),
-    }
-}
-
-#[test]
-fn test_cfg_validation() {
-    let func = create_test_function();
-    assert!(CFGValidator::validate(&func).is_ok());
-}
-
-#[test]
-fn test_ssa_validation() {
-    let func = create_test_function();
-    assert!(SSAValidator::validate(&func).is_ok());
-}
-
-#[test]
-fn test_cfg_construction() {
-    let func = create_test_function();
-    let cfg = ControlFlowGraph::compute(&func);
-
-    assert_eq!(cfg.predecessors(BasicBlockID(0)).len(), 0);
-    assert_eq!(cfg.successors(BasicBlockID(0)).len(), 0);
-}
-
-#[test]
-fn test_dominance_tree() {
-    let func = create_test_function();
-    let cfg = ControlFlowGraph::compute(&func);
-    let dom_tree = DominatorTree::compute(&func);
-
-    // Entry block dominates itself
-    assert!(dom_tree.dominates(BasicBlockID(0), BasicBlockID(0)));
-}
 
 #[test]
 fn test_constant_folding() {
@@ -121,7 +56,6 @@ fn test_constant_folding() {
         captures: vec![],
         span: Span::default(),
     };
-
     let mut pass = ConstantFolder::new();
     let result = pass.fold_constants(&mut func);
 
@@ -156,23 +90,11 @@ fn test_dead_code_elimination() {
         captures: vec![],
         span: Span::default(),
     };
-
     let mut pass = DeadCodeEliminator::new();
     let result = pass.eliminate_dead_code(&mut func);
 
     assert!(result.is_ok());
     // After DCE, unused instructions should be removed
-}
-
-#[test]
-fn test_pass_manager() {
-    let mut func = create_test_function();
-    // Level 1 enables exactly the constant-folding and DCE passes under test.
-    let mut manager = PassManager::new(OptimizerConfig::level1());
-
-    // Run all passes
-    let result = manager.run_on_function(&mut func);
-    assert!(result.is_ok());
 }
 
 #[test]
@@ -235,15 +157,55 @@ fn test_multi_block_cfg() {
 
     // Test CFG construction
     let cfg = ControlFlowGraph::compute(&func);
+
     assert_eq!(cfg.predecessors(BasicBlockID(3)).len(), 2);
     assert_eq!(cfg.successors(BasicBlockID(0)).len(), 2);
 
     // Test dominance
     let dom_tree = DominatorTree::compute(&func);
+
     assert!(dom_tree.dominates(BasicBlockID(0), BasicBlockID(1)));
     assert!(dom_tree.dominates(BasicBlockID(0), BasicBlockID(2)));
     assert!(dom_tree.dominates(BasicBlockID(0), BasicBlockID(3)));
 
     // Test validation
     assert!(CFGValidator::validate(&func).is_ok());
+}
+
+#[rstest::rstest]
+fn test_cfg_construction(sum_of_locals: MIRFunction) {
+    let cfg = ControlFlowGraph::compute(&sum_of_locals);
+
+    assert_eq!(cfg.predecessors(BasicBlockID(0)).len(), 0);
+    assert_eq!(cfg.successors(BasicBlockID(0)).len(), 0);
+}
+
+#[rstest::rstest]
+fn test_cfg_validation(sum_of_locals: MIRFunction) {
+    assert!(CFGValidator::validate(&sum_of_locals).is_ok());
+}
+
+#[rstest::rstest]
+fn test_dominance_tree(sum_of_locals: MIRFunction) {
+    let _cfg = ControlFlowGraph::compute(&sum_of_locals);
+    let dom_tree = DominatorTree::compute(&sum_of_locals);
+
+    // Entry block dominates itself
+    assert!(dom_tree.dominates(BasicBlockID(0), BasicBlockID(0)));
+}
+
+#[rstest::rstest]
+fn test_pass_manager(mut sum_of_locals: MIRFunction) {
+    // Level 1 enables exactly the constant-folding and DCE passes under test.
+    let mut manager = PassManager::new(OptimizerConfig::level1());
+
+    // Run all passes
+    let result = manager.run_on_function(&mut sum_of_locals);
+
+    assert!(result.is_ok());
+}
+
+#[rstest::rstest]
+fn test_ssa_validation(sum_of_locals: MIRFunction) {
+    assert!(SSAValidator::validate(&sum_of_locals).is_ok());
 }

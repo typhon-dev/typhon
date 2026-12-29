@@ -1,8 +1,9 @@
 //! Tests for type system functionality.
 
-mod fixtures;
+#[path = "fixtures/types.rs"]
+pub mod fixtures;
 
-use rstest::rstest;
+use fixtures::environment;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::types::{Type, TypeEnvironment, TypeID};
 use typhon_ast::node::NodeID;
@@ -11,63 +12,22 @@ use typhon_macros::unused_deps;
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-#[rstest]
-#[case::new_environment_has_no_first_type(TypeID::new(0))]
-fn creates_empty_type_environment(#[case] missing_type_id: TypeID) {
-    let environment = TypeEnvironment::new();
-
-    assert!(environment.get_type(missing_type_id).is_none());
+#[rstest::rstest]
+#[case::any_accepts_str(Type::Any, Type::Str)]
+#[case::int_accepts_any(Type::Int, Type::Any)]
+#[case::int_accepts_int(Type::Int, Type::Int)]
+fn accepts_compatible_type(#[case] left: Type, #[case] right: Type) {
+    assert!(left.is_compatible_with(&right));
 }
 
-#[rstest]
-#[case::first_inserted_type_gets_zero_id(Type::Int, TypeID::new(0))]
-fn assigns_type_ids(#[case] input: Type, #[case] expected_id: TypeID) {
-    let mut environment = TypeEnvironment::new();
-    let type_id = environment.add_type(input);
-
-    assert_eq!(type_id, expected_id);
-}
-
-#[rstest]
-#[case::bool_type_round_trips(Type::Bool)]
-#[case::int_type_round_trips(Type::Int)]
-#[case::str_type_round_trips(Type::Str)]
-fn stores_and_retrieves_types(#[case] input: Type) {
-    let mut environment = TypeEnvironment::new();
-    let type_id = environment.add_type(input.clone());
-    let retrieved = environment.get_type(type_id);
-
-    assert_eq!(retrieved, Some(&input));
-}
-
-#[rstest]
-#[case::node_id_maps_to_type_id(NodeID::new(42, 0), Type::Int)]
-fn associates_node_with_type(#[case] node_id: NodeID, #[case] input: Type) {
-    let mut environment = TypeEnvironment::new();
-    let type_id = environment.add_type(input);
-
-    environment.set_node_type(node_id, type_id);
-
-    let retrieved = environment.get_node_type(node_id);
-
-    assert_eq!(retrieved, Some(type_id));
-}
-
-#[rstest]
+#[rstest::rstest]
 #[case::float_is_numeric(Type::Float)]
 #[case::int_is_numeric(Type::Int)]
 fn accepts_numeric_type(#[case] input: Type) {
     assert!(input.is_numeric());
 }
 
-#[rstest]
-#[case::bool_is_not_numeric(Type::Bool)]
-#[case::str_is_not_numeric(Type::Str)]
-fn rejects_non_numeric_type(#[case] input: Type) {
-    assert!(!input.is_numeric());
-}
-
-#[rstest]
+#[rstest::rstest]
 #[case::bool_is_subtype_of_bool(Type::Bool, Type::Bool)]
 #[case::int_is_subtype_of_int(Type::Int, Type::Int)]
 #[case::never_is_subtype_of_any(Type::Never, Type::Any)]
@@ -81,29 +41,83 @@ fn accepts_subtype_relationship(#[case] left: Type, #[case] right: Type) {
     assert!(left.is_subtype_of(&right));
 }
 
-#[rstest]
-#[case::bool_is_not_subtype_of_int_str_union(Type::Bool, Type::Union(vec![Type::Int, Type::Str]))]
-#[case::int_is_not_compatible_with_str(Type::Int, Type::Str)]
-fn rejects_type_relationship(#[case] left: Type, #[case] right: Type) {
-    assert!(!left.is_subtype_of(&right));
-}
-
-#[rstest]
+#[rstest::rstest]
 #[case::int_is_subtype_of_int_str_union(Type::Int, Type::Union(vec![Type::Int, Type::Str]))]
 #[case::str_is_subtype_of_int_str_union(Type::Str, Type::Union(vec![Type::Int, Type::Str]))]
 fn accepts_union_member_subtype(#[case] left: Type, #[case] union_type: Type) {
     assert!(left.is_subtype_of(&union_type));
 }
 
-#[rstest]
-#[case::any_accepts_str(Type::Any, Type::Str)]
-#[case::int_accepts_any(Type::Int, Type::Any)]
-#[case::int_accepts_int(Type::Int, Type::Int)]
-fn accepts_compatible_type(#[case] left: Type, #[case] right: Type) {
-    assert!(left.is_compatible_with(&right));
+#[rstest::rstest]
+#[case::first_inserted_type_gets_zero_id(Type::Int, TypeID::new(0))]
+fn assigns_type_ids(
+    mut environment: TypeEnvironment,
+    #[case] input: Type,
+    #[case] expected_id: TypeID,
+) {
+    let type_id = environment.add_type(input);
+
+    assert_eq!(type_id, expected_id);
 }
 
-#[rstest]
+#[rstest::rstest]
+#[case::node_id_maps_to_type_id(NodeID::new(42, 0), Type::Int)]
+fn associates_node_with_type(
+    mut environment: TypeEnvironment,
+    #[case] node_id: NodeID,
+    #[case] input: Type,
+) {
+    let type_id = environment.add_type(input);
+
+    environment.set_node_type(node_id, type_id);
+
+    let retrieved = environment.get_node_type(node_id);
+
+    assert_eq!(retrieved, Some(type_id));
+}
+
+#[rstest::rstest]
+#[case::new_environment_has_no_first_type(TypeID::new(0))]
+fn creates_empty_type_environment(environment: TypeEnvironment, #[case] missing_type_id: TypeID) {
+    assert!(environment.get_type(missing_type_id).is_none());
+}
+
+#[rstest::rstest]
+#[case::context_type_environment_round_trips_node_type(NodeID::new(1, 0), Type::Int)]
+fn integrates_type_environment_with_analysis_context(#[case] node_id: NodeID, #[case] input: Type) {
+    let mut context = AnalysisContext::new();
+    let type_id = context.type_environment_mut().add_type(input.clone());
+    let retrieved = context.type_environment().get_type(type_id);
+
+    assert_eq!(retrieved, Some(&input));
+
+    context.type_environment_mut().set_node_type(node_id, type_id);
+
+    let node_type = context.type_environment().get_node_type(node_id);
+
+    assert_eq!(node_type, Some(type_id));
+}
+
+#[rstest::rstest]
+#[case::class_type_preserves_name_and_type_params("MyClass", Type::Int)]
+fn preserves_class_type_metadata(
+    mut environment: TypeEnvironment,
+    #[case] class_name: &'static str,
+    #[case] type_param: Type,
+) {
+    let type_param_id = environment.add_type(type_param);
+    let class_type = Type::Class { name: class_name.to_string(), type_params: vec![type_param_id] };
+
+    match class_type {
+        Type::Class { name, type_params } => {
+            assert_eq!(name, class_name);
+            assert_eq!(type_params, vec![type_param_id]);
+        }
+        other => panic!("expected class type, got {other:?}"),
+    }
+}
+
+#[rstest::rstest]
 #[case::list_type_preserves_element_type(Type::List(Box::new(Type::Int)))]
 #[case::set_type_preserves_element_type(Type::Set(Box::new(Type::Str)))]
 #[case::dict_type_preserves_key_and_value_types(Type::Dict(
@@ -115,7 +129,7 @@ fn preserves_collection_type_shape(#[case] input: Type) {
     assert_eq!(input.clone(), input);
 }
 
-#[rstest]
+#[rstest::rstest]
 #[case::function_type_preserves_signature(
     Type::Function {
         params: vec![Type::Int, Type::Str],
@@ -138,23 +152,7 @@ fn preserves_function_type_signature(
     }
 }
 
-#[rstest]
-#[case::class_type_preserves_name_and_type_params("MyClass", Type::Int)]
-fn preserves_class_type_metadata(#[case] class_name: &'static str, #[case] type_param: Type) {
-    let mut environment = TypeEnvironment::new();
-    let type_param_id = environment.add_type(type_param);
-    let class_type = Type::Class { name: class_name.to_string(), type_params: vec![type_param_id] };
-
-    match class_type {
-        Type::Class { name, type_params } => {
-            assert_eq!(name, class_name);
-            assert_eq!(type_params, vec![type_param_id]);
-        }
-        other => panic!("expected class type, got {other:?}"),
-    }
-}
-
-#[rstest]
+#[rstest::rstest]
 #[case::type_variable_preserves_name("T")]
 fn preserves_type_variable_name(#[case] name: &'static str) {
     let type_variable = Type::TypeVar(name.to_string());
@@ -165,7 +163,21 @@ fn preserves_type_variable_name(#[case] name: &'static str) {
     }
 }
 
-#[rstest]
+#[rstest::rstest]
+#[case::bool_is_not_numeric(Type::Bool)]
+#[case::str_is_not_numeric(Type::Str)]
+fn rejects_non_numeric_type(#[case] input: Type) {
+    assert!(!input.is_numeric());
+}
+
+#[rstest::rstest]
+#[case::bool_is_not_subtype_of_int_str_union(Type::Bool, Type::Union(vec![Type::Int, Type::Str]))]
+#[case::int_is_not_compatible_with_str(Type::Int, Type::Str)]
+fn rejects_type_relationship(#[case] left: Type, #[case] right: Type) {
+    assert!(!left.is_subtype_of(&right));
+}
+
+#[rstest::rstest]
 #[case::any_displays_as_any(Type::Any, "Any")]
 #[case::bool_displays_as_bool(Type::Bool, "bool")]
 #[case::float_displays_as_float(Type::Float, "float")]
@@ -180,17 +192,13 @@ fn renders_type_display(#[case] input: Type, #[case] expected: &'static str) {
     assert_eq!(format!("{input}"), expected);
 }
 
-#[rstest]
-#[case::context_type_environment_round_trips_node_type(NodeID::new(1, 0), Type::Int)]
-fn integrates_type_environment_with_analysis_context(#[case] node_id: NodeID, #[case] input: Type) {
-    let mut context = AnalysisContext::new();
-    let type_id = context.type_environment_mut().add_type(input.clone());
-    let retrieved = context.type_environment().get_type(type_id);
+#[rstest::rstest]
+#[case::bool_type_round_trips(Type::Bool)]
+#[case::int_type_round_trips(Type::Int)]
+#[case::str_type_round_trips(Type::Str)]
+fn stores_and_retrieves_types(mut environment: TypeEnvironment, #[case] input: Type) {
+    let type_id = environment.add_type(input.clone());
+    let retrieved = environment.get_type(type_id);
 
     assert_eq!(retrieved, Some(&input));
-
-    context.type_environment_mut().set_node_type(node_id, type_id);
-    let node_type = context.type_environment().get_node_type(node_id);
-
-    assert_eq!(node_type, Some(type_id));
 }

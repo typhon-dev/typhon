@@ -1,141 +1,12 @@
 //! SSA form validation.
 //!
 //! This module provides validators to check that MIR is in valid SSA form.
-
 use rustc_hash::FxHashSet;
+use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
 
 use crate::error::{OptimizerError, OptimizerResult};
-
-/// Validator for SSA properties.
-#[derive(Clone, Copy, Debug)]
-pub struct SSAValidator;
-
-impl SSAValidator {
-    /// Check that all value uses are dominated by their definitions.
-    ///
-    /// This is a simplified check that verifies values are defined before use
-    /// within each block. A full check would require dominance information.
-    pub fn check_dominance(_func: &MIRFunction) -> OptimizerResult<()> {
-        // Simplified implementation - proper dominance checking requires
-        // the dominance tree from analysis::dominance
-        Ok(())
-    }
-
-    /// Validate that a function is in valid SSA form.
-    ///
-    /// Checks:
-    /// - Each variable is defined exactly once
-    /// - All uses are dominated by their definitions
-    /// - Phi nodes are only at block starts
-    /// - Phi nodes have correct number of predecessors
-    pub fn validate(func: &MIRFunction) -> OptimizerResult<()> {
-        Self::check_single_assignment(func)?;
-        Self::check_phi_placement(func)?;
-        Self::check_phi_predecessors(func)?;
-
-        Ok(())
-    }
-
-    /// Check that phi nodes are properly placed.
-    ///
-    /// Phi nodes must appear at the start of blocks (before any other instructions).
-    fn check_phi_placement(func: &MIRFunction) -> OptimizerResult<()> {
-        for block in &func.blocks {
-            let mut seen_non_phi = false;
-
-            for (idx, instr) in block.instrs.iter().enumerate() {
-                match instr {
-                    MIRInstr::Phi { .. } => {
-                        if seen_non_phi {
-                            return Err(OptimizerError::SSAViolation(format!(
-                                "Phi node at instruction {} in block {:?} appears after \
-                                 non-phi instruction",
-                                idx, block.id
-                            )));
-                        }
-                    }
-                    _ => {
-                        seen_non_phi = true;
-                    }
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Check that phi nodes have correct number of incoming edges.
-    ///
-    /// Each phi node must have exactly one incoming value per predecessor block.
-    fn check_phi_predecessors(func: &MIRFunction) -> OptimizerResult<()> {
-        for block in &func.blocks {
-            for (idx, instr) in block.instrs.iter().enumerate() {
-                if let MIRInstr::Phi { incoming, .. } = instr {
-                    if incoming.len() != block.predecessors.len() {
-                        return Err(OptimizerError::SSAViolation(format!(
-                            "Phi node at instruction {} in block {:?} has {} incoming edges but \
-                             {} predecessors",
-                            idx,
-                            block.id,
-                            incoming.len(),
-                            block.predecessors.len()
-                        )));
-                    }
-
-                    // Check that all predecessors are represented
-                    let phi_blocks: FxHashSet<BasicBlockID> =
-                        incoming.iter().map(|(block_id, _)| *block_id).collect();
-                    let pred_blocks: FxHashSet<BasicBlockID> =
-                        block.predecessors.iter().copied().collect();
-
-                    if phi_blocks != pred_blocks {
-                        return Err(OptimizerError::SSAViolation(format!(
-                            "Phi node at instruction {} in block {:?} has mismatched \
-                             predecessor blocks",
-                            idx, block.id
-                        )));
-                    }
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Check that each local variable is assigned exactly once.
-    fn check_single_assignment(func: &MIRFunction) -> OptimizerResult<()> {
-        let mut defined_locals: FxHashSet<LocalID> = FxHashSet::default();
-
-        // Parameters are implicitly defined
-        for param in &func.params {
-            defined_locals.insert(param.local);
-        }
-
-        for block in &func.blocks {
-            for instr in &block.instrs {
-                match instr {
-                    MIRInstr::Store { local, .. } => {
-                        if !defined_locals.insert(*local) {
-                            return Err(OptimizerError::SSAViolation(format!(
-                                "Local {:?} defined multiple times in function {}",
-                                local, func.name
-                            )));
-                        }
-                    }
-                    MIRInstr::Phi { .. } => {
-                        // Phi nodes define a new SSA value, not a local
-                        // In proper SSA, each phi would assign to a unique SSA register
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        Ok(())
-    }
-}
 
 /// Validation errors specific to SSA form.
 #[derive(Debug)]
@@ -150,6 +21,171 @@ pub enum SSAValidationError {
     UndefinedValue { value: ValueID, block: BasicBlockID },
 }
 
+/// Validator for SSA properties.
+#[derive(Clone, Copy, Debug)]
+pub struct SSAValidator;
+
+impl SSAValidator {
+    /// Check that all value uses are dominated by their definitions.
+    ///
+    /// This is a simplified check that verifies values are defined before use
+    /// within each block. A full check would require dominance information.
+    ///
+    /// This check is not implemented and currently always succeeds.
+    ///
+    /// ## Errors
+    ///
+    /// No errors are currently returned.
+    pub const fn check_dominance(_func: &MIRFunction) -> OptimizerResult<()> {
+        // Simplified implementation - proper dominance checking requires
+        // the dominance tree from analysis::dominance
+        Ok(())
+    }
+
+    /// Validate that a function is in valid SSA form.
+    ///
+    /// Checks:
+    /// - Each variable is defined exactly once
+    /// - All uses are dominated by their definitions
+    /// - Phi nodes are only at block starts
+    /// - Phi nodes have correct number of predecessors
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error for repeated local assignments or invalid phi placement or predecessors.
+    pub fn validate(func: &MIRFunction) -> OptimizerResult<()> {
+        check_single_assignment(func)?;
+        check_phi_placement(func)?;
+        check_phi_predecessors(func)?;
+
+        Ok(())
+    }
+}
+
+/// Validate one block's phi constraints, preserving validation order.
+fn check_block_phi_placement(block: &BasicBlock) -> OptimizerResult<()> {
+    let mut seen_non_phi = false;
+
+    for (idx, instr) in block.instrs.iter().enumerate() {
+        match instr {
+            MIRInstr::Phi { .. } if seen_non_phi => {
+                return Err(OptimizerError::SSAViolation(format!(
+                    "Phi node at instruction {} in block {:?} appears after \
+                                 non-phi instruction",
+                    idx, block.id
+                )));
+            }
+            MIRInstr::Phi { .. } => {}
+            _ => {
+                seen_non_phi = true;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Validate one block's phi constraints, preserving validation order.
+fn check_block_phi_predecessors(block: &BasicBlock) -> OptimizerResult<()> {
+    for (idx, instr) in block.instrs.iter().enumerate() {
+        if let MIRInstr::Phi { incoming, .. } = instr {
+            if incoming.len() != block.predecessors.len() {
+                return Err(OptimizerError::SSAViolation(format!(
+                    "Phi node at instruction {} in block {:?} has {} incoming edges but \
+                             {} predecessors",
+                    idx,
+                    block.id,
+                    incoming.len(),
+                    block.predecessors.len()
+                )));
+            }
+
+            // Check that all predecessors are represented
+            let phi_blocks: FxHashSet<BasicBlockID> =
+                incoming.iter().map(|(block_id, _)| *block_id).collect();
+            let pred_blocks: FxHashSet<BasicBlockID> = block.predecessors.iter().copied().collect();
+
+            if phi_blocks != pred_blocks {
+                return Err(OptimizerError::SSAViolation(format!(
+                    "Phi node at instruction {} in block {:?} has mismatched \
+                             predecessor blocks",
+                    idx, block.id
+                )));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Check an instruction against the existing local-definition set.
+fn check_instruction_assignment(
+    instr: &MIRInstr,
+    name: &str,
+    defined_locals: &mut FxHashSet<LocalID>,
+) -> OptimizerResult<()> {
+    #[expect(
+        clippy::match_same_arms,
+        reason = "Phi instructions intentionally define SSA values rather than locals; retain that explicit distinction from other ignored instructions."
+    )]
+    match instr {
+        MIRInstr::Store { local, .. } => {
+            if !defined_locals.insert(*local) {
+                return Err(OptimizerError::SSAViolation(format!(
+                    "Local {local:?} defined multiple times in function {name}"
+                )));
+            }
+        }
+        MIRInstr::Phi { .. } => {
+            // Phi nodes define a new SSA value, not a local
+            // In proper SSA, each phi would assign to a unique SSA register
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
+/// Check that phi nodes are properly placed.
+///
+/// Phi nodes must appear at the start of blocks (before any other instructions).
+fn check_phi_placement(func: &MIRFunction) -> OptimizerResult<()> {
+    for block in &func.blocks {
+        check_block_phi_placement(block)?;
+    }
+
+    Ok(())
+}
+
+/// Check that phi nodes have correct number of incoming edges.
+///
+/// Each phi node must have exactly one incoming value per predecessor block.
+fn check_phi_predecessors(func: &MIRFunction) -> OptimizerResult<()> {
+    for block in &func.blocks {
+        check_block_phi_predecessors(block)?;
+    }
+
+    Ok(())
+}
+
+/// Check that each local variable is assigned exactly once.
+fn check_single_assignment(func: &MIRFunction) -> OptimizerResult<()> {
+    let mut defined_locals: FxHashSet<LocalID> = FxHashSet::default();
+
+    // Parameters are implicitly defined
+    for param in &func.params {
+        defined_locals.insert(param.local);
+    }
+
+    for block in &func.blocks {
+        for instr in &block.instrs {
+            check_instruction_assignment(instr, &func.name, &mut defined_locals)?;
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
@@ -161,31 +197,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_valid_ssa() {
+    fn test_misplaced_phi() {
         let func = MIRFunction {
             name: "test".to_string(),
-            params: vec![MIRParam { name: "x".to_string(), local: LocalID(0), ty: MIRType::Int }],
+            params: vec![],
             return_type: MIRType::Int,
-            locals: vec![
-                MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: false },
-                MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: false },
-            ],
+            locals: vec![],
             blocks: vec![BasicBlock {
                 id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Store {
-                    local: LocalID(1),
-                    value: ValueID(0),
+                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Phi {
+                    incoming: vec![(BasicBlockID(1), ValueID(0))],
+                    ty: MIRType::Int,
                 }],
                 terminator: Terminator::Return(Some(ValueID(1))),
                 landing_pad: None,
-                predecessors: vec![],
+                predecessors: vec![BasicBlockID(1)],
                 successors: vec![],
             }],
             captures: vec![],
             span: Span::default(),
         };
 
-        assert!(SSAValidator::validate(&func).is_ok());
+        assert!(SSAValidator::validate(&func).is_err());
     }
 
     #[test]
@@ -220,27 +253,30 @@ mod tests {
     }
 
     #[test]
-    fn test_misplaced_phi() {
+    fn test_valid_ssa() {
         let func = MIRFunction {
             name: "test".to_string(),
-            params: vec![],
+            params: vec![MIRParam { name: "x".to_string(), local: LocalID(0), ty: MIRType::Int }],
             return_type: MIRType::Int,
-            locals: vec![],
+            locals: vec![
+                MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: false },
+                MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: false },
+            ],
             blocks: vec![BasicBlock {
                 id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Phi {
-                    incoming: vec![(BasicBlockID(1), ValueID(0))],
-                    ty: MIRType::Int,
+                instrs: vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Store {
+                    local: LocalID(1),
+                    value: ValueID(0),
                 }],
                 terminator: Terminator::Return(Some(ValueID(1))),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(1)],
+                predecessors: vec![],
                 successors: vec![],
             }],
             captures: vec![],
             span: Span::default(),
         };
 
-        assert!(SSAValidator::validate(&func).is_err());
+        assert!(SSAValidator::validate(&func).is_ok());
     }
 }

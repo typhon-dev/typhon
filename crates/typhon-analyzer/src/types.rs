@@ -10,6 +10,6 @@ mod constraints;
 mod environment;
 mod r#type;
 
-pub use constraints::*;
-pub use environment::*;
-pub use r#type::*;
+pub use constraints::{ConstraintSolver, TypeConstraint};
+pub use environment::TypeEnvironment;
+pub use r#type::{Type, TypeID};

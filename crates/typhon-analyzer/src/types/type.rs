@@ -2,33 +2,6 @@
 
 use std::{collections, fmt};
 
-/// Unique identifier for a type.
-///
-/// `TypeID` is a newtype wrapper around `usize` that uniquely identifies
-/// a type within a type environment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TypeID(usize);
-
-impl TypeID {
-    /// Creates a new `TypeID` with the given value.
-    #[must_use]
-    pub const fn new(id: usize) -> Self {
-        Self(id)
-    }
-
-    /// Returns the inner value of the `TypeID`.
-    #[must_use]
-    pub const fn value(self) -> usize {
-        self.0
-    }
-}
-
-impl fmt::Display for TypeID {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "type:{}", self.0)
-    }
-}
-
 /// Represents a type in the Typhon type system.
 ///
 /// This enum covers all type forms including primitives, collections,
@@ -82,6 +55,161 @@ pub enum Type {
 }
 
 impl Type {
+    /// Gets a dict method by name.
+    fn get_dict_method(name: &str, key_type: &Self, val_type: &Self) -> Option<Self> {
+        match name {
+            "clear" => Some(Self::Function { params: vec![], return_type: Box::new(Self::None) }),
+            "copy" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::Dict(
+                    Box::new(key_type.clone()),
+                    Box::new(val_type.clone()),
+                )),
+            }),
+            "get" => Some(Self::Function {
+                params: vec![key_type.clone()],
+                return_type: Box::new(Self::Optional(Box::new(val_type.clone()))),
+            }),
+            "items" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::List(Box::new(Self::Tuple(vec![
+                    key_type.clone(),
+                    val_type.clone(),
+                ])))),
+            }),
+            "keys" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::List(Box::new(key_type.clone()))),
+            }),
+            "pop" => Some(Self::Function {
+                params: vec![key_type.clone()],
+                return_type: Box::new(val_type.clone()),
+            }),
+            "popitem" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::Tuple(vec![key_type.clone(), val_type.clone()])),
+            }),
+            "setdefault" => Some(Self::Function {
+                params: vec![key_type.clone(), val_type.clone()],
+                return_type: Box::new(val_type.clone()),
+            }),
+            "update" => Some(Self::Function {
+                params: vec![Self::Dict(Box::new(key_type.clone()), Box::new(val_type.clone()))],
+                return_type: Box::new(Self::None),
+            }),
+            "values" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::List(Box::new(val_type.clone()))),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Gets a list method by name.
+    fn get_list_method(name: &str, elem_type: &Self) -> Option<Self> {
+        match name {
+            "append" | "remove" => Some(Self::Function {
+                params: vec![elem_type.clone()],
+                return_type: Box::new(Self::None),
+            }),
+            "clear" | "reverse" | "sort" => {
+                Some(Self::Function { params: vec![], return_type: Box::new(Self::None) })
+            }
+            "copy" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::List(Box::new(elem_type.clone()))),
+            }),
+            "count" | "index" => Some(Self::Function {
+                params: vec![elem_type.clone()],
+                return_type: Box::new(Self::Int),
+            }),
+            "extend" => Some(Self::Function {
+                params: vec![Self::List(Box::new(elem_type.clone()))],
+                return_type: Box::new(Self::None),
+            }),
+            "insert" => Some(Self::Function {
+                params: vec![Self::Int, elem_type.clone()],
+                return_type: Box::new(Self::None),
+            }),
+            "pop" => {
+                Some(Self::Function { params: vec![], return_type: Box::new(elem_type.clone()) })
+            }
+            _ => None,
+        }
+    }
+
+    /// Gets a set method by name.
+    fn get_set_method(name: &str, elem_type: &Self) -> Option<Self> {
+        match name {
+            "add" | "discard" | "remove" => Some(Self::Function {
+                params: vec![elem_type.clone()],
+                return_type: Box::new(Self::None),
+            }),
+            "clear" => Some(Self::Function { params: vec![], return_type: Box::new(Self::None) }),
+            "copy" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::Set(Box::new(elem_type.clone()))),
+            }),
+            "difference" | "intersection" | "symmetric_difference" | "union" => {
+                Some(Self::Function {
+                    params: vec![Self::Set(Box::new(elem_type.clone()))],
+                    return_type: Box::new(Self::Set(Box::new(elem_type.clone()))),
+                })
+            }
+            "difference_update"
+            | "intersection_update"
+            | "symmetric_difference_update"
+            | "update" => Some(Self::Function {
+                params: vec![Self::Set(Box::new(elem_type.clone()))],
+                return_type: Box::new(Self::None),
+            }),
+            "isdisjoint" | "issubset" | "issuperset" => Some(Self::Function {
+                params: vec![Self::Set(Box::new(elem_type.clone()))],
+                return_type: Box::new(Self::Bool),
+            }),
+            "pop" => {
+                Some(Self::Function { params: vec![], return_type: Box::new(elem_type.clone()) })
+            }
+            _ => None,
+        }
+    }
+
+    /// Gets a str method by name.
+    fn get_str_method(name: &str) -> Option<Self> {
+        match name {
+            "capitalize" | "casefold" | "lower" | "lstrip" | "rstrip" | "strip" | "swapcase"
+            | "title" | "upper" => {
+                Some(Self::Function { params: vec![], return_type: Box::new(Self::Str) })
+            }
+            "center" | "ljust" | "rjust" => {
+                Some(Self::Function { params: vec![Self::Int], return_type: Box::new(Self::Str) })
+            }
+            "count" | "find" | "index" | "rfind" | "rindex" => {
+                Some(Self::Function { params: vec![Self::Str], return_type: Box::new(Self::Int) })
+            }
+            "endswith" | "startswith" => {
+                Some(Self::Function { params: vec![Self::Str], return_type: Box::new(Self::Bool) })
+            }
+            "isalnum" | "isalpha" | "isascii" | "isdecimal" | "isdigit" | "islower"
+            | "isnumeric" | "isspace" | "istitle" | "isupper" => {
+                Some(Self::Function { params: vec![], return_type: Box::new(Self::Bool) })
+            }
+            "join" => Some(Self::Function {
+                params: vec![Self::List(Box::new(Self::Str))],
+                return_type: Box::new(Self::Str),
+            }),
+            "replace" => Some(Self::Function {
+                params: vec![Self::Str, Self::Str],
+                return_type: Box::new(Self::Str),
+            }),
+            "split" | "rsplit" | "splitlines" => Some(Self::Function {
+                params: vec![],
+                return_type: Box::new(Self::List(Box::new(Self::Str))),
+            }),
+            _ => None,
+        }
+    }
+
     /// Gets the attribute with the given name from this type.
     ///
     /// Returns the attribute's type if it exists.
@@ -265,161 +393,6 @@ impl Type {
         // Create union type as a fallback
         Some(Self::Union(vec![self.clone(), other.clone()]))
     }
-
-    /// Gets a dict method by name.
-    fn get_dict_method(name: &str, key_type: &Self, val_type: &Self) -> Option<Self> {
-        match name {
-            "clear" => Some(Self::Function { params: vec![], return_type: Box::new(Self::None) }),
-            "copy" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::Dict(
-                    Box::new(key_type.clone()),
-                    Box::new(val_type.clone()),
-                )),
-            }),
-            "get" => Some(Self::Function {
-                params: vec![key_type.clone()],
-                return_type: Box::new(Self::Optional(Box::new(val_type.clone()))),
-            }),
-            "items" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::List(Box::new(Self::Tuple(vec![
-                    key_type.clone(),
-                    val_type.clone(),
-                ])))),
-            }),
-            "keys" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::List(Box::new(key_type.clone()))),
-            }),
-            "pop" => Some(Self::Function {
-                params: vec![key_type.clone()],
-                return_type: Box::new(val_type.clone()),
-            }),
-            "popitem" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::Tuple(vec![key_type.clone(), val_type.clone()])),
-            }),
-            "setdefault" => Some(Self::Function {
-                params: vec![key_type.clone(), val_type.clone()],
-                return_type: Box::new(val_type.clone()),
-            }),
-            "update" => Some(Self::Function {
-                params: vec![Self::Dict(Box::new(key_type.clone()), Box::new(val_type.clone()))],
-                return_type: Box::new(Self::None),
-            }),
-            "values" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::List(Box::new(val_type.clone()))),
-            }),
-            _ => None,
-        }
-    }
-
-    /// Gets a list method by name.
-    fn get_list_method(name: &str, elem_type: &Self) -> Option<Self> {
-        match name {
-            "append" | "remove" => Some(Self::Function {
-                params: vec![elem_type.clone()],
-                return_type: Box::new(Self::None),
-            }),
-            "clear" | "reverse" | "sort" => {
-                Some(Self::Function { params: vec![], return_type: Box::new(Self::None) })
-            }
-            "copy" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::List(Box::new(elem_type.clone()))),
-            }),
-            "count" | "index" => Some(Self::Function {
-                params: vec![elem_type.clone()],
-                return_type: Box::new(Self::Int),
-            }),
-            "extend" => Some(Self::Function {
-                params: vec![Self::List(Box::new(elem_type.clone()))],
-                return_type: Box::new(Self::None),
-            }),
-            "insert" => Some(Self::Function {
-                params: vec![Self::Int, elem_type.clone()],
-                return_type: Box::new(Self::None),
-            }),
-            "pop" => {
-                Some(Self::Function { params: vec![], return_type: Box::new(elem_type.clone()) })
-            }
-            _ => None,
-        }
-    }
-
-    /// Gets a set method by name.
-    fn get_set_method(name: &str, elem_type: &Self) -> Option<Self> {
-        match name {
-            "add" | "discard" | "remove" => Some(Self::Function {
-                params: vec![elem_type.clone()],
-                return_type: Box::new(Self::None),
-            }),
-            "clear" => Some(Self::Function { params: vec![], return_type: Box::new(Self::None) }),
-            "copy" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::Set(Box::new(elem_type.clone()))),
-            }),
-            "difference" | "intersection" | "symmetric_difference" | "union" => {
-                Some(Self::Function {
-                    params: vec![Self::Set(Box::new(elem_type.clone()))],
-                    return_type: Box::new(Self::Set(Box::new(elem_type.clone()))),
-                })
-            }
-            "difference_update"
-            | "intersection_update"
-            | "symmetric_difference_update"
-            | "update" => Some(Self::Function {
-                params: vec![Self::Set(Box::new(elem_type.clone()))],
-                return_type: Box::new(Self::None),
-            }),
-            "isdisjoint" | "issubset" | "issuperset" => Some(Self::Function {
-                params: vec![Self::Set(Box::new(elem_type.clone()))],
-                return_type: Box::new(Self::Bool),
-            }),
-            "pop" => {
-                Some(Self::Function { params: vec![], return_type: Box::new(elem_type.clone()) })
-            }
-            _ => None,
-        }
-    }
-
-    /// Gets a str method by name.
-    fn get_str_method(name: &str) -> Option<Self> {
-        match name {
-            "capitalize" | "casefold" | "lower" | "lstrip" | "rstrip" | "strip" | "swapcase"
-            | "title" | "upper" => {
-                Some(Self::Function { params: vec![], return_type: Box::new(Self::Str) })
-            }
-            "center" | "ljust" | "rjust" => {
-                Some(Self::Function { params: vec![Self::Int], return_type: Box::new(Self::Str) })
-            }
-            "count" | "find" | "index" | "rfind" | "rindex" => {
-                Some(Self::Function { params: vec![Self::Str], return_type: Box::new(Self::Int) })
-            }
-            "endswith" | "startswith" => {
-                Some(Self::Function { params: vec![Self::Str], return_type: Box::new(Self::Bool) })
-            }
-            "isalnum" | "isalpha" | "isascii" | "isdecimal" | "isdigit" | "islower"
-            | "isnumeric" | "isspace" | "istitle" | "isupper" => {
-                Some(Self::Function { params: vec![], return_type: Box::new(Self::Bool) })
-            }
-            "join" => Some(Self::Function {
-                params: vec![Self::List(Box::new(Self::Str))],
-                return_type: Box::new(Self::Str),
-            }),
-            "replace" => Some(Self::Function {
-                params: vec![Self::Str, Self::Str],
-                return_type: Box::new(Self::Str),
-            }),
-            "split" | "rsplit" | "splitlines" => Some(Self::Function {
-                params: vec![],
-                return_type: Box::new(Self::List(Box::new(Self::Str))),
-            }),
-            _ => None,
-        }
-    }
 }
 
 impl fmt::Display for Type {
@@ -443,13 +416,8 @@ impl fmt::Display for Type {
             Self::Float => write!(formatter, "float"),
             Self::Function { params, return_type } => {
                 write!(formatter, "(")?;
-                for (i, param) in params.iter().enumerate() {
-                    if i > 0 {
-                        write!(formatter, ", ")?;
-                    }
 
-                    write!(formatter, "{param}")?;
-                }
+                write_types(formatter, params, ", ")?;
 
                 write!(formatter, ") -> {return_type}")
             }
@@ -462,28 +430,57 @@ impl fmt::Display for Type {
             Self::Str => write!(formatter, "str"),
             Self::Tuple(elems) => {
                 write!(formatter, "(")?;
-                for (i, elem) in elems.iter().enumerate() {
-                    if i > 0 {
-                        write!(formatter, ", ")?;
-                    }
 
-                    write!(formatter, "{elem}")?;
-                }
+                write_types(formatter, elems, ", ")?;
 
                 write!(formatter, ")")
             }
             Self::TypeVar(name) => write!(formatter, "{name}"),
             Self::Union(types) => {
-                for (i, ty) in types.iter().enumerate() {
-                    if i > 0 {
-                        write!(formatter, " | ")?;
-                    }
-
-                    write!(formatter, "{ty}")?;
-                }
+                write_types(formatter, types, " | ")?;
 
                 Ok(())
             }
         }
     }
+}
+
+/// Unique identifier for a type.
+///
+/// `TypeID` is a newtype wrapper around `usize` that uniquely identifies
+/// a type within a type environment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TypeID(usize);
+
+impl TypeID {
+    /// Creates a new `TypeID` with the given value.
+    #[must_use]
+    pub const fn new(id: usize) -> Self {
+        Self(id)
+    }
+
+    /// Returns the inner value of the `TypeID`.
+    #[must_use]
+    pub const fn value(self) -> usize {
+        self.0
+    }
+}
+
+impl fmt::Display for TypeID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "type:{}", self.0)
+    }
+}
+
+/// Writes a sequence of types without allocating or changing formatting errors.
+fn write_types(formatter: &mut fmt::Formatter<'_>, types: &[Type], separator: &str) -> fmt::Result {
+    for (index, ty) in types.iter().enumerate() {
+        if index > 0 {
+            write!(formatter, "{separator}")?;
+        }
+
+        write!(formatter, "{ty}")?;
+    }
+
+    Ok(())
 }

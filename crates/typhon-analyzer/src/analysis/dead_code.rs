@@ -22,17 +22,6 @@ pub enum WarningSeverity {
     Warning,
 }
 
-/// A dead code warning.
-#[derive(Debug, Clone)]
-pub struct DeadCodeWarning {
-    /// Warning message
-    pub message: String,
-    /// Severity level
-    pub severity: WarningSeverity,
-    /// Source location
-    pub span: Span,
-}
-
 /// Detects dead code and code quality issues.
 #[derive(Debug)]
 pub struct DeadCodeDetector<'ctx> {
@@ -67,27 +56,26 @@ impl<'ctx> DeadCodeDetector<'ctx> {
         Ok(())
     }
 
-    /// Gets the collected warnings.
-    #[must_use]
-    pub fn warnings(&self) -> &[DeadCodeWarning] {
-        &self.warnings
-    }
-
     /// Detects unreachable basic blocks in the CFG.
     fn detect_unreachable_blocks(&mut self, ast: &AST, reachable: &FxHashSet<usize>) {
         for block in self.cfg.blocks() {
-            if !reachable.contains(&block.id) && !block.statements.is_empty() {
-                // Get the span of the first statement in the unreachable block
-                if let Some(&first_stmt) = block.statements.first()
-                    && let Some(node) = ast.get_node(first_stmt)
-                {
-                    self.warnings.push(DeadCodeWarning {
-                        message: format!("Unreachable code in block {}", block.id),
-                        span: node.span,
-                        severity: WarningSeverity::Warning,
-                    });
-                }
+            if reachable.contains(&block.id) || block.statements.is_empty() {
+                continue;
             }
+
+            // Get the span of the first statement in the unreachable block.
+            let Some(&first_stmt) = block.statements.first() else {
+                continue;
+            };
+            let Some(node) = ast.get_node(first_stmt) else {
+                continue;
+            };
+
+            self.warnings.push(DeadCodeWarning {
+                message: format!("Unreachable code in block {}", block.id),
+                span: node.span,
+                severity: WarningSeverity::Warning,
+            });
         }
     }
 
@@ -120,6 +108,12 @@ impl<'ctx> DeadCodeDetector<'ctx> {
                 });
             }
         }
+    }
+
+    /// Gets the collected warnings.
+    #[must_use]
+    pub fn warnings(&self) -> &[DeadCodeWarning] {
+        &self.warnings
     }
 
     /// Collects all variable uses in a node and its children.
@@ -165,4 +159,15 @@ impl<'ctx> DeadCodeDetector<'ctx> {
             Self::find_variable_declarations(child_id, ast, declarations);
         }
     }
+}
+
+/// A dead code warning.
+#[derive(Debug, Clone)]
+pub struct DeadCodeWarning {
+    /// Warning message
+    pub message: String,
+    /// Severity level
+    pub severity: WarningSeverity,
+    /// Source location
+    pub span: Span,
 }

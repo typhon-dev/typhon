@@ -80,43 +80,35 @@ impl Lower<IfStmt> for LoweringContext<'_, '_> {
 
         builder.switch_to_block(else_block);
 
-        if !statement.elif_branches.is_empty() {
-            for (elif_idx, (elif_cond, elif_body)) in statement.elif_branches.iter().enumerate() {
-                let elif_cond_val = self.lower_expr(*elif_cond)?;
-                let elif_then = self.new_block();
-                let next_elif_or_else = self.new_block();
-                let builder = self.current_function()?;
+        for (elif_cond, elif_body) in &statement.elif_branches {
+            let elif_cond_val = self.lower_expr(*elif_cond)?;
+            let elif_then = self.new_block();
+            let next_elif_or_else = self.new_block();
+            let builder = self.current_function()?;
 
-                builder.set_terminator(Terminator::CondBranch {
-                    condition: elif_cond_val,
-                    then_block: elif_then,
-                    else_block: next_elif_or_else,
-                });
-                builder.switch_to_block(elif_then);
+            builder.set_terminator(Terminator::CondBranch {
+                condition: elif_cond_val,
+                then_block: elif_then,
+                else_block: next_elif_or_else,
+            });
+            builder.switch_to_block(elif_then);
 
-                for stmt_id in elif_body {
-                    self.lower_stmt(*stmt_id)?;
-                }
-
-                if !self.is_current_block_terminated() {
-                    let builder = self.current_function()?;
-
-                    builder.set_terminator(Terminator::Branch(continue_block));
-                }
-
-                let builder = self.current_function()?;
-
-                builder.switch_to_block(next_elif_or_else);
-
-                if elif_idx == statement.elif_branches.len() - 1
-                    && let Some(else_body) = &statement.else_body
-                {
-                    for stmt_id in else_body {
-                        self.lower_stmt(*stmt_id)?;
-                    }
-                }
+            for stmt_id in elif_body {
+                self.lower_stmt(*stmt_id)?;
             }
-        } else if let Some(else_body) = &statement.else_body {
+
+            if !self.is_current_block_terminated() {
+                let builder = self.current_function()?;
+
+                builder.set_terminator(Terminator::Branch(continue_block));
+            }
+
+            let builder = self.current_function()?;
+
+            builder.switch_to_block(next_elif_or_else);
+        }
+
+        if let Some(else_body) = &statement.else_body {
             for stmt_id in else_body {
                 self.lower_stmt(*stmt_id)?;
             }

@@ -3,7 +3,6 @@
 //! This module provides utilities for analyzing the control flow graph
 //! of MIR functions, including predecessor/successor relationships,
 //! reverse postorder traversal, and other graph properties.
-
 use indexmap::IndexSet;
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MIRFunction;
@@ -26,49 +25,6 @@ pub struct ControlFlowGraph {
 }
 
 impl ControlFlowGraph {
-    /// Check if a block has multiple successors (is a branch point).
-    #[must_use]
-    pub fn is_branch_point(&self, block: BasicBlockID) -> bool {
-        self.successors(block).len() >= 2
-    }
-
-    /// Check if a block has multiple predecessors (is a join point).
-    #[must_use]
-    pub fn is_join_point(&self, block: BasicBlockID) -> bool {
-        self.predecessors(block).len() >= 2
-    }
-
-    /// Get blocks in postorder.
-    ///
-    /// Postorder is useful for backward dataflow analysis.
-    #[must_use]
-    pub fn postorder(&self) -> Vec<BasicBlockID> {
-        let mut po = self.reverse_postorder.clone();
-        po.reverse();
-        po
-    }
-
-    /// Get predecessors of a block.
-    #[must_use]
-    pub fn predecessors(&self, block: BasicBlockID) -> &[BasicBlockID] {
-        self.predecessors.get(&block).map_or(&[], |v| v.as_slice())
-    }
-
-    /// Get blocks in reverse postorder.
-    ///
-    /// RPO is useful for forward dataflow analysis as it processes
-    /// a block after most of its predecessors.
-    #[must_use]
-    pub fn reverse_postorder(&self) -> &[BasicBlockID] {
-        &self.reverse_postorder
-    }
-
-    /// Get successors of a block.
-    #[must_use]
-    pub fn successors(&self, block: BasicBlockID) -> &[BasicBlockID] {
-        self.successors.get(&block).map_or(&[], |v| v.as_slice())
-    }
-
     /// Compute CFG properties for a function.
     #[must_use]
     pub fn compute(func: &MIRFunction) -> Self {
@@ -76,7 +32,7 @@ impl ControlFlowGraph {
             return Self {
                 entry: BasicBlockID(0),
                 predecessors: FxHashMap::default(),
-                reverse_postorder: Vec::new(),
+                reverse_postorder: vec![],
                 successors: FxHashMap::default(),
             };
         }
@@ -99,6 +55,51 @@ impl ControlFlowGraph {
         let reverse_postorder = compute_reverse_postorder(entry, &successors);
 
         Self { entry, predecessors, reverse_postorder, successors }
+    }
+
+    /// Check if a block has multiple successors (is a branch point).
+    #[must_use]
+    pub fn is_branch_point(&self, block: BasicBlockID) -> bool {
+        self.successors(block).len() >= 2
+    }
+
+    /// Check if a block has multiple predecessors (is a join point).
+    #[must_use]
+    pub fn is_join_point(&self, block: BasicBlockID) -> bool {
+        self.predecessors(block).len() >= 2
+    }
+
+    /// Get blocks in postorder.
+    ///
+    /// Postorder is useful for backward dataflow analysis.
+    #[must_use]
+    pub fn postorder(&self) -> Vec<BasicBlockID> {
+        let mut po = self.reverse_postorder.clone();
+
+        po.reverse();
+
+        po
+    }
+
+    /// Get predecessors of a block.
+    #[must_use]
+    pub fn predecessors(&self, block: BasicBlockID) -> &[BasicBlockID] {
+        self.predecessors.get(&block).map_or(&[], |v| v.as_slice())
+    }
+
+    /// Get blocks in reverse postorder.
+    ///
+    /// RPO is useful for forward dataflow analysis as it processes
+    /// a block after most of its predecessors.
+    #[must_use]
+    pub fn reverse_postorder(&self) -> &[BasicBlockID] {
+        &self.reverse_postorder
+    }
+
+    /// Get successors of a block.
+    #[must_use]
+    pub fn successors(&self, block: BasicBlockID) -> &[BasicBlockID] {
+        self.successors.get(&block).map_or(&[], |v| v.as_slice())
     }
 }
 
@@ -134,7 +135,7 @@ fn compute_reverse_postorder(
     }
 
     let mut visited = IndexSet::new();
-    let mut postorder = Vec::new();
+    let mut postorder = vec![];
 
     dfs(entry, successors, &mut visited, &mut postorder);
 
@@ -195,7 +196,6 @@ mod tests {
             captures: vec![],
             span: Span::default(),
         };
-
         let cfg = ControlFlowGraph::compute(&func);
 
         assert!(cfg.is_branch_point(BasicBlockID(0)));
@@ -240,7 +240,6 @@ mod tests {
             captures: vec![],
             span: Span::default(),
         };
-
         let cfg = ControlFlowGraph::compute(&func);
 
         assert!(cfg.is_join_point(BasicBlockID(2)));
@@ -284,7 +283,6 @@ mod tests {
             captures: vec![],
             span: Span::default(),
         };
-
         let cfg = ControlFlowGraph::compute(&func);
 
         assert_eq!(cfg.entry, BasicBlockID(0));

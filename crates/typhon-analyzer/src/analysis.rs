@@ -10,7 +10,7 @@ mod core;
 mod dead_code;
 mod definite_assignment;
 
-pub use control_flow::*;
-pub use r#core::*;
-pub use dead_code::*;
-pub use definite_assignment::*;
+pub use control_flow::{BasicBlock, ControlFlowGraph};
+pub use r#core::analyze_module;
+pub use dead_code::{DeadCodeDetector, DeadCodeWarning, WarningSeverity};
+pub use definite_assignment::DefiniteAssignmentAnalyzer;
