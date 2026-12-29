@@ -18,6 +18,10 @@ use crate::error::{OptimizerError, OptimizerResult};
 
 /// Escape state classification for an object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "The escape analysis tests check these exact debug names."
+)]
 pub enum EscapeState {
     /// Object escapes via function argument.
     ArgEscape,

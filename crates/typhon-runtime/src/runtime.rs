@@ -10,6 +10,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// ## Errors
 ///
 /// Runtime initialization currently always succeeds.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Keep runtime startup fallible while initialization is a no-op."
+)]
 pub fn initialize() -> Result<()> {
     Ok(())
 }
