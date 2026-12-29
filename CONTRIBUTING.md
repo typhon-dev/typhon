@@ -234,6 +234,11 @@ YAML, and all locked dependency policies. Run individual commands for independen
 Documentation builds and benchmarks are opt-in. CI uses native commands. See
 [Justfile conventions](docs/conventions/just.md) when editing tasks.
 
+Test recipes default to `INSTA_UPDATE=no`, matching CI. Snapshot mismatches fail verification
+without writing snapshot files. For intentional parser changes, run
+`INSTA_UPDATE=new just test::package typhon-parser` to generate pending snapshots, then follow the
+[parser snapshot review requirements](crates/typhon-parser/tests/fixtures/README.md#parser-snapshot-review-fields).
+
 #### Checkout-local tools
 
 On macOS or Linux (ARM64 or x86-64), start with `just tools::setup`. Supply Just, Bash, Git, Rustup
