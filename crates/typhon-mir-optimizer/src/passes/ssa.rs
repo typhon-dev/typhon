@@ -1,7 +1,7 @@
 //! SSA construction, phi insertion, and variable renaming.
 //!
-//! These phases use dominance information to construct SSA form. Phi operand filling and
-//! load replacement remain incomplete; consolidation does not complete those algorithms.
+//! Dominance information guides phi insertion and definition tracking. Phi operand filling and
+//! load replacement remain incomplete.
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MIRFunction;
@@ -155,7 +155,7 @@ impl VariableRenamer {
         }
     }
 
-    /// Rename all variables in a function to enforce SSA property.
+    /// Track local definitions in dominance order without rewriting loads or stores.
     ///
     /// This uses the dominance tree to process blocks in dominance order,
     /// maintaining value stacks for each variable.
@@ -252,13 +252,16 @@ pub fn compute_definitions(func: &MIRFunction) -> IndexMap<LocalID, IndexSet<Bas
     definitions
 }
 
-/// Construct SSA form for a function.
+/// Run the partial SSA construction pass for a function.
 ///
 /// This is a three-phase process:
 ///
 /// 1. Compute dominance tree and dominance frontiers
 /// 2. Insert phi nodes at dominance frontiers
-/// 3. Rename variables to enforce SSA property
+/// 3. Track local definitions in dominance order
+///
+/// The pass does not rewrite loads or populate incoming phi values. Success does not
+/// guarantee that the resulting function is in SSA form.
 ///
 /// ## Errors
 ///
@@ -271,7 +274,7 @@ pub fn construct_ssa(func: &mut MIRFunction) -> OptimizerResult<()> {
     // Phase 2: Insert phi nodes at dominance frontiers
     insert_phi_nodes(func, &frontiers);
 
-    // Phase 3: Rename variables to enforce SSA property
+    // Phase 3: Track local definitions
     let mut renamer = VariableRenamer::new();
     let _value_count = renamer.rename_variables(func, &dom_tree)?;
 

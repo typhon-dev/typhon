@@ -1,8 +1,8 @@
 //! MIR optimization passes for the Typhon compiler.
 //!
-//! This crate transforms raw MIR from `typhon-mir-builder` into optimized SSA-form MIR
-//! for code generation, achieving significant performance improvements through dataflow
-//! analysis and optimization passes.
+//! The [`pass_manager::PassManager`] runs configured transformations on MIR supplied by the
+//! caller. It does not invoke [`passes::construct_ssa`], which is incomplete. Optimized MIR
+//! is not guaranteed to be in static single assignment (SSA) form.
 pub mod analysis;
 
 pub mod config;

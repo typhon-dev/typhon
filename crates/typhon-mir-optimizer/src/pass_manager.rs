@@ -129,7 +129,6 @@ impl PassManager {
     /// Returns an error if any optimization pass fails.
     pub fn run_on_module(&mut self, module: &mut MIRModule) -> OptimizerResult<()> {
         // Phase 1: Run function-local optimization passes
-        // SSA → Constant Folding → DCE (iterative until fixed point)
         for func in &mut module.functions {
             self.run_on_function(func)?;
         }

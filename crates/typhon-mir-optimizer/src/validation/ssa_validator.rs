@@ -43,10 +43,10 @@ impl SSAValidator {
         Ok(())
     }
 
-    /// Validate that a function is in valid SSA form.
+    /// Check local assignments and phi structure without checking dominance.
     ///
     /// Checks:
-    /// - Each variable is defined exactly once
+    /// - No local is defined twice, counting parameters as initial definitions
     /// - Phi nodes are only at block starts
     /// - Phi nodes have correct number of predecessors
     ///
@@ -168,7 +168,7 @@ fn check_phi_predecessors(func: &MIRFunction) -> OptimizerResult<()> {
     Ok(())
 }
 
-/// Check that each local variable is assigned exactly once.
+/// Reject repeated definitions without requiring every local to be assigned.
 fn check_single_assignment(func: &MIRFunction) -> OptimizerResult<()> {
     let mut defined_locals: FxHashSet<LocalID> = FxHashSet::default();
 

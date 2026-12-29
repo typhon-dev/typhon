@@ -1,7 +1,7 @@
 //! Build command implementation
 //!
-//! This module implements the full compilation pipeline:
-//! Source → Parser → AST → Analyzer → MIR Builder → LLVM Codegen
+//! Parse a source file, lower top-level functions, optionally optimize MIR, and write LLVM IR.
+//! This command does not run semantic analysis or invoke the linker.
 
 use std::ffi::OsStr;
 use std::fs;

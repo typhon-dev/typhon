@@ -145,8 +145,11 @@ optimization level.
 `compile_to_executable(module, target, output_path)` writes an intermediate `.o` file and invokes a
 platform-selected linker with `target.linker_args`. The caller must supply a suitable entry point
 and any required runtime libraries. The helper does not discover or link the Typhon runtime
-automatically. Successful IR verification or object emission alone does not demonstrate that a
-program links or runs.
+automatically.
+
+The [C runtime stubs](../typhon-runtime/README.md#native-runtime-compatibility) use integers where
+the backend expects object pointers. LLVM verifies calls against the declarations in the module, not
+the C definitions. Even a successful link does not establish that those calls are safe to run.
 
 ## Local Invariants
 

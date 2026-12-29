@@ -9,16 +9,18 @@ configurable pass manager. It operates on MIR supplied by callers rather than pa
 
 The pass manager runs enabled constant folding and dead-code elimination until no further changes
 are reported or the configured iteration limit is reached. Reference-count optimization uses
-liveness results and escape-analysis state. At module scope, enabled function inlining is followed
-by another round of function-local optimization when call sites were inlined.
+liveness results and a fresh escape-analysis state. At module scope, the pass manager repeats
+function-local optimization if the inliner reports a nonzero call-site count.
 
-SSA construction routines are available separately; the pass manager does not currently invoke them.
-Phi-to-local mapping, phi operand updates, points-to propagation, parameter-escape summaries, and
-inlining body replacement remain unfinished. Their bookkeeping is retained rather than completed or
-removed during lint remediation. Integer power folding currently rejects negative exponents and
-narrows nonnegative exponents to 32 bits; changing that behavior needs a separate decision. The
-presence of a transformation or validation helper does not establish its correctness for every MIR
-input, nor does it establish a measured performance improvement.
+The pass manager does not invoke [static single assignment (SSA) construction](src/passes/ssa.rs).
+That separate pass inserts phi nodes and tracks definitions, but it does not rewrite loads or fill
+in the incoming values for those nodes. The [SSA validator](src/validation/ssa_validator.rs) checks
+repeated local assignments, phi placement, and predecessor agreement. It does not check whether
+definitions dominate their uses.
+
+Points-to propagation, parameter-escape summaries, and inlining body replacement also remain
+unfinished. An inlining count does not establish that the callee body replaced a call site. Integer
+power folding rejects negative exponents and narrows nonnegative exponents to 32 bits.
 
 ## Configuration and Usage
 

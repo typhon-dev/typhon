@@ -6,6 +6,10 @@ Date: 2025-12-09
 
 Accepted
 
+This record describes the intended language and compiler, not the current feature set. The 3–5×
+speedup over CPython is a design target, not a measured result. See the
+[roadmap](../../ROADMAP.md#performance-benchmarks) for benchmark coverage.
+
 ## Context
 
 Python has become one of the most popular programming languages due to its clean, readable syntax
@@ -63,7 +67,7 @@ Typhon compiles to native machine code rather than interpreted bytecode:
 
 - **AOT Compilation**: Ahead-of-time compilation produces standalone executables
 - **LLVM Backend**: Leverage LLVM's mature optimization infrastructure
-- **Performance Target**: Achieve 3-5x speedup over CPython through:
+- **Performance Target**: Achieve a 3–5× speedup over CPython through:
   - Native code generation
   - Type-specific optimizations
   - Escape analysis and memory optimization
@@ -189,7 +193,7 @@ To enable static analysis and compilation, Typhon restricts certain Python dynam
   - Refactoring becomes safer with compiler verification
   - API contracts explicitly documented and enforced
 
-- **Performance**: Achieves 3-5x improvement over CPython through native compilation
+- **Performance**: Native compilation could improve performance over CPython
   - No interpreter overhead
   - Type-specific optimizations possible
   - Better memory management through escape analysis
@@ -341,7 +345,7 @@ We accept **ecosystem fragmentation** (not directly Python-compatible) to gain:
 
 The decision will be considered successful if:
 
-- **Performance**: Achieve 3-5x speedup over CPython on benchmarks
+- **Performance**: Achieve a 3–5× speedup over CPython on benchmarks
 - **Adoption**: Python developers can learn Typhon in < 1 week
 - **Safety**: Eliminate >90% of runtime TypeErrors through compile-time checking
 - **Tooling**: IDE support matches or exceeds Python's mypy-based tooling
