@@ -6,70 +6,33 @@
 //!   while at least one bracket is open.
 //! - **Explicit** continuation via a trailing backslash before a newline.
 //!
-//! The pure helper [`is_line_continuation`](typhon_lexer::is_line_continuation)
+//! The pure helper [`is_line_continuation`](typhon_lexer::rules::is_line_continuation)
 //! is also tested directly because it is part of the crate's public API.
 
-use rstest::rstest;
-use typhon_lexer::{TokenKind, is_line_continuation};
-
+#[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::token_kinds;
+use fixtures::kinds;
+use typhon_lexer::error::LexError;
+use typhon_lexer::rules;
+use typhon_lexer::token::TokenKind;
 
-// -----------------------------------------------------------------------------
-// Implicit continuation inside brackets
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::parens("f(\n    1,\n    2,\n)")]
-#[case::brackets("xs = [\n    1,\n    2,\n]")]
-#[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
-fn newlines_inside_brackets_emit_no_newline_token(#[case] source: &str) {
-    let kinds = token_kinds(source);
-
-    assert!(
-        !kinds.contains(&TokenKind::Newline),
-        "newlines inside brackets are implicit continuations and must not emit \
-         Newline tokens: {kinds:?}"
-    );
-}
-
-#[rstest]
-#[case::parens("f(\n    1,\n    2,\n)")]
-#[case::brackets("xs = [\n    1,\n    2,\n]")]
-#[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
-fn newlines_inside_brackets_emit_no_indent_or_dedent(#[case] source: &str) {
-    let kinds = token_kinds(source);
-
-    assert!(!kinds.contains(&TokenKind::Indent), "{kinds:?}");
-    assert!(!kinds.contains(&TokenKind::Dedent), "{kinds:?}");
+#[test]
+fn is_line_continuation_returns_false_for_newline_without_backslash() {
+    assert!(!rules::is_line_continuation(TokenKind::Newline, 0, Some('x')));
+    assert!(!rules::is_line_continuation(TokenKind::Newline, 0, None));
 }
 
 #[test]
-fn closing_bracket_resumes_indentation_tracking() {
-    // After the closing `)` the lexer is back outside brackets, so the
-    // *next* newline is reported as a Newline token.
-    let kinds = token_kinds("f(\n    1,\n)\nx = 1");
-
-    assert!(
-        kinds.contains(&TokenKind::Newline),
-        "the newline after the closing `)` should re-enable Newline emission: \
-         {kinds:?}"
-    );
+fn is_line_continuation_returns_false_for_non_newline_outside_brackets() {
+    assert!(!rules::is_line_continuation(TokenKind::Identifier, 0, None));
+    assert!(!rules::is_line_continuation(TokenKind::Plus, 0, Some('\\')));
 }
 
 #[test]
-fn nested_brackets_remain_in_continuation_mode_until_outermost_closes() {
-    // `[(...)]` keeps `in_brackets > 0` until the very last `]`.
-    let kinds = token_kinds("xs = [(\n    1,\n    2,\n)]");
-
-    assert!(!kinds.contains(&TokenKind::Newline), "{kinds:?}");
-    assert!(!kinds.contains(&TokenKind::Indent), "{kinds:?}");
+fn is_line_continuation_returns_true_for_newline_followed_by_backslash() {
+    assert!(rules::is_line_continuation(TokenKind::Newline, 0, Some('\\')));
 }
-
-// -----------------------------------------------------------------------------
-// Explicit backslash continuation
-// -----------------------------------------------------------------------------
 
 // The lexer has no `Backslash` token; a stray `\\` outside of a string
 // literal is rejected by logos and the iterator records an
@@ -90,18 +53,25 @@ fn lone_backslash_in_arithmetic_records_invalid_token_error() {
         "expected stream to start with `IntLiteral, Plus`: {kinds:?}"
     );
     assert!(
-        errors
-            .iter()
-            .any(|e| matches!(e, typhon_lexer::LexError::InvalidToken { character: '\\', .. })),
+        errors.iter().any(|e| matches!(e, LexError::InvalidToken { character: '\\', .. })),
         "expected an InvalidToken('\\\\') error from the stray backslash, got {errors:?}"
     );
 }
 
-// -----------------------------------------------------------------------------
-// `is_line_continuation` helper
-// -----------------------------------------------------------------------------
+#[rstest::rstest]
+fn closing_bracket_resumes_indentation_tracking(
+    #[with("f(\n    1,\n)\nx = 1")] kinds: Vec<TokenKind>,
+) {
+    // After the closing `)` the lexer is back outside brackets, so the
+    // *next* newline is reported as a Newline token.
+    assert!(
+        kinds.contains(&TokenKind::Newline),
+        "the newline after the closing `)` should re-enable Newline emission: \
+         {kinds:?}"
+    );
+}
 
-#[rstest]
+#[rstest::rstest]
 #[case::open_parens(TokenKind::Plus, 1, None, true)]
 #[case::nested_brackets(TokenKind::Identifier, 3, None, true)]
 fn is_line_continuation_returns_true_inside_brackets(
@@ -110,22 +80,41 @@ fn is_line_continuation_returns_true_inside_brackets(
     #[case] next_char: Option<char>,
     #[case] expected: bool,
 ) {
-    assert_eq!(is_line_continuation(kind, in_brackets, next_char), expected);
+    assert_eq!(rules::is_line_continuation(kind, in_brackets, next_char), expected);
 }
 
-#[test]
-fn is_line_continuation_returns_true_for_newline_followed_by_backslash() {
-    assert!(is_line_continuation(TokenKind::Newline, 0, Some('\\')));
+#[rstest::rstest]
+fn nested_brackets_remain_in_continuation_mode_until_outermost_closes(
+    #[with("xs = [(\n    1,\n    2,\n)]")] kinds: Vec<TokenKind>,
+) {
+    // `[(...)]` keeps `in_brackets > 0` until the very last `]`.
+    assert!(!kinds.contains(&TokenKind::Newline), "{kinds:?}");
+    assert!(!kinds.contains(&TokenKind::Indent), "{kinds:?}");
 }
 
-#[test]
-fn is_line_continuation_returns_false_for_newline_without_backslash() {
-    assert!(!is_line_continuation(TokenKind::Newline, 0, Some('x')));
-    assert!(!is_line_continuation(TokenKind::Newline, 0, None));
+#[rstest::rstest]
+#[case::parens("f(\n    1,\n    2,\n)")]
+#[case::brackets("xs = [\n    1,\n    2,\n]")]
+#[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
+fn newlines_inside_brackets_emit_no_indent_or_dedent(
+    #[case] source: &str,
+    #[with(source)] kinds: Vec<TokenKind>,
+) {
+    assert!(!kinds.contains(&TokenKind::Indent), "{source:?}: {kinds:?}");
+    assert!(!kinds.contains(&TokenKind::Dedent), "{source:?}: {kinds:?}");
 }
 
-#[test]
-fn is_line_continuation_returns_false_for_non_newline_outside_brackets() {
-    assert!(!is_line_continuation(TokenKind::Identifier, 0, None));
-    assert!(!is_line_continuation(TokenKind::Plus, 0, Some('\\')));
+#[rstest::rstest]
+#[case::parens("f(\n    1,\n    2,\n)")]
+#[case::brackets("xs = [\n    1,\n    2,\n]")]
+#[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
+fn newlines_inside_brackets_emit_no_newline_token(
+    #[case] source: &str,
+    #[with(source)] kinds: Vec<TokenKind>,
+) {
+    assert!(
+        !kinds.contains(&TokenKind::Newline),
+        "newlines inside brackets are implicit continuations and must not emit \
+         Newline tokens for {source:?}: {kinds:?}"
+    );
 }

@@ -3,20 +3,19 @@
 use std::{env, error, fs, io, sync};
 
 use io::Write;
-use typhon_ast::nodes::{ASTNode, AnyNode};
+use typhon_ast::node::{ASTNode, AnyNode};
 use typhon_macros::unused_deps;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
 unused_deps![criterion, insta, rstest, thiserror, typhon_lexer];
-
-type MainResult<T> = Result<T, Box<dyn error::Error>>;
-
 const SOURCE: &str = r"def add(x: int, y: int) -> int:
     return x + y
 
 result = add(40, 2)
 ";
+
+type MainResult<T> = Result<T, Box<dyn error::Error>>;
 
 fn main() -> MainResult<()> {
     let mut args = env::args_os().skip(1);
@@ -50,7 +49,7 @@ fn main() -> MainResult<()> {
     writeln!(stdout, "AST nodes allocated: {}", parser.ast().node_count())?;
     writeln!(stdout, "\nAST nodes:")?;
 
-    let mut node_ids = Vec::new();
+    let mut node_ids = vec![];
     let _ = parser.ast().traverse_pre_order(module_id, &mut |node_id| {
         node_ids.push(node_id);
 

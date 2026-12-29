@@ -7,33 +7,6 @@ use rustc_hash::FxHashMap;
 use super::types::Symbol;
 use crate::error::SemanticError;
 
-/// Unique identifier for a scope.
-///
-/// `ScopeID` is a newtype wrapper around `u32` that uniquely identifies
-/// a scope within a symbol table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ScopeID(u32);
-
-impl ScopeID {
-    /// Creates a new `ScopeID` with the given value.
-    #[must_use]
-    pub const fn new(id: u32) -> Self {
-        Self(id)
-    }
-
-    /// Returns the inner value of the `ScopeID`.
-    #[must_use]
-    pub const fn value(self) -> u32 {
-        self.0
-    }
-}
-
-impl fmt::Display for ScopeID {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "scope:{}", self.0)
-    }
-}
-
 /// The kind of scope.
 ///
 /// Different scope kinds have different visibility and lifetime rules.
@@ -75,7 +48,7 @@ impl Scope {
     /// Creates a new scope with the given ID, kind, and parent.
     #[must_use]
     pub fn new(id: ScopeID, kind: ScopeKind, parent: Option<ScopeID>) -> Self {
-        Self { children: Vec::new(), id, kind, parent, symbols: FxHashMap::default() }
+        Self { children: vec![], id, kind, parent, symbols: FxHashMap::default() }
     }
 
     /// Returns the child scope IDs.
@@ -123,5 +96,32 @@ impl Scope {
     #[must_use]
     pub const fn parent(&self) -> Option<ScopeID> {
         self.parent
+    }
+}
+
+/// Unique identifier for a scope.
+///
+/// `ScopeID` is a newtype wrapper around `u32` that uniquely identifies
+/// a scope within a symbol table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ScopeID(u32);
+
+impl ScopeID {
+    /// Creates a new `ScopeID` with the given value.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// Returns the inner value of the `ScopeID`.
+    #[must_use]
+    pub const fn value(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for ScopeID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "scope:{}", self.0)
     }
 }

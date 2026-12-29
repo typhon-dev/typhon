@@ -3,16 +3,13 @@
 use std::{error, io, sync};
 
 use io::Write;
-use typhon_ast::nodes::AnyNode;
+use typhon_ast::node::AnyNode;
 use typhon_macros::unused_deps;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
 unused_deps![rustc_hash, thiserror, typhon_analyzer, typhon_mir];
-
-type MainResult<T> = Result<T, Box<dyn error::Error>>;
-
 const SOURCE: &str = r"class Example:
     def public(self: Example, value: int) -> int:
         return value + 1
@@ -29,6 +26,8 @@ def add(x: int, y: int) -> int:
 def answer() -> int:
     return add(40, 2)
 ";
+
+type MainResult<T> = Result<T, Box<dyn error::Error>>;
 
 fn main() -> MainResult<()> {
     let mut source_manager = SourceManager::new();

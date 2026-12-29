@@ -1,6 +1,7 @@
 //! Expression name resolution.
 
-use typhon_ast::nodes::{AttributeExpr, CallExpr, LambdaExpr, NodeID, VariableExpr};
+use typhon_ast::expressions::{AttributeExpr, CallExpr, LambdaExpr, VariableExpr};
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 
@@ -75,32 +76,32 @@ impl VisitNode<VariableExpr> for NameResolver<'_> {
         let Some(name) = self.ast.resolve(variable.name) else {
             return Ok(());
         };
-
-        if let Some(symbol) = self.symbol_table.lookup_in_scope_chain(name) {
-            let symbol_scope = symbol.scope_id;
-            let symbol_name = symbol.name.clone();
-            let _ = self.modify_symbol(&symbol_name, |symbol| {
-                symbol.add_reference(node_id);
-                symbol.mark_used();
-            });
-            let Some(current_scope_id) = self.symbol_table.current_scope() else {
-                return Ok(());
-            };
-
-            if let Some(current_func) = self.current_function
-                && symbol_scope != current_scope_id
-                && symbol_scope != current_func
-                && let Some(symbol_scope_ref) = self.symbol_table.get_scope(symbol_scope)
-                && matches!(symbol_scope_ref.kind, ScopeKind::Function | ScopeKind::Lambda)
-            {
-                let _ = self.modify_symbol(&symbol_name, |symbol| {
-                    symbol.add_capture(current_func);
-                });
-            }
-        } else {
+        let Some(symbol) = self.symbol_table.lookup_in_scope_chain(name) else {
             let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
 
             self.errors.push(SemanticError::UndefinedName { name: name.to_string(), span });
+
+            return Ok(());
+        };
+        let symbol_scope = symbol.scope_id;
+        let symbol_name = symbol.name.clone();
+        let _ = self.modify_symbol(&symbol_name, |symbol| {
+            symbol.add_reference(node_id);
+            symbol.mark_used();
+        });
+        let Some(current_scope_id) = self.symbol_table.current_scope() else {
+            return Ok(());
+        };
+
+        if let Some(current_func) = self.current_function
+            && symbol_scope != current_scope_id
+            && symbol_scope != current_func
+            && let Some(symbol_scope_ref) = self.symbol_table.get_scope(symbol_scope)
+            && matches!(symbol_scope_ref.kind, ScopeKind::Function | ScopeKind::Lambda)
+        {
+            let _ = self.modify_symbol(&symbol_name, |symbol| {
+                symbol.add_capture(current_func);
+            });
         }
 
         Ok(())

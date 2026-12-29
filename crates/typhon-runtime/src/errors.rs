@@ -1,6 +1,6 @@
 //! Error handling for the Typhon runtime.
 
-use std::{error, fmt};
+use std::{error, fmt, result};
 
 /// Runtime error types for the Typhon VM.
 #[derive(Debug)]
@@ -22,6 +22,31 @@ pub enum RuntimeError {
 }
 
 impl RuntimeError {
+    /// Create a new generic runtime error.
+    pub fn generic(message: impl Into<String>) -> Self {
+        Self::Generic { message: message.into() }
+    }
+
+    /// Create a new index error.
+    pub fn index_error(message: impl Into<String>) -> Self {
+        Self::IndexError { message: message.into() }
+    }
+
+    /// Create a new I/O error.
+    pub fn io_error(message: impl Into<String>) -> Self {
+        Self::IOError { message: message.into() }
+    }
+
+    /// Create a new key error.
+    pub fn key_error(message: impl Into<String>) -> Self {
+        Self::KeyError { message: message.into() }
+    }
+
+    /// Create a new name error.
+    pub fn name_error(name: impl Into<String>) -> Self {
+        Self::NameError { name: name.into() }
+    }
+
     /// Create a new type error.
     pub fn type_error(
         expected: impl Into<String>,
@@ -31,34 +56,9 @@ impl RuntimeError {
         Self::TypeError { expected: expected.into(), found: found.into(), message: message.into() }
     }
 
-    /// Create a new index error.
-    pub fn index_error(message: impl Into<String>) -> Self {
-        Self::IndexError { message: message.into() }
-    }
-
-    /// Create a new key error.
-    pub fn key_error(message: impl Into<String>) -> Self {
-        Self::KeyError { message: message.into() }
-    }
-
-    /// Create a new I/O error.
-    pub fn io_error(message: impl Into<String>) -> Self {
-        Self::IOError { message: message.into() }
-    }
-
     /// Create a new value error.
     pub fn value_error(message: impl Into<String>) -> Self {
         Self::ValueError { message: message.into() }
-    }
-
-    /// Create a new name error.
-    pub fn name_error(name: impl Into<String>) -> Self {
-        Self::NameError { name: name.into() }
-    }
-
-    /// Create a new generic runtime error.
-    pub fn generic(message: impl Into<String>) -> Self {
-        Self::Generic { message: message.into() }
     }
 }
 
@@ -81,3 +81,6 @@ impl fmt::Display for RuntimeError {
 }
 
 impl error::Error for RuntimeError {}
+
+/// Error type for runtime lifecycle and bytecode entry points.
+pub type Result<T> = result::Result<T, Box<dyn error::Error>>;

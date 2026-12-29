@@ -46,8 +46,8 @@ fn declare_fn<'ctx>(
             ));
         }
     };
-
     let fn_value = ctx.module.add_function(name, fn_type, None);
+
     ctx.runtime_functions.insert(name.to_string(), fn_value);
 
     Ok(())

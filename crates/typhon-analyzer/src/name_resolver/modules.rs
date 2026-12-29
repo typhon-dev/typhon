@@ -1,6 +1,7 @@
 //! Module name resolution.
 
-use typhon_ast::nodes::{FromImportStmt, ImportStmt, Module, NodeID};
+use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::NameResolver;

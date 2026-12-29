@@ -3,13 +3,13 @@
 use std::{mem, sync};
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{AnyNode, NodeID, NodeKind};
-use typhon_lexer::{Lexer, Token, TokenKind};
+use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_lexer::lexer::Lexer;
+use typhon_lexer::token::{Token, TokenKind};
 use typhon_source::types::{FileID, Position, SourceManager, SourceSpan, Span};
 
-use super::context::ContextStack;
+use crate::context::ContextStack;
 use crate::diagnostics::{DiagnosticReporter, ParseError, ParseErrorBuilder, ParseResult};
-
 /// Parses one AST grammar production from a [`Parser`].
 ///
 /// This mirrors `syn::parse::Parse`: each grammar production implements the
@@ -57,16 +57,6 @@ pub struct Parser<'src> {
 }
 
 impl<'src> Parser<'src> {
-    /// Parse a grammar production by type.
-    ///
-    /// ## Errors
-    ///
-    /// Returns a parse error when the token stream does not match the requested production.
-    #[inline]
-    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> {
-        T::parse(self)
-    }
-
     /// Create a new parser for the given source code
     #[must_use]
     pub fn new(
@@ -196,7 +186,6 @@ impl<'src> Parser<'src> {
             .source_manager
             .position_from_offset(self.file_id, start)
             .unwrap_or_else(|| Position::new(1, 1, start));
-
         let end_pos = self
             .source_manager
             .position_from_offset(self.file_id, end)
@@ -239,6 +228,7 @@ impl<'src> Parser<'src> {
 
             // Create enhanced error message including the expected tokens
             let enhanced_message = format!("{message} (expected one of: {expected_str})");
+
             return self.error(&enhanced_message);
         }
 
@@ -307,31 +297,20 @@ impl<'src> Parser<'src> {
         &mut self,
         valid_tokens: &[TokenKind],
     ) -> Option<Token<'src>> {
-        let mut lookahead = 0;
-        let max_lookahead = 10; // Limit how far ahead we look to prevent infinite loops
+        if valid_tokens.contains(&self.current.kind) {
+            return Some(self.current.clone());
+        }
 
-        while lookahead < max_lookahead {
-            if lookahead == 0 {
-                if valid_tokens.contains(&self.current.kind) {
-                    return Some(self.current.clone());
-                }
-            } else if lookahead == 1 {
-                if valid_tokens.contains(&self.peek.kind) {
-                    self.skip();
-                    return Some(self.current.clone());
-                }
-            } else {
-                // For deeper lookahead, we'd need to advance multiple times
-                // which would disrupt the parsing state, so we just check current and peek
-                break;
-            }
+        if valid_tokens.contains(&self.peek.kind) {
+            self.skip();
 
-            lookahead += 1;
+            return Some(self.current.clone());
         }
 
         // If we didn't find a sync token within the limit, just advance one token
         // to avoid getting stuck in an infinite loop
         self.skip();
+
         None
     }
 
@@ -364,6 +343,16 @@ impl<'src> Parser<'src> {
     #[must_use]
     pub fn matches(&self, kinds: &[TokenKind]) -> bool {
         kinds.contains(self.current_token().kind())
+    }
+
+    /// Parse a grammar production by type.
+    ///
+    /// ## Errors
+    ///
+    /// Returns a parse error when the token stream does not match the requested production.
+    #[inline]
+    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> {
+        T::parse(self)
     }
 
     /// Look ahead n tokens without consuming them

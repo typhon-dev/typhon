@@ -1,12 +1,11 @@
 //! Tests for constant folding optimization pass.
+#[path = "fixtures/support.rs"]
+pub mod fixtures;
 
+use fixtures::{count_const_instrs, create_function_with_instrs};
 use typhon_mir::instr::{BinOpKind, MIRConst, MIRInstr, ValueID};
 use typhon_mir::types::MIRType;
 use typhon_mir_optimizer::passes::ConstantFolder;
-
-mod fixtures;
-
-use fixtures::{count_const_instrs, create_function_with_instrs};
 
 #[test]
 fn test_arithmetic_folding() {
@@ -16,9 +15,7 @@ fn test_arithmetic_folding() {
         MIRInstr::Const(MIRConst::Int(3)),
         MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Int },
     ];
-
     let mut func = create_function_with_instrs("test_arithmetic", instrs);
-
     let mut folder = ConstantFolder::new();
     let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
 
@@ -39,59 +36,11 @@ fn test_comparison_folding() {
         MIRInstr::Const(MIRConst::Int(3)),
         MIRInstr::BinOp { op: BinOpKind::Gt, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Bool },
     ];
-
     let mut func = create_function_with_instrs("test_comparison", instrs);
-
     let mut folder = ConstantFolder::new();
     let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
 
     // Should have folded the comparison
-    assert!(constants_folded > 0, "should fold at least one constant");
-
-    // After folding, we should have constant values
-    let const_count = count_const_instrs(&func);
-
-    assert!(const_count >= 2, "should have constant values");
-}
-
-#[test]
-fn test_logical_folding() {
-    // Create: true && false
-    let instrs = vec![
-        MIRInstr::Const(MIRConst::Bool(true)),
-        MIRInstr::Const(MIRConst::Bool(false)),
-        MIRInstr::BinOp { op: BinOpKind::And, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Bool },
-    ];
-
-    let mut func = create_function_with_instrs("test_logical", instrs);
-
-    let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
-
-    // Should have folded the logical operation
-    assert!(constants_folded > 0, "should fold at least one constant");
-
-    // After folding, we should have constant values
-    let const_count = count_const_instrs(&func);
-
-    assert!(const_count >= 2, "should have constant values");
-}
-
-#[test]
-fn test_string_concat() {
-    // Create: "hello" + " world"
-    let instrs = vec![
-        MIRInstr::Const(MIRConst::Str("hello".to_string())),
-        MIRInstr::Const(MIRConst::Str(" world".to_string())),
-        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Str },
-    ];
-
-    let mut func = create_function_with_instrs("test_string_concat", instrs);
-
-    let mut folder = ConstantFolder::new();
-    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
-
-    // Should have folded the string concatenation
     assert!(constants_folded > 0, "should fold at least one constant");
 
     // After folding, we should have constant values
@@ -116,9 +65,7 @@ fn test_constant_propagation() {
             ty: MIRType::Int,
         },
     ];
-
     let mut func = create_function_with_instrs("test_propagation", instrs);
-
     let mut folder = ConstantFolder::new();
     let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
 
@@ -129,4 +76,46 @@ fn test_constant_propagation() {
     let const_count = count_const_instrs(&func);
 
     assert!(const_count >= 3, "should have propagated constant values");
+}
+
+#[test]
+fn test_logical_folding() {
+    // Create: true && false
+    let instrs = vec![
+        MIRInstr::Const(MIRConst::Bool(true)),
+        MIRInstr::Const(MIRConst::Bool(false)),
+        MIRInstr::BinOp { op: BinOpKind::And, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Bool },
+    ];
+    let mut func = create_function_with_instrs("test_logical", instrs);
+    let mut folder = ConstantFolder::new();
+    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+
+    // Should have folded the logical operation
+    assert!(constants_folded > 0, "should fold at least one constant");
+
+    // After folding, we should have constant values
+    let const_count = count_const_instrs(&func);
+
+    assert!(const_count >= 2, "should have constant values");
+}
+
+#[test]
+fn test_string_concat() {
+    // Create: "hello" + " world"
+    let instrs = vec![
+        MIRInstr::Const(MIRConst::Str("hello".to_string())),
+        MIRInstr::Const(MIRConst::Str(" world".to_string())),
+        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Str },
+    ];
+    let mut func = create_function_with_instrs("test_string_concat", instrs);
+    let mut folder = ConstantFolder::new();
+    let constants_folded = folder.fold_constants(&mut func).expect("folding failed");
+
+    // Should have folded the string concatenation
+    assert!(constants_folded > 0, "should fold at least one constant");
+
+    // After folding, we should have constant values
+    let const_count = count_const_instrs(&func);
+
+    assert!(const_count >= 2, "should have constant values");
 }

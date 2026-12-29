@@ -38,8 +38,8 @@ info(lines) := f"printf '%s\\n' {{ join_list(quote(lines), " ") }} >&2"
 # CI uses its pre-provisioned PATH; developer checkouts never fall back to global tools.
 managed_tool(tool) := ci && require(tool) || binary(tool)
 
-# Cargo only needs a format argument when the caller overrides its native output.
-message_args(format) := format && ["--message-format", format]
+# Cargo and tydi use the same diagnostic format names.
+message_args(format) := ["--message-format", format]
 
 # Only a missing local executable expands an installation dependency.
 missing(tool) := !(ci && require(tool) || which(binary(tool))) && tool

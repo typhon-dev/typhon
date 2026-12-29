@@ -1,6 +1,6 @@
 //! Typed AST-to-MIR lowering traits.
 
-use typhon_ast::nodes::{ASTNode, NodeID};
+use typhon_ast::node::{ASTNode, NodeID};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -36,7 +36,6 @@ impl LoweringContext<'_, '_> {
                 message: format!("Node not found: {node_id}"),
                 span: Span::default(),
             })?;
-
         let node = ast_node
             .data
             .get_as::<N>()

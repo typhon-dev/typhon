@@ -347,15 +347,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crossbeam"
-version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1137cd7e7fc0fb5d3c5a8678be38ec56e819125d8d7907411fe24ccb943faca8"
-dependencies = [
- "crossbeam-utils",
-]
-
-[[package]]
 name = "crossbeam-channel"
 version = "0.5.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1918,6 +1909,7 @@ dependencies = [
  "colored",
  "env_logger",
  "log",
+ "rstest",
  "tempfile",
  "typhon-analyzer",
  "typhon-ast",
@@ -1949,6 +1941,7 @@ dependencies = [
 name = "typhon-ast"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "typhon-source",
 ]
 
@@ -1957,13 +1950,13 @@ name = "typhon-codegen-llvm"
 version = "0.1.0"
 dependencies = [
  "inkwell",
+ "rstest",
  "rustc-hash 2.1.3",
  "thiserror",
  "typhon-ast",
  "typhon-mir",
  "typhon-mir-builder",
  "typhon-parser",
- "typhon-runtime",
  "typhon-source",
 ]
 
@@ -1984,17 +1977,12 @@ name = "typhon-lsp"
 version = "0.1.0"
 dependencies = [
  "env_logger",
- "insta",
  "log",
  "parking_lot",
  "ropey",
- "serde",
- "serde_json",
- "thiserror",
+ "rstest",
  "tokio",
  "tower-lsp",
- "typhon-analyzer",
- "typhon-lexer",
  "typhon-parser",
  "typhon-source",
  "url",
@@ -2016,6 +2004,7 @@ dependencies = [
 name = "typhon-mir-builder"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "rustc-hash 2.1.3",
  "thiserror",
  "typhon-analyzer",
@@ -2058,36 +2047,23 @@ dependencies = [
 name = "typhon-repl"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "clap",
  "env_logger",
- "log",
  "rustyline",
- "serde",
- "serde_json",
- "thiserror",
- "typhon-runtime",
 ]
 
 [[package]]
 name = "typhon-runtime"
 version = "0.1.0"
 dependencies = [
- "crossbeam",
- "inkwell",
- "insta",
- "log",
- "proptest",
- "serde",
- "thiserror",
- "typhon-macros",
- "typhon-stdlib",
+ "rstest",
 ]
 
 [[package]]
 name = "typhon-source"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "rustc-hash 2.1.3",
  "typhon-macros",
 ]
@@ -2095,13 +2071,6 @@ dependencies = [
 [[package]]
 name = "typhon-stdlib"
 version = "0.1.0"
-dependencies = [
- "insta",
- "log",
- "proptest",
- "serde",
- "thiserror",
-]
 
 [[package]]
 name = "unarray"

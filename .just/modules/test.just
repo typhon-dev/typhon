@@ -1,12 +1,6 @@
 import "../lib/config.just"
 
 # ---------------------------------------------------------------------------
-# Variables
-# ---------------------------------------------------------------------------
-
-advisory_script := root_dir / "tools" / "compiler-testing-advisory.sh"
-
-# ---------------------------------------------------------------------------
 # Public recipes
 # ---------------------------------------------------------------------------
 
@@ -14,19 +8,6 @@ advisory_script := root_dir / "tools" / "compiler-testing-advisory.sh"
 [doc("Run workspace tests including doctests")]
 [group("test")]
 _: workspace
-
-[arg("scope", long, pattern="parser|workspace", help="Limit rstest-names to the parser or workspace")]
-[arg("report", pattern="all|rstest-names|snapshot-churn", help="Select a compiler testing report")]
-[doc("Run compiler testing advisory reports")]
-[group("test")]
-[working-directory(root_dir)]
-advisory report="all" scope=[]:
-    {{ assert(!scope || report == "rstest-names", "--scope requires rstest-names") }}
-    {{ info(banner("advisory reports", report == "all" && "compiler tests" || colored_args(report))) }}
-
-    {{ bash }} {{ quote(advisory_script) }} {{ quote(report) }} {{ quote(scope && ["--scope", scope]) }}
-
-    {{ info(done_msg()) }}
 
 [arg("no-run", long, value="--no-run", help="Compile without running")]
 [doc("Build or run the parser benchmark")]
@@ -45,13 +26,13 @@ bench no-run=false:
 [group("test")]
 doc packages=[] locked=false: (suite packages ["--doc"] locked)
 
-[arg("target", long, help="Select an integration test target")]
+[arg("target", long, help="Select an integration test target (required)")]
 [arg("filter", long, help="Match test names containing this text")]
 [arg("locked", long, value="--locked", help="Require the existing lockfile")]
 [arg("no-run", long, value="--no-run", help="Compile without running")]
 [arg("ignored", long, value="--ignored", help="Run only ignored tests")]
-[arg("nocapture", long, value="--nocapture", help="Show captured output")]
-[arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
+[arg("nocapture", long, value="--nocapture", help="Show test output as it is produced")]
+[arg("packages", long="package", short, multiple, help="Select a workspace package (required, repeatable)")]
 [doc("Run a named integration test target")]
 [group("test")]
 integration packages target filter=[] locked=false ignored=false nocapture=false no-run=false: (suite packages ["--test", target] [locked, no-run] filter ignored nocapture)
@@ -61,7 +42,7 @@ integration packages target filter=[] locked=false ignored=false nocapture=false
 [arg("locked", long, value="--locked", help="Require the existing lockfile")]
 [arg("no-run", long, value="--no-run", help="Compile without running")]
 [arg("ignored", long, value="--ignored", help="Run only ignored tests")]
-[arg("nocapture", long, value="--nocapture", help="Show captured output")]
+[arg("nocapture", long, value="--nocapture", help="Show test output as it is produced")]
 [arg("no-fail-fast", long, value="--no-fail-fast", help="Continue across failing targets")]
 [doc("Run tests for selected workspace packages")]
 [group("test")]
@@ -71,7 +52,7 @@ package filter=[] locked=false no-fail-fast=false ignored=false nocapture=false 
 [arg("locked", long, value="--locked", help="Require the existing lockfile")]
 [arg("no-run", long, value="--no-run", help="Compile without running")]
 [arg("ignored", long, value="--ignored", help="Run only ignored tests")]
-[arg("nocapture", long, value="--nocapture", help="Show captured output")]
+[arg("nocapture", long, value="--nocapture", help="Show test output as it is produced")]
 [arg("no-fail-fast", long, value="--no-fail-fast", help="Continue across failing targets")]
 [doc("Run all workspace tests including doctests")]
 [group("test")]

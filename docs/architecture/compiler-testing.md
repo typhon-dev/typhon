@@ -53,16 +53,14 @@ tests/fixtures/<family>.rs
 tests/fixtures/data/<case>.ty
 ```
 
-The shared entry file routes modules and exports their members; provider definitions and helper
-implementations live in the leaf files. Actual integration-test roots include the entry module with
-`#[path = "fixtures/support.rs"] mod fixtures;`.
+The parser, lexer, and optimizer use a routing-only `tests/fixtures/support.rs`. Test roots can
+include it with `#[path = "fixtures/support.rs"] mod fixtures;` or include a fixture leaf directly,
+as in the [analyzer](../../crates/typhon-analyzer/tests/symbol_table.rs). Cargo treats a top-level
+`tests/fixtures.rs` as an independent test executable, even if it contains no tests.
 
-Do not put shared infrastructure in top-level `tests/fixtures.rs`: Cargo treats that file as an
-independent integration-test executable even if it contains no test functions. Current top-level
-fixture targets are source-layout debt requiring scoped, tested relocation. See
-[Rust testing](../conventions/rust-testing.md#fixture-location) for location and Cargo discovery
-details and the injection, qualified-attribute, and provider-naming policies. Ordinary helpers and
-static input files are not automatically annotated fixtures.
+Tydi enforces [test and fixture conventions](../conventions/rust-testing.md) in the workspace lint
+gate. All `tests.*` and `fixtures.*` findings block. Ordinary helpers and static input files are not
+automatically annotated fixtures.
 
 New `mod.rs` files are not allowed. Follow
 [Rust structure and layout](../conventions/rust-structure.md).
@@ -73,10 +71,12 @@ where a static file would obscure the test intent.
 
 ## Case-Based Tests
 
-Use `rstest` for case-based compiler tests. Every case should have a descriptive case name:
+Use `rstest` for case-based compiler tests. Follow the
+[case description conventions](../conventions/rust-testing.md#test-placement-and-attributes).
+Describe the behavior under test:
 
 ```rust
-#[case::should_parse_binary_expression]
+#[case::parses_binary_expression("a + b")]
 ```
 
 Property tests and fuzz tests supplement named case-based tests. They do not replace named
@@ -84,11 +84,17 @@ test-driven expectations.
 
 ## Snapshots and Diagnostics
 
-Snapshots are review artifacts.
+Parser snapshot tests in `crates/typhon-parser/tests/snapshots.rs` check AST outlines and
+diagnostics against reviewed, tracked baselines. Follow the
+[parser fixture governance](../../crates/typhon-parser/tests/fixtures/README.md#parser-snapshot-review-fields)
+when updating them; keep automatic snapshot acceptance disabled during verification. Review snapshot
+changes manually:
 
 - Snapshot updates require review notes
 - Broad snapshot updates should be staged by compiler layer
 - Mixed unrelated snapshot churn should be rejected
+- Separate semantic, formatting-only, redaction-only, and fixture-schema changes
+- Redact nondeterministic values such as machine paths, addresses, timestamps, and generated names
 - Canonical serialized fixtures require explicit schema versions and migration notes
 
 Diagnostics are compatibility contracts across stage-local tests, CLI output, LSP payloads, and
@@ -123,47 +129,18 @@ specification sections where available.
 Syntax or semantic behavior changes require grammar or specification updates when existing
 documentation is missing or stale.
 
-## Advisory Checks
+## Stage Dependency Report
 
-Advisory reports expose isolation, naming, and snapshot-governance issues before they become hard
-validation gates. The shell reports are non-enforcing, and matched stage-boundary bans are
-downgraded to warnings. The dependency commands still enforce unrelated dependency policy; their
-exit status is not an advisory-only result.
-
-Run every advisory report from the workspace root:
-
-```shell
-cargo deny check --warn banned bans
-bash tools/compiler-testing-advisory.sh all
-```
-
-Run individual reports when iterating on a focused change:
-
-```shell
-cargo deny check --warn banned bans
-bash tools/compiler-testing-advisory.sh rstest-names
-bash tools/compiler-testing-advisory.sh snapshot-churn
-```
-
-The `rstest` naming report defaults to parser tests. Inspect workspace-wide naming with:
-
-```shell
-bash tools/compiler-testing-advisory.sh rstest-names --scope workspace
-```
-
-### Stage Dependency Report
+Run `just deps::check bans` from the workspace root for the focused report.
 
 The stage dependency report uses `cargo-deny` bans in the default [`deny.toml`](../../deny.toml)
 configuration.
 
-Both the dependency check (`cargo deny check --warn banned`) and the focused stage report
-(`cargo deny check --warn banned bans`) downgrade matched stage-boundary bans to warnings, so those
-findings do not fail the command. Unrelated errors can still fail dependency validation.
-
-The current graph has internal path dependencies without version requirements in publishable crates.
-The wildcard policy reports these as errors even in the focused stage report. The full dependency
-check also reports dependency advisories. These are separate refresh tasks, not invalid
-configuration or a reason to suppress the findings.
+`just deps::check` and `just deps::check bans` use `--warn banned`. Matched stage-boundary bans are
+warnings, not a waiver of unrelated dependency policies. The
+[unpublished workspace](../conventions/toml.md#cargo-workspace-manifests) uses internal path
+dependencies without registry versions. The outstanding findings concern cross-stage dependencies
+and wrapper allowances that do not match the graph.
 
 The configuration models stage boundaries as denied internal crates with allowed wrapper crates. For
 example, parser execution is allowed through parser-owned APIs and tooling composition, but a parser
@@ -175,45 +152,14 @@ as a Cargo normal dependency, dev-dependency, or fixture-crate dependency in the
 Treat that distinction as a limitation of the tool. Future enforcement can add a manifest classifier
 if maintainers decide the extra dependency-kind annotation is required.
 
-### rstest Naming Report
-
-The `rstest` naming report scans Rust test files for case attributes that are anonymous or too
-generic. The default report focuses on parser tests under
-[`../../crates/typhon-parser/tests/`](../../crates/typhon-parser/tests/).
-
-Actionable cases should use descriptive names such as:
-
-```rust
-#[case::should_parse_nested_suite_at_eof]
-```
-
-Anonymous cases such as `#[case(...)]` and generic cases such as `#[case::case(...)]` remain
-warnings in this script. The manual review policy requires named cases; the shell script's advisory
-exit behavior is not evidence of blocking source-aware enforcement. Name quality remains a human
-review concern beyond the naming-syntax requirement.
-
-### Snapshot Churn Report
-
-Parser snapshot tests in `crates/typhon-parser/tests/snapshots.rs` check AST outlines and
-diagnostics against reviewed, tracked baselines. Follow the parser fixture governance when updating
-them; keep automatic snapshot acceptance disabled during verification.
-
-The advisory command lists discovered `.snap` and `.snap.new` files for manual review; it does not
-filter for tracked files or calculate churn. If no snapshot files are available, it reports that
-limitation. Automated enforcement of the following review requirements remains deferred:
-
-- Broad snapshot churn by compiler layer.
-- Missing review notes for snapshot updates.
-- Mixed semantic, formatting-only, redaction-only, and fixture-schema changes.
-- Unredacted nondeterministic values such as machine paths, temporary directories, addresses,
-  timestamps, and generated artifact names.
-
 ## CI Rollout
 
-CI enforcement rolls out in phases:
+CI runs workspace tests and enforces the configured tydi rules, including checks for missing and
+generic `rstest` case descriptions. The sequence below describes the intended scope, not a list of
+active gates. Compiler isolation, snapshot review, and end-to-end coverage remain incomplete.
 
-1. Advisory reports
-2. Parser isolation and named `rstest` cases
+1. Stage dependency warnings
+2. Parser isolation and descriptive `rstest` cases
 3. Dependency-boundary checks
 4. Snapshot review gates
 5. End-to-end manifests

@@ -38,7 +38,6 @@ use crate::error::CodegenResult;
 ///
 /// This function currently does not return errors, but the signature allows
 /// for future error handling if struct declaration fails.
-#[allow(clippy::too_many_lines)]
 pub fn declare_object_types(ctx: &mut CodegenContext<'_>) -> CodegenResult<()> {
     let context = ctx.context;
     let i64_type = context.i64_type();

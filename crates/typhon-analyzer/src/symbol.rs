@@ -7,55 +7,12 @@
 //! - [`Symbol`]: Represents a declared symbol (variable, function, class, etc.)
 //! - [`SymbolTable`]: The main symbol table managing all scopes and symbols
 
+mod builtins;
 mod scope;
 mod table;
 mod types;
 
-pub use scope::*;
-pub use table::*;
-pub use types::*;
-
-/// Common Typhon builtins that are always available.
-pub const BUILTINS: &[&str] = &[
-    "abs",
-    "all",
-    "any",
-    "bin",
-    "bool",
-    "chr",
-    "dict",
-    "dir",
-    "divmod",
-    "enumerate",
-    "filter",
-    "float",
-    "hex",
-    "id",
-    "input",
-    "int",
-    "isinstance",
-    "issubclass",
-    "iter",
-    "len",
-    "list",
-    "map",
-    "max",
-    "min",
-    "next",
-    "oct",
-    "open",
-    "ord",
-    "pow",
-    "print",
-    "range",
-    "repr",
-    "reversed",
-    "round",
-    "set",
-    "sorted",
-    "str",
-    "sum",
-    "tuple",
-    "type",
-    "zip",
-];
+pub use builtins::BUILTINS;
+pub use scope::{Scope, ScopeID, ScopeKind};
+pub use table::SymbolTable;
+pub use types::{Symbol, SymbolFlags, SymbolKind};

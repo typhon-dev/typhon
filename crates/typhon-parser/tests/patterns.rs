@@ -1,15 +1,13 @@
 //! Tests for pattern parsing through match statements.
 
-use rstest::rstest;
-use typhon_ast::nodes::{AnyNode, NodeKind};
-use typhon_parser::parser::Parser;
-
-mod fixtures;
+#[path = "fixtures/support.rs"]
+pub mod fixtures;
 
 use fixtures::{ParserSource, parser, source};
-
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_parser::parser::Parser;
 // Grammar: match `pattern` alternatives in section 7, exercised through `match_statement`.
-#[rstest]
+#[rstest::rstest]
 #[case::as_pattern("as_pattern")]
 #[case::class_keywords("class_keywords")]
 #[case::class_positionals("class_positionals")]

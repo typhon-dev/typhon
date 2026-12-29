@@ -13,9 +13,9 @@
 use std::{fmt, io};
 
 use thiserror::Error;
-use typhon_lexer::{LexError, LexWarning, Token, TokenKind};
+use typhon_lexer::error::{LexError, LexWarning};
+use typhon_lexer::token::{Token, TokenKind};
 use typhon_source::types::SourceSpan;
-
 /// Represents the severity level of a diagnostic message.
 ///
 /// Used to categorize diagnostic messages by their severity, allowing
@@ -128,6 +128,37 @@ pub enum ParseError {
 
 /// Helper functions for creating parse errors
 impl ParseError {
+    /// Creates a new indentation error.
+    pub fn indentation_error(message: impl Into<String>, span: SourceSpan) -> Self {
+        Self::IndentationError { message: message.into(), span }
+    }
+
+    /// Creates a new invalid literal error.
+    pub fn invalid_literal(message: impl Into<String>, span: SourceSpan) -> Self {
+        Self::InvalidLiteral { message: message.into(), span }
+    }
+
+    /// Creates a new invalid syntax error.
+    pub fn invalid_syntax(message: impl Into<String>, span: SourceSpan) -> Self {
+        Self::InvalidSyntax { message: message.into(), span }
+    }
+
+    /// Creates a new lexical error.
+    pub fn lexical_error(message: impl Into<String>, span: SourceSpan) -> Self {
+        Self::LexicalError { message: message.into(), span }
+    }
+
+    /// Creates a new other error.
+    pub fn other(message: impl Into<String>) -> Self {
+        Self::Other(message.into())
+    }
+
+    /// Creates a new unexpected EOF error.
+    #[must_use]
+    pub const fn unexpected_eof(expected: Vec<TokenKind>, span: SourceSpan) -> Self {
+        Self::UnexpectedEof { expected, span }
+    }
+
     /// Creates a new unexpected token error.
     #[must_use]
     pub fn unexpected_token(
@@ -139,151 +170,11 @@ impl ParseError {
 
         Self::UnexpectedToken { expected, span, token_kind }
     }
-
-    /// Creates a new unexpected EOF error.
-    #[must_use]
-    pub const fn unexpected_eof(expected: Vec<TokenKind>, span: SourceSpan) -> Self {
-        Self::UnexpectedEof { expected, span }
-    }
-
-    /// Creates a new invalid syntax error.
-    pub fn invalid_syntax(message: impl Into<String>, span: SourceSpan) -> Self {
-        Self::InvalidSyntax { message: message.into(), span }
-    }
-
-    /// Creates a new indentation error.
-    pub fn indentation_error(message: impl Into<String>, span: SourceSpan) -> Self {
-        Self::IndentationError { message: message.into(), span }
-    }
-
-    /// Creates a new lexical error.
-    pub fn lexical_error(message: impl Into<String>, span: SourceSpan) -> Self {
-        Self::LexicalError { message: message.into(), span }
-    }
-
-    /// Creates a new invalid literal error.
-    pub fn invalid_literal(message: impl Into<String>, span: SourceSpan) -> Self {
-        Self::InvalidLiteral { message: message.into(), span }
-    }
-
-    /// Creates a new other error.
-    pub fn other(message: impl Into<String>) -> Self {
-        Self::Other(message.into())
-    }
 }
 
 impl From<io::Error> for ParseError {
     fn from(err: io::Error) -> Self {
         Self::Other(err.to_string())
-    }
-}
-
-/// Result type for parser operations
-pub type ParseResult<T> = Result<T, ParseError>;
-
-/// Builder for parser errors
-#[derive(Clone, Debug)]
-pub struct ParseErrorBuilder {
-    /// Column number
-    column: Option<usize>,
-    /// Expected token kinds
-    expected: Vec<TokenKind>,
-    /// Line number
-    line: Option<usize>,
-    /// Error message
-    message: Option<String>,
-    /// Span of the error
-    span: Option<SourceSpan>,
-    /// Token that was encountered
-    token: Option<Token<'static>>,
-}
-
-impl Default for ParseErrorBuilder {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ParseErrorBuilder {
-    /// Creates a new parse error builder.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self { column: None, expected: vec![], line: None, message: None, span: None, token: None }
-    }
-
-    /// Sets the token that was encountered.
-    #[must_use]
-    pub const fn token(mut self, token: Token<'static>) -> Self {
-        // Create a new static token with owned string
-        let token_static: Token<'static> = token;
-        self.token = Some(token_static);
-        self
-    }
-
-    /// Adds an expected token kind.
-    #[must_use]
-    pub fn expected(mut self, kind: TokenKind) -> Self {
-        self.expected.push(kind);
-        self
-    }
-
-    /// Adds multiple expected token kinds.
-    #[must_use]
-    pub fn expected_kinds(mut self, kinds: Vec<TokenKind>) -> Self {
-        self.expected.extend(kinds);
-        self
-    }
-
-    /// Sets the error message.
-    #[must_use]
-    pub fn message(mut self, message: impl Into<String>) -> Self {
-        self.message = Some(message.into());
-        self
-    }
-
-    /// Sets the span of the error.
-    #[must_use]
-    pub const fn span(mut self, span: SourceSpan) -> Self {
-        self.span = Some(span);
-        self
-    }
-
-    /// Sets the line number.
-    #[must_use]
-    pub const fn line(mut self, line: usize) -> Self {
-        self.line = Some(line);
-        self
-    }
-
-    /// Sets the column number.
-    #[must_use]
-    pub const fn column(mut self, column: usize) -> Self {
-        self.column = Some(column);
-        self
-    }
-
-    /// Builds the parse error.
-    #[must_use]
-    pub fn build(self) -> ParseError {
-        if let Some(token) = self.token {
-            if let Some(span) = self.span {
-                let token_kind = format!("{}", token.kind);
-                ParseError::UnexpectedToken { expected: self.expected, span, token_kind }
-            } else {
-                // Fall back to Other if we don't have a span
-                ParseError::Other(format!("Unexpected token: {}", token.kind))
-            }
-        } else if let Some(message) = self.message {
-            if let Some(span) = self.span {
-                ParseError::InvalidSyntax { message, span }
-            } else {
-                ParseError::Other(message)
-            }
-        } else if let Some(span) = self.span {
-            ParseError::UnexpectedEof { expected: self.expected, span }
-        } else {
-            ParseError::Other("Unknown parser error".to_string())
-        }
     }
 }
 
@@ -322,19 +213,6 @@ impl Diagnostic {
         }
     }
 
-    /// Create a new warning diagnostic
-    #[must_use]
-    pub const fn warning(message: String, span: SourceSpan) -> Self {
-        Self {
-            code: None,
-            level: DiagnosticLevel::Warning,
-            message,
-            notes: vec![],
-            span,
-            suggestions: vec![],
-        }
-    }
-
     /// Create a new info diagnostic
     #[must_use]
     pub const fn info(message: String, span: SourceSpan) -> Self {
@@ -361,10 +239,32 @@ impl Diagnostic {
         }
     }
 
+    /// Create a new warning diagnostic
+    #[must_use]
+    pub const fn warning(message: String, span: SourceSpan) -> Self {
+        Self {
+            code: None,
+            level: DiagnosticLevel::Warning,
+            message,
+            notes: vec![],
+            span,
+            suggestions: vec![],
+        }
+    }
+
+    /// Add an error code to this diagnostic
+    #[must_use]
+    pub fn with_code(mut self, code: String) -> Self {
+        self.code = Some(code);
+
+        self
+    }
+
     /// Add an explanatory note to this diagnostic
     #[must_use]
     pub fn with_note(mut self, note: String) -> Self {
         self.notes.push(note);
+
         self
     }
 
@@ -372,6 +272,7 @@ impl Diagnostic {
     #[must_use]
     pub fn with_notes(mut self, notes: Vec<String>) -> Self {
         self.notes.extend(notes);
+
         self
     }
 
@@ -379,6 +280,7 @@ impl Diagnostic {
     #[must_use]
     pub fn with_suggestion(mut self, suggestion: String) -> Self {
         self.suggestions.push(suggestion);
+
         self
     }
 
@@ -386,105 +288,8 @@ impl Diagnostic {
     #[must_use]
     pub fn with_suggestions(mut self, suggestions: Vec<String>) -> Self {
         self.suggestions.extend(suggestions);
+
         self
-    }
-
-    /// Add an error code to this diagnostic
-    #[must_use]
-    pub fn with_code(mut self, code: String) -> Self {
-        self.code = Some(code);
-        self
-    }
-}
-
-/// Convert [`LexError`] into a [`Diagnostic`].
-///
-/// This is the consumer-side bridge that lets the parser forward lexer errors
-/// drained from [`Lexer::take_errors`](typhon_lexer::Lexer::take_errors) into
-/// the diagnostic reporter without the lexer ever depending on diagnostics.
-impl From<LexError> for Diagnostic {
-    fn from(error: LexError) -> Self {
-        match error {
-            LexError::IndentationError { message, .. } => {
-                let span = SourceSpan::default();
-                Self::error(message, span)
-                    .with_note("Python-style indentation is significant in Typhon".to_string())
-            }
-            LexError::InvalidCharacter { character, .. } => {
-                let span = SourceSpan::default(); // TODO: derive span from line/column.
-                Self::error(format!("Invalid character: '{character}'"), span)
-            }
-            LexError::InvalidIndentation { expected, found, .. } => {
-                let span = SourceSpan::default(); // TODO: derive span from line/column.
-                Self::error(
-                    format!("Invalid indentation: expected {expected}, found {found}"),
-                    span,
-                )
-                .with_note("Python-style indentation is significant in Typhon".to_string())
-            }
-            LexError::InvalidSyntax { message, span } => {
-                Self::error(format!("Invalid syntax: {message}"), span)
-            }
-            LexError::InvalidToken { character, .. } => {
-                let span = SourceSpan::default(); // TODO: derive span from line/column.
-                Self::error(format!("Invalid token: '{character}'"), span)
-            }
-            LexError::Other(message) => Self::error(message, SourceSpan::default()),
-            LexError::UnexpectedEof => {
-                Self::error("Unexpected end of file".to_string(), SourceSpan::default())
-            }
-        }
-    }
-}
-
-/// Convert [`LexWarning`] into a [`Diagnostic`].
-///
-/// This is the consumer-side bridge for warnings drained from
-/// [`Lexer::take_warnings`](typhon_lexer::Lexer::take_warnings).
-impl From<LexWarning> for Diagnostic {
-    fn from(warning: LexWarning) -> Self {
-        match warning {
-            LexWarning::Message { message, span } => Self::warning(message, span),
-        }
-    }
-}
-
-/// Convert `ParserError` to Diagnostic
-impl From<ParseError> for Diagnostic {
-    fn from(error: ParseError) -> Self {
-        match error {
-            ParseError::UnexpectedToken { expected, span, token_kind, .. } => {
-                let expected_str = if expected.is_empty() {
-                    "something else".to_string()
-                } else {
-                    expected.iter().map(|kind| format!("{kind}")).collect::<Vec<_>>().join(", ")
-                };
-                Self::error(format!("Unexpected token {token_kind}, expected {expected_str}"), span)
-                    .with_suggestion(format!("Try using one of: {expected_str}"))
-            }
-            ParseError::UnexpectedEof { expected, span } => {
-                let expected_str = if expected.is_empty() {
-                    "more input".to_string()
-                } else {
-                    expected.iter().map(|kind| format!("{kind}")).collect::<Vec<_>>().join(", ")
-                };
-                Self::error(format!("Unexpected end of file, expected {expected_str}"), span)
-            }
-            ParseError::InvalidSyntax { message, span } => {
-                Self::error(format!("Invalid syntax: {message}"), span)
-            }
-            ParseError::IndentationError { message, span } => {
-                Self::error(format!("Indentation error: {message}"), span)
-                    .with_note("Python-style indentation is significant in Typhon".to_string())
-            }
-            ParseError::LexicalError { message, span } => {
-                Self::error(format!("Lexical error: {message}"), span)
-            }
-            ParseError::InvalidLiteral { message, span } => {
-                Self::error(format!("Invalid literal: {message}"), span)
-            }
-            ParseError::Other(message) => Self::error(message, SourceSpan::default()),
-        }
     }
 }
 
@@ -512,3 +317,218 @@ impl fmt::Display for Diagnostic {
         Ok(())
     }
 }
+
+/// Convert [`LexError`] into a [`Diagnostic`].
+///
+/// This is the consumer-side bridge that lets the parser forward lexer errors
+/// drained from [`Lexer::take_errors`](typhon_lexer::lexer::Lexer::take_errors) into
+/// the diagnostic reporter without the lexer ever depending on diagnostics.
+impl From<LexError> for Diagnostic {
+    fn from(error: LexError) -> Self {
+        match error {
+            LexError::IndentationError { message, .. } => {
+                let span = SourceSpan::default();
+
+                Self::error(message, span)
+                    .with_note("Python-style indentation is significant in Typhon".to_string())
+            }
+            LexError::InvalidCharacter { character, .. } => {
+                let span = SourceSpan::default(); // TODO: derive span from line/column.
+
+                Self::error(format!("Invalid character: '{character}'"), span)
+            }
+            LexError::InvalidIndentation { expected, found, .. } => {
+                let span = SourceSpan::default(); // TODO: derive span from line/column.
+
+                Self::error(
+                    format!("Invalid indentation: expected {expected}, found {found}"),
+                    span,
+                )
+                .with_note("Python-style indentation is significant in Typhon".to_string())
+            }
+            LexError::InvalidSyntax { message, span } => {
+                Self::error(format!("Invalid syntax: {message}"), span)
+            }
+            LexError::InvalidToken { character, .. } => {
+                let span = SourceSpan::default(); // TODO: derive span from line/column.
+
+                Self::error(format!("Invalid token: '{character}'"), span)
+            }
+            LexError::Other(message) => Self::error(message, SourceSpan::default()),
+            LexError::UnexpectedEof => {
+                Self::error("Unexpected end of file".to_string(), SourceSpan::default())
+            }
+        }
+    }
+}
+
+/// Convert [`LexWarning`] into a [`Diagnostic`].
+///
+/// This is the consumer-side bridge for warnings drained from
+/// [`Lexer::take_warnings`](typhon_lexer::lexer::Lexer::take_warnings).
+impl From<LexWarning> for Diagnostic {
+    fn from(warning: LexWarning) -> Self {
+        match warning {
+            LexWarning::Message { message, span } => Self::warning(message, span),
+        }
+    }
+}
+
+/// Convert `ParserError` to Diagnostic
+impl From<ParseError> for Diagnostic {
+    fn from(error: ParseError) -> Self {
+        match error {
+            ParseError::UnexpectedToken { expected, span, token_kind, .. } => {
+                let expected_str = if expected.is_empty() {
+                    "something else".to_string()
+                } else {
+                    expected.iter().map(|kind| format!("{kind}")).collect::<Vec<_>>().join(", ")
+                };
+
+                Self::error(format!("Unexpected token {token_kind}, expected {expected_str}"), span)
+                    .with_suggestion(format!("Try using one of: {expected_str}"))
+            }
+            ParseError::UnexpectedEof { expected, span } => {
+                let expected_str = if expected.is_empty() {
+                    "more input".to_string()
+                } else {
+                    expected.iter().map(|kind| format!("{kind}")).collect::<Vec<_>>().join(", ")
+                };
+
+                Self::error(format!("Unexpected end of file, expected {expected_str}"), span)
+            }
+            ParseError::InvalidSyntax { message, span } => {
+                Self::error(format!("Invalid syntax: {message}"), span)
+            }
+            ParseError::IndentationError { message, span } => {
+                Self::error(format!("Indentation error: {message}"), span)
+                    .with_note("Python-style indentation is significant in Typhon".to_string())
+            }
+            ParseError::LexicalError { message, span } => {
+                Self::error(format!("Lexical error: {message}"), span)
+            }
+            ParseError::InvalidLiteral { message, span } => {
+                Self::error(format!("Invalid literal: {message}"), span)
+            }
+            ParseError::Other(message) => Self::error(message, SourceSpan::default()),
+        }
+    }
+}
+
+/// Builder for parser errors
+#[derive(Clone, Debug)]
+pub struct ParseErrorBuilder {
+    /// Column number
+    column: Option<usize>,
+    /// Expected token kinds
+    expected: Vec<TokenKind>,
+    /// Line number
+    line: Option<usize>,
+    /// Error message
+    message: Option<String>,
+    /// Span of the error
+    span: Option<SourceSpan>,
+    /// Token that was encountered
+    token: Option<Token<'static>>,
+}
+
+impl ParseErrorBuilder {
+    /// Creates a new parse error builder.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { column: None, expected: vec![], line: None, message: None, span: None, token: None }
+    }
+
+    /// Builds the parse error.
+    #[must_use]
+    pub fn build(self) -> ParseError {
+        if let Some(token) = self.token {
+            if let Some(span) = self.span {
+                let token_kind = format!("{}", token.kind);
+
+                ParseError::UnexpectedToken { expected: self.expected, span, token_kind }
+            } else {
+                // Fall back to Other if we don't have a span
+                ParseError::Other(format!("Unexpected token: {}", token.kind))
+            }
+        } else if let Some(message) = self.message {
+            if let Some(span) = self.span {
+                ParseError::InvalidSyntax { message, span }
+            } else {
+                ParseError::Other(message)
+            }
+        } else if let Some(span) = self.span {
+            ParseError::UnexpectedEof { expected: self.expected, span }
+        } else {
+            ParseError::Other("Unknown parser error".to_string())
+        }
+    }
+
+    /// Sets the column number.
+    #[must_use]
+    pub const fn column(mut self, column: usize) -> Self {
+        self.column = Some(column);
+
+        self
+    }
+
+    /// Adds an expected token kind.
+    #[must_use]
+    pub fn expected(mut self, kind: TokenKind) -> Self {
+        self.expected.push(kind);
+
+        self
+    }
+
+    /// Adds multiple expected token kinds.
+    #[must_use]
+    pub fn expected_kinds(mut self, kinds: Vec<TokenKind>) -> Self {
+        self.expected.extend(kinds);
+
+        self
+    }
+
+    /// Sets the line number.
+    #[must_use]
+    pub const fn line(mut self, line: usize) -> Self {
+        self.line = Some(line);
+
+        self
+    }
+
+    /// Sets the error message.
+    #[must_use]
+    pub fn message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+
+        self
+    }
+
+    /// Sets the span of the error.
+    #[must_use]
+    pub const fn span(mut self, span: SourceSpan) -> Self {
+        self.span = Some(span);
+
+        self
+    }
+
+    /// Sets the token that was encountered.
+    #[must_use]
+    pub const fn token(mut self, token: Token<'static>) -> Self {
+        // Create a new static token with owned string
+        let token_static: Token<'static> = token;
+
+        self.token = Some(token_static);
+
+        self
+    }
+}
+
+impl Default for ParseErrorBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Result type for parser operations
+pub type ParseResult<T> = Result<T, ParseError>;

@@ -2,10 +2,16 @@
 
 use std::path::PathBuf;
 
-use anyhow::Result;
-
 /// Lint Typhon source files
-pub fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) -> Result<()> {
+#[expect(
+    clippy::print_stdout,
+    reason = "This function implements the user-facing terminal output contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) {
     let paths_to_lint = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths };
 
     if verbose {
@@ -18,6 +24,4 @@ pub fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) -> Result<()> {
 
     // TODO: Implement actual linting
     println!("Lint functionality not yet implemented");
-
-    Ok(())
 }

@@ -1,19 +1,6 @@
 lints.workspace = true
 
 [dependencies]
-  # Core dependencies
-  log.workspace       = true
-  thiserror.workspace = true
-
-  # REPL-specific dependencies
-  serde.workspace = true
-
-  # Internal crates
-  typhon-runtime.workspace = true
-
-  [dependencies.anyhow]
-    features  = ["std"]
-    workspace = true
 
   [dependencies.clap] # Command-line argument parsing
     features  = ["color", "derive", "error-context", "help", "std", "suggestions", "usage"]
@@ -25,10 +12,6 @@ lints.workspace = true
 
   [dependencies.rustyline] # Line editing for REPL
     features  = ["with-file-history"]
-    workspace = true
-
-  [dependencies.serde_json]
-    features  = ["std"]
     workspace = true
 
 [package]

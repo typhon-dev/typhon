@@ -2,30 +2,6 @@
 
 use std::fmt;
 
-/// A compact identifier for an interned string.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SymbolID(u32);
-
-impl SymbolID {
-    /// Creates a symbol identifier from its raw index.
-    #[must_use]
-    pub const fn new(index: u32) -> Self {
-        Self(index)
-    }
-
-    /// Returns the raw symbol table index.
-    #[must_use]
-    pub const fn index(self) -> u32 {
-        self.0
-    }
-}
-
-impl fmt::Display for SymbolID {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "SymbolID({})", self.0)
-    }
-}
-
 /// A simple string interner for AST-owned names and literal text.
 #[derive(Clone, Debug, Default)]
 pub struct Interner {
@@ -69,6 +45,7 @@ impl Interner {
 
         let index = u32::try_from(self.strings.len())
             .expect("string interner cannot address more than u32::MAX strings");
+
         self.strings.push(value.to_string());
 
         SymbolID::new(index)
@@ -84,5 +61,29 @@ impl Interner {
     #[must_use]
     pub const fn len(&self) -> usize {
         self.strings.len()
+    }
+}
+
+/// A compact identifier for an interned string.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SymbolID(u32);
+
+impl SymbolID {
+    /// Creates a symbol identifier from its raw index.
+    #[must_use]
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
+
+    /// Returns the raw symbol table index.
+    #[must_use]
+    pub const fn index(self) -> u32 {
+        self.0
+    }
+}
+
+impl fmt::Display for SymbolID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "SymbolID({})", self.0)
     }
 }

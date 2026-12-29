@@ -30,6 +30,7 @@ See [ROADMAP.md](ROADMAP.md) for milestones and known limitations.
 
 ## Explore the Project
 
+- [Current CLI commands](crates/typhon/README.md) and [proposed CLI specification](docs/cli/SPEC.md)
 - [Contributor setup and commands](CONTRIBUTING.md)
 - [Documentation index](docs/README.md)
 - [Compiler architecture and boundaries](docs/architecture/README.md)
@@ -55,9 +56,9 @@ To inspect an example's parsed AST without executing it:
 cargo run --package typhon-parser --example parse_module -- examples/hello.ty
 ```
 
-Rust source formatting uses the pinned nightly formatter, separately from the stable compiler. See
-[development commands](CONTRIBUTING.md#development-commands) for formatting, lint, documentation,
-and configuration checks and their known debt.
+Rust formatting uses pinned nightly rustfmt followed by [tydi](tools/tydi/README.md). Builds, tests,
+Clippy, and tydi use stable Rust. See [development commands](CONTRIBUTING.md#development-commands)
+for formatting, lint, documentation, and configuration checks.
 
 With [Just](https://just.systems/) installed, run `just` to list optional developer workflows. See
 [Just shortcuts](CONTRIBUTING.md#optional-just-workflows) for targeted commands and checks.
@@ -75,6 +76,8 @@ boundaries; crate READMEs provide local context.
 | Backend             | [typhon-codegen-llvm](crates/typhon-codegen-llvm)                                                                                                  |
 | Runtime and library | [typhon-runtime](crates/typhon-runtime), [typhon-stdlib](crates/typhon-stdlib)                                                                     |
 | Tools               | [typhon](crates/typhon), [typhon-repl](crates/typhon-repl), [typhon-lsp](crates/typhon-lsp)                                                        |
+| Developer tooling   | [tydi](tools/tydi)                                                                                                                                 |
+| Shared macros       | [typhon-macros](crates/typhon-macros)                                                                                                              |
 
 ## Contributing
 

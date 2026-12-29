@@ -8,18 +8,26 @@ use super::workspaces::project;
 #[rstest::rstest]
 fn checks_import_groups_and_respects_anonymous_traits(#[from(project)] p: Project) {
     p.rule(
-        "imports.attributed_imports",
+        "imports.split_attributed_imports",
         "#[cfg(test)] use a::A; use c::C; #[cfg(test)] use a::B;",
         1,
     );
-    p.rule("imports.attributed_imports", "#[cfg(unix)] use a::A; #[cfg(windows)] use a::B;", 0);
-    p.rule("imports.attributed_imports", "use a as _; use c::C; use b as _;", 0);
-    p.rule("imports.attributed_imports", "use a::Trait as _; use c::C; use b::Trait as _;", 0);
+    p.rule(
+        "imports.split_attributed_imports",
+        "#[cfg(unix)] use a::A; #[cfg(windows)] use a::B;",
+        0,
+    );
+    p.rule("imports.split_attributed_imports", "use a as _; use c::C; use b as _;", 0);
+    p.rule(
+        "imports.split_attributed_imports",
+        "use a::Trait as _; use c::C; use b::Trait as _;",
+        0,
+    );
 }
 
 #[rstest::rstest]
 fn dependency_markers_exclude_traits_and_aliases(#[from(project)] p: Project) {
-    let id = "imports.unused_deps";
+    let id = "imports.anonymous_dependency_import";
 
     p.rule(id, "use typhon_macros::unused_deps; unused_deps![a, b];", 0);
     p.rule(id, "#[cfg(test)] unused_deps![a, b,];", 0);
@@ -47,7 +55,7 @@ fn dependency_markers_exclude_traits_and_aliases(#[from(project)] p: Project) {
 #[case::single("use first as _;", "first as _")]
 #[case::vertical("use {\n    first as _,\n    second as _,\n};", "first as _")]
 fn dependency_markers_recommend_the_macro(#[case] group: &str, #[case] marker: &str) {
-    let id = "imports.unused_deps";
+    let id = "imports.anonymous_dependency_import";
     let file = "demo/src/lib.rs";
     let source = format!("\u{feff}//! Imports\n{group}\n");
     let p = Project::new(&source);
@@ -68,7 +76,7 @@ fn dependency_markers_recommend_the_macro(#[case] group: &str, #[case] marker: &
     assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), source);
 
     p.run(&["fmt", "--check", "--rule", id, file], 2);
-    p.write("tydi.toml", "lint.imports.unused_deps.enabled = false");
+    p.write("tydi.toml", "lint.imports.anonymous_dependency_import.enabled = false");
     p.run(&["lint", file], 0);
 }
 
@@ -82,7 +90,7 @@ fn facade_globs_need_positive_evidence_in_the_selected_scope(
     p.write("demo/src/api.rs", "//! Facade\nmod leaf;\npub use leaf::*;\n");
     p.write("demo/src/api/leaf.rs", "pub struct Value;");
 
-    let args = ["lint", "--rule", "modules.facade_exports", "demo/src/api.rs"];
+    let args = ["lint", "--rule", "modules.namespace_export_in_facade", "demo/src/api.rs"];
 
     p.run(&args, 0);
     p.write("demo/src/api/leaf.rs", "pub mod internal {}\npub struct Value;");
@@ -113,7 +121,7 @@ fn facade_globs_need_positive_evidence_in_the_selected_scope(
 #[case::guarded("#[cfg(test)] use a::One;\n#[cfg(test)] use b::Two;")]
 #[case::conditional("#[cfg(unix)] use a::One;\n#[cfg(unix)] use b::Two;")]
 fn grouped_imports_are_lint_only(#[case] group: &str) {
-    let id = "spacing.import_groups";
+    let id = "spacing.invalid_import_gap";
     let file = "demo/src/lib.rs";
     let source = format!("use c::Three;\n{group}\nuse d::Four;\n");
     let project = Project::new(&source);
@@ -159,7 +167,7 @@ fn interrupted_markers_do_not_trigger_generic_grouping_help(
     let findings = report["findings"].as_array().unwrap();
 
     assert_eq!(findings.len(), 3);
-    assert!(findings.iter().all(|finding| finding["id"] == "imports.unused_deps"));
+    assert!(findings.iter().all(|finding| finding["id"] == "imports.anonymous_dependency_import"));
 }
 
 #[rstest::rstest]
@@ -174,7 +182,7 @@ fn library_roots_and_facades_reject_implementation_items(
     #[from(project)] p: Project,
     #[case] item: &str,
 ) {
-    let id = "modules.routing_facade";
+    let id = "modules.implementation_in_facade";
 
     for (file, prefix) in [
         ("demo/src/lib.rs", ""),
@@ -202,33 +210,37 @@ fn library_roots_and_facades_reject_implementation_items(
 
 #[rstest::rstest]
 fn roots_facades_and_inline_modules_have_distinct_policies(#[from(project)] p: Project) {
-    p.rule("modules.declarations", "mod z; mod a;", 1);
-    p.rule("modules.declarations", "#[macro_use] mod z; mod a;", 0);
-    p.rule("modules.routing_facade", "mod implementation; struct Domain;", 1);
-    p.rule("modules.routing_facade", "mod implementation; #[proc_macro] pub fn make() {}", 0);
-    p.rule("modules.library_exports", "mod child; pub use child::Thing;", 1);
-    p.rule("modules.library_exports", "pub mod child; use child::Thing;", 0);
+    p.rule("modules.misordered_declarations", "mod z; mod a;", 1);
+    p.rule("modules.misordered_declarations", "#[macro_use] mod z; mod a;", 0);
+    p.rule("modules.implementation_in_facade", "mod implementation; struct Domain;", 1);
+    p.rule(
+        "modules.implementation_in_facade",
+        "mod implementation; #[proc_macro] pub fn make() {}",
+        0,
+    );
+    p.rule("modules.member_export_at_root", "mod child; pub use child::Thing;", 1);
+    p.rule("modules.member_export_at_root", "pub mod child; use child::Thing;", 0);
     p.write("demo/src/main.rs", "mod child; pub use child::Thing; fn main() {}");
-    p.run(&["lint", "--rule", "modules.routing_facade", "demo/src/main.rs"], 0);
-    p.run(&["lint", "--rule", "modules.library_exports", "demo/src/main.rs"], 0);
+    p.run(&["lint", "--rule", "modules.implementation_in_facade", "demo/src/main.rs"], 0);
+    p.run(&["lint", "--rule", "modules.member_export_at_root", "demo/src/main.rs"], 0);
     fs::create_dir(p.0.path().join("demo/src/outer")).unwrap();
     p.write("demo/src/outer.rs", "mod inner;");
     p.write("demo/src/outer/inner.rs", "mod nested { mod inline {} }");
-    p.run(&["lint", "--rule", "modules.nesting", "demo/src"], 0);
+    p.run(&["lint", "--rule", "modules.nested_facade", "demo/src"], 0);
     p.write("demo/src/outer/inner.rs", "mod nested;");
-    p.run(&["lint", "--rule", "modules.nesting", "demo/src"], 1);
+    p.run(&["lint", "--rule", "modules.nested_facade", "demo/src"], 1);
 }
 
 #[rstest::rstest]
 fn routing_exempts_dependency_markers_and_proc_macro_entries(#[from(project)] p: Project) {
-    let id = "modules.routing_facade";
+    let id = "modules.implementation_in_facade";
 
     p.rule(id, "mod markers; use typhon_macros::unused_deps; unused_deps![first, second];", 0);
     p.rule(id, "#[proc_macro_derive(Model)] pub fn derive() {}", 0);
     p.rule(id, "#[proc_macro_attribute] pub fn attribute() {}", 0);
     p.write("demo/src/lib.rs", "//! Library\nfn implementation() {}\n");
     p.run(&["fmt", "--check", "--rule", id, "demo/src/lib.rs"], 2);
-    p.write("tydi.toml", "lint.modules.routing_facade.enabled=false");
+    p.write("tydi.toml", "lint.modules.implementation_in_facade.enabled=false");
     p.run(&["lint", "demo/src/lib.rs"], 0);
 }
 
@@ -246,12 +258,12 @@ fn test_gate_respects_predicate_polarity(
     #[case] predicate: &str,
     #[case] count: usize,
 ) {
-    p.rule("modules.unit_test_gate", &format!("#[cfg({predicate})] mod tests;"), count);
+    p.rule("modules.ungated_test_module", &format!("#[cfg({predicate})] mod tests;"), count);
 }
 
 #[rstest::rstest]
 fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p: Project) {
-    let gate = "modules.unit_test_gate";
+    let gate = "modules.ungated_test_module";
 
     p.rule(gate, "mod tests;", 1);
     p.rule(gate, "mod tests {}", 1);
@@ -270,9 +282,9 @@ fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p
     p.write("demo/src/tests/group.rs", "mod nested;");
 
     for (id, path) in [
-        ("modules.test_depth", "demo/src/tests/group.rs"),
-        ("fixtures.entrypoint", "demo/tests/fixtures.rs"),
-        ("modules.routing_facade", "demo/tests/fixtures/support.rs"),
+        ("modules.nested_test_module", "demo/src/tests/group.rs"),
+        ("fixtures.unintended_test_target", "demo/tests/fixtures.rs"),
+        ("modules.implementation_in_facade", "demo/tests/fixtures/support.rs"),
     ] {
         let result = p.json(&["lint", "--rule", id, path], 1);
 
@@ -283,7 +295,10 @@ fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p
     }
 
     p.run(&["lint", "--rule", gate, "demo/tests"], 0);
-    p.run(&["lint", "--rule", "fixtures.entrypoint", "demo/tests/fixtures/support.rs"], 0);
-    p.run(&["lint", "--rule", "modules.test_depth", "demo/src/tests.rs"], 0);
-    p.run(&["lint", "--rule", "modules.routing_facade", "demo/tests/other.rs"], 0);
+    p.run(
+        &["lint", "--rule", "fixtures.unintended_test_target", "demo/tests/fixtures/support.rs"],
+        0,
+    );
+    p.run(&["lint", "--rule", "modules.nested_test_module", "demo/src/tests.rs"], 0);
+    p.run(&["lint", "--rule", "modules.implementation_in_facade", "demo/tests/other.rs"], 0);
 }

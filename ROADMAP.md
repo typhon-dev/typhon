@@ -138,7 +138,7 @@ Python lexical construct.
 AST definitions and parsing implementations cover the authored syntax families; the component labels
 do not establish full Python syntax conformance.
 [Recovery helpers](crates/typhon-parser/src/parser/core.rs) exist, but the
-[module parser](crates/typhon-parser/src/parser/modules/module.rs) propagates parse errors directly.
+[module parser](crates/typhon-parser/src/modules/module.rs) propagates parse errors directly.
 Integrated recovery is therefore incomplete.
 
 ### Name resolution and binding analysis
@@ -198,8 +198,8 @@ relationships, `Any`, and `Never`. General class/protocol subtyping is not estab
 
 [SSA construction](crates/typhon-mir-optimizer/src/passes/ssa.rs) includes dominance-based phi
 insertion and renaming routines.
-[Phi operand updates](crates/typhon-mir-optimizer/src/passes/ssa/renaming.rs) are unfinished, and
-the [pass manager](crates/typhon-mir-optimizer/src/pass_manager.rs) does not currently invoke SSA
+[Phi operand updates](crates/typhon-mir-optimizer/src/passes/ssa.rs) are unfinished, and the
+[pass manager](crates/typhon-mir-optimizer/src/pass_manager.rs) does not currently invoke SSA
 construction. Core IR structures exist independently of complete SSA behavior.
 
 ### Type inference engine
@@ -274,8 +274,9 @@ Core functionality implemented in [`typhon-mir`](crates/typhon-mir) crate:
 | Builder API                               | 🟢 Complete | Ergonomic MIR construction                                                           |
 | Pretty-printer                            | 🟢 Complete | Human-readable debug output                                                          |
 
-The completed rows describe available [MIR data structures](crates/typhon-mir/src/lib.rs) and
-construction/debugging APIs, not full semantic validation or backend support for every variant.
+The completed rows describe the [MIR types](crates/typhon-mir/src/types.rs),
+[instructions](crates/typhon-mir/src/instr.rs), and [builder](crates/typhon-mir/src/builder.rs), not
+full semantic validation or backend support for every variant.
 [SSA construction](#intermediate-representation-ir-design) and downstream instruction coverage
 remain incomplete. For example, the backend rejects exception-aware `Invoke` instructions.
 
@@ -323,8 +324,8 @@ exist.
 | LLVM optimization passes   | ⚪ Not Started |
 
 [Type mapping](crates/typhon-codegen-llvm/src/types.rs) and
-[LLVM module generation](crates/typhon-codegen-llvm/src/lib.rs) are implemented for a subset,
-including module verification. Unsupported instructions still produce errors. Target-machine
+[LLVM module generation](crates/typhon-codegen-llvm/src/compilation.rs) are implemented for a
+subset, including module verification. Unsupported instructions still produce errors. Target-machine
 optimization-level settings alone do not establish an explicit LLVM optimization-pass pipeline.
 
 ### Code generation
@@ -339,12 +340,12 @@ optimization-level settings alone do not establish an explicit LLVM optimization
 | Native executable linking       | 🟡 In Progress |
 
 [Function IR generation](crates/typhon-codegen-llvm/src/functions.rs), object emission, and a
-[system-linker invocation API](crates/typhon-codegen-llvm/src/lib.rs) exist. The executable helper
-writes an object and invokes a platform-selected linker, but does not automatically link the runtime
-or establish a tested native entry-point contract. [CLI builds](crates/typhon/src/commands/build.rs)
-still write LLVM IR even when executable output is requested. Global access and exception-aware
-invocation are not supported by the current LLVM instruction translator. Library linking code is not
-an integrated or verified native CLI workflow.
+[system-linker invocation API](crates/typhon-codegen-llvm/src/compilation.rs) exist. The executable
+helper writes an object and invokes a platform-selected linker, but does not automatically link the
+runtime or establish a tested native entry-point contract.
+[CLI builds](crates/typhon/src/commands/build.rs) still write LLVM IR even when executable output is
+requested. Global access and exception-aware invocation are not supported by the current LLVM
+instruction translator. Library linking code is not an integrated or verified native CLI workflow.
 
 ### Platform-specific optimizations
 
@@ -353,8 +354,8 @@ an integrated or verified native CLI workflow.
 | Target-specific code generation | 🟡 In Progress |
 | ABI compliance                  | ⚪ Not Started |
 
-The [backend](crates/typhon-codegen-llvm/src/lib.rs) constructs an LLVM target machine using target
-triple, CPU, features, and optimization settings. Native initialization and object-generation
+The [backend](crates/typhon-codegen-llvm/src/compilation.rs) constructs an LLVM target machine using
+target triple, CPU, features, and optimization settings. Native initialization and object-generation
 routines do not establish cross-platform portability or verified ABI compliance.
 
 ## Runtime System
@@ -522,8 +523,9 @@ establish working language-level collection support.
 The [build command](crates/typhon/src/commands/build.rs) lowers top-level functions and emits LLVM
 IR, but does not invoke the semantic-analysis path or produce a linked executable.
 [Check](crates/typhon/src/commands/check.rs) invokes the analyzer;
-[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success.
-Command availability is not evidence that the advertised operation is implemented.
+[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success. The
+[CLI README](crates/typhon/README.md) describes the available commands. The
+[CLI specification](docs/cli/SPEC.md) describes the proposed interface, not implementation status.
 
 ## Language server protocol implementation
 
@@ -547,7 +549,7 @@ errors; semantic diagnostics are not integrated.
 | History management         | 🟡 In Progress |
 | Auto-completion            | ⚪ Not Started |
 
-The [interactive shell](crates/typhon-repl/src/lib.rs) reads input and loads, updates, and saves
+The [interactive shell](crates/typhon-repl/src/repl.rs) reads input and loads, updates, and saves
 history. Its evaluator only prints an unimplemented message; history support does not imply
 incremental program execution. Custom completion is not implemented.
 
@@ -677,7 +679,7 @@ do not establish the separate memory-management, exception, or concurrency test 
 | Compatibility testing  | ⚪ Not Started |
 | Version smoke coverage | 🟡 In Progress |
 
-The [standard-library test module](crates/typhon-stdlib/src/lib.rs) checks a nonempty version
+The [standard-library test module](crates/typhon-stdlib/src/version.rs) checks a nonempty version
 string. This is test scaffolding, not behavioral API conformance, edge-case coverage, or
 compatibility verification. The detailed behavioral suites remain unimplemented.
 
@@ -698,23 +700,29 @@ performance or memory-usage baseline is established by these benchmark sources.
 
 | Feature                                     | Status         |
 | ------------------------------------------- | -------------- |
-| Tracked verification workflow               | ⚪ Not Started |
-| Automated workspace and documentation gates | ⚪ Not Started |
+| Tracked verification workflows              | 🟢 Complete    |
+| Automated workspace and documentation gates | 🟡 In Progress |
 
-No verification workflow is tracked under `.github/workflows/`. Dependency-update configuration is
-not a build/test workflow. [Contributor commands](CONTRIBUTING.md#development-commands) describe
-local checks; they are not evidence of reproducible CI runs.
+The [workflows](.github/workflows/) cover builds, tests and doctests, formatting, linting, and
+dependency policy. Markdown formatting and linting run in CI. Building the Rust API documentation is
+a separate local check (`just build::doc`); CI does not build or publish a documentation site. See
+[contributor verification](CONTRIBUTING.md#full-quality-gate) for the local gate. Workflow coverage
+does not indicate the result of any particular run.
 
 ## Policy enforcement coverage
 
 | Feature                                         | Status         |
 | ----------------------------------------------- | -------------- |
-| Configured formatting, Cargo, and Clippy checks | 🟡 In Progress |
-| Source-aware structure and fixture enforcement  | ⚪ Not Started |
+| Configured formatting, Cargo, and Clippy checks | 🟢 Complete    |
+| Source-aware structure and fixture enforcement  | 🟢 Complete    |
 | Compiler-boundary and snapshot review checks    | 🟡 In Progress |
 
-[Configured checks and review policies](docs/conventions/rust.md#review-policy-versus-installed-checks)
-exist, but strict lint and dependency-policy debt remain. The
-[compiler testing reports](docs/architecture/compiler-testing.md#advisory-checks) are advisory in
-part and do not enforce every structural, fixture, isolation, or snapshot requirement. Requirements
-without mechanical coverage need manual review; no passing full-policy gate is implied.
+[Tydi](tools/tydi/README.md) checks Rust structure, spacing, workspace manifests, and test and
+fixture conventions alongside rustfmt and Clippy. The [workspace policy](tydi.toml) makes all
+`tests.*` and `fixtures.*` findings blocking. File cohesion remains advisory. These checks do not
+replace review of test intent, coverage, or compiler semantics.
+
+Tydi rejects missing and generic `rstest` case descriptions. The
+[stage dependency report](docs/architecture/compiler-testing.md#stage-dependency-report) warns about
+stage-boundary violations. A dedicated cross-stage test crate and automated snapshot review gates
+are not in place.

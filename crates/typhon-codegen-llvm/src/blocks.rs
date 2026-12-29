@@ -10,7 +10,7 @@ use typhon_mir::instr::ValueID;
 
 use crate::context::CodegenContext;
 use crate::error::CodegenResult;
-use crate::instructions::{translate_instruction, translate_terminator};
+use crate::instructions;
 
 /// Creates LLVM basic blocks for all MIR basic blocks.
 ///
@@ -48,6 +48,7 @@ pub fn create_basic_blocks<'ctx>(
     for block in mir_blocks {
         let bb_name = format!("bb{}", block.id.0);
         let llvm_bb = ctx.context.append_basic_block(llvm_func, &bb_name);
+
         ctx.set_block(block.id, llvm_bb);
     }
 
@@ -100,11 +101,12 @@ pub fn translate_blocks(
 
     for block in mir_blocks {
         let llvm_bb = ctx.get_block(block.id)?;
+
         ctx.builder.position_at_end(llvm_bb);
 
         // Translate instructions and track their value IDs
         for instr in &block.instrs {
-            if let Some(value) = translate_instruction(ctx, instr)? {
+            if let Some(value) = instructions::translate_instruction(ctx, instr)? {
                 // Store the value with its sequential ID
                 ctx.set_value(ValueID(next_value_id), value);
             }
@@ -113,7 +115,7 @@ pub fn translate_blocks(
         }
 
         // Translate terminator
-        translate_terminator(ctx, &block.terminator)?;
+        instructions::translate_terminator(ctx, &block.terminator)?;
     }
 
     Ok(())

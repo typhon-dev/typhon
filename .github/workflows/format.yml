@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   tydi:
-    name: tydi fmt --check (advisory)
+    name: tydi fmt --check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -37,15 +37,8 @@ jobs:
       - name: Build the workspace policy checker
         run: cargo build --locked --release --package tydi
 
-      - name: Report Typhon conventions without rewriting sources
-        run: |
-          status=0
-          target/release/tydi fmt --check --workspace -m short || status=$?
-          if [[ "$status" == 1 ]]; then
-            echo '::warning::tydi found existing policy violations; review the report above.'
-          elif [[ "$status" != 0 ]]; then
-            exit "$status"
-          fi
+      - name: Check Typhon formatting without rewriting sources
+        run: target/release/tydi fmt --check --workspace -m short
 
   rustfmt:
     name: Rustfmt

@@ -31,10 +31,10 @@
 //!     });
 //! }
 //! ```
-
 use std::collections::VecDeque;
 
 use indexmap::{IndexMap, IndexSet};
+use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BasicBlockID, MIRInstr, Terminator, ValueID};
 
@@ -71,6 +71,54 @@ impl LivenessAnalysis {
         self.live_in.get(&block).is_some_and(|set| set.contains(&value))
     }
 
+    /// Update one block's liveness facts and enqueue changed predecessors.
+    fn update_block(
+        &mut self,
+        block: &BasicBlock,
+        use_set: IndexSet<ValueID>,
+        def_set: &IndexSet<ValueID>,
+        worklist: &mut VecDeque<BasicBlockID>,
+    ) -> bool {
+        // Compute live_out[B] = union of live_in[S] for all successors S
+        let mut new_live_out = IndexSet::new();
+
+        for succ_id in &block.successors {
+            if let Some(succ_live_in) = self.live_in.get(succ_id) {
+                new_live_out.extend(succ_live_in.iter().copied());
+            }
+        }
+
+        // Compute live_in[B] = use[B] ∪ (live_out[B] - def[B])
+
+        let mut new_live_in = use_set;
+
+        for value in &new_live_out {
+            if !def_set.contains(value) {
+                new_live_in.insert(*value);
+            }
+        }
+
+        // Check if anything changed
+        let live_in_changed = self.live_in.get(&block.id) != Some(&new_live_in);
+        let live_out_changed = self.live_out.get(&block.id) != Some(&new_live_out);
+
+        if !live_in_changed && !live_out_changed {
+            return false;
+        }
+
+        self.live_in.insert(block.id, new_live_in);
+        self.live_out.insert(block.id, new_live_out);
+
+        // Add predecessors to worklist
+        for pred_id in &block.predecessors {
+            if !worklist.contains(pred_id) {
+                worklist.push_back(*pred_id);
+            }
+        }
+
+        true
+    }
+
     /// Analyze a function to compute liveness information.
     ///
     /// This implements a backward dataflow analysis:
@@ -97,8 +145,8 @@ impl LivenessAnalysis {
         }
 
         // Compute use and def sets for each block
-        let use_sets = Self::compute_use_sets(func);
-        let def_sets = Self::compute_def_sets(func);
+        let use_sets = compute_use_sets(func);
+        let def_sets = compute_def_sets(func);
 
         // Fixed-point iteration using worklist algorithm
         let mut worklist: VecDeque<BasicBlockID> = func.blocks.iter().map(|b| b.id).collect();
@@ -114,206 +162,174 @@ impl LivenessAnalysis {
                     .iter()
                     .find(|b| b.id == block_id)
                     .ok_or(OptimizerError::InvalidBlock(block_id))?;
-
-                // Compute live_out[B] = union of live_in[S] for all successors S
-                let mut new_live_out = IndexSet::new();
-                for succ_id in &block.successors {
-                    if let Some(succ_live_in) = analysis.live_in.get(succ_id) {
-                        new_live_out.extend(succ_live_in.iter().copied());
-                    }
-                }
-
-                // Compute live_in[B] = use[B] ∪ (live_out[B] - def[B])
                 let use_set = use_sets.get(&block_id).cloned().unwrap_or_default();
                 let def_set = def_sets.get(&block_id).cloned().unwrap_or_default();
 
-                let mut new_live_in = use_set;
-                for value in &new_live_out {
-                    if !def_set.contains(value) {
-                        new_live_in.insert(*value);
-                    }
-                }
-
-                // Check if anything changed
-                let live_in_changed = analysis.live_in.get(&block_id) != Some(&new_live_in);
-                let live_out_changed = analysis.live_out.get(&block_id) != Some(&new_live_out);
-
-                if live_in_changed || live_out_changed {
-                    changed = true;
-                    analysis.live_in.insert(block_id, new_live_in);
-                    analysis.live_out.insert(block_id, new_live_out);
-
-                    // Add predecessors to worklist
-                    for pred_id in &block.predecessors {
-                        if !worklist.contains(pred_id) {
-                            worklist.push_back(*pred_id);
-                        }
-                    }
-                }
+                changed |= analysis.update_block(block, use_set, &def_set, &mut worklist);
             }
         }
 
         Ok(analysis)
     }
+}
 
-    /// Compute def sets for all blocks.
-    ///
-    /// A value is in def[B] if it is defined (assigned) in block B.
-    /// We reconstruct the `ValueID` assignment by traversing instructions sequentially,
-    /// matching how the `FunctionBuilder` assigns `ValueID`s.
-    fn compute_def_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
-        let mut def_sets = IndexMap::new();
-        let mut next_value_id = 0u32;
+/// Compute def sets for all blocks.
+///
+/// A value is in def[B] if it is defined (assigned) in block B.
+/// We reconstruct the `ValueID` assignment by traversing instructions sequentially,
+/// matching how the `FunctionBuilder` assigns `ValueID`s.
+fn compute_def_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
+    let mut def_sets = IndexMap::new();
+    let mut next_value_id = 0u32;
 
-        for block in &func.blocks {
-            let mut def_set = IndexSet::new();
+    for block in &func.blocks {
+        let mut def_set = IndexSet::new();
 
-            // Process instructions - each value-producing instruction gets the next ValueID
-            for instr in &block.instrs {
-                let produces_value = matches!(
-                    instr,
-                    MIRInstr::AllocObject { .. }
-                        | MIRInstr::BinOp { .. }
-                        | MIRInstr::Call { .. }
-                        | MIRInstr::Cast { .. }
-                        | MIRInstr::Const(_)
-                        | MIRInstr::CreateClosure { .. }
-                        | MIRInstr::GetAttr { .. }
-                        | MIRInstr::GetCapture { .. }
-                        | MIRInstr::GetClassAttr { .. }
-                        | MIRInstr::GetItem { .. }
-                        | MIRInstr::InstanceOf { .. }
-                        | MIRInstr::Load { .. }
-                        | MIRInstr::LoadGlobal { .. }
-                        | MIRInstr::MethodCall { .. }
-                        | MIRInstr::Phi { .. }
-                        | MIRInstr::UnOp { .. }
-                );
+        // Process instructions - each value-producing instruction gets the next ValueID
+        for instr in &block.instrs {
+            let produces_value = matches!(
+                instr,
+                MIRInstr::AllocObject { .. }
+                    | MIRInstr::BinOp { .. }
+                    | MIRInstr::Call { .. }
+                    | MIRInstr::Cast { .. }
+                    | MIRInstr::Const(_)
+                    | MIRInstr::CreateClosure { .. }
+                    | MIRInstr::GetAttr { .. }
+                    | MIRInstr::GetCapture { .. }
+                    | MIRInstr::GetClassAttr { .. }
+                    | MIRInstr::GetItem { .. }
+                    | MIRInstr::InstanceOf { .. }
+                    | MIRInstr::Load { .. }
+                    | MIRInstr::LoadGlobal { .. }
+                    | MIRInstr::MethodCall { .. }
+                    | MIRInstr::Phi { .. }
+                    | MIRInstr::UnOp { .. }
+            );
 
-                if produces_value {
-                    def_set.insert(ValueID(next_value_id));
-                    next_value_id += 1;
-                }
+            if produces_value {
+                def_set.insert(ValueID(next_value_id));
+                next_value_id += 1;
             }
-
-            def_sets.insert(block.id, def_set);
         }
 
-        def_sets
+        def_sets.insert(block.id, def_set);
     }
 
-    /// Compute use sets for all blocks.
-    ///
-    /// A value is in use[B] if it is used in block B before being defined.
-    /// We reconstruct the `ValueID` assignment by traversing instructions sequentially.
-    fn compute_use_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
-        let mut use_sets = IndexMap::new();
-        let mut next_value_id = 0u32;
+    def_sets
+}
 
-        for block in &func.blocks {
-            let mut use_set = IndexSet::new();
-            let mut local_defs = IndexSet::new();
+/// Compute use sets for all blocks.
+///
+/// A value is in use[B] if it is used in block B before being defined.
+/// We reconstruct the `ValueID` assignment by traversing instructions sequentially.
+fn compute_use_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
+    let mut use_sets = IndexMap::new();
+    let mut next_value_id = 0u32;
 
-            // Process instructions in order
-            for instr in &block.instrs {
-                // Collect used values (that haven't been defined yet in this block)
-                let used_values = Self::get_used_values(instr);
-                for used in used_values {
-                    if !local_defs.contains(&used) {
-                        use_set.insert(used);
-                    }
-                }
+    for block in &func.blocks {
+        let mut use_set = IndexSet::new();
+        let mut local_defs = IndexSet::new();
 
-                // Track definitions - each value-producing instruction gets the next ValueID
-                let produces_value = matches!(
-                    instr,
-                    MIRInstr::AllocObject { .. }
-                        | MIRInstr::BinOp { .. }
-                        | MIRInstr::Call { .. }
-                        | MIRInstr::Cast { .. }
-                        | MIRInstr::Const(_)
-                        | MIRInstr::CreateClosure { .. }
-                        | MIRInstr::GetAttr { .. }
-                        | MIRInstr::GetCapture { .. }
-                        | MIRInstr::GetClassAttr { .. }
-                        | MIRInstr::GetItem { .. }
-                        | MIRInstr::InstanceOf { .. }
-                        | MIRInstr::Load { .. }
-                        | MIRInstr::LoadGlobal { .. }
-                        | MIRInstr::MethodCall { .. }
-                        | MIRInstr::Phi { .. }
-                        | MIRInstr::UnOp { .. }
-                );
+        // Process instructions in order
+        for instr in &block.instrs {
+            // Collect used values (that haven't been defined yet in this block)
+            let used_values = get_used_values(instr);
 
-                if produces_value {
-                    local_defs.insert(ValueID(next_value_id));
-                    next_value_id += 1;
-                }
+            use_set.extend(used_values.into_iter().filter(|used| !local_defs.contains(used)));
+
+            // Track definitions - each value-producing instruction gets the next ValueID
+            let produces_value = matches!(
+                instr,
+                MIRInstr::AllocObject { .. }
+                    | MIRInstr::BinOp { .. }
+                    | MIRInstr::Call { .. }
+                    | MIRInstr::Cast { .. }
+                    | MIRInstr::Const(_)
+                    | MIRInstr::CreateClosure { .. }
+                    | MIRInstr::GetAttr { .. }
+                    | MIRInstr::GetCapture { .. }
+                    | MIRInstr::GetClassAttr { .. }
+                    | MIRInstr::GetItem { .. }
+                    | MIRInstr::InstanceOf { .. }
+                    | MIRInstr::Load { .. }
+                    | MIRInstr::LoadGlobal { .. }
+                    | MIRInstr::MethodCall { .. }
+                    | MIRInstr::Phi { .. }
+                    | MIRInstr::UnOp { .. }
+            );
+
+            if produces_value {
+                local_defs.insert(ValueID(next_value_id));
+                next_value_id += 1;
             }
-
-            // Add values used in terminator (but not if already defined in this block)
-            let term_used = Self::get_terminator_used_values(&block.terminator);
-            for used in term_used {
-                if !local_defs.contains(&used) {
-                    use_set.insert(used);
-                }
-            }
-
-            use_sets.insert(block.id, use_set);
         }
 
-        use_sets
+        // Add values used in terminator (but not if already defined in this block)
+        let term_used = get_terminator_used_values(&block.terminator);
+
+        use_set.extend(term_used.into_iter().filter(|used| !local_defs.contains(used)));
+
+        use_sets.insert(block.id, use_set);
     }
 
-    /// Extract all values used by a terminator instruction.
-    fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueID> {
-        match terminator {
-            Terminator::CondBranch { condition, .. } => vec![*condition],
-            Terminator::Invoke { callee, args, .. } => {
-                let mut values = vec![*callee];
-                values.extend(args.iter().copied());
-                values
-            }
-            Terminator::Raise(value) | Terminator::Return(Some(value)) => vec![*value],
-            Terminator::Branch(_) | Terminator::Unreachable | Terminator::Return(None) => vec![],
-        }
-    }
+    use_sets
+}
 
-    /// Extract all values used by an instruction.
-    fn get_used_values(instr: &MIRInstr) -> Vec<ValueID> {
-        match instr {
-            MIRInstr::BinOp { lhs, rhs, .. } => vec![*lhs, *rhs],
-            MIRInstr::Call { callee, args, .. } => {
-                let mut values = vec![*callee];
-                values.extend(args.iter().copied());
-                values
-            }
-            MIRInstr::Cast { value, .. } | MIRInstr::DecRef(value) | MIRInstr::IncRef(value) => {
-                vec![*value]
-            }
-            MIRInstr::CreateClosure { captures, .. } => captures.clone(),
-            MIRInstr::GetAttr { object, .. }
-            | MIRInstr::GetCapture { closure: object, .. }
-            | MIRInstr::InstanceOf { object, .. }
-            | MIRInstr::UnOp { operand: object, .. } => vec![*object],
-            MIRInstr::GetItem { object, key, .. } => vec![*object, *key],
-            MIRInstr::MethodCall { object, args, .. } => {
-                let mut values = vec![*object];
-                values.extend(args.iter().copied());
-                values
-            }
-            MIRInstr::Phi { incoming, .. } => incoming.iter().map(|(_, v)| *v).collect(),
-            MIRInstr::SetAttr { object, value, .. }
-            | MIRInstr::SetCapture { closure: object, value, .. } => vec![*object, *value],
-            MIRInstr::SetItem { object, key, value, .. } => vec![*object, *key, *value],
-            MIRInstr::Store { value, .. } | MIRInstr::StoreGlobal { value, .. } => vec![*value],
-            // Instructions that don't use values
-            MIRInstr::AllocObject { .. }
-            | MIRInstr::Const(_)
-            | MIRInstr::GetClassAttr { .. }
-            | MIRInstr::Load { .. }
-            | MIRInstr::LoadGlobal { .. } => vec![],
+/// Extract all values used by a terminator instruction.
+fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueID> {
+    match terminator {
+        Terminator::CondBranch { condition, .. } => vec![*condition],
+        Terminator::Invoke { callee, args, .. } => {
+            let mut values = vec![*callee];
+
+            values.extend(args.iter().copied());
+
+            values
         }
+        Terminator::Raise(value) | Terminator::Return(Some(value)) => vec![*value],
+        Terminator::Branch(_) | Terminator::Unreachable | Terminator::Return(None) => vec![],
+    }
+}
+
+/// Extract all values used by an instruction.
+fn get_used_values(instr: &MIRInstr) -> Vec<ValueID> {
+    match instr {
+        MIRInstr::BinOp { lhs, rhs, .. } => vec![*lhs, *rhs],
+        MIRInstr::Call { callee, args, .. } => {
+            let mut values = vec![*callee];
+
+            values.extend(args.iter().copied());
+
+            values
+        }
+        MIRInstr::Cast { value, .. } | MIRInstr::DecRef(value) | MIRInstr::IncRef(value) => {
+            vec![*value]
+        }
+        MIRInstr::CreateClosure { captures, .. } => captures.clone(),
+        MIRInstr::GetAttr { object, .. }
+        | MIRInstr::GetCapture { closure: object, .. }
+        | MIRInstr::InstanceOf { object, .. }
+        | MIRInstr::UnOp { operand: object, .. } => vec![*object],
+        MIRInstr::GetItem { object, key, .. } => vec![*object, *key],
+        MIRInstr::MethodCall { object, args, .. } => {
+            let mut values = vec![*object];
+
+            values.extend(args.iter().copied());
+
+            values
+        }
+        MIRInstr::Phi { incoming, .. } => incoming.iter().map(|(_, v)| *v).collect(),
+        MIRInstr::SetAttr { object, value, .. }
+        | MIRInstr::SetCapture { closure: object, value, .. } => vec![*object, *value],
+        MIRInstr::SetItem { object, key, value, .. } => vec![*object, *key, *value],
+        MIRInstr::Store { value, .. } | MIRInstr::StoreGlobal { value, .. } => vec![*value],
+        // Instructions that don't use values
+        MIRInstr::AllocObject { .. }
+        | MIRInstr::Const(_)
+        | MIRInstr::GetClassAttr { .. }
+        | MIRInstr::Load { .. }
+        | MIRInstr::LoadGlobal { .. } => vec![],
     }
 }
 
@@ -339,39 +355,27 @@ mod tests {
     }
 
     #[test]
-    fn test_simple_liveness() {
-        // Single block with use-def:
-        // %0 = const 1
-        // %1 = const 2
-        // %2 = add %0, %1
-        // return %2
+    fn test_dead_value() {
+        // Block 0: %0 = const 1; %1 = const 2; return %0
+        // %1 is never used, so it should not be live
         let block = BasicBlock {
             id: BasicBlockID(0),
-            instrs: vec![
-                MIRInstr::Const(MIRConst::Int(1)),
-                MIRInstr::Const(MIRConst::Int(2)),
-                MIRInstr::BinOp {
-                    op: BinOpKind::Add,
-                    lhs: ValueID(0),
-                    rhs: ValueID(1),
-                    ty: MIRType::Int,
-                },
-            ],
-            terminator: Terminator::Return(Some(ValueID(2))),
+            instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2))],
+            terminator: Terminator::Return(Some(ValueID(0))),
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
         };
-
         let func = create_test_function(vec![block]);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
-        // All values are defined and used within the block, so nothing is live at entry
+        // Both values are defined in the block
+        // %0 is used, %1 is not, but both are local to the block
+        // Neither should be live at entry or exit (no successors)
         let live_in = analysis.get_live_values(BasicBlockID(0)).unwrap();
 
         assert!(live_in.is_empty());
 
-        // No successors, so nothing is live at exit
         let live_out = analysis.get_live_out(BasicBlockID(0)).unwrap();
 
         assert!(live_out.is_empty());
@@ -427,15 +431,16 @@ mod tests {
                 successors: vec![],
             },
         ];
-
         let func = create_test_function(blocks);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Values from block 1 and 2 should be live at their exits (used in phi)
         let live_out_1 = analysis.get_live_out(BasicBlockID(1)).unwrap();
+
         assert!(live_out_1.contains(&ValueID(10001)));
 
         let live_out_2 = analysis.get_live_out(BasicBlockID(2)).unwrap();
+
         assert!(live_out_2.contains(&ValueID(20002)));
     }
 
@@ -475,7 +480,6 @@ mod tests {
                 successors: vec![BasicBlockID(1)],
             },
         ];
-
         let func = create_test_function(blocks);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
@@ -530,41 +534,54 @@ mod tests {
                 successors: vec![],
             },
         ];
-
         let func = create_test_function(blocks);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Both phi inputs should be live at their respective block exits
         let live_out_1 = analysis.get_live_out(BasicBlockID(1)).unwrap();
+
         assert!(live_out_1.contains(&ValueID(0)));
 
         let live_out_2 = analysis.get_live_out(BasicBlockID(2)).unwrap();
+
         assert!(live_out_2.contains(&ValueID(1)));
     }
 
     #[test]
-    fn test_dead_value() {
-        // Block 0: %0 = const 1; %1 = const 2; return %0
-        // %1 is never used, so it should not be live
+    fn test_simple_liveness() {
+        // Single block with use-def:
+        // %0 = const 1
+        // %1 = const 2
+        // %2 = add %0, %1
+        // return %2
         let block = BasicBlock {
             id: BasicBlockID(0),
-            instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2))],
-            terminator: Terminator::Return(Some(ValueID(0))),
+            instrs: vec![
+                MIRInstr::Const(MIRConst::Int(1)),
+                MIRInstr::Const(MIRConst::Int(2)),
+                MIRInstr::BinOp {
+                    op: BinOpKind::Add,
+                    lhs: ValueID(0),
+                    rhs: ValueID(1),
+                    ty: MIRType::Int,
+                },
+            ],
+            terminator: Terminator::Return(Some(ValueID(2))),
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
         };
-
         let func = create_test_function(vec![block]);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
-        // Both values are defined in the block
-        // %0 is used, %1 is not, but both are local to the block
-        // Neither should be live at entry or exit (no successors)
+        // All values are defined and used within the block, so nothing is live at entry
         let live_in = analysis.get_live_values(BasicBlockID(0)).unwrap();
+
         assert!(live_in.is_empty());
 
+        // No successors, so nothing is live at exit
         let live_out = analysis.get_live_out(BasicBlockID(0)).unwrap();
+
         assert!(live_out.is_empty());
     }
 }

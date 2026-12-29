@@ -1,6 +1,11 @@
+//! Parser diagnostics and reporting API.
+
 mod error;
 mod helpers;
 mod reporter;
+
+#[cfg(test)]
+mod tests;
 
 pub use error::{Diagnostic, DiagnosticLevel, ParseError, ParseErrorBuilder, ParseResult};
 pub use helpers::{

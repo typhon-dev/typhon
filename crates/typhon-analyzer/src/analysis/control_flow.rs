@@ -6,16 +6,9 @@
 
 use rustc_hash::FxHashSet;
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    BreakStmt,
-    ContinueStmt,
-    ForStmt,
-    FunctionDecl,
-    IfStmt,
-    NodeID,
-    ReturnStmt,
-    WhileStmt,
-};
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
 
 /// Represents a basic block in a control flow graph.
 #[derive(Debug, Clone)]
@@ -46,6 +39,33 @@ pub struct ControlFlowGraph {
 }
 
 impl ControlFlowGraph {
+    /// Builds a CFG from a function's AST.
+    ///
+    /// This method constructs a control flow graph by analyzing the function's body,
+    /// creating basic blocks for sequential code, branches, and loops.
+    #[must_use]
+    pub fn build_from_function(ast: &AST, func_id: NodeID) -> Self {
+        let mut cfg = Self::new();
+        let entry_block = cfg.add_block();
+
+        cfg.entry_block = entry_block;
+
+        // Get function declaration
+        let Ok(func) = ast.get_as::<FunctionDecl>(func_id) else {
+            return cfg;
+        };
+
+        // Build CFG from function body
+        let mut current_block = entry_block;
+        let mut loop_stack: Vec<(usize, usize)> = vec![]; // (condition_block, after_block)
+
+        for stmt_id in &func.body {
+            current_block = cfg.process_statement(ast, *stmt_id, current_block, &mut loop_stack);
+        }
+
+        cfg
+    }
+
     /// Creates a new empty CFG.
     #[must_use]
     pub const fn new() -> Self {
@@ -55,6 +75,7 @@ impl ControlFlowGraph {
     /// Adds a new basic block and returns its ID.
     pub fn add_block(&mut self) -> usize {
         let id = self.blocks.len();
+
         self.blocks.push(BasicBlock {
             has_terminator: false,
             id,
@@ -62,6 +83,7 @@ impl ControlFlowGraph {
             statements: vec![],
             successors: vec![],
         });
+
         id
     }
 
@@ -112,57 +134,6 @@ impl ControlFlowGraph {
         &self.blocks
     }
 
-    /// Computes and returns the set of reachable blocks from entry.
-    ///
-    /// Uses depth-first search to find all blocks reachable from the entry block.
-    pub fn compute_reachable(&mut self) -> &FxHashSet<usize> {
-        if self.reachable.is_none() {
-            let mut reachable = FxHashSet::default();
-            let mut stack = vec![self.entry_block];
-
-            while let Some(block_id) = stack.pop() {
-                if reachable.insert(block_id) {
-                    // First time visiting this block - add successors
-                    if let Some(block) = self.blocks.get(block_id) {
-                        for &successor in &block.successors {
-                            if !reachable.contains(&successor) {
-                                stack.push(successor);
-                            }
-                        }
-                    }
-                }
-            }
-
-            self.reachable = Some(reachable);
-        }
-
-        // SAFETY: We ensure reachable is Some in the block above
-        self.reachable.as_ref().unwrap_or_else(|| unreachable!())
-    }
-
-    /// Gets the entry block.
-    #[must_use]
-    pub fn entry_block(&self) -> &BasicBlock {
-        &self.blocks[self.entry_block]
-    }
-
-    /// Gets exit blocks.
-    #[must_use]
-    pub fn exit_blocks(&self) -> &[usize] {
-        &self.exit_blocks
-    }
-
-    /// Gets a block by ID.
-    #[must_use]
-    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> {
-        self.blocks.get(id)
-    }
-
-    /// Returns true if the given block is reachable from entry.
-    pub fn is_reachable(&mut self, block_id: usize) -> bool {
-        self.compute_reachable().contains(&block_id)
-    }
-
     /// Inner helper that does the actual checking.
     fn check_block_complete(
         &self,
@@ -200,6 +171,18 @@ impl ControlFlowGraph {
         true
     }
 
+    /// Computes and returns the set of reachable blocks from entry.
+    ///
+    /// Uses depth-first search to find all blocks reachable from the entry block.
+    pub fn compute_reachable(&mut self) -> &FxHashSet<usize> {
+        if self.reachable.is_none() {
+            self.reachable = Some(self.find_reachable());
+        }
+
+        // The cache is initialized immediately above.
+        self.reachable.as_ref().unwrap_or_else(|| unreachable!())
+    }
+
     /// Creates basic blocks for a loop structure.
     fn create_loop_blocks(&mut self, current_block: usize) -> (usize, usize, usize) {
         let loop_cond = self.add_block();
@@ -211,6 +194,44 @@ impl ControlFlowGraph {
         self.add_edge(loop_cond, loop_exit);
 
         (loop_cond, loop_body, loop_exit)
+    }
+
+    /// Gets the entry block.
+    #[must_use]
+    pub fn entry_block(&self) -> &BasicBlock {
+        &self.blocks[self.entry_block]
+    }
+
+    /// Gets exit blocks.
+    #[must_use]
+    pub fn exit_blocks(&self) -> &[usize] {
+        &self.exit_blocks
+    }
+
+    /// Finds reachable blocks without changing the cached result.
+    fn find_reachable(&self) -> FxHashSet<usize> {
+        let mut reachable = FxHashSet::default();
+        let mut stack = vec![self.entry_block];
+
+        while let Some(block_id) = stack.pop() {
+            if !reachable.insert(block_id) {
+                continue;
+            }
+
+            let Some(block) = self.blocks.get(block_id) else {
+                continue;
+            };
+
+            stack.extend(block.successors.iter().filter(|id| !reachable.contains(id)));
+        }
+
+        reachable
+    }
+
+    /// Gets a block by ID.
+    #[must_use]
+    pub fn get_block(&self, id: usize) -> Option<&BasicBlock> {
+        self.blocks.get(id)
     }
 
     /// Helper: checks if all paths from a block reach an exit (return statement).
@@ -245,6 +266,11 @@ impl ControlFlowGraph {
         result
     }
 
+    /// Returns true if the given block is reachable from entry.
+    pub fn is_reachable(&mut self, block_id: usize) -> bool {
+        self.compute_reachable().contains(&block_id)
+    }
+
     /// Processes a body of statements.
     fn process_body(
         &mut self,
@@ -254,6 +280,7 @@ impl ControlFlowGraph {
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> usize {
         let mut current = start_block;
+
         for stmt in body {
             current = self.process_statement(ast, *stmt, current, loop_stack);
         }
@@ -309,6 +336,7 @@ impl ControlFlowGraph {
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> (usize, usize) {
         let elif_block = self.add_block();
+
         self.add_edge(prev_else_block, elif_block);
 
         if let Some(block) = self.blocks.get_mut(elif_block) {
@@ -316,7 +344,9 @@ impl ControlFlowGraph {
         }
 
         let elif_then = self.add_block();
+
         self.add_edge(elif_block, elif_then);
+
         let elif_exit = self.process_body(ast, elif_body, elif_then, loop_stack);
 
         (elif_exit, elif_block)
@@ -335,7 +365,9 @@ impl ControlFlowGraph {
 
         if let Some(else_body) = &if_stmt.else_body {
             let else_block = self.add_block();
+
             self.add_edge(prev_else_block, else_block);
+
             let else_exit = self.process_body(ast, else_body, else_block, loop_stack);
 
             if let Some(block) = self.blocks.get(else_exit)
@@ -374,6 +406,7 @@ impl ControlFlowGraph {
         }
 
         loop_stack.push((loop_cond, loop_exit));
+
         let body_exit = self.process_body(ast, &for_stmt.body, loop_body, loop_stack);
 
         if let Some(block) = self.blocks.get(body_exit)
@@ -400,7 +433,9 @@ impl ControlFlowGraph {
 
         // Process then branch
         let then_block = self.add_block();
+
         self.add_edge(current_block, then_block);
+
         let then_exit = self.process_body(ast, &if_stmt.body, then_block, loop_stack);
 
         // Process elif branches
@@ -410,6 +445,7 @@ impl ControlFlowGraph {
         for (elif_cond, elif_body) in &if_stmt.elif_branches {
             let (elif_exit, next_else_block) =
                 self.process_elif(ast, *elif_cond, elif_body, prev_else_block, loop_stack);
+
             elif_exit_blocks.push(elif_exit);
             prev_else_block = next_else_block;
         }
@@ -430,6 +466,7 @@ impl ControlFlowGraph {
 
         else_body.map_or(loop_exit, |else_stmts| {
             let else_block = self.add_block();
+
             self.add_edge(loop_exit, else_block);
 
             self.process_body(ast, else_stmts, else_block, loop_stack)
@@ -494,6 +531,7 @@ impl ControlFlowGraph {
         }
 
         loop_stack.push((loop_cond, loop_exit));
+
         let body_exit = self.process_body(ast, &while_stmt.body, loop_body, loop_stack);
 
         if let Some(block) = self.blocks.get(body_exit)
@@ -503,33 +541,6 @@ impl ControlFlowGraph {
         }
 
         self.process_loop_else(ast, while_stmt.else_body.as_ref(), loop_exit, loop_stack)
-    }
-
-    /// Builds a CFG from a function's AST.
-    ///
-    /// This method constructs a control flow graph by analyzing the function's body,
-    /// creating basic blocks for sequential code, branches, and loops.
-    #[must_use]
-    pub fn build_from_function(ast: &AST, func_id: NodeID) -> Self {
-        let mut cfg = Self::new();
-        let entry_block = cfg.add_block();
-
-        cfg.entry_block = entry_block;
-
-        // Get function declaration
-        let Ok(func) = ast.get_as::<FunctionDecl>(func_id) else {
-            return cfg;
-        };
-
-        // Build CFG from function body
-        let mut current_block = entry_block;
-        let mut loop_stack: Vec<(usize, usize)> = vec![]; // (condition_block, after_block)
-
-        for stmt_id in &func.body {
-            current_block = cfg.process_statement(ast, *stmt_id, current_block, &mut loop_stack);
-        }
-
-        cfg
     }
 }
 

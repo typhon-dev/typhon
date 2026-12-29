@@ -5,6 +5,8 @@ This directory contains documentation for the Typhon programming language, its c
 ## Documentation Structure
 
 - [`language/`](language/): language specification and grammar
+- [`cli/SPEC.md`](cli/SPEC.md): proposed command-line interface; see the
+  [CLI README](../crates/typhon/README.md) for current behavior
 - [`architecture/`](architecture/): compiler architecture, crate boundaries, and testing strategy
 - [`conventions/`](conventions/): shared project conventions for contributors
 - [`tldr/`](tldr/): Typhon language decision records
@@ -19,6 +21,7 @@ This directory contains documentation for the Typhon programming language, its c
   dependency direction
 - [Compiler Testing Architecture](architecture/compiler-testing.md): stage-isolated compiler testing
   rules
+- [Tydi](../tools/tydi/README.md): workspace Rust formatting, lint rules, and configuration
 
 ## Conventions
 

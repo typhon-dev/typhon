@@ -63,8 +63,8 @@ rustfmt check packages=[]:
 [group("format")]
 toml check *paths: (tools::ensure "taplo") (files ["taplo format", check && "--check"] taplo ["*.toml"] paths ["format", check && "--check"])
 
-[arg("paths", help="Select workspace-relative paths instead of packages")]
-[arg("diff", long, value="--diff", help="Include a spacing preview with --check and short or JSON output")]
+[arg("paths", help="Select workspace-relative Rust files or directories instead of packages")]
+[arg("diff", long, value="--diff", help="Include a spacing preview in short or JSON output (requires --check)")]
 [arg("rules", long="rule", multiple, help="Select an enabled category.rule (repeatable)")]
 [arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
 [arg("deny-warnings", long, value="--deny-warnings", help="Fail on advisories as well as errors")]
@@ -73,7 +73,7 @@ toml check *paths: (tools::ensure "taplo") (files ["taplo format", check && "--c
 [doc("Format Typhon-specific Rust spacing")]
 [group("format")]
 [working-directory(root_dir)]
-tydi check packages=[] message-format=[] rules=[] deny-warnings=false diff=false *paths:
+tydi check packages=[] message-format="human" rules=[] deny-warnings=false diff=false *paths:
     {{ info(banner(["tydi fmt", check && "--check"], args_label(paths, cargo_scope_label(packages)))) }}
 
     {{ cargo }} run --quiet --locked --release --package tydi -- fmt {{ quote(check && ["--check"]) }} \

@@ -1,15 +1,13 @@
 //! Tests for module-level parsing.
 
-use rstest::rstest;
-use typhon_ast::nodes::{AnyNode, NodeKind};
-use typhon_parser::parser::Parser;
-
-mod fixtures;
+#[path = "fixtures/support.rs"]
+pub mod fixtures;
 
 use fixtures::{ParserSource, parser, source};
-
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_parser::parser::Parser;
 // Grammar: `module ::= {statement}` admits an empty source.
-#[rstest]
+#[rstest::rstest]
 fn parses_empty_module(#[with("")] mut parser: Parser<'static>) {
     let module_id = parser.parse_module().expect("empty module should parse");
     let node = parser.ast().get_node(module_id).expect("module node should exist");
@@ -19,7 +17,7 @@ fn parses_empty_module(#[with("")] mut parser: Parser<'static>) {
 }
 
 // Grammar: module-level statement and declaration sequences.
-#[rstest]
+#[rstest::rstest]
 #[case::class_declaration("class")]
 #[case::comprehensions_before_with("comprehensions_before_with")]
 #[case::decorated_declarations("decorated_declarations")]

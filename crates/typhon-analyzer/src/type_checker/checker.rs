@@ -8,28 +8,24 @@
 //! - Detecting type errors
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
+use typhon_ast::expressions::{
     ArgumentExpr,
-    AssignmentStmt,
     AttributeExpr,
     BinaryOpExpr,
     BinaryOpKind,
     CallExpr,
-    ForStmt,
-    FunctionDecl,
     LiteralExpr,
     LiteralValue,
-    Module,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
-    ReturnStmt,
     StarredExpr,
     UnaryOpExpr,
     UnaryOpKind,
-    VariableDecl,
     VariableExpr,
 };
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::modules::Module;
+use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::ASTVisitor;
 use typhon_source::types::Span;
 
@@ -72,7 +68,7 @@ impl<'ast> TypeChecker<'ast> {
             ast,
             constraint_solver: ConstraintSolver::new(),
             current_function_return_type: None,
-            errors: Vec::new(),
+            errors: vec![],
             symbol_table,
             type_env,
         }
@@ -152,24 +148,23 @@ impl<'ast> TypeChecker<'ast> {
             let Some(keyword_name) = self.ast.resolve(keyword.name) else {
                 continue;
             };
+            let positional_only = parameters
+                .iter()
+                .filter_map(|&id| self.ast.get_as::<ParameterIdent>(id).ok())
+                .any(|param| {
+                    self.ast.resolve(param.name) == Some(keyword_name)
+                        && param.positional_only
+                        && !captures_keywords
+                });
 
-            for &param_id in parameters {
-                let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id) else {
-                    continue;
-                };
-                let Some(param_name) = self.ast.resolve(param.name) else {
-                    continue;
-                };
+            if positional_only {
+                let span =
+                    self.ast.get_node(keyword_id).map_or_else(Span::default, |node| node.span);
 
-                if keyword_name == param_name && param.positional_only && !captures_keywords {
-                    let span =
-                        self.ast.get_node(keyword_id).map_or_else(Span::default, |node| node.span);
-
-                    return Err(SemanticError::ArgumentError {
-                        message: format!("Parameter '{keyword_name}' is positional-only"),
-                        span,
-                    });
-                }
+                return Err(SemanticError::ArgumentError {
+                    message: format!("Parameter '{keyword_name}' is positional-only"),
+                    span,
+                });
             }
         }
 
@@ -229,6 +224,7 @@ impl<'ast> TypeChecker<'ast> {
         };
 
         self.check_positional_argument_modes(call, &function_decl.parameters)?;
+
         self.check_keyword_argument_modes(call, &function_decl.parameters)
     }
 
@@ -241,7 +237,6 @@ impl<'ast> TypeChecker<'ast> {
         // Infer base type
         let base_type_id = self.infer_expr_type(attr.value)?;
         let base_type = self.type_env.get_type(base_type_id).cloned().unwrap_or(Type::Any);
-
         let name = self.ast.resolve(attr.name).unwrap_or("<unknown>");
 
         // Look up attribute type (try attribute first, then method)
@@ -250,6 +245,7 @@ impl<'ast> TypeChecker<'ast> {
         // If neither attribute nor method exists and type is not Any, error
         if attr_type.is_none() && !matches!(base_type, Type::Any) {
             let span = self.ast.get_node(attr_id).map_or_else(Span::default, |node| node.span);
+
             return Err(SemanticError::AttributeError {
                 type_name: format!("{base_type}"),
                 attribute: name.to_string(),
@@ -265,7 +261,6 @@ impl<'ast> TypeChecker<'ast> {
         // Infer operand types
         let left_type_id = self.infer_expr_type(binary_op.left)?;
         let right_type_id = self.infer_expr_type(binary_op.right)?;
-
         let left_type = self.type_env.get_type(left_type_id).cloned().unwrap_or(Type::Any);
         let right_type = self.type_env.get_type(right_type_id).cloned().unwrap_or(Type::Any);
 
@@ -279,7 +274,7 @@ impl<'ast> TypeChecker<'ast> {
             | BinaryOpKind::FloorDiv
             | BinaryOpKind::Mod
             | BinaryOpKind::Pow => {
-                Self::infer_arithmetic_type(&left_type, &right_type, binary_op.op)?
+                Self::infer_arithmetic_type(&left_type, &right_type, binary_op.op)
             }
 
             // Comparison and logical operators always return Bool
@@ -310,6 +305,7 @@ impl<'ast> TypeChecker<'ast> {
                         span: Span::default(),
                     });
                 }
+
                 Type::Int
             }
 
@@ -332,7 +328,6 @@ impl<'ast> TypeChecker<'ast> {
             // Infer base type
             let base_type_id = self.infer_expr_type(attr_expr.value)?;
             let base_type = self.type_env.get_type(base_type_id).cloned().unwrap_or(Type::Any);
-
             let name = self.ast.resolve(attr_expr.name).unwrap_or("<unknown>");
 
             // Check if method exists
@@ -341,6 +336,7 @@ impl<'ast> TypeChecker<'ast> {
             if !method_exists && !matches!(base_type, Type::Any) {
                 let span =
                     self.ast.get_node(call.func).map_or_else(Span::default, |node| node.span);
+
                 return Err(SemanticError::AttributeError {
                     type_name: format!("{base_type}"),
                     attribute: name.to_string(),
@@ -401,9 +397,9 @@ impl<'ast> TypeChecker<'ast> {
             NodeKind::Expression => {
                 // Try specific expression types
                 if let Ok(literal) = self.ast.get_as::<LiteralExpr>(expr_id) {
-                    self.infer_literal_type(literal)?
+                    self.infer_literal_type(literal)
                 } else if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(expr_id) {
-                    self.infer_variable_type(*var_expr)?
+                    self.infer_variable_type(*var_expr)
                 } else if let Ok(binary_op) = self.ast.get_as::<BinaryOpExpr>(expr_id) {
                     self.infer_binary_op_type(binary_op)?
                 } else if let Ok(unary_op) = self.ast.get_as::<UnaryOpExpr>(expr_id) {
@@ -430,13 +426,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a literal expression.
-    ///
-    /// # Errors
-    ///
-    /// Currently always returns `Ok`. The `Result` type is maintained for consistency
-    /// with other type inference methods.
-    #[allow(clippy::unnecessary_wraps)]
-    fn infer_literal_type(&mut self, literal: &LiteralExpr) -> Result<TypeID, SemanticError> {
+    fn infer_literal_type(&mut self, literal: &LiteralExpr) -> TypeID {
         let ty = match &literal.kind {
             LiteralValue::Bool(_) => Type::Bool,
             LiteralValue::Bytes(_) => Type::Bytes,
@@ -447,7 +437,7 @@ impl<'ast> TypeChecker<'ast> {
             LiteralValue::String(_) => Type::Str,
         };
 
-        Ok(self.type_env.add_type(ty))
+        self.type_env.add_type(ty)
     }
 
     /// Infers the type of a unary operation.
@@ -477,13 +467,7 @@ impl<'ast> TypeChecker<'ast> {
 
     /// Infers the type of a variable expression by looking it up in the symbol table and type
     /// environment.
-    ///
-    /// # Errors
-    ///
-    /// Currently always returns `Ok`. The `Result` type is maintained for future
-    /// error reporting of undefined variables.
-    #[allow(clippy::unnecessary_wraps)]
-    fn infer_variable_type(&mut self, var_expr: VariableExpr) -> Result<TypeID, SemanticError> {
+    fn infer_variable_type(&mut self, var_expr: VariableExpr) -> TypeID {
         let name = self.ast.resolve(var_expr.name).unwrap_or("<unknown>");
 
         // Look up the variable's symbol in the symbol table
@@ -493,41 +477,37 @@ impl<'ast> TypeChecker<'ast> {
 
             // Look up the type for that declaration node
             if let Some(type_id) = self.type_env.get_node_type(def_node_id) {
-                return Ok(type_id);
+                return type_id;
             }
         }
 
         // Default to Any if no type information found
-        Ok(self.type_env.add_type(Type::Any))
+        self.type_env.add_type(Type::Any)
+    }
+
+    /// Visits a node by its arena ID.
+    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+        self.visit_any(node_id)
     }
 
     /// Infers the result type of an arithmetic operation.
-    ///
-    /// # Errors
-    ///
-    /// Currently always returns `Ok`. The `Result` type is maintained for future
-    /// error reporting of invalid type combinations.
-    #[allow(clippy::unnecessary_wraps)]
-    fn infer_arithmetic_type(
-        left: &Type,
-        right: &Type,
-        op: BinaryOpKind,
-    ) -> Result<Type, SemanticError> {
+    fn infer_arithmetic_type(left: &Type, right: &Type, op: BinaryOpKind) -> Type {
         match (left, right) {
             // Int + Int -> Int
-            (Type::Int, Type::Int) => Ok(Type::Int),
+            (Type::Int, Type::Int) => Type::Int,
 
             // Float + Float -> Float or Int + Float or Float + Int -> Float
-            (Type::Float | Type::Int, Type::Float) | (Type::Float, Type::Int) => Ok(Type::Float),
+            (Type::Float | Type::Int, Type::Float) | (Type::Float, Type::Int) => Type::Float,
 
             // String + String -> String (only for Add)
-            (Type::Str, Type::Str) if matches!(op, BinaryOpKind::Add) => Ok(Type::Str),
+            (Type::Str, Type::Str) if matches!(op, BinaryOpKind::Add) => Type::Str,
 
             // List + List -> List (only for Add)
             (Type::List(left_elem), Type::List(right_elem)) if matches!(op, BinaryOpKind::Add) => {
                 // Unify element types
                 let unified = left_elem.unify(right_elem).unwrap_or(Type::Any);
-                Ok(Type::List(Box::new(unified)))
+
+                Type::List(Box::new(unified))
             }
 
             // Any type propagates through operations (dynamic typing)
@@ -568,13 +548,8 @@ impl<'ast> TypeChecker<'ast> {
                 | Type::Tuple(_)
                 | Type::TypeVar(_)
                 | Type::Union(_),
-            ) => Ok(Type::Any),
+            ) => Type::Any,
         }
-    }
-
-    /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
-        self.visit_any(node_id)
     }
 }
 

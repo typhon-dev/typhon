@@ -4,12 +4,11 @@ Use this guide when authoring or reviewing Rust tests, test attributes, fixture 
 setup. [Compiler testing architecture](../architecture/compiler-testing.md) separately owns stage
 isolation, snapshots, diagnostics, and end-to-end fixture contracts.
 
-## Policy and Existing Debt
+## Enforcement
 
-Unless marked advisory, these are blocking coding/review policies, not a claim that Typhon has an
-installed source-aware checker or a passing workspace-wide policy gate. Existing violations need
-scoped remediation. Keep test-suite restructuring focused and tested; do not weaken expectations to
-make a report green.
+All `tests.*` and `fixtures.*` findings block the [workspace lint check](../../tydi.toml). Run
+`just lint::tydi` for the whole workspace so the checker can compare setup across modules. Preserve
+assertions, inputs, and coverage when reorganizing tests.
 
 ## Test Placement and Attributes
 
@@ -18,8 +17,9 @@ make a report green.
   `*_tests.rs`.
 - Qualify `#[rstest::rstest]` and `#[rstest::fixture]`. Recognize supported local aliases and nested
   `cfg_attr` forms during review; unrelated derive-helper attributes are unaffected.
-- Give parameterized cases names, such as `#[case::empty_input(...)]`. Parameter-level `#[case]`
-  remains valid. Naming syntax is required; the quality of a name still needs human review.
+- Describe the behavior or boundary of each parameterized case, e.g. `#[case::empty_input(...)]`.
+  Tydi rejects missing and [generic descriptions](../../tools/tydi/README.md#case-descriptions).
+  Parameter-level `#[case]` remains valid. Review the meaning of descriptions manually.
 - Cover successful behavior, invalid inputs, boundaries, and diagnostic quality. Use property
   testing, snapshots, benchmarks, and mutation testing where they answer a concrete question.
 
@@ -73,9 +73,8 @@ documentation. Put fixture functions, supporting types, and helper implementatio
 alongside it. Use explicit child paths relative to the entry file where needed, for example
 `#[path = "parsers.rs"] mod parsers;`. Tests may continue to import members through `fixtures::...`.
 
-The parser, lexer, analyzer, and MIR optimizer currently have top-level fixture files that Cargo
-discovers as test targets. Relocating those files and adjusting consumer paths is separate source
-remediation; making them routing-only does not fix discovery. Keep Cargo test autodiscovery enabled
+The parser, lexer, analyzer, and MIR optimizer keep shared fixture infrastructure under
+`tests/fixtures/`, outside Cargo's integration-test roots. Keep Cargo test autodiscovery enabled
 rather than maintaining explicit `[[test]]` inventories to exclude shared infrastructure.
 
 Keep static parser inputs in their existing `tests/fixtures/data/` families. See the
@@ -93,41 +92,30 @@ organizational preference.
 - Distinguish fixture providers from ordinary builders and helper functions before applying these
   rules. Do not infer a violation solely from a matching identifier spelling.
 
-## Advisory Analysis
+## Shared Setup and Cases
 
-These findings are review suggestions, not blocking violations:
+- **Ambiguous calls:** make the target unambiguous when conditional or reassigned bindings obscure a
+  possible fixture call. The ambiguity blocks the check; it is not proof of a direct call.
+- **Parameterization:** use described cases for assertion loops with named iteration bindings and
+  groups of three or more parameterless sibling tests differing only in literal values. Discard-only
+  repetition loops are exempt.
+- **Reusable setup:** inject shared setup for repeated leading call bindings across related tests.
+  Parameterize fixtures when inputs vary. Literal-only bindings and actions on injected values are
+  not setup. See [tydi configuration](../../tools/tydi/README.md#configure) for thresholds.
+- **Existing fixtures:** inject an accessible fixture wrapping the same constructor instead of
+  repeating that construction, including in other fixtures. Use `#[with(...)]` for different inputs
+  and `#[from(...)]` to rename a binding.
 
-- **Ambiguous resolution:** report fixture-relevant calls whose targets cannot be resolved uniquely
-  because of conditional or reassigned bindings. Do not turn uncertainty into a speculative error.
-- **Parameterization:** suggest described cases for assertion-containing loops with named iteration
-  bindings. Also flag at least three parameterless sibling tests whose bodies have the same
-  structure but differ in literal values. Discard-only repetition loops are exempt.
-- **Reusable setup:** suggest fixture injection for repeated leading call bindings across related
-  tests. Prefer parameterized fixtures when inputs vary. Literal-only bindings and actions on
-  injected values are not setup. See [tydi configuration](../../tools/tydi/README.md#configure) for
-  thresholds.
-- **Existing fixtures:** prefer an accessible fixture wrapping the same constructor over repeating
-  that construction, including in other fixtures. Use `#[with(...)]` for different inputs and
-  `#[from(...)]` to rename a binding.
-
-Do not introduce meaningless fixture abstractions or parameterization merely to silence a
-suggestion. Keep cases independently understandable and failures diagnostic.
+Keep cases independently understandable. Use case parameters for data and fixtures for setup.
 
 ## Test-Double Terminology
 
-This check is **advisory**. Flag owned identifiers and documentation comments using terms such as
-`mock`, `fake`, `dummy`, or similar test-double terminology. Preserve recognized external API names
-and do not scan arbitrary string contents. It is not a blanket ban on ordinary comments, prose, or
-discussion of testing techniques, and it does not require mechanical renaming to silence a report.
-
-Confidentiality requirements, fixture redaction rules, explicit prohibited-identifier requirements,
-and configured blocking disallowed-name lints remain mandatory. The separate complete-implementation
-and TODO policies still apply; advisory terminology does not permit placeholder behavior.
+Name test inputs and providers for the values they represent. Avoid terms such as `mock`, `fake`,
+`dummy`, or `test_double` in project-owned test identifiers and documentation comments. Preserve
+external API names. This check does not scan arbitrary string contents or ordinary comments.
 
 ## Verification
 
-Run targeted tests from the workspace root with `cargo test --package <name>`, and use the commands
-in [CONTRIBUTING.md](../../CONTRIBUTING.md#development-commands) for broader checks. Qualified
-attributes, fixture resolution, naming, and structural opportunities are not all covered by rustfmt,
-Clippy, or the existing shell reports. State which checks actually ran and what remains a manual
-review obligation.
+Run `just test::package --locked <name>` for targeted tests and `just verify` for the complete
+workspace gate. Review case descriptions, fixture semantics, and coverage manually; passing lint
+checks alone does not establish those properties.

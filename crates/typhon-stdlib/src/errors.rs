@@ -1,13 +1,8 @@
 //! Error handling functionality for the Typhon language.
 
-use std::{error, fmt};
-
-/// A custom error type for Typhon programs.
-#[derive(Debug)]
-pub struct Error {
-    kind: ErrorKind,
-    message: String,
-}
+use std::error::Error as StdError;
+use std::fmt;
+use std::result::Result as StdResult;
 
 /// Different kinds of errors that can occur in Typhon programs.
 #[derive(Debug, Clone, Copy)]
@@ -26,6 +21,13 @@ pub enum ErrorKind {
     Type,
     /// A value error (e.g. `invalid argument`).
     Value,
+}
+
+/// A custom error type for Typhon programs.
+#[derive(Debug)]
+pub struct Error {
+    kind: ErrorKind,
+    message: String,
 }
 
 impl Error {
@@ -49,18 +51,6 @@ impl Error {
         Self { kind: ErrorKind::Key, message: message.into() }
     }
 
-    /// Get the error kind.
-    #[must_use]
-    pub const fn kind(&self) -> &ErrorKind {
-        &self.kind
-    }
-
-    /// Get the error message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
     /// Create a new runtime error with the given message.
     pub fn runtime(message: impl Into<String>) -> Self {
         Self { kind: ErrorKind::Runtime, message: message.into() }
@@ -75,6 +65,18 @@ impl Error {
     pub fn value(message: impl Into<String>) -> Self {
         Self { kind: ErrorKind::Value, message: message.into() }
     }
+
+    /// Get the error kind.
+    #[must_use]
+    pub const fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
+
+    /// Get the error message.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
 }
 
 impl fmt::Display for Error {
@@ -83,4 +85,7 @@ impl fmt::Display for Error {
     }
 }
 
-impl error::Error for Error {}
+impl StdError for Error {}
+
+/// Result type for standard-library operations.
+pub type Result<T> = StdResult<T, Box<dyn StdError>>;

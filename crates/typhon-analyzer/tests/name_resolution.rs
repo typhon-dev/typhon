@@ -1,9 +1,10 @@
 //! Tests for name resolution and closure analysis.
 
-mod fixtures;
+#[expect(dead_code, reason = "Shared AST builders are used selectively by each test target.")]
+#[path = "fixtures/ast.rs"]
+pub mod fixtures;
 
 use fixtures::{ASTFixtureBuilder, AnalyzerAST};
-use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_macros::unused_deps;
@@ -12,73 +13,6 @@ use typhon_macros::unused_deps;
 unused_deps![bitflags, rustc_hash, thiserror];
 
 type ASTFactory = fn() -> AnalyzerAST;
-
-#[rstest]
-#[case::assignment_reuses_existing_variable(build_assignment_to_variable_ast)]
-#[case::function_parameter_reference_resolves(build_function_parameter_reference_ast)]
-#[case::function_reference_resolves(build_function_reference_ast)]
-#[case::lambda_parameter_reference_resolves(build_lambda_parameter_reference_ast)]
-#[case::scope_shadowing_resolves_inner_binding(build_scope_shadowing_ast)]
-#[case::simple_variable_reference_resolves(build_simple_variable_reference_ast)]
-fn resolves_defined_names(#[case] build_ast: ASTFactory) {
-    let fixture = build_ast();
-    let mut context = AnalysisContext::new();
-
-    context
-        .collect_symbols(&fixture.ast, fixture.module_id)
-        .expect("symbol collection should succeed before name resolution");
-
-    let result = context.resolve_names(&fixture.ast, fixture.module_id);
-
-    assert!(result.is_ok(), "name resolution should succeed");
-}
-
-#[rstest]
-#[case::single_undefined_variable_reports_error(build_undefined_variable_ast, 1)]
-#[case::two_undefined_variables_report_errors(build_multiple_undefined_variables_ast, 2)]
-fn reports_undefined_names(#[case] build_ast: ASTFactory, #[case] minimum_error_count: usize) {
-    let fixture = build_ast();
-    let mut context = AnalysisContext::new();
-
-    context
-        .collect_symbols(&fixture.ast, fixture.module_id)
-        .expect("symbol collection should succeed before name resolution");
-
-    let errors = context
-        .resolve_names(&fixture.ast, fixture.module_id)
-        .expect_err("undefined names should fail name resolution");
-
-    assert!(
-        errors.iter().all(|error| matches!(error, SemanticError::UndefinedName { .. })),
-        "all reported errors should be undefined-name errors"
-    );
-    assert!(
-        errors.len() >= minimum_error_count,
-        "expected at least {minimum_error_count} undefined-name errors"
-    );
-}
-
-#[rstest]
-#[case::nested_function_resolution_preserves_scope_table(build_nested_function_reference_ast, 3)]
-fn resolves_nested_function_scope_graph(
-    #[case] build_ast: ASTFactory,
-    #[case] minimum_scope_count: usize,
-) {
-    let fixture = build_ast();
-    let mut context = AnalysisContext::new();
-
-    context
-        .collect_symbols(&fixture.ast, fixture.module_id)
-        .expect("symbol collection should succeed before name resolution");
-    context.resolve_names(&fixture.ast, fixture.module_id).expect("name resolution should succeed");
-
-    let scope_count = context.symbol_table().scopes().count();
-
-    assert!(
-        scope_count >= minimum_scope_count,
-        "nested functions should preserve their collected scopes"
-    );
-}
 
 fn build_assignment_to_variable_ast() -> AnalyzerAST {
     let mut builder = ASTFixtureBuilder::new();
@@ -181,4 +115,71 @@ fn build_undefined_variable_ast() -> AnalyzerAST {
     builder.push_statement(assignment);
 
     builder.finish()
+}
+
+#[rstest::rstest]
+#[case::single_undefined_variable_reports_error(build_undefined_variable_ast, 1)]
+#[case::two_undefined_variables_report_errors(build_multiple_undefined_variables_ast, 2)]
+fn reports_undefined_names(#[case] build_ast: ASTFactory, #[case] minimum_error_count: usize) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
+
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
+
+    let errors = context
+        .resolve_names(&fixture.ast, fixture.module_id)
+        .expect_err("undefined names should fail name resolution");
+
+    assert!(
+        errors.iter().all(|error| matches!(error, SemanticError::UndefinedName { .. })),
+        "all reported errors should be undefined-name errors"
+    );
+    assert!(
+        errors.len() >= minimum_error_count,
+        "expected at least {minimum_error_count} undefined-name errors"
+    );
+}
+
+#[rstest::rstest]
+#[case::assignment_reuses_existing_variable(build_assignment_to_variable_ast)]
+#[case::function_parameter_reference_resolves(build_function_parameter_reference_ast)]
+#[case::function_reference_resolves(build_function_reference_ast)]
+#[case::lambda_parameter_reference_resolves(build_lambda_parameter_reference_ast)]
+#[case::scope_shadowing_resolves_inner_binding(build_scope_shadowing_ast)]
+#[case::simple_variable_reference_resolves(build_simple_variable_reference_ast)]
+fn resolves_defined_names(#[case] build_ast: ASTFactory) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
+
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
+
+    let result = context.resolve_names(&fixture.ast, fixture.module_id);
+
+    assert!(result.is_ok(), "name resolution should succeed");
+}
+
+#[rstest::rstest]
+#[case::nested_function_resolution_preserves_scope_table(build_nested_function_reference_ast, 3)]
+fn resolves_nested_function_scope_graph(
+    #[case] build_ast: ASTFactory,
+    #[case] minimum_scope_count: usize,
+) {
+    let fixture = build_ast();
+    let mut context = AnalysisContext::new();
+
+    context
+        .collect_symbols(&fixture.ast, fixture.module_id)
+        .expect("symbol collection should succeed before name resolution");
+    context.resolve_names(&fixture.ast, fixture.module_id).expect("name resolution should succeed");
+
+    let scope_count = context.symbol_table().scopes().count();
+
+    assert!(
+        scope_count >= minimum_scope_count,
+        "nested functions should preserve their collected scopes"
+    );
 }

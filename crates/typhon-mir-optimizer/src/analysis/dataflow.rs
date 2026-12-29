@@ -2,7 +2,6 @@
 //!
 //! This module provides a generic framework for implementing dataflow analyses
 //! such as reaching definitions, available expressions, and live variable analysis.
-
 use indexmap::IndexSet;
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MIRFunction;
@@ -10,15 +9,6 @@ use typhon_mir::instr::BasicBlockID;
 
 use crate::analysis::ControlFlowGraph;
 use crate::error::{OptimizerError, OptimizerResult};
-
-/// Direction of dataflow analysis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DataflowDirection {
-    /// Backward analysis (exit to entry).
-    Backward,
-    /// Forward analysis (entry to exit).
-    Forward,
-}
 
 /// Generic dataflow analysis trait.
 ///
@@ -48,6 +38,15 @@ pub trait DataflowAnalysis {
     ) -> Self::Fact;
 }
 
+/// Direction of dataflow analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataflowDirection {
+    /// Backward analysis (exit to entry).
+    Backward,
+    /// Forward analysis (entry to exit).
+    Forward,
+}
+
 /// Dataflow analysis results.
 ///
 /// Contains both entry and exit facts for each block.
@@ -62,6 +61,10 @@ pub struct DataflowResults<F> {
 /// Run a dataflow analysis to fixpoint.
 ///
 /// Returns the dataflow facts at entry and exit of each block.
+///
+/// ## Errors
+///
+/// Returns an analysis error if the worklist exceeds the convergence iteration limit.
 pub fn run_dataflow<A: DataflowAnalysis>(
     func: &MIRFunction,
     cfg: &ControlFlowGraph,
@@ -81,6 +84,7 @@ pub fn run_dataflow<A: DataflowAnalysis>(
     // Set initial fact for entry/exit block
     if !func.blocks.is_empty() {
         let entry_block = func.blocks[0].id;
+
         match analysis.direction() {
             DataflowDirection::Forward => {
                 entry_facts.insert(entry_block, analysis.initial_fact());
@@ -97,6 +101,7 @@ pub fn run_dataflow<A: DataflowAnalysis>(
 
     while let Some(block_id) = worklist.pop() {
         iteration_count += 1;
+
         if iteration_count > MAX_ITERATIONS {
             return Err(OptimizerError::AnalysisFailed(
                 "Dataflow analysis did not converge".to_string(),
@@ -114,7 +119,6 @@ pub fn run_dataflow<A: DataflowAnalysis>(
                     .iter()
                     .filter_map(|&pred_id| exit_facts.get(&pred_id).cloned())
                     .collect();
-
                 let new_entry = if pred_facts.is_empty() {
                     entry_facts[&block_id].clone()
                 } else {
@@ -125,13 +129,12 @@ pub fn run_dataflow<A: DataflowAnalysis>(
 
                 // Apply transfer function
                 let new_exit = analysis.transfer(block_id, func, &new_entry);
+
                 exit_facts.insert(block_id, new_exit.clone());
 
                 // If exit fact changed, add successors to worklist
                 if new_exit != old_exit {
-                    for &succ_id in cfg.successors(block_id) {
-                        worklist.insert(succ_id);
-                    }
+                    worklist.extend(cfg.successors(block_id).iter().copied());
                 }
             }
             DataflowDirection::Backward => {
@@ -141,7 +144,6 @@ pub fn run_dataflow<A: DataflowAnalysis>(
                     .iter()
                     .filter_map(|&succ_id| entry_facts.get(&succ_id).cloned())
                     .collect();
-
                 let new_exit = if succ_facts.is_empty() {
                     exit_facts[&block_id].clone()
                 } else {
@@ -152,13 +154,12 @@ pub fn run_dataflow<A: DataflowAnalysis>(
 
                 // Apply transfer function
                 let new_entry = analysis.transfer(block_id, func, &new_exit);
+
                 entry_facts.insert(block_id, new_entry.clone());
 
                 // If entry fact changed, add predecessors to worklist
                 if new_entry != old_entry {
-                    for &pred_id in cfg.predecessors(block_id) {
-                        worklist.insert(pred_id);
-                    }
+                    worklist.extend(cfg.predecessors(block_id).iter().copied());
                 }
             }
         }
@@ -182,6 +183,10 @@ mod tests {
     impl DataflowAnalysis for ConstantAnalysis {
         type Fact = bool;
 
+        fn bottom(&self) -> Self::Fact {
+            false
+        }
+
         fn direction(&self) -> DataflowDirection {
             DataflowDirection::Forward
         }
@@ -190,8 +195,8 @@ mod tests {
             true
         }
 
-        fn bottom(&self) -> Self::Fact {
-            false
+        fn meet(&self, facts: &[Self::Fact]) -> Self::Fact {
+            facts.iter().all(|&f| f)
         }
 
         fn transfer(
@@ -201,10 +206,6 @@ mod tests {
             input: &Self::Fact,
         ) -> Self::Fact {
             *input
-        }
-
-        fn meet(&self, facts: &[Self::Fact]) -> Self::Fact {
-            facts.iter().all(|&f| f)
         }
     }
 
@@ -236,12 +237,11 @@ mod tests {
             captures: vec![],
             span: Span::default(),
         };
-
         let cfg = ControlFlowGraph::compute(&func);
         let analysis = ConstantAnalysis;
         let results = run_dataflow(&func, &cfg, &analysis).unwrap();
 
-        assert_eq!(results.entry_facts[&BasicBlockID(0)], true);
-        assert_eq!(results.entry_facts[&BasicBlockID(1)], true);
+        assert!(results.entry_facts[&BasicBlockID(0)]);
+        assert!(results.entry_facts[&BasicBlockID(1)]);
     }
 }

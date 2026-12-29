@@ -1,5 +1,4 @@
 //! Optimization configuration.
-
 use bitflags::bitflags;
 
 bitflags! {
@@ -37,42 +36,6 @@ pub struct OptimizerConfig {
 }
 
 impl OptimizerConfig {
-    /// Check if constant folding is enabled.
-    #[must_use]
-    pub const fn constant_folding_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::CONSTANT_FOLDING)
-    }
-
-    /// Check if dead code elimination is enabled.
-    #[must_use]
-    pub const fn dead_code_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::DEAD_CODE)
-    }
-
-    /// Check if escape analysis is enabled.
-    #[must_use]
-    pub const fn escape_analysis_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::ESCAPE_ANALYSIS)
-    }
-
-    /// Check if function inlining is enabled.
-    #[must_use]
-    pub const fn inlining_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::INLINING)
-    }
-
-    /// Check if reference count optimization is enabled.
-    #[must_use]
-    pub const fn refcount_opt_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::REFCOUNT_OPT)
-    }
-
-    /// Check if single-use function inlining is enabled.
-    #[must_use]
-    pub const fn inline_single_use_enabled(&self) -> bool {
-        self.passes.contains(PassFlags::INLINE_SINGLE_USE)
-    }
-
     /// No optimization (level 0).
     #[must_use]
     pub const fn level0() -> Self {
@@ -129,6 +92,42 @@ impl OptimizerConfig {
                 .union(PassFlags::REFCOUNT_OPT)
                 .union(PassFlags::INLINE_SINGLE_USE),
         }
+    }
+
+    /// Check if constant folding is enabled.
+    #[must_use]
+    pub const fn constant_folding_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::CONSTANT_FOLDING)
+    }
+
+    /// Check if dead code elimination is enabled.
+    #[must_use]
+    pub const fn dead_code_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::DEAD_CODE)
+    }
+
+    /// Check if escape analysis is enabled.
+    #[must_use]
+    pub const fn escape_analysis_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::ESCAPE_ANALYSIS)
+    }
+
+    /// Check if single-use function inlining is enabled.
+    #[must_use]
+    pub const fn inline_single_use_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::INLINE_SINGLE_USE)
+    }
+
+    /// Check if function inlining is enabled.
+    #[must_use]
+    pub const fn inlining_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::INLINING)
+    }
+
+    /// Check if reference count optimization is enabled.
+    #[must_use]
+    pub const fn refcount_opt_enabled(&self) -> bool {
+        self.passes.contains(PassFlags::REFCOUNT_OPT)
     }
 }
 

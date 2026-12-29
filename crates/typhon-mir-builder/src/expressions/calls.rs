@@ -1,6 +1,7 @@
 //! Call expression lowering.
 
-use typhon_ast::nodes::{AnyNode, CallExpr, NodeID};
+use typhon_ast::expressions::CallExpr;
+use typhon_ast::node::{AnyNode, NodeID};
 use typhon_mir::instr::{MIRInstr, ValueID};
 use typhon_source::types::Span;
 
@@ -19,7 +20,6 @@ impl Lower<CallExpr> for LoweringContext<'_, '_> {
         } else {
             None
         };
-
         let callee = self.lower_expr(call.func)?;
         let mut args = Vec::with_capacity(call.args.len());
 

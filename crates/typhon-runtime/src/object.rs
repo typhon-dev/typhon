@@ -96,51 +96,16 @@ impl fmt::Display for Value {
         match self {
             Self::Bool(b) => write!(formatter, "{b}"),
             Self::Class(class) => write!(formatter, "<class {}>", class.name),
-            Self::Dict(d) => {
-                let d = d.borrow();
-                formatter.write_str("{")?;
-
-                for (index, (key, value)) in d.iter().enumerate() {
-                    if index > 0 {
-                        formatter.write_str(", ")?;
-                    }
-
-                    write!(formatter, "{key}: {value}")?;
-                }
-
-                formatter.write_str("}")
-            }
+            Self::Dict(d) => format_dict(formatter, &d.borrow()),
             Self::Float(fl) => write!(formatter, "{fl}"),
             Self::Function(func) => write!(formatter, "<function {}>", func.name),
             Self::Instance(instance) => write!(formatter, "<{} instance>", instance.class.name),
             Self::Int(i) => write!(formatter, "{i}"),
-            Self::List(l) => {
-                let l = l.borrow();
-                formatter.write_str("[")?;
-
-                for (index, item) in l.iter().enumerate() {
-                    if index > 0 {
-                        formatter.write_str(", ")?;
-                    }
-
-                    write!(formatter, "{item}")?;
-                }
-
-                formatter.write_str("]")
-            }
+            Self::List(l) => format_list(formatter, &l.borrow()),
             Self::None => write!(formatter, "None"),
             Self::String(s) => write!(formatter, "{s}"),
         }
     }
-}
-
-/// A function in the Typhon runtime.
-#[derive(Debug)]
-pub struct Function {
-    /// Code of the function.
-    pub code: Vec<u8>,
-    /// Name of the function.
-    pub name: String,
 }
 
 /// A class in the Typhon runtime.
@@ -154,6 +119,15 @@ pub struct Class {
     pub name: String,
 }
 
+/// A function in the Typhon runtime.
+#[derive(Debug)]
+pub struct Function {
+    /// Code of the function.
+    pub code: Vec<u8>,
+    /// Name of the function.
+    pub name: String,
+}
+
 /// An instance of a class in the Typhon runtime.
 #[derive(Debug)]
 pub struct Instance {
@@ -161,4 +135,32 @@ pub struct Instance {
     pub attributes: RefCell<HashMap<String, Value>>,
     /// Class of the instance.
     pub class: Rc<Class>,
+}
+
+fn format_dict(formatter: &mut fmt::Formatter<'_>, values: &HashMap<String, Value>) -> fmt::Result {
+    formatter.write_str("{")?;
+
+    for (index, (key, value)) in values.iter().enumerate() {
+        if index > 0 {
+            formatter.write_str(", ")?;
+        }
+
+        write!(formatter, "{key}: {value}")?;
+    }
+
+    formatter.write_str("}")
+}
+
+fn format_list(formatter: &mut fmt::Formatter<'_>, values: &[Value]) -> fmt::Result {
+    formatter.write_str("[")?;
+
+    for (index, item) in values.iter().enumerate() {
+        if index > 0 {
+            formatter.write_str(", ")?;
+        }
+
+        write!(formatter, "{item}")?;
+    }
+
+    formatter.write_str("]")
 }

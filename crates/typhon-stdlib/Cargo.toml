@@ -1,18 +1,5 @@
 lints.workspace = true
 
-[dependencies]
-  # Core dependencies
-  log.workspace       = true
-  serde.workspace     = true
-  thiserror.workspace = true
-
-[dev-dependencies]
-  insta.workspace = true # Snapshot testing
-
-  [dev-dependencies.proptest] # Property-based testing
-    features  = ["std"]
-    workspace = true
-
 [package]
   authors.workspace    = true
   categories           = ["compilers"]

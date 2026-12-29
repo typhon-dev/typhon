@@ -1,17 +1,21 @@
 # typhon-codegen-llvm
 
-LLVM code generation for the Typhon programming language.
-
-This crate implements the LLVM backend for Typhon, transforming optimized MIR (Mid-level
-Intermediate Representation) into executable machine code via LLVM.
+This crate translates supported Typhon mid-level intermediate representation (MIR) to verified LLVM
+IR. It can also emit native object bytes and invoke a system linker. The
+[CLI build command](../typhon/src/commands/build.rs) uses only the IR path. It does not produce a
+native executable.
 
 ## Architecture
 
 The crate is organized into the following modules:
 
+- **`compilation`**: MIR module compilation, object emission, and executable linking
+  - `compile_module()`, `compile_to_object_file()`, and `compile_to_executable()`
+- **`target`**: Native target and linker configuration through `Target`
+
 - **`context`**: Central state management for code generation
   - `CodegenContext`: Manages LLVM context, module, builder, and caches
-  - Tracks type mappings, value mappings, local variables, and basic blocks
+  - Maps MIR `ValueID`s to LLVM values and tracks types, local variables, and basic blocks
   - Provides helper methods for accessing cached state
 
 - **`types`**: MIR to LLVM type translation
@@ -20,14 +24,13 @@ The crate is organized into the following modules:
   - Handles primitives, containers, functions, and closures
 
 - **`object_layout`**: Typhon object memory layout definitions
-  - `declare_object_types()`: Declares all Typhon object struct types in LLVM
-  - Defines common object header with ref_count and type_id
-  - Specifies memory layout for all Typhon runtime types
+  - `declare_object_types()`: Declares supported boxed object types in LLVM
+  - Defines the common object header with `ref_count` and `type_id`
 
 - **`instructions`**: MIR instruction to LLVM IR translation
   - `translate_instruction()`: Converts individual MIR instructions to LLVM IR
   - Handles constants, memory operations, arithmetic, and object operations
-  - Integrates with runtime for dynamic dispatch
+  - Emits calls to runtime functions for supported object operations
 
 - **`blocks`**: Basic block translation
   - `create_basic_blocks()`: Creates LLVM basic blocks for MIR blocks
@@ -40,21 +43,18 @@ The crate is organized into the following modules:
   - `allocate_locals()`: Allocates stack space for local variables
 
 - **`runtime`**: Runtime function declarations
-  - `declare_runtime_functions()`: Declares all C-ABI runtime functions
-  - Provides access to memory management, arithmetic operations, and object operations
-  - Bridges generated code with typhon-runtime
-
-- **`values`**: SSA value management
-  - Tracks MIR ValueID to LLVM BasicValueEnum mappings
-  - Manages value lifetimes during code generation
+  - `declare_runtime_functions()`: Declares external functions used by generated code
+  - Declarations do not supply implementations or guarantee compatibility with `typhon-runtime`
 
 - **`error`**: Error types for code generation failures
-  - `CodegenError`: Comprehensive error enum for all failure modes
+  - `CodegenError`: Reports translation, verification, target, and linking errors
   - Provides context-rich error messages
 
 ## Object Representation
 
-All Typhon objects are heap-allocated with a common header structure:
+The backend's [boxed object layouts](src/object_layout.rs) share a reference count and a type ID.
+The following examples describe the LLVM declarations, not a verified runtime ABI. Primitive values
+can also be represented directly.
 
 ```llvm
 %TyphonObject = type {
@@ -81,14 +81,14 @@ Specific types extend this base structure with additional fields:
 %TyphonStr = type {
     i64,    ; ref_count
     i64,    ; type_id
-    i8*,    ; data (UTF-8 bytes)
+    ptr,    ; data (UTF-8 bytes)
     i64     ; length
 }
 
 %TyphonList = type {
     i64,              ; ref_count
     i64,              ; type_id
-    %TyphonObject**,  ; items
+    ptr,  ; items
     i64,              ; length
     i64               ; capacity
 }
@@ -96,8 +96,8 @@ Specific types extend this base structure with additional fields:
 %TyphonClosure = type {
     i64,              ; ref_count
     i64,              ; type_id
-    i8*,              ; function pointer
-    %TyphonObject**,  ; captured variables
+    ptr,              ; function pointer
+    ptr,  ; captured variables
     i64               ; num_captures
 }
 ```
@@ -106,82 +106,47 @@ Specific types extend this base structure with additional fields:
 
 The code generation process follows these steps:
 
-1. **Type Setup**: Declare all Typhon object struct types in LLVM
-2. **Runtime Setup**: Declare all runtime function signatures
+1. **Type Setup**: Declare the supported object layouts in LLVM
+2. **Runtime Setup**: Declare the runtime functions used by generated code
 3. **Function Translation**: For each MIR function:
    - Translate function signature
    - Create LLVM basic blocks
    - Allocate parameters and locals
    - Translate MIR instructions to LLVM IR
    - Translate MIR terminators to LLVM terminators
-4. **Module Finalization**: Verify LLVM IR and apply optimization passes
-5. **Output**: Generate object file or executable
+4. **Verification**: Reject modules that fail LLVM verification.
+5. **Output**: Print IR or emit an object using an LLVM target machine. The target's optimization
+   level configures that machine; the IR path does not run an explicit LLVM optimization pipeline.
 
-## Usage Examples
+## Compilation API
 
-### Compiling to LLVM IR
+The [compilation module](src/compilation.rs) accepts a borrowed `MIRModule`. These functions
+illustrate the two output paths for a module supplied by the caller:
 
 ```rust
-use typhon_codegen_llvm::compile_module;
+use typhon_codegen_llvm::compilation;
+use typhon_codegen_llvm::error::CodegenResult;
+use typhon_codegen_llvm::target::Target;
 use typhon_mir::module::MIRModule;
 
-let mir_module = MIRModule {
-    name: "my_program".to_string(),
-    functions: vec![/* your MIR functions */],
-};
-let llvm_ir = compile_module(&mir_module)?;
+fn emit_ir(module: &MIRModule) -> CodegenResult<String> {
+    compilation::compile_module(module)
+}
 
-println!("{llvm_ir}");
+fn emit_object(module: &MIRModule) -> CodegenResult<Vec<u8>> {
+    compilation::compile_to_object_file(module, &Target::default())
+}
 ```
 
-### Compiling to Object File
+`Target::default()` uses the host triple, a generic CPU, and no extra linker arguments.
+[Target configuration](src/target.rs) also supports an explicit triple, CPU, features, and
+optimization level.
 
-```rust
-use typhon_codegen_llvm::{compile_to_object_file, Target};
-use typhon_mir::module::MIRModule;
-
-let mir_module = MIRModule {
-    name: "my_program".to_string(),
-    functions: vec![/* your MIR functions */],
-};
-let target = Target::default();
-let object_data = compile_to_object_file(&mir_module, &target)?;
-
-// Write to file
-std::fs::write("output.o", &object_data)?;
-```
-
-### Compiling to Executable
-
-```rust
-use std::path::Path;
-
-use typhon_codegen_llvm::{compile_to_executable, Target};
-use typhon_mir::module::MIRModule;
-
-let mir_module = MIRModule {
-    name: "my_program".to_string(),
-    functions: vec![/* your MIR functions */],
-};
-let target = Target::default();
-
-compile_to_executable(&mir_module, &target, Path::new("my_program"))?;
-```
-
-### Custom Target Configuration
-
-```rust
-use typhon_codegen_llvm::Target;
-use inkwell::OptimizationLevel;
-
-let target = Target {
-    triple: Some("x86_64-unknown-linux-gnu".to_string()),
-    cpu: "haswell".to_string(),
-    features: "+avx2,+fma".to_string(),
-    opt_level: OptimizationLevel::Aggressive,
-    linker_args: vec!["-lm".to_string(), "-lpthread".to_string()],
-};
-```
+`compile_to_executable(module, target, output_path)` writes an intermediate `.o` file and invokes a
+platform-selected linker with `target.linker_args`. The caller must supply a suitable entry point
+and any required runtime libraries. The helper does not discover or link the Typhon runtime
+automatically. Successful IR verification or object emission alone does not demonstrate that a
+program links or runs.
 
 ## Local Invariants
 

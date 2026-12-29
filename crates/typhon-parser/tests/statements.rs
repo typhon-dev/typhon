@@ -1,15 +1,13 @@
 //! Tests for statement parsing.
 
-use rstest::rstest;
-use typhon_ast::nodes::{AnyNode, NodeKind};
-use typhon_parser::parser::Parser;
-
-mod fixtures;
+#[path = "fixtures/support.rs"]
+pub mod fixtures;
 
 use fixtures::{ParserSource, parser, source};
-
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_parser::parser::Parser;
 // Grammar: simple and compound `statement` alternatives in sections 4 and 5.
-#[rstest]
+#[rstest::rstest]
 #[case::async_for_statement("async_for_statement", |data: &AnyNode| matches!(data, AnyNode::AsyncForStmt(_)))]
 #[case::async_with_statement("async_with_statement", |data: &AnyNode| matches!(data, AnyNode::AsyncWithStmt(_)))]
 #[case::augmented_assignment("augmented_assignment", |data: &AnyNode| matches!(data, AnyNode::AugmentedAssignmentStmt(_)))]
@@ -46,7 +44,7 @@ fn parses_statement(
 }
 
 // Grammar: `try_statement` and `except_clause` alternatives.
-#[rstest]
+#[rstest::rstest]
 #[case::except_alias("try_except_alias")]
 #[case::except_else_finally("try_except_else_finally")]
 #[case::except_finally("try_except_finally")]
@@ -67,7 +65,7 @@ fn parses_try_statement(
 }
 
 // Span axis: statement spans are asserted independently from structural statement shape.
-#[rstest]
+#[rstest::rstest]
 #[case::assignment_target_and_value_span("simple_assignment", 0, 6)]
 #[case::pass_keyword_span("pass_statement", 0, 4)]
 fn preserves_statement_node_spans(

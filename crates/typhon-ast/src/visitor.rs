@@ -28,7 +28,8 @@
 //!
 //! ```ignore
 //! use typhon_ast::ast::AST;
-//! use typhon_ast::nodes::{Module, NodeID};
+//! use typhon_ast::modules::{Module};
+//! use typhon_ast::node::NodeID;
 //! use typhon_ast::visitor::{ASTVisitor, VisitNode, VisitorResult};
 //!
 //! struct ModulePrinter<'ast> {
@@ -55,7 +56,7 @@
 use std::{error, fmt};
 
 use crate::ast::AST;
-use crate::nodes::{ASTNode, NodeID};
+use crate::node::{ASTNode, NodeID};
 
 /// Generic typed visitor for AST traversal.
 pub trait ASTVisitor {

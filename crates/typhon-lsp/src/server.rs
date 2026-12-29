@@ -1,5 +1,6 @@
 //! LSP server implementation for the Typhon programming language.
 
+use std::fmt;
 use std::sync::Arc;
 
 use parking_lot::RwLock;
@@ -31,17 +32,12 @@ use tower_lsp::{Client, LanguageServer};
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
-use crate::capabilities::server_capabilities;
 use crate::document::DocumentManager;
-use crate::handlers::{
-    completion_handler,
-    definition_handler,
-    document_symbol_handler,
-    hover_handler,
-    references_handler,
-};
+use crate::{capabilities, handlers};
 
 /// The main LSP server implementation for the Typhon language.
+///
+/// Debug output omits document contents, document URIs, and client connection details.
 pub struct TyphonLanguageServer {
     /// LSP client connection for sending notifications and requests
     client: Client,
@@ -56,14 +52,14 @@ impl TyphonLanguageServer {
         Self { client, document_manager: Arc::new(RwLock::new(DocumentManager::new())) }
     }
 
-    /// Helper method to log information to the client.
-    pub async fn log_info(&self, message: impl Into<String>) {
-        self.client.log_message(MessageType::INFO, message.into()).await;
-    }
-
     /// Helper method to log errors to the client.
     pub async fn log_error(&self, message: impl Into<String>) {
         self.client.log_message(MessageType::ERROR, message.into()).await;
+    }
+
+    /// Helper method to log information to the client.
+    pub async fn log_info(&self, message: impl Into<String>) {
+        self.client.log_message(MessageType::INFO, message.into()).await;
     }
 
     /// Helper to publish diagnostics for a document.
@@ -87,7 +83,6 @@ impl TyphonLanguageServer {
             let document = document_manager
                 .get_document(uri)
                 .ok_or_else(|| JsonRpcError::invalid_params("Document not found"))?;
-
             let text = document.text();
 
             // Set up a single-file SourceManager so the parser can resolve spans for any
@@ -95,11 +90,11 @@ impl TyphonLanguageServer {
             let mut source_manager = SourceManager::new();
             let file_id = source_manager.add_file(uri.to_string(), text.clone());
             let source_manager = Arc::new(source_manager);
-
             let mut parser = Parser::new(&text, file_id, source_manager);
+
             drop(parser.parse_module());
 
-            parser
+            let diagnostics = parser
                 .diagnostics()
                 .diagnostics()
                 .iter()
@@ -114,7 +109,11 @@ impl TyphonLanguageServer {
                     tags: None,
                     data: None,
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+
+            drop(document_manager);
+
+            diagnostics
         };
 
         self.publish_diagnostics(uri.clone(), diagnostics).await;
@@ -123,44 +122,21 @@ impl TyphonLanguageServer {
     }
 }
 
+impl fmt::Debug for TyphonLanguageServer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("TyphonLanguageServer").finish_non_exhaustive()
+    }
+}
+
 #[tower_lsp::async_trait]
 impl LanguageServer for TyphonLanguageServer {
-    async fn initialize(&self, _params: InitializeParams) -> JsonRpcResult<InitializeResult> {
-        self.log_info("Typhon Language Server initialized").await;
+    async fn completion(
+        &self,
+        params: CompletionParams,
+    ) -> JsonRpcResult<Option<CompletionResponse>> {
+        let document_manager = self.document_manager.read();
 
-        // Return server capabilities
-        Ok(InitializeResult {
-            capabilities: server_capabilities(),
-            server_info: Some(ServerInfo {
-                name: "Typhon Language Server".to_string(),
-                version: Some(env!("CARGO_PKG_VERSION").to_string()),
-            }),
-        })
-    }
-
-    async fn initialized(&self, _: InitializedParams) {
-        self.log_info("Typhon Language Server is ready").await;
-    }
-
-    async fn shutdown(&self) -> JsonRpcResult<()> {
-        self.log_info("Shutting down Typhon Language Server").await;
-        Ok(())
-    }
-
-    async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        let uri = params.text_document.uri;
-        let text = params.text_document.text;
-        let version = params.text_document.version;
-
-        {
-            let mut document_manager = self.document_manager.write();
-            document_manager.add_document(uri.clone(), &text, version);
-        }
-
-        // Run diagnostics on the opened document
-        if let Err(e) = self.run_diagnostics(&uri).await {
-            self.log_error(format!("Error running diagnostics: {e}")).await;
-        }
+        handlers::completion_handler(&document_manager, &params.text_document_position)
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
@@ -169,6 +145,7 @@ impl LanguageServer for TyphonLanguageServer {
 
         {
             let mut document_manager = self.document_manager.write();
+
             for change in params.content_changes {
                 if let Some(range) = change.range {
                     document_manager.update_document(&uri, range, &change.text, version);
@@ -189,45 +166,29 @@ impl LanguageServer for TyphonLanguageServer {
 
         {
             let mut document_manager = self.document_manager.write();
+
             document_manager.remove_document(&uri);
         }
 
         // Clear diagnostics for the closed document
-        self.publish_diagnostics(uri, Vec::new()).await;
+        self.publish_diagnostics(uri, vec![]).await;
     }
 
-    async fn completion(
-        &self,
-        params: CompletionParams,
-    ) -> JsonRpcResult<Option<CompletionResponse>> {
-        let document_manager = self.document_manager.read();
+    async fn did_open(&self, params: DidOpenTextDocumentParams) {
+        let uri = params.text_document.uri;
+        let text = params.text_document.text;
+        let version = params.text_document.version;
 
-        completion_handler(&document_manager, &params.text_document_position)
-    }
+        {
+            let mut document_manager = self.document_manager.write();
 
-    async fn hover(&self, params: HoverParams) -> JsonRpcResult<Option<Hover>> {
-        let document_manager = self.document_manager.read();
+            document_manager.add_document(uri.clone(), &text, version);
+        }
 
-        hover_handler(&document_manager, &params.text_document_position_params)
-    }
-
-    async fn goto_definition(
-        &self,
-        params: GotoDefinitionParams,
-    ) -> JsonRpcResult<Option<GotoDefinitionResponse>> {
-        let document_manager = self.document_manager.read();
-
-        definition_handler(&document_manager, &params.text_document_position_params)
-    }
-
-    async fn references(&self, params: ReferenceParams) -> JsonRpcResult<Option<Vec<Location>>> {
-        let document_manager = self.document_manager.read();
-
-        references_handler(
-            &document_manager,
-            &params.text_document_position,
-            params.context.include_declaration,
-        )
+        // Run diagnostics on the opened document
+        if let Err(e) = self.run_diagnostics(&uri).await {
+            self.log_error(format!("Error running diagnostics: {e}")).await;
+        }
     }
 
     async fn document_symbol(
@@ -236,6 +197,80 @@ impl LanguageServer for TyphonLanguageServer {
     ) -> JsonRpcResult<Option<DocumentSymbolResponse>> {
         let document_manager = self.document_manager.read();
 
-        document_symbol_handler(&document_manager, &params.text_document)
+        handlers::document_symbol_handler(&document_manager, &params.text_document)
+    }
+
+    async fn goto_definition(
+        &self,
+        params: GotoDefinitionParams,
+    ) -> JsonRpcResult<Option<GotoDefinitionResponse>> {
+        let document_manager = self.document_manager.read();
+
+        Ok(handlers::definition_handler(&document_manager, &params.text_document_position_params))
+    }
+
+    async fn hover(&self, params: HoverParams) -> JsonRpcResult<Option<Hover>> {
+        let document_manager = self.document_manager.read();
+
+        handlers::hover_handler(&document_manager, &params.text_document_position_params)
+    }
+
+    async fn initialize(&self, _params: InitializeParams) -> JsonRpcResult<InitializeResult> {
+        self.log_info("Typhon Language Server initialized").await;
+
+        // Return server capabilities
+        Ok(InitializeResult {
+            capabilities: capabilities::server_capabilities(),
+            server_info: Some(ServerInfo {
+                name: "Typhon Language Server".to_string(),
+                version: Some(env!("CARGO_PKG_VERSION").to_string()),
+            }),
+        })
+    }
+
+    async fn initialized(&self, _: InitializedParams) {
+        self.log_info("Typhon Language Server is ready").await;
+    }
+
+    async fn references(&self, params: ReferenceParams) -> JsonRpcResult<Option<Vec<Location>>> {
+        let document_manager = self.document_manager.read();
+
+        Ok(handlers::references_handler(
+            &document_manager,
+            &params.text_document_position,
+            params.context.include_declaration,
+        ))
+    }
+
+    async fn shutdown(&self) -> JsonRpcResult<()> {
+        self.log_info("Shutting down Typhon Language Server").await;
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tower_lsp::LspService;
+
+    use super::TyphonLanguageServer;
+
+    #[test]
+    fn debug_omits_document_contents_and_uris() {
+        drop(LspService::new(|client| {
+            let server = TyphonLanguageServer::new(client);
+            let uri = "file:///private-review-input.ty".parse().expect("valid test URI");
+            let content = "let confidential_marker: int = 4283";
+
+            server.document_manager.write().add_document(uri, content, 1);
+
+            let rendered = format!("{server:?}");
+
+            assert!(!rendered.contains(content));
+            assert!(!rendered.contains("private-review-input.ty"));
+            assert_eq!(rendered, "TyphonLanguageServer { .. }");
+
+            server
+        }));
     }
 }

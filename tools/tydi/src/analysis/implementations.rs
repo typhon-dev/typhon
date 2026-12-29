@@ -49,7 +49,7 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
         let key = identity(&block);
 
         if !seen.insert(key) {
-            source.flag("implementations.uniqueness", target.syntax());
+            source.flag("implementations.duplicate_impl", target.syntax());
         }
 
         // An ambiguous block interrupts ordering, but may still belong to the
@@ -61,7 +61,7 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
             continue;
         };
         let name = trait_type.as_ref().and_then(type_name);
-        let id = "implementations.ordering";
+        let id = "implementations.misordered_impls";
 
         if let Some((last, prior)) = &previous
             && *last == owner
@@ -70,7 +70,7 @@ pub(super) fn clusters(source: &mut Source<'_>, scope: &SyntaxNode) {
                 source.flag(id, target.syntax());
             }
         } else if index != owner + 1 && !uncertain.contains(&Some(owner)) {
-            source.flag("implementations.adjacency", target.syntax());
+            source.flag("implementations.detached_impl", target.syntax());
         }
 
         uncertain.clear();
@@ -198,7 +198,7 @@ pub(super) fn methods(
     shadowed: &collections::BTreeSet<String>,
 ) {
     let mut previous: Option<(_, usize, String, Vec<String>)> = None;
-    let id = "method_ordering.kind_order";
+    let id = "method_ordering.misordered_kinds";
     let aliases = scope
         .ancestors()
         .find(|n| matches!(n.kind(), SyntaxKind::SOURCE_FILE | SyntaxKind::ITEM_LIST))
@@ -222,9 +222,9 @@ pub(super) fn methods(
             continue;
         };
         let names = [
-            "method_ordering.constructors",
-            "method_ordering.instance_methods",
-            "method_ordering.associated_functions",
+            "method_ordering.misordered_constructors",
+            "method_ordering.misordered_instance_methods",
+            "method_ordering.misordered_associated_functions",
         ][kind];
 
         if let Some((last, category, text, before)) = &previous

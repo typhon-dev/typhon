@@ -4,7 +4,7 @@
 //! symbol table management and type environment tracking.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 
 use crate::analysis::DeadCodeWarning;
 use crate::error::SemanticError;
@@ -39,7 +39,7 @@ impl AnalysisContext {
         Self {
             symbol_table: SymbolTable::new(),
             type_env: TypeEnvironment::new(),
-            warnings: Vec::new(),
+            warnings: vec![],
         }
     }
 
@@ -74,6 +74,7 @@ impl AnalysisContext {
         module_id: NodeID,
     ) -> Result<(), Vec<SemanticError>> {
         let visitor = SymbolCollector::new(ast);
+
         self.symbol_table = visitor.collect(module_id)?;
 
         Ok(())
@@ -95,6 +96,7 @@ impl AnalysisContext {
         module_id: NodeID,
     ) -> Result<(), Vec<SemanticError>> {
         let visitor = NameResolver::new(ast, &mut self.symbol_table, &mut self.type_env);
+
         visitor.resolve(module_id)
     }
 
@@ -154,6 +156,7 @@ impl AnalysisContext {
             Ok(warnings) => {
                 // Validation succeeded, collect warnings
                 self.warnings = warnings;
+
                 Ok(())
             }
             Err(errors) => {

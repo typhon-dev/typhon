@@ -5,9 +5,6 @@
 
 use std::fmt;
 
-/// Type ID from semantic analysis
-pub type TypeID = usize;
-
 /// Type representation in MIR
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MIRType {
@@ -86,3 +83,6 @@ impl fmt::Display for MIRType {
         }
     }
 }
+
+/// Type ID from semantic analysis
+pub type TypeID = usize;

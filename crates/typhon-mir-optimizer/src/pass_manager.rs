@@ -1,5 +1,4 @@
 //! Pass orchestration and statistics tracking.
-
 use typhon_mir::function::MIRFunction;
 use typhon_mir::module::MIRModule;
 
@@ -61,6 +60,68 @@ impl PassManager {
         Self { config, stats: OptimizerStats::default() }
     }
 
+    /// Run optimization passes on a single function.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if any optimization pass fails.
+    pub fn run_on_function(&mut self, func: &mut MIRFunction) -> OptimizerResult<()> {
+        // Constant Folding + Dead Code Elimination
+        // Run iteratively until convergence
+        for _ in 0..self.config.max_iterations {
+            let mut changed = false;
+
+            // Constant folding pass
+            if self.config.constant_folding_enabled() {
+                let mut folder = ConstantFolder::new();
+                let constants_folded = folder.fold_constants(func)?;
+
+                self.stats.constants_folded += constants_folded;
+
+                changed |= constants_folded > 0;
+            }
+
+            // Dead code elimination pass
+            if self.config.dead_code_enabled() {
+                let mut eliminator = DeadCodeEliminator::new();
+                let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(func)?;
+
+                self.stats.dead_blocks_removed += blocks_removed;
+                self.stats.dead_instrs_removed += instrs_removed;
+
+                changed |= blocks_removed > 0 || instrs_removed > 0;
+            }
+
+            // If no changes were made, we've reached a fixed point
+            if !changed {
+                break;
+            }
+        }
+
+        // Reference Count Optimization
+        // Run after constant folding and DCE to optimize refcount operations
+        if self.config.refcount_opt_enabled() {
+            // Run liveness analysis for refcount optimization
+            let liveness = LivenessAnalysis::analyze(func)?;
+
+            // Run escape analysis for refcount optimization
+            let escape = EscapeAnalysis::new();
+
+            // Note: For single-function optimization, escape analysis is limited
+            // Full interprocedural analysis requires module-level context
+
+            let mut optimizer = RefCountOptimizer::new(liveness, escape);
+            let refcounts_removed = optimizer.optimize_refcounts(func)?;
+
+            self.stats.refcounts_eliminated += refcounts_removed;
+            self.stats.incref_removed += optimizer.incref_removed();
+            self.stats.decref_removed += optimizer.decref_removed();
+            self.stats.refcount_pairs_eliminated += optimizer.pairs_eliminated();
+        }
+
+        Ok(())
+    }
+
     /// Run optimization passes on a module.
     ///
     /// ## Errors
@@ -84,74 +145,13 @@ impl PassManager {
 
             // If inlining occurred, run another round of local optimizations
             // to clean up and optimize the inlined code
-            if call_sites_inlined > 0 {
-                for func in &mut module.functions {
-                    self.run_on_function(func)?;
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Run optimization passes on a single function.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if any optimization pass fails.
-    pub fn run_on_function(&mut self, func: &mut MIRFunction) -> OptimizerResult<()> {
-        // Constant Folding + Dead Code Elimination
-        // Run iteratively until convergence
-        for _ in 0..self.config.max_iterations {
-            let mut changed = false;
-
-            // Constant folding pass
-            if self.config.constant_folding_enabled() {
-                let mut folder = ConstantFolder::new();
-                let constants_folded = folder.fold_constants(func)?;
-
-                self.stats.constants_folded += constants_folded;
-                if constants_folded > 0 {
-                    changed = true;
-                }
+            if call_sites_inlined == 0 {
+                return Ok(());
             }
 
-            // Dead code elimination pass
-            if self.config.dead_code_enabled() {
-                let mut eliminator = DeadCodeEliminator::new();
-                let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(func)?;
-                self.stats.dead_blocks_removed += blocks_removed;
-                self.stats.dead_instrs_removed += instrs_removed;
-
-                if blocks_removed > 0 || instrs_removed > 0 {
-                    changed = true;
-                }
+            for func in &mut module.functions {
+                self.run_on_function(func)?;
             }
-
-            // If no changes were made, we've reached a fixed point
-            if !changed {
-                break;
-            }
-        }
-
-        // Reference Count Optimization
-        // Run after constant folding and DCE to optimize refcount operations
-        if self.config.refcount_opt_enabled() {
-            // Run liveness analysis for refcount optimization
-            let liveness = LivenessAnalysis::analyze(func)?;
-
-            // Run escape analysis for refcount optimization
-            let escape = EscapeAnalysis::new();
-            // Note: For single-function optimization, escape analysis is limited
-            // Full interprocedural analysis requires module-level context
-
-            let mut optimizer = RefCountOptimizer::new(liveness, escape);
-            let refcounts_removed = optimizer.optimize_refcounts(func)?;
-
-            self.stats.refcounts_eliminated += refcounts_removed;
-            self.stats.incref_removed += optimizer.incref_removed();
-            self.stats.decref_removed += optimizer.decref_removed();
-            self.stats.refcount_pairs_eliminated += optimizer.pairs_eliminated();
         }
 
         Ok(())

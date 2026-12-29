@@ -107,6 +107,7 @@ pub const fn is_global(symbol: &Symbol) -> bool {
 #[must_use]
 pub fn resolve_base_class(symbol_table: &SymbolTable, name: &str) -> Option<usize> {
     let symbol = symbol_table.lookup_in_scope_chain(name)?;
+
     symbol.type_id
 }
 
@@ -133,11 +134,10 @@ pub fn resolve_name<'sym>(
 #[cfg(test)]
 mod tests {
     use typhon_analyzer::symbol::ScopeID;
-    use typhon_ast::nodes::NodeID;
+    use typhon_ast::node::NodeID;
     use typhon_source::types::Span;
 
     use super::*;
-
     fn create_test_symbol(name: &str, kind: SymbolKind) -> Symbol {
         Symbol::new(name.to_string(), kind, NodeID::placeholder(), Span::default(), ScopeID::new(0))
     }
@@ -148,14 +148,6 @@ mod tests {
         let classification = classify_name(&symbol, false, false);
 
         assert_eq!(classification, Some(NameClassification::Builtin));
-    }
-
-    #[test]
-    fn test_classify_local() {
-        let symbol = create_test_symbol("x", SymbolKind::Variable);
-        let classification = classify_name(&symbol, false, true);
-
-        assert_eq!(classification, Some(NameClassification::Local));
     }
 
     #[test]
@@ -175,6 +167,14 @@ mod tests {
         let classification = classify_name(&symbol, false, false);
 
         assert_eq!(classification, Some(NameClassification::Global));
+    }
+
+    #[test]
+    fn test_classify_local() {
+        let symbol = create_test_symbol("x", SymbolKind::Variable);
+        let classification = classify_name(&symbol, false, true);
+
+        assert_eq!(classification, Some(NameClassification::Local));
     }
 
     #[test]

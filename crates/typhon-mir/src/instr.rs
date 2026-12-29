@@ -5,17 +5,51 @@
 
 use crate::types::{MIRType, TypeID};
 
-/// Unique identifier for a value in SSA form
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ValueID(pub u32);
+/// Binary operation kinds
+#[expect(
+    clippy::arbitrary_source_item_ordering,
+    reason = "binary operators are grouped by operation family for readability"
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinOpKind {
+    // Arithmetic
+    Add,
+    Div,
+    FloorDiv,
+    Mod,
+    Mul,
+    Pow,
+    Sub,
 
-/// Unique identifier for a local variable
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LocalID(pub u32);
+    // Comparison
+    Eq,
+    Ge,
+    Gt,
+    Le,
+    Lt,
+    Ne,
 
-/// Unique identifier for a basic block
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BasicBlockID(pub u32);
+    // Logical
+    And,
+    Or,
+
+    // Bitwise
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+}
+
+/// Constant value
+#[derive(Debug, Clone)]
+pub enum MIRConst {
+    Bool(bool),
+    Float(f64),
+    Int(i64),
+    None,
+    Str(String),
+}
 
 /// MIR instruction
 #[expect(
@@ -114,42 +148,6 @@ pub enum Terminator {
     Unreachable,
 }
 
-/// Binary operation kinds
-#[expect(
-    clippy::arbitrary_source_item_ordering,
-    reason = "binary operators are grouped by operation family for readability"
-)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BinOpKind {
-    // Arithmetic
-    Add,
-    Div,
-    FloorDiv,
-    Mod,
-    Mul,
-    Pow,
-    Sub,
-
-    // Comparison
-    Eq,
-    Ge,
-    Gt,
-    Le,
-    Lt,
-    Ne,
-
-    // Logical
-    And,
-    Or,
-
-    // Bitwise
-    BitAnd,
-    BitOr,
-    BitXor,
-    Shl,
-    Shr,
-}
-
 /// Unary operation kinds
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnOpKind {
@@ -161,12 +159,14 @@ pub enum UnOpKind {
     Not,
 }
 
-/// Constant value
-#[derive(Debug, Clone)]
-pub enum MIRConst {
-    Bool(bool),
-    Float(f64),
-    Int(i64),
-    None,
-    Str(String),
-}
+/// Unique identifier for a basic block
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BasicBlockID(pub u32);
+
+/// Unique identifier for a local variable
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LocalID(pub u32);
+
+/// Unique identifier for a value in SSA form
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ValueID(pub u32);

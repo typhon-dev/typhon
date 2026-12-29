@@ -14,10 +14,9 @@ use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BasicBlockID, LocalID};
 use typhon_mir::types::MIRType;
 
-use crate::blocks::{create_basic_blocks, translate_blocks};
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
-use crate::types::translate_type;
+use crate::{blocks, types};
 
 /// Allocates stack space for local variables.
 ///
@@ -61,6 +60,10 @@ use crate::types::translate_type;
 /// ```
 pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MIRFunction) -> CodegenResult<()> {
     for (idx, local) in mir_func.locals.iter().enumerate() {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "Preserve MIR's existing 32-bit local index representation."
+        )]
         let local_id = LocalID(idx as u32);
 
         // Skip if already allocated (parameter)
@@ -68,7 +71,7 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MIRFunction) -> 
             continue;
         }
 
-        let local_type = translate_type(ctx, &local.ty)?;
+        let local_type = types::translate_type(ctx, &local.ty)?;
         let name = local.name.as_deref().unwrap_or("tmp");
         let alloca = ctx
             .builder
@@ -124,10 +127,11 @@ pub fn generate_function<'ctx>(
 ) -> CodegenResult<FunctionValue<'ctx>> {
     // 1. Translate signature and create function
     let llvm_func = translate_function_signature(ctx, mir_func)?;
+
     ctx.current_function = Some(llvm_func);
 
     // 2. Create basic blocks FIRST so we can position in them
-    create_basic_blocks(ctx, &mir_func.blocks, llvm_func)?;
+    blocks::create_basic_blocks(ctx, &mir_func.blocks, llvm_func)?;
 
     // 3. Setup parameters with stack allocations at start of first block
     setup_parameters(ctx, mir_func, llvm_func)?;
@@ -136,7 +140,7 @@ pub fn generate_function<'ctx>(
     allocate_locals(ctx, mir_func)?;
 
     // 5. Translate blocks (instructions and terminators)
-    translate_blocks(ctx, &mir_func.blocks)?;
+    blocks::translate_blocks(ctx, &mir_func.blocks)?;
 
     // 6. Verify function
     if !llvm_func.verify(true) {
@@ -203,10 +207,13 @@ pub fn setup_parameters<'ctx>(
 
     // Create stack allocations for each parameter
     for (idx, param) in mir_func.params.iter().enumerate() {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "LLVM parameter lookup uses the existing 32-bit index representation."
+        )]
         let llvm_param =
             llvm_func.get_nth_param(idx as u32).ok_or(CodegenError::ParameterNotFound(idx))?;
-
-        let param_type = translate_type(ctx, &param.ty)?;
+        let param_type = types::translate_type(ctx, &param.ty)?;
         let alloca = ctx
             .builder
             .build_alloca(param_type, &param.name)
@@ -268,14 +275,15 @@ pub fn translate_function_signature<'ctx>(
     let param_types: Vec<BasicMetadataTypeEnum<'ctx>> = mir_func
         .params
         .iter()
-        .map(|p| translate_type(ctx, &p.ty).map(Into::into))
+        .map(|p| types::translate_type(ctx, &p.ty).map(Into::into))
         .collect::<Result<Vec<_>, _>>()?;
 
     // Translate return type
     let fn_type = if mir_func.return_type == MIRType::Void {
         ctx.context.void_type().fn_type(&param_types, false)
     } else {
-        let ret_ty = translate_type(ctx, &mir_func.return_type)?;
+        let ret_ty = types::translate_type(ctx, &mir_func.return_type)?;
+
         ret_ty.fn_type(&param_types, false)
     };
 

@@ -3,11 +3,8 @@
 //! This module defines error types that can occur during AST to MIR lowering.
 
 use thiserror::Error;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_source::types::Span;
-
-/// Result type for lowering operations
-pub type LoweringResult<T> = Result<T, LoweringError>;
 
 /// Errors that can occur during AST to MIR lowering
 #[derive(Debug, Error, Clone)]
@@ -52,3 +49,6 @@ pub enum LoweringError {
     #[error("unsupported AST node: {node_kind}")]
     UnsupportedNode { node_kind: String, span: Span },
 }
+
+/// Result type for lowering operations
+pub type LoweringResult<T> = Result<T, LoweringError>;

@@ -2,63 +2,54 @@
 //!
 //! These tests verify basic functionality of the LLVM codegen crate.
 
+#[path = "fixtures/context.rs"]
+pub mod fixtures;
+
+use fixtures::context;
 use inkwell::context::Context;
 use typhon_codegen_llvm::context::CodegenContext;
-use typhon_codegen_llvm::object_layout::declare_object_types;
+use typhon_codegen_llvm::object_layout;
 
-#[test]
-fn test_create_context_and_module() {
+#[rstest::rstest]
+fn test_create_context_and_module(#[by_ref] context: &Context) {
     // Test that we can create an LLVM context and module
-    let context = Context::create();
     let module = context.create_module("test_module");
     let builder = context.create_builder();
-    let _ctx = CodegenContext::new(&context, module, builder);
+    let _ctx = CodegenContext::new(context, module, builder);
 
     // If we get here without panicking, test passes
 }
 
-#[test]
-fn test_declare_all_object_types() {
-    // Test that we can declare all Typhon object struct types
-    let context = Context::create();
+#[rstest::rstest]
+#[case::object_type("TyphonObject")]
+#[case::int_type("TyphonInt")]
+#[case::float_type("TyphonFloat")]
+#[case::bool_type("TyphonBool")]
+#[case::str_type("TyphonStr")]
+#[case::none_type("TyphonNone")]
+#[case::list_type("TyphonList")]
+#[case::dict_type("TyphonDict")]
+#[case::tuple_type("TyphonTuple")]
+#[case::function_type("TyphonFunction")]
+#[case::closure_type("TyphonClosure")]
+fn test_declare_all_object_types(#[by_ref] context: &Context, #[case] type_name: &str) {
     let module = context.create_module("test_module");
     let builder = context.create_builder();
-    let mut ctx = CodegenContext::new(&context, module, builder);
-
-    // This should declare all 11 struct types
-    let result = declare_object_types(&mut ctx);
+    let mut ctx = CodegenContext::new(context, module, builder);
+    let result = object_layout::declare_object_types(&mut ctx);
 
     assert!(result.is_ok(), "Failed to declare object types: {result:?}");
-
-    // Verify all expected types are present
-    let expected_types = vec![
-        "TyphonObject",
-        "TyphonInt",
-        "TyphonFloat",
-        "TyphonBool",
-        "TyphonStr",
-        "TyphonNone",
-        "TyphonList",
-        "TyphonDict",
-        "TyphonTuple",
-        "TyphonFunction",
-        "TyphonClosure",
-    ];
-
-    for type_name in expected_types {
-        assert!(ctx.get_struct_type(type_name).is_ok(), "Missing struct type: {type_name}");
-    }
+    assert!(ctx.get_struct_type(type_name).is_ok(), "Missing struct type: {type_name}");
 }
 
-#[test]
-fn test_struct_types_have_correct_structure() {
+#[rstest::rstest]
+fn test_struct_types_have_correct_structure(#[by_ref] context: &Context) {
     // Test that struct types have the expected field counts
-    let context = Context::create();
     let module = context.create_module("test_module");
     let builder = context.create_builder();
-    let mut ctx = CodegenContext::new(&context, module, builder);
+    let mut ctx = CodegenContext::new(context, module, builder);
 
-    declare_object_types(&mut ctx).unwrap();
+    object_layout::declare_object_types(&mut ctx).unwrap();
 
     // TyphonObject has 2 fields (ref_count, type_id)
     let typhon_object = ctx.get_struct_type("TyphonObject").unwrap();

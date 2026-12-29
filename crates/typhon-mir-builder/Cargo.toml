@@ -13,6 +13,7 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
+  rstest.workspace        = true
   typhon-macros.workspace = true
   typhon-parser.workspace = true
 

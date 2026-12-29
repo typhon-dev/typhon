@@ -1,6 +1,7 @@
 //! Statement type checking.
 
-use typhon_ast::nodes::{AssignmentStmt, ForStmt, NodeID, ReturnStmt};
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 
@@ -45,9 +46,7 @@ impl VisitNode<ReturnStmt> for TypeChecker<'_> {
         let Some(expected_type_id) = self.current_function_return_type else {
             return Ok(());
         };
-
         let expected_type = self.type_env.get_type(expected_type_id).cloned().unwrap_or(Type::Any);
-
         let actual_type = if let Some(value_id) = return_stmt.value {
             match self.infer_expr_type(value_id) {
                 Ok(type_id) => self.type_env.get_type(type_id).cloned().unwrap_or(Type::Any),

@@ -236,6 +236,23 @@ pub(super) fn calls(config: &Config) -> bool {
     config.get(DIRECT).enabled || config.get(AMBIGUOUS).enabled || setup::enabled(config)
 }
 
+fn case_descriptions(source: &mut Source<'_>, func: &ast::Fn) {
+    for attr in func.attrs() {
+        for meta in attr.syntax().descendants().filter_map(ast::Meta::cast) {
+            let Some(path) = meta.path() else { continue };
+
+            if compact(path.syntax()) == "case" {
+                source.flag("tests.missing_case_description", attr.syntax());
+            } else if path.qualifier().is_some_and(|parent| compact(parent.syntax()) == "case")
+                && let Some(name) = path.segment().and_then(|segment| segment.name_ref())
+                && generic_description(name.text())
+            {
+                source.flag("tests.generic_case_description", name.syntax());
+            }
+        }
+    }
+}
+
 fn data_parameter(param: &ast::Param) -> bool {
     param
         .attrs()
@@ -282,7 +299,7 @@ fn fixture(source: &mut Source<'_>, scope: &SyntaxNode, function: &ast::Fn) {
         .any(|module| module.semicolon_token().is_some());
 
     if routing || !(unit || integration || inline && source.path.contains("/src/")) {
-        source.flag("fixtures.location", name.syntax());
+        source.flag("fixtures.misplaced_provider", name.syntax());
     }
 
     naming(source, &name);
@@ -303,20 +320,18 @@ fn function_policy(
 
     for (path, _) in &attrs {
         if path.qualifier().is_none() {
-            source.flag("attributes.qualified_attributes", path.syntax());
+            source.flag("tests.unqualified_attribute", path.syntax());
         }
     }
 
-    if attrs.iter().any(|(_, role)| *role == Role::Fixture) {
+    let provider = attrs.iter().any(|(_, role)| *role == Role::Fixture);
+
+    if provider {
         fixture(source, scope, func);
     }
 
     if attrs.iter().any(|(_, role)| *role == Role::Parameterized) {
-        for attr in func.attrs() {
-            if attr.path().is_some_and(|path| compact(path.syntax()) == "case") {
-                source.flag("attributes.case_description", attr.syntax());
-            }
-        }
+        case_descriptions(source, func);
     }
 
     if !attrs.is_empty()
@@ -340,21 +355,36 @@ fn function_policy(
             && terminology(name.text())
             && binding.syntax().ancestors().find_map(ast::Fn::cast).as_ref() == Some(func)
         {
-            source.flag("fixtures.terminology", name.syntax());
+            source.flag("tests.test_double_binding_name", name.syntax());
         }
     }
 
     for doc in func.syntax().children().filter_map(ast::DocComment::cast) {
         if terminology(&doc.syntax().text().to_string()) {
-            source.flag("fixtures.terminology", doc.syntax());
+            source.flag("tests.test_double_documentation", doc.syntax());
         }
     }
 
     if let Some(name) = func.name()
         && terminology(name.text())
     {
-        source.flag("fixtures.terminology", name.syntax());
+        let id = if provider {
+            "fixtures.test_double_provider_name"
+        } else {
+            "tests.test_double_function_name"
+        };
+
+        source.flag(id, name.syntax());
     }
+}
+
+fn generic_description(name: &str) -> bool {
+    let stem = name.trim_end_matches(|ch: char| ch.is_ascii_digit());
+
+    matches!(
+        stem.strip_suffix('_').unwrap_or(stem),
+        "case" | "example" | "fixture" | "invalid" | "ok" | "one" | "success" | "test" | "valid"
+    )
 }
 
 pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
@@ -392,7 +422,7 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
 
 fn naming(source: &mut Source<'_>, name: &ast::Name) {
     if name.text().to_ascii_lowercase().contains("fixture") {
-        source.flag("fixtures.naming", name.syntax());
+        source.flag("fixtures.redundant_fixture_term", name.syntax());
     }
 }
 

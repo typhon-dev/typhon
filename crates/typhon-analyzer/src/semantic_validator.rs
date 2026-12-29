@@ -5,4 +5,4 @@ mod modules;
 mod statements;
 mod validator;
 
-pub use validator::*;
+pub use validator::SemanticValidator;

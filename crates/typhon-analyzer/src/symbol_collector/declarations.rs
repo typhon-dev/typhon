@@ -1,13 +1,13 @@
 //! Declaration symbol collection.
 
-use typhon_ast::nodes::{
+use typhon_ast::declarations::{
     AsyncFunctionDecl,
     ClassDecl,
     FunctionDecl,
-    NodeID,
     TypeDecl,
     VariableDecl,
 };
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;

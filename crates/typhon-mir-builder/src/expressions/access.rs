@@ -1,6 +1,7 @@
 //! Attribute access expression lowering.
 
-use typhon_ast::nodes::{AttributeExpr, NodeID};
+use typhon_ast::expressions::AttributeExpr;
+use typhon_ast::node::NodeID;
 use typhon_mir::instr::{MIRInstr, ValueID};
 use typhon_source::types::Span;
 

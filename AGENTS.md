@@ -24,6 +24,8 @@ See [README.md](README.md) for orientation and [ROADMAP.md](ROADMAP.md) for impl
 - Use `just format::rust` for pinned nightly rustfmt followed by tydi. Add `--check` to verify
   without writing. For rustfmt alone use `just format::rustfmt`. Report blockers; never invoke
   `cargo fmt` or `rustfmt` directly.
+- Use `just lint::rust --locked` for strict Clippy followed by tydi. For one linter, use
+  `just lint::clippy --locked` or `just lint::tydi`.
 
 ## Task Guidance
 

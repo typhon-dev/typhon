@@ -27,7 +27,6 @@
     typhon-repl.path          = "crates/typhon-repl"
     typhon-runtime.path       = "crates/typhon-runtime"
     typhon-source.path        = "crates/typhon-source"
-    typhon-stdlib.path        = "crates/typhon-stdlib"
 
     # External dependencies
     bitflags = "2.4.1"
@@ -54,10 +53,6 @@
     [workspace.dependencies.criterion]
       default-features = false
       version          = "0.8.2"
-
-    [workspace.dependencies.crossbeam]
-      default-features = false
-      version          = "0.8"
 
     [workspace.dependencies.env_logger]
       default-features = false

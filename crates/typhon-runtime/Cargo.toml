@@ -1,29 +1,7 @@
 lints.workspace = true
 
-[dependencies]
-  # Core dependencies
-  log.workspace       = true
-  thiserror.workspace = true
-
-  # Memory management
-  crossbeam.workspace = true # Concurrent data structures
-  serde.workspace     = true
-
-  # Internal crates
-  typhon-stdlib.workspace = true
-
-  [dependencies.inkwell]
-    features  = ["llvm18-1"]
-    workspace = true
-
 [dev-dependencies]
-  insta.workspace = true # Snapshot testing
-
-  typhon-macros.workspace = true
-
-  [dev-dependencies.proptest] # Property-based testing
-    features  = ["std"]
-    workspace = true
+  rstest.workspace = true
 
 [package]
   authors.workspace    = true

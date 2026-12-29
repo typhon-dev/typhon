@@ -80,14 +80,14 @@ fn lifetime(source: &mut Source<'_>, node: &SyntaxNode) {
         let text = name.syntax().text().to_string();
 
         if text.chars().count() == 2 && text != "'_" {
-            source.flag("conventions.lifetime_name", name.syntax());
+            source.flag("conventions.single_character_lifetime", name.syntax());
         }
     }
 }
 
 pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
     if source.path.ends_with("/mod.rs") || source.path == "mod.rs" {
-        let id = "modules.named_modules";
+        let id = "modules.legacy_mod_file";
 
         source.emit(id, 0..0, rules::message(id).into());
     }
@@ -155,7 +155,7 @@ fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
     let test_file = file.starts_with("tests/") || file.ends_with("/tests.rs");
 
     if child && test_file {
-        source.flag("modules.test_depth", name.syntax());
+        source.flag("modules.nested_test_module", name.syntax());
     }
 
     if test_file || file == "tests.rs" {
@@ -173,14 +173,14 @@ fn module_name(source: &mut Source<'_>, node: &SyntaxNode) {
             },
         )
     {
-        source.flag("modules.unit_test_gate", name.syntax());
+        source.flag("modules.ungated_test_module", name.syntax());
     }
 
     if child
         && name.text().ends_with("_tests")
         && module.attrs().any(|attr| compact(attr.syntax()) == "#[cfg(test)]")
     {
-        source.flag("modules.test_module_name", name.syntax());
+        source.flag("modules.invalid_test_module_name", name.syntax());
     }
 }
 
@@ -203,8 +203,8 @@ fn ordering(source: &mut Source<'_>, scope: &SyntaxNode, in_trait: bool) {
 
             continue;
         };
-        let id = "declarations.group_ordering";
-        let group_id = if in_trait { id } else { "declarations.grouping" };
+        let id = "declarations.misordered_group_members";
+        let group_id = if in_trait { id } else { "declarations.misgrouped_declarations" };
 
         if let Some((prior, kind, text, last)) = &previous
             && *last == guard
@@ -237,7 +237,12 @@ fn rank(
         SyntaxKind::TYPE_ALIAS | SyntaxKind::UNION => 4,
         SyntaxKind::FN if in_trait => 5,
         SyntaxKind::FN => {
-            5 + role(source, &ast::Fn::cast(node.clone())?, "declarations.grouping", aliases)? as u8
+            5 + role(
+                source,
+                &ast::Fn::cast(node.clone())?,
+                "declarations.misgrouped_declarations",
+                aliases,
+            )? as u8
         }
         _ => return None,
     };
@@ -321,6 +326,6 @@ fn vector(source: &mut Source<'_>, node: &SyntaxNode, shadowed: &collections::BT
         || parts == ["alloc", "vec", "Vec", "new"] && !shadowed.contains("alloc");
 
     if standard && !path.syntax().text().to_string().starts_with('<') {
-        source.flag("conventions.vector_construction", callee.syntax());
+        source.flag("conventions.empty_vec_constructor", callee.syntax());
     }
 }

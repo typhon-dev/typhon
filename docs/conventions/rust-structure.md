@@ -10,9 +10,11 @@ These are project coding policies, not universal Rust requirements. Unless marke
 threshold-based, they are blocking review requirements. Existing violations are policy debt, not
 proof that the rules are mechanically enforced or permission for an unrelated rewrite.
 
-Rustfmt, Clippy, compilation, and the advisory scripts each check only part of the policy. Do not
-claim full coverage from those tools or use text matching as proof of semantic resolution. Report
-unparseable Rust source rather than silently skipping syntax-tree-based checks.
+[Tydi](../../tools/tydi/README.md) parses Rust source and reports syntax failures. It checks module
+layout, declaration order, and test structure alongside
+[rustfmt and Clippy](rust.md#formatting-and-lints). The checks do not resolve every import, macro
+expansion, or conditional compilation path. Review ambiguous cases against the actual source and
+compiler output.
 
 ## Files and Modules
 
@@ -65,9 +67,8 @@ organization or public APIs require explicit scope and review.
 
 ## Working with Existing Layouts
 
-Scoped instructions describe the required shape, not a claim that current source already conforms.
-Existing extra facade layers, root exports, and oversized files remain policy debt; they do not
-require a crate-wide refactor as part of every focused change.
+Scoped instructions describe the required shape. If a focused change encounters a pre-existing
+deviation, identify it without expanding the change into an unrelated refactor.
 
 Preserve unrelated layout and public import paths while implementing the requested change. Do not
 introduce new violations or silently waive existing ones. Keep structural remediation separately
@@ -80,7 +81,6 @@ This policy is threshold-based:
 
 - At **501–999 lines**, recommend a cohesion review. The warning alone is not a reason to split.
 - At **1,000 or more lines**, the file violates the blocking length policy.
-- Existing oversized files require separately scoped, tested remediation.
 
 These file thresholds are distinct from Clippy's configured 200-line function threshold. A split
 must preserve cohesive responsibilities and the agreed module/API boundaries. Use the
@@ -120,9 +120,9 @@ reorder overlapping match patterns or otherwise change behavior for style.
   functions last. Alphabetize within each subgroup. Classify constructors by their return type, not
   by a hard-coded function name such as `new`.
 
-Clippy's current item-ordering configuration covers selected kinds, not this entire policy. Report
-its actual coverage and do not describe the custom callable-role or method classification as an
-installed lint.
+Clippy checks selected item kinds. Tydi additionally checks callable roles, implementation clusters,
+and method ordering. Its constructor classification uses the written return type, not compiler type
+inference.
 
 ## Imports, Lifetimes, and Construction
 
@@ -155,8 +155,8 @@ installed lint.
 - Keep consecutive test assertions together.
 - Preserve comment attachment and line endings when making whitespace-only corrections.
 
-Run the pinned rustfmt and review any additional statement-group corrections separately; rustfmt
-does not enforce the complete statement-group policy.
+Run `just format::rust` to apply pinned rustfmt followed by tydi. Review any gaps that tydi cannot
+safely correct; `just format::rust --check` checks both steps without writing.
 
 Use guard clauses to keep the successful execution path at the lowest practical indentation. Do not
 change evaluation order, scope, or error behavior merely to satisfy a whitespace convention.

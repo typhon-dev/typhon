@@ -13,27 +13,24 @@
 //!   because logos skips it as whitespace.
 //! - The constructor [`LexWarning::message`] preserves its inputs.
 
-use typhon_lexer::LexWarning;
-use typhon_source::types::{FileID, Position, SourceSpan};
-
+#[path = "fixtures/support.rs"]
 mod fixtures;
 
 use fixtures::lex_with_diagnostics;
-
-// -----------------------------------------------------------------------------
-// `LexWarning::Message` produced by the lexer
-// -----------------------------------------------------------------------------
+use typhon_lexer::error::LexWarning;
+use typhon_source::types::{FileID, Position, SourceSpan};
 
 #[test]
-fn tab_in_indentation_produces_message_warning() {
-    // Tab character in indentation triggers the mixed-indent warning.
-    let source = "if True:\n\tpass";
-    let (_kinds, _errors, warnings) = lex_with_diagnostics(source);
+fn message_constructor_preserves_message_and_span() {
+    let span = SourceSpan::new(Position::new(2, 1, 9), Position::new(2, 1, 9), FileID::new(1));
+    let warn = LexWarning::message("hi", span);
 
-    assert!(
-        warnings.iter().any(|w| matches!(w, LexWarning::Message { message, .. } if message.contains("mixing tabs and spaces"))),
-        "expected at least one mixed-indent warning, got {warnings:?}"
-    );
+    match warn {
+        LexWarning::Message { message, span: got_span } => {
+            assert_eq!(message, "hi");
+            assert_eq!(got_span, span);
+        }
+    }
 }
 
 #[test]
@@ -69,19 +66,14 @@ fn tab_between_tokens_is_not_warned_about() {
     );
 }
 
-// -----------------------------------------------------------------------------
-// `LexWarning::message` constructor
-// -----------------------------------------------------------------------------
-
 #[test]
-fn message_constructor_preserves_message_and_span() {
-    let span = SourceSpan::new(Position::new(2, 1, 9), Position::new(2, 1, 9), FileID::new(1));
-    let warn = LexWarning::message("hi", span);
+fn tab_in_indentation_produces_message_warning() {
+    // Tab character in indentation triggers the mixed-indent warning.
+    let source = "if True:\n\tpass";
+    let (_kinds, _errors, warnings) = lex_with_diagnostics(source);
 
-    match warn {
-        LexWarning::Message { message, span: got_span } => {
-            assert_eq!(message, "hi");
-            assert_eq!(got_span, span);
-        }
-    }
+    assert!(
+        warnings.iter().any(|w| matches!(w, LexWarning::Message { message, .. } if message.contains("mixing tabs and spaces"))),
+        "expected at least one mixed-indent warning, got {warnings:?}"
+    );
 }

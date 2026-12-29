@@ -9,6 +9,14 @@ use crate::block::BasicBlock;
 use crate::instr::LocalID;
 use crate::types::MIRType;
 
+/// Captured variable (for closures)
+#[derive(Debug, Clone)]
+pub struct MIRCapture {
+    pub name: String,
+    pub source_local: LocalID,
+    pub ty: MIRType,
+}
+
 /// MIR function
 #[derive(Debug, Clone)]
 pub struct MIRFunction {
@@ -28,14 +36,6 @@ pub struct MIRFunction {
     pub span: Span,
 }
 
-/// Function parameter
-#[derive(Debug, Clone)]
-pub struct MIRParam {
-    pub local: LocalID,
-    pub name: String,
-    pub ty: MIRType,
-}
-
 /// Local variable
 #[derive(Debug, Clone)]
 pub struct MIRLocal {
@@ -44,10 +44,10 @@ pub struct MIRLocal {
     pub ty: MIRType,
 }
 
-/// Captured variable (for closures)
+/// Function parameter
 #[derive(Debug, Clone)]
-pub struct MIRCapture {
+pub struct MIRParam {
+    pub local: LocalID,
     pub name: String,
-    pub source_local: LocalID,
     pub ty: MIRType,
 }

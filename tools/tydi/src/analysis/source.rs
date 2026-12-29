@@ -55,7 +55,7 @@ pub(super) fn lint(source: &mut Source<'_>, rust: &str, offset: usize) {
     }
 
     if source.path.ends_with("/tests/fixtures.rs") && !source.path.contains("/src/") {
-        let id = "fixtures.entrypoint";
+        let id = "fixtures.unintended_test_target";
 
         source.emit(id, offset..offset, message(id).into());
     }

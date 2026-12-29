@@ -6,8 +6,8 @@ use super::Project;
 use super::workspaces::project;
 
 const FILE: &str = "demo/src/lib.rs";
-const INJECT: &str = "fixtures.prefer_injection";
-const PARAMETERIZED: &str = "tests.parameterized_setup";
+const INJECT: &str = "fixtures.redundant_construction";
+const PARAMETERIZED: &str = "tests.unparameterized_setup";
 const REPEATED: &str = "tests.repeated_setup";
 
 #[rstest::rstest]

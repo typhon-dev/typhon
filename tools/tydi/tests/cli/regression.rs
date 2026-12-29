@@ -10,8 +10,8 @@ use tydi::rules::Domain;
 use super::Project;
 use super::workspaces::{project, workspace};
 
-const POLICY: &str = "lint.dependencies.binary_only.settings.packages=['anyhow']
-lint.dependencies.tool_dependency.settings.packages=['provider']\n";
+const POLICY: &str = "lint.dependencies.binary_dependency_in_library.settings.packages=['anyhow']
+lint.dependencies.tool_boundary_violation.settings.packages=['provider']\n";
 
 fn exercise_rule(p: &Project, command: &str, category: &str, name: &str, rule: &toml::Value) {
     assert_eq!(rule["enabled"].as_bool(), Some(true), "{category}.{name}");
@@ -49,7 +49,9 @@ fn exercise_rule(p: &Project, command: &str, category: &str, name: &str, rule: &
     assert_eq!(report["edits"], serde_json::json!([]));
     assert_eq!(report["applied"], serde_json::json!([]));
     assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), broken);
-    assert!(report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.parse"));
+    assert!(
+        report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.invalid_syntax")
+    );
 
     p.write(file, &clean);
     p.write("tydi.toml", &format!("{POLICY}{command}.{id}.enabled=false\n"));
@@ -111,8 +113,10 @@ fn disabled_catalog_leaves_only_mandatory_syntax_errors(
 
     let report = p.json(args, 1);
 
-    assert_eq!(report["findings"][0]["id"], "source.parse");
-    assert!(report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.parse"));
+    assert_eq!(report["findings"][0]["id"], "source.invalid_syntax");
+    assert!(
+        report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.invalid_syntax")
+    );
 }
 
 #[rstest::rstest]
@@ -142,9 +146,10 @@ fn malformed_and_unicode_sources_are_deterministic_and_read_only(project: Projec
 
 #[rstest::rstest]
 fn module_docs_report_snapshot(#[with("fn first() {}\nfn second() {}\n")] project: Project) {
-    let report = project.json(&["lint", "--rule", "source.module_docs", "demo/src/lib.rs"], 1);
+    let report =
+        project.json(&["lint", "--rule", "source.missing_module_docs", "demo/src/lib.rs"], 1);
 
-    insta::assert_snapshot!(report["findings"][0].to_string(), @r#"{"column":1,"confidence":"confirmed","correction":"manual","end":0,"id":"source.module_docs","line":1,"message":"Begin the file with //! documentation describing its responsibility.","path":"demo/src/lib.rs","severity":"error","start":0}"#);
+    insta::assert_snapshot!(report["findings"][0].to_string(), @r#"{"column":1,"confidence":"confirmed","correction":"manual","end":0,"id":"source.missing_module_docs","line":1,"message":"Begin the file with //! documentation describing its responsibility.","path":"demo/src/lib.rs","severity":"error","start":0}"#);
 }
 
 #[rstest::rstest]

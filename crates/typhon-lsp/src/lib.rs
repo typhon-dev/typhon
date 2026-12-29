@@ -4,14 +4,14 @@
 //! Typhon programming language. It uses the tower-lsp framework for implementing
 //! the LSP protocol and integrates with the Typhon compiler for language analysis.
 
+pub mod server;
+
 mod capabilities;
 mod document;
 mod handlers;
-mod server;
 mod utils;
 
 #[cfg(test)]
-pub mod tests;
-
-// Re-export server struct for convenience
-pub use server::TyphonLanguageServer;
+mod fixtures;
+#[cfg(test)]
+mod tests;

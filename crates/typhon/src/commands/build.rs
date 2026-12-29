@@ -3,35 +3,70 @@
 //! This module implements the full compilation pipeline:
 //! Source → Parser → AST → Analyzer → MIR Builder → LLVM Codegen
 
-use std::{ffi, fs, path, sync};
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use log::{debug, info, warn};
-use typhon_ast::nodes::AnyNode;
-use typhon_codegen_llvm::compile_module;
+use typhon_ast::node::AnyNode;
+use typhon_codegen_llvm::compilation;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_optimizer::config::OptimizerConfig;
-use typhon_mir_optimizer::optimize_module_with_config;
+use typhon_mir_optimizer::optimization;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
+/// Determine the output path based on input, explicit output, and `emit_llvm` flag
+fn determine_output_path(input: &Path, output: Option<PathBuf>, emit_llvm: bool) -> PathBuf {
+    if let Some(path) = output {
+        return path;
+    }
+
+    // Generate default output path based on input
+    let mut output_path = input.to_path_buf();
+
+    if emit_llvm {
+        output_path.set_extension("ll");
+    } else {
+        // For executable, remove extension
+        output_path.set_extension("");
+    }
+
+    output_path
+}
+
 /// Build a Typhon project or file
-#[allow(clippy::too_many_arguments)]
-pub fn execute(
-    input: Option<path::PathBuf>,
-    output: Option<path::PathBuf>,
+///
+/// ## Errors
+///
+/// Returns an error if input resolution, source reading, compilation, optimization, or output
+/// writing fails.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The handler preserves the build command option contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(
+    input: Option<PathBuf>,
+    output: Option<PathBuf>,
     emit_llvm: bool,
     opt_level: u8,
     release: bool,
     _verbose: bool,
     module: Option<&str>,
 ) -> Result<()> {
-    let input_path = input.unwrap_or_else(|| path::PathBuf::from("."));
+    let input_path = input.unwrap_or_else(|| PathBuf::from("."));
 
     // Resolve the actual file to compile
     let source_file = resolve_input_file(&input_path, module)?;
 
     info!("Building: {}", source_file.display());
+
     if let Some(ref out) = output {
         debug!("Output: {}", out.display());
     }
@@ -50,7 +85,7 @@ pub fn execute(
     let mut source_manager = SourceManager::new();
     let file_id =
         source_manager.add_file(source_file.to_string_lossy().to_string(), source.clone());
-    let mut parser = Parser::new(&source, file_id, sync::Arc::new(source_manager));
+    let mut parser = Parser::new(&source, file_id, Arc::new(source_manager));
 
     info!("Parsing source code...");
 
@@ -63,8 +98,7 @@ pub fn execute(
     info!("Lowering AST to MIR...");
 
     let module_name =
-        source_file.file_stem().and_then(ffi::OsStr::to_str).unwrap_or("module").to_string();
-
+        source_file.file_stem().and_then(OsStr::to_str).unwrap_or("module").to_string();
     let mut lowering_context = LoweringContext::new(parser.ast(), module_name);
 
     // Get the module node and lower all function declarations
@@ -98,7 +132,7 @@ pub fn execute(
             _ => OptimizerConfig::level0(),
         };
 
-        optimize_module_with_config(&mut mir_module, &optimizer_config)
+        optimization::optimize_module_with_config(&mut mir_module, &optimizer_config)
             .context("Failed to optimize MIR")?;
 
         info!("✓ MIR optimization completed");
@@ -109,7 +143,8 @@ pub fn execute(
     // Step 4: Compile MIR → LLVM IR
     info!("Generating LLVM IR...");
 
-    let llvm_ir = compile_module(&mir_module).context("Failed to compile MIR to LLVM IR")?;
+    let llvm_ir =
+        compilation::compile_module(&mir_module).context("Failed to compile MIR to LLVM IR")?;
 
     info!("✓ LLVM IR generation completed");
     debug!("  IR size: {} bytes", llvm_ir.len());
@@ -134,36 +169,13 @@ pub fn execute(
         info!(
             "To compile to executable, use: clang {} -o {}",
             output_path.display(),
-            source_file.file_stem().and_then(ffi::OsStr::to_str).unwrap_or("output")
+            source_file.file_stem().and_then(OsStr::to_str).unwrap_or("output")
         );
     }
 
     info!("✓ Build completed successfully!");
 
     Ok(())
-}
-
-/// Determine the output path based on input, explicit output, and `emit_llvm` flag
-fn determine_output_path(
-    input: &path::Path,
-    output: Option<path::PathBuf>,
-    emit_llvm: bool,
-) -> path::PathBuf {
-    if let Some(path) = output {
-        return path;
-    }
-
-    // Generate default output path based on input
-    let mut output_path = input.to_path_buf();
-
-    if emit_llvm {
-        output_path.set_extension("ll");
-    } else {
-        // For executable, remove extension
-        output_path.set_extension("");
-    }
-
-    output_path
 }
 
 /// Resolve the input file from a path and optional module specifier
@@ -174,19 +186,21 @@ fn determine_output_path(
 /// - Directory with `__main__.ty`: `dir/` → `dir/__main__.ty`
 /// - Directory with `__init__.ty`: `dir/` → `dir/__init__.ty`
 /// - Module path: `-m path.to.module` → `path/to/module.ty` or `path/to/module/__init__.ty`
-fn resolve_input_file(path: &path::Path, module: Option<&str>) -> Result<path::PathBuf> {
+fn resolve_input_file(path: &Path, module: Option<&str>) -> Result<PathBuf> {
     // If a module path is provided, convert it to a file path
     if let Some(mod_path) = module {
-        let file_path = path::PathBuf::from(mod_path.replace('.', "/"));
+        let file_path = PathBuf::from(mod_path.replace('.', "/"));
 
         // Try module.ty first
         let ty_file = file_path.with_extension("ty");
+
         if ty_file.exists() && ty_file.is_file() {
             return Ok(ty_file);
         }
 
         // Try module/__init__.ty
         let init_file = file_path.join("__init__.ty");
+
         if init_file.exists() && init_file.is_file() {
             return Ok(init_file);
         }
@@ -207,11 +221,13 @@ fn resolve_input_file(path: &path::Path, module: Option<&str>) -> Result<path::P
     // If it's a directory, look for __main__.ty or __init__.ty
     if path.is_dir() {
         let main_file = path.join("__main__.ty");
+
         if main_file.exists() && main_file.is_file() {
             return Ok(main_file);
         }
 
         let init_file = path.join("__init__.ty");
+
         if init_file.exists() && init_file.is_file() {
             return Ok(init_file);
         }
@@ -227,22 +243,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_determine_output_path_llvm() {
-        let input = path::PathBuf::from("test.ty");
+    fn test_determine_output_path_executable() {
+        let input = PathBuf::from("test.ty");
 
-        // Test explicit output
-        let explicit = Some(path::PathBuf::from("custom.ll"));
-        assert_eq!(determine_output_path(&input, explicit, true), path::PathBuf::from("custom.ll"));
-
-        // Test default LLVM IR output
-        assert_eq!(determine_output_path(&input, None, true), path::PathBuf::from("test.ll"));
+        // Test default executable output
+        assert_eq!(determine_output_path(&input, None, false), PathBuf::from("test"));
     }
 
     #[test]
-    fn test_determine_output_path_executable() {
-        let input = path::PathBuf::from("test.ty");
+    fn test_determine_output_path_llvm() {
+        let input = PathBuf::from("test.ty");
 
-        // Test default executable output
-        assert_eq!(determine_output_path(&input, None, false), path::PathBuf::from("test"));
+        // Test explicit output
+        let explicit = Some(PathBuf::from("custom.ll"));
+
+        assert_eq!(determine_output_path(&input, explicit, true), PathBuf::from("custom.ll"));
+
+        // Test default LLVM IR output
+        assert_eq!(determine_output_path(&input, None, true), PathBuf::from("test.ll"));
     }
 }

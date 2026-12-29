@@ -11,7 +11,7 @@ syntax productions.
 ```rust
 use std::sync::Arc;
 
-use typhon_ast::nodes::Module;
+use typhon_ast::modules::Module;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
@@ -30,7 +30,9 @@ Grammar productions implement [`Parse`](src/parser/core.rs), allowing call sites
 production by AST node type, such as `parser.parse::<Module>()`.
 
 Expression parsing remains Pratt-based internally so precedence and associativity stay centralized
-in [`parser/expressions`](src/parser/expressions.rs).
+in the private [`expressions`](src/expressions.rs) family. Syntax families live alongside the
+[`parser`](src/parser.rs) API rather than inside it. The [`context`](src/context.rs) module exposes
+parser context, flags, and syntax categories.
 
 ## Parser Test Fixtures
 

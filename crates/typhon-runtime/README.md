@@ -21,6 +21,13 @@ This crate owns runtime support needed by generated Typhon programs.
 
 See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
 
+## Rust API Ownership
+
+Runtime lifecycle APIs use `typhon_runtime::runtime::{initialize, VERSION}`. Standalone bytecode
+execution is exposed as `typhon_runtime::vm::execute`, while the existing lifecycle result alias
+lives at `typhon_runtime::errors::Result`. These Rust module paths do not change exported C ABI
+symbols or generated-code contracts.
+
 ## Building the Runtime Library
 
 ### Prerequisites

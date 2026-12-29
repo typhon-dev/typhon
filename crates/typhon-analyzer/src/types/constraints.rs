@@ -44,7 +44,7 @@ impl ConstraintSolver {
     /// Creates a new empty constraint solver.
     #[must_use]
     pub fn new() -> Self {
-        Self { constraints: Vec::new(), substitutions: HashMap::new() }
+        Self { constraints: vec![], substitutions: HashMap::new() }
     }
 
     /// Adds a constraint to be solved.
@@ -67,7 +67,7 @@ impl ConstraintSolver {
     ///
     /// Returns semantic errors if constraints cannot be satisfied (type mismatches).
     pub fn solve(&mut self, type_env: &mut TypeEnvironment) -> Result<(), Vec<SemanticError>> {
-        let mut errors = Vec::new();
+        let mut errors = vec![];
 
         // Clone constraints to avoid borrow checker issues
         let constraints = self.constraints.clone();

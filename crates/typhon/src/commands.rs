@@ -13,15 +13,21 @@ mod test;
 mod version;
 mod watch;
 
-pub(crate) use build::execute as build;
-pub(crate) use check::execute as check;
-pub(crate) use doc::execute as doc;
-pub(crate) use fmt::execute as fmt;
-pub(crate) use init::execute as init;
-pub(crate) use lint::execute as lint;
-pub(crate) use new::execute as new;
-pub(crate) use repl::execute as repl;
-pub(crate) use run::execute as run;
-pub(crate) use test::execute as test;
-pub(crate) use version::execute as version;
-pub(crate) use watch::execute as watch;
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "Command handlers remain crate-visible behind private implementation modules."
+)]
+pub(crate) use {
+    build::execute as build,
+    check::execute as check,
+    doc::execute as doc,
+    fmt::execute as fmt,
+    init::execute as init,
+    lint::execute as lint,
+    new::execute as new,
+    repl::execute as repl,
+    run::execute as run,
+    test::execute as test,
+    version::execute as version,
+    watch::execute as watch,
+};

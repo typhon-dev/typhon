@@ -1,13 +1,19 @@
 //! Test command implementation
 
-use anyhow::Result;
-
 /// Run tests
-pub fn execute(pattern: Option<String>, release: bool, ignored: bool, verbose: bool) -> Result<()> {
+#[expect(
+    clippy::print_stdout,
+    reason = "This function implements the user-facing terminal output contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(pattern: Option<&str>, release: bool, ignored: bool, verbose: bool) {
     if verbose {
         println!("Running tests");
 
-        if let Some(ref p) = pattern {
+        if let Some(p) = pattern {
             println!("Pattern: {p}");
         }
 
@@ -17,6 +23,4 @@ pub fn execute(pattern: Option<String>, release: bool, ignored: bool, verbose: b
 
     // TODO: Implement actual test runner
     println!("Test functionality not yet implemented");
-
-    Ok(())
 }

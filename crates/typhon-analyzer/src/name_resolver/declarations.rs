@@ -1,6 +1,8 @@
 //! Declaration name resolution.
 
-use typhon_ast::nodes::{ClassDecl, FunctionDecl, NodeID, ParameterIdent, VariableDecl};
+use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::NameResolver;
