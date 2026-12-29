@@ -23,6 +23,20 @@ pub enum ErrorKind {
     Value,
 }
 
+impl fmt::Display for ErrorKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Custom => "Custom",
+            Self::IO => "IO",
+            Self::Index => "Index",
+            Self::Key => "Key",
+            Self::Runtime => "Runtime",
+            Self::Type => "Type",
+            Self::Value => "Value",
+        })
+    }
+}
+
 /// A custom error type for Typhon programs.
 #[derive(Debug)]
 pub struct Error {
@@ -81,7 +95,7 @@ impl Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:?}: {}", self.kind, self.message)
+        write!(formatter, "{}: {}", self.kind, self.message)
     }
 }
 
