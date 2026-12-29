@@ -430,9 +430,11 @@ dynamic-checking, or reflection system.
 
 [LLVM runtime declarations](crates/typhon-codegen-llvm/src/runtime.rs) and
 [object layouts](crates/typhon-codegen-llvm/src/object_layout.rs) exist. The
-[native runtime](crates/typhon-runtime/runtime.c) contains basic integer/output routines and
-unfinished object allocation and reference-count handling. A consistent linked object, calling, and
-ownership contract is not established by declarations or IR-level runtime tests.
+[C stubs](crates/typhon-runtime/runtime.c) use integer values where LLVM expects object pointers for
+`typhon_int_new` and `typhon_add`. The
+[ABI mismatch](crates/typhon-runtime/README.md#native-runtime-compatibility) is not detected by IR
+verification or symbol resolution. Native object allocation and reference counting remain
+unimplemented in the stubs.
 
 ## Standard Library
 

@@ -2,8 +2,13 @@
 
 Mid-level Intermediate Representation (MIR) for the Typhon compiler.
 
-MIR is a typed, SSA-form IR that preserves Typhon semantics while being low-level enough for
-optimization and efficient code generation.
+MIR represents typed operations and control flow between lowering and code generation. A function
+can load from and store to mutable locals. Assigning each instruction a distinct `ValueID` does not
+make those locals single-assignment.
+
+MIR can represent static single assignment (SSA) form with `Phi` instructions at control-flow joins.
+The [optimizer](../typhon-mir-optimizer/README.md#current-behavior) does not yet complete or
+automatically run SSA construction. Consumers cannot assume that a function is in SSA form.
 
 ## Architecture
 
@@ -27,7 +32,7 @@ The crate is organized into the following modules:
   - [`Terminator`](src/instr.rs): Control flow terminators (Branch, CondBranch, Invoke, Raise,
     Return, Unreachable)
   - [`MIRConst`](src/instr.rs): Constant values (Bool, Int, Float, Str, None)
-  - [`ValueID`](src/instr.rs): Unique identifier for SSA values
+  - [`ValueID`](src/instr.rs): Identifier for a value within a function
   - [`LocalID`](src/instr.rs): Unique identifier for local variables
   - [`BasicBlockID`](src/instr.rs): Unique identifier for basic blocks
   - [`BinOpKind`](src/instr.rs): Binary operation kinds (Add, Sub, Mul, Div, etc.)
@@ -64,7 +69,7 @@ The crate is organized into the following modules:
 
 - **[`pretty`](src/pretty.rs)**: Pretty-printing and debugging
   - Human-readable MIR output for debugging
-  - Display implementations for all MIR types
+  - `Display` implementations for modules, functions, blocks, instructions, and terminators
 
 ## Local Invariants
 
@@ -84,8 +89,7 @@ See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundarie
 
 ## MIR Design Principles
 
-- **SSA Form**: Static Single Assignment enables powerful dataflow optimizations
-- **Typed**: All values have explicit types for validation and optimization
+- **Typed**: Parameters, locals, return values, and many instructions carry type information
 - **Explicit Control Flow**: Basic blocks with explicit terminators form Control Flow Graph (CFG)
 - **Typhon Semantics**: Direct representation of Typhon operations (attribute access, method calls,
   object model)

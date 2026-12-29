@@ -84,8 +84,9 @@ pub fn compile_module(mir_module: &MIRModule) -> CodegenResult<String> {
 
 /// Compiles a MIR module to an executable file.
 ///
-/// This performs complete compilation including LLVM IR generation,
-/// object file emission, and linking with the runtime library.
+/// Emits an object file and invokes the system linker. The caller must provide an entry point
+/// and arrange for any required runtime libraries through [`Target::linker_args`]. This helper
+/// does not check that external definitions match the generated declarations.
 ///
 /// ## Arguments
 ///

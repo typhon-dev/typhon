@@ -31,7 +31,28 @@ accepted by the [argument parser](src/cli.rs).
   `exit` or `quit`, but it does not evaluate expressions.
 - **`typhon version`** prints version information. Add `--detailed` for the extended report.
 
-To inspect the IR for a source file named `example.ty`:
+## Build inputs and output
+
+`typhon build` selects one source file. With no input, it searches the current directory.
+
+| Input                       | Search order                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `typhon build example.ty`   | Use the specified file directly.                                                     |
+| `typhon build app/`         | Try `app/__main__.ty`, then `app/__init__.ty`.                                       |
+| `typhon build -m app.tools` | Try `app/tools.ty`, then `app/tools/__init__.ty`, relative to the working directory. |
+
+`-m` (or `--module`) takes precedence over a positional input. It does not use that input as a
+search directory.
+
+To inspect the IR, save this function in `example.ty`:
+
+```python
+def answer() -> int:
+    return 42
+```
+
+Run `check` and `build` separately. A parsed function can still fail during lowering. For example,
+the [statement lowerer](../typhon-mir-builder/src/statements/lowerer.rs) does not handle `pass`.
 
 ```shell
 typhon check example.ty
@@ -39,7 +60,7 @@ typhon build --emit-llvm -o example.ll example.ty
 ```
 
 Without `-o`, `--emit-llvm` selects a `.ll` extension. Omitting both flags removes the input
-extension but still writes IR. The output filename does not indicate that linking succeeded.
+extension from the selected source path but still writes IR. Neither mode invokes a linker.
 
 ## Incomplete commands
 

@@ -2,8 +2,10 @@
 
 AST to MIR lowering for the Typhon compiler.
 
-This crate transforms the high-level, typed Abstract Syntax Tree (AST) from semantic analysis into
-Typhon's Mid-level Intermediate Representation (MIR).
+This crate lowers supported abstract syntax tree (AST) nodes into Typhon's mid-level intermediate
+representation (MIR). Callers can supply semantic analysis results, but the
+[CLI build command](../typhon/src/commands/build.rs) lowers functions without them. The builder does
+not convert mutable locals to [SSA form](../typhon-mir/README.md).
 
 ## Architecture
 
@@ -66,10 +68,10 @@ and symbol information:
 The [`LoweringContext`](src/context.rs) can be created with an
 [`AnalysisContext`](../typhon-analyzer/src/context.rs) to access:
 
-- **Type Environment**: Inferred and annotated types for all AST nodes
+- **Type Environment**: Inferred and annotated types recorded by the analyzer
 - **Symbol Table**: Variable scope, binding, and capture information
-- **Type Queries**: Methods like `query_expr_type()` and `query_name_type()` retrieve precise type
-  information
+- **Type Queries**: `query_expr_type()` and `query_name_type()` return `None` when the required
+  information is unavailable
 
 ### Name Resolution
 
@@ -77,19 +79,19 @@ The integration provides:
 
 - **Scope Classification**: Determines if names are local, captured, global, or builtin
 - **Closure Analysis**: Uses analyzer's capture tracking for closure variable access
-- **Symbol Lookup**: Direct access to symbol metadata for all identifiers
+- **Symbol Lookup**: Access to metadata for symbols in the current scope chain
 
 ### Usage Modes
 
 The builder supports two modes:
 
-1. **With Semantics** (recommended):
+1. **With semantic context**:
    `LoweringContext::new_with_semantics(ast, module_name, semantic_context)`
-   - Precise type information from type checker
-   - Symbol resolution from symbol table
-   - Better error messages with source spans
+   - Query available type and symbol information during lowering.
+   - The ID-based `get_type()` and `get_type_for_local()` helpers still return the generic `Object`
+     type, even with a semantic context.
 
-2. **Legacy Mode** (fallback): `LoweringContext::new(ast, module_name)`
+2. **Without semantic context**: `LoweringContext::new(ast, module_name)`
    - Uses generic `Object` type as default
    - Basic name resolution without semantic context
    - Useful for testing or when semantic analysis unavailable

@@ -1,7 +1,7 @@
 //! LLVM code generation for the Typhon programming language.
 //!
-//! This crate implements the LLVM backend for Typhon, transforming optimized MIR
-//! (Mid-level Intermediate Representation) into executable machine code via LLVM.
+//! This backend translates supported mid-level intermediate representation (MIR) to LLVM IR
+//! or native object bytes. Linking requires a suitable entry point and compatible libraries.
 //!
 //! ## Architecture
 //!
@@ -11,8 +11,8 @@
 //! 2. **Object Layout Setup**: Declare Typhon object struct types in LLVM
 //! 3. **Runtime Setup**: Declare runtime function signatures
 //! 4. **Function Generation**: Translate MIR functions to LLVM IR
-//! 5. **Module Finalization**: Verify and optimize LLVM IR
-//! 6. **Output**: Generate object files or executables
+//! 5. **Module Finalization**: Verify the LLVM module
+//! 6. **Output**: Print IR or emit an object file, optionally invoking the system linker
 //!
 //! ## Example
 //!
