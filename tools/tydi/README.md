@@ -118,8 +118,8 @@ compare across files, select the test root and its modules together so tydi can 
 
 `fixtures.prefer_injection` needs only one use. It suggests a visible `rstest` fixture when it
 simply wraps the same `Type::new` call with fixed or directly forwarded arguments. It also checks
-setup in other fixtures. Ambiguous providers and computed inputs are skipped. These are lint
-warnings only; tydi does not rewrite tests.
+setup in other fixtures. Ambiguous providers and computed inputs are skipped. Tydi does not rewrite
+tests.
 
 Comparison rules accept `settings.alphabetical` and `settings.case_sensitive`. Two dependency rules
 start disabled: `dependencies.binary_only` and `dependencies.tool_dependency`. Both require a
@@ -151,9 +151,9 @@ enabled transitively. These checks never edit manifests:
 
 `tydi config validate` checks the configuration and member references. `tydi config show` prints the
 effective policy. `tydi explain <category.rule>` shows a rule's command, example, defaults and
-effective configuration. CI reports violations without enforcing the workspace baseline. Operational
-errors still fail the job. Local `just verify` checks tydi formatting through `format::check`;
-linting with tydi remains separate.
+effective configuration. CI enforces workspace lint and formatting checks. Blocking findings and
+operational errors fail the job; lint warnings remain advisory. Local `just verify` runs both tydi
+formatting through `format::check` and tydi linting.
 
 ## Evidence and limitations
 
@@ -162,8 +162,11 @@ evaluate every `cfg` expression or infer return types. It can miss conditional e
 framework crates, custom entry paths and indirect fixture calls. Clippy limits absolute paths.
 Review type imports, aliases and module-qualified free functions manually. Literal `include!` inputs
 are exempt from the header rule only when their including source is selected. `include_str!` is not
-an exemption. Test setup and case suggestions are warnings, not automatic refactors. The existing
-advisory script remains independent.
+an exemption. Typhon’s [workspace policy](../../tydi.toml) makes all `tests.*` and `fixtures.*`
+findings blocking, including ambiguous calls. An uncertain call requires clarification, not an
+assumption that a fixture was called. File cohesion remains advisory. The existing advisory script
+remains independent: its generic-case-name warnings and snapshot-file inventory are not provided by
+tydi.
 
 ## Safety and testing
 

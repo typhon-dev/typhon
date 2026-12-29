@@ -52,12 +52,12 @@ Follow [TOML conventions](toml.md) for manifest formatting and dependency tables
 
 ## Formatting and Lints
 
-The authoritative settings are [rustfmt.toml](../../rustfmt.toml), [clippy.toml](../../clippy.toml),
-and the root Cargo lint tables; do not maintain competing copies of their option lists here. Format
-only with the pinned nightly:
+[Rustfmt](../../rustfmt.toml) formats Rust syntax and groups imports.
+[Tydi](../../tools/tydi/README.md) then adjusts spacing between declarations and statement groups.
+Check both without writing:
 
 ```shell
-cargo +nightly-2026-12-08 fmt --all -- --check
+just format::rust --check
 ```
 
 Builds, tests, and Clippy use the stable toolchain selected by
@@ -65,16 +65,18 @@ Builds, tests, and Clippy use the stable toolchain selected by
 [contributor setup](../../CONTRIBUTING.md#prerequisites) for the formatter installation and exact
 compiler identity. Do not substitute stable rustfmt or silently remove unstable formatting options.
 
-Workspace lints cover correctness, safety, documentation, naming, and selected item ordering. Clippy
-currently orders enums, structs, and traits, not the complete custom module/callable policy. Its
-configured 200-line function threshold is not the
-[source-file length policy](rust-structure.md#file-length). The disallowed-name and
-disallowed-method lists, including their rationales, live in `clippy.toml`.
+[Workspace lints](../../Cargo.toml) and [Clippy](../../clippy.toml) cover correctness, safety,
+documentation, naming, and selected item ordering. Clippy's function-length threshold is separate
+from the [source-file length policy](rust-structure.md#file-length). Tydi checks module structure,
+declaration and method ordering, test and fixture conventions, and Cargo manifests. The
+[workspace overrides](../../tydi.toml) extend its
+[built-in defaults](../../tools/tydi/tydi.default.toml).
 
-Strict workspace lint debt remains. Run and report the actual result of:
+Strict workspace linting runs Clippy followed by tydi. Use `just lint::clippy --locked` or
+`just lint::tydi` for focused checks. Run and report the actual result of the combined gate:
 
 ```shell
-cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings
+just lint::rust --locked
 ```
 
 ## Dependency Policy
@@ -145,7 +147,7 @@ Write complete implementations. Do not leave placeholder logic or incomplete TOD
 TODOs are allowed only for explicitly blocked future work with a clear blocker and expected
 follow-up. Follow the blocking name restrictions in `clippy.toml` and the
 [documentation conventions](documentation.md#placeholder-and-todo-policy). Test-double terminology
-is a separate [advisory policy](rust-testing.md#test-double-terminology), not a blanket prohibition.
+is covered by a separate [test naming rule](rust-testing.md#test-double-terminology).
 
 ## Validation
 

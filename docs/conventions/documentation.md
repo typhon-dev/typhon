@@ -134,7 +134,7 @@ Use this shape when a TODO is unavoidable:
 ```
 
 Test-double terminology follows the scoped
-[advisory Rust policy](rust-testing.md#test-double-terminology), not a blanket prose ban. This does
+[Rust test naming rule](rust-testing.md#test-double-terminology), not a blanket prose ban. This does
 not relax confidentiality, fixture redaction, or explicit prohibited-identifier requirements.
 
 ## Rust Code Documentation

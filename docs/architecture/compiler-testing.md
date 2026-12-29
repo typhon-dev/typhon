@@ -53,16 +53,14 @@ tests/fixtures/<family>.rs
 tests/fixtures/data/<case>.ty
 ```
 
-The shared entry file routes modules and exports their members; provider definitions and helper
-implementations live in the leaf files. Actual integration-test roots include the entry module with
-`#[path = "fixtures/support.rs"] mod fixtures;`.
+The parser, lexer, and optimizer use a routing-only `tests/fixtures/support.rs`. Test roots can
+include it with `#[path = "fixtures/support.rs"] mod fixtures;` or include a fixture leaf directly,
+as in the [analyzer](../../crates/typhon-analyzer/tests/symbol_table.rs). Cargo treats a top-level
+`tests/fixtures.rs` as an independent test executable, even if it contains no tests.
 
-Do not put shared infrastructure in top-level `tests/fixtures.rs`: Cargo treats that file as an
-independent integration-test executable even if it contains no test functions. Current top-level
-fixture targets are source-layout debt requiring scoped, tested relocation. See
-[Rust testing](../conventions/rust-testing.md#fixture-location) for location and Cargo discovery
-details and the injection, qualified-attribute, and provider-naming policies. Ordinary helpers and
-static input files are not automatically annotated fixtures.
+Tydi enforces [test and fixture conventions](../conventions/rust-testing.md) in the workspace lint
+gate. All `tests.*` and `fixtures.*` findings block. Ordinary helpers and static input files are not
+automatically annotated fixtures.
 
 New `mod.rs` files are not allowed. Follow
 [Rust structure and layout](../conventions/rust-structure.md).
@@ -130,40 +128,27 @@ validation gates. The shell reports are non-enforcing, and matched stage-boundar
 downgraded to warnings. The dependency commands still enforce unrelated dependency policy; their
 exit status is not an advisory-only result.
 
-Run every advisory report from the workspace root:
+Run the focused stage check and both compiler testing reports from the workspace root:
 
 ```shell
-cargo deny check --warn banned bans
-bash tools/compiler-testing-advisory.sh all
+just deps::check bans
+just test::advisory
 ```
 
-Run individual reports when iterating on a focused change:
-
-```shell
-cargo deny check --warn banned bans
-bash tools/compiler-testing-advisory.sh rstest-names
-bash tools/compiler-testing-advisory.sh snapshot-churn
-```
-
-The `rstest` naming report defaults to parser tests. Inspect workspace-wide naming with:
-
-```shell
-bash tools/compiler-testing-advisory.sh rstest-names --scope workspace
-```
+Use `just test::advisory snapshot-churn` for the snapshot inventory. The `rstest-names` report
+checks parser tests by default; use `just test::advisory rstest-names --scope workspace` for all
+crates.
 
 ### Stage Dependency Report
 
 The stage dependency report uses `cargo-deny` bans in the default [`deny.toml`](../../deny.toml)
 configuration.
 
-Both the dependency check (`cargo deny check --warn banned`) and the focused stage report
-(`cargo deny check --warn banned bans`) downgrade matched stage-boundary bans to warnings, so those
-findings do not fail the command. Unrelated errors can still fail dependency validation.
-
-The current graph has internal path dependencies without version requirements in publishable crates.
-The wildcard policy reports these as errors even in the focused stage report. The full dependency
-check also reports dependency advisories. These are separate refresh tasks, not invalid
-configuration or a reason to suppress the findings.
+`just deps::check` and `just deps::check bans` use `--warn banned`. Matched stage-boundary bans are
+warnings, not a waiver of unrelated dependency policies. The
+[unpublished workspace](../conventions/toml.md#cargo-workspace-manifests) uses internal path
+dependencies without registry versions. The outstanding findings concern cross-stage dependencies
+and wrapper allowances that do not match the graph.
 
 The configuration models stage boundaries as denied internal crates with allowed wrapper crates. For
 example, parser execution is allowed through parser-owned APIs and tooling composition, but a parser
@@ -188,9 +173,11 @@ Actionable cases should use descriptive names such as:
 ```
 
 Anonymous cases such as `#[case(...)]` and generic cases such as `#[case::case(...)]` remain
-warnings in this script. The manual review policy requires named cases; the shell script's advisory
-exit behavior is not evidence of blocking source-aware enforcement. Name quality remains a human
-review concern beyond the naming-syntax requirement.
+warnings in this script. Tydi separately enforces named-case syntax through
+`attributes.case_description`; its blocking CI check does not judge whether names are descriptive.
+Keep the script for generic-case-name warnings and snapshot-file discovery until equivalent useful
+coverage has migrated. Name quality remains a human review concern beyond the naming-syntax
+requirement.
 
 ### Snapshot Churn Report
 
@@ -210,7 +197,9 @@ limitation. Automated enforcement of the following review requirements remains d
 
 ## CI Rollout
 
-CI enforcement rolls out in phases:
+CI runs workspace tests and enforces the configured tydi rules, including named-case syntax. The
+sequence below describes the intended scope, not a list of active gates. Compiler isolation,
+snapshot review, and end-to-end coverage remain incomplete.
 
 1. Advisory reports
 2. Parser isolation and named `rstest` cases

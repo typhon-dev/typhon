@@ -118,19 +118,13 @@ Construct URLs with interpolated strings such as `f"{{ base }}/{{ tag }}/{{ file
 
 ## Defaults and discovery
 
-Bare `just` lists commands without doing operational work. Keep one subsequent dependency per public
-module, in declaration order. List the root first, then separate each module with a blank line, no
-module heading, and exactly eight prefix spaces. Keep this helper private and preserve the following
-pattern, even when the signature becomes long:
+Bare `just` lists commands without running a workflow. Use Just's built-in module discovery so
+adding a public module does not require maintaining a second list of discovery recipes:
 
 ```just
 [default]
-_: && (list-module "build") (list-module "deps") (list-module "format") (list-module "lint") (list-module "run") (list-module "test") (list-module "tools")
-    just --list
-
-[private]
-list-module module:
-    echo && just --list-heading="" --list-prefix="        " --list "{{ module }}"
+_:
+    {{ just }} --list --list-submodules
 ```
 
 Start every module's `Public recipes` section with a documented `[default]` recipe named `_`.
@@ -145,7 +139,7 @@ _: tree
 ```
 
 Use `just --list <module>` for discovery without running the default. When adding modules, update
-root discovery and the explicit Justfile inventory in
+the root module declarations and the explicit Justfile inventory in
 [format.just](../../.just/modules/format.just).
 
 ## Recipe bodies and output
@@ -205,6 +199,11 @@ list arguments. Place variadic `*args` last. Quote user values individually at t
 with `quote()`. Use f-strings instead of `+` for string interpolation. Combine lists with `++` and
 use `prepend()` or `append()` to add a prefix or suffix to each item.
 
+Use `=[]` when omission means no selection, such as an optional package list or target override.
+Give options with a concrete default that value in the signature so `just --usage` displays it. In
+particular, use `message-format="human"` for Cargo and tydi diagnostics, with `short` and `json` as
+alternatives.
+
 When a switch controls recipe behavior, use `[arg("check", long, flag)]` without a parameter
 default. Just supplies `"true"` when present and `[]` when omitted. The root and every module import
 matching `true` and `false` variables from `config.just`, so dependencies can use `(rust true)` to
@@ -244,10 +243,16 @@ shared setup, `module::_` for module defaults, and `&&` after the colon for work
 body. Make execution order explicit. Do not duplicate commands already owned by another recipe. Keep
 validation separate from writes and cleanup. Preserve the native tools' failure behavior.
 
+Mirror the Rust formatting and linting workflows. `format::rust` runs `format::rustfmt` then
+`format::tydi`; `lint::rust` runs `lint::clippy` then `lint::tydi`. Use `&&` to run the second
+recipe only after the first succeeds. Forward the same package selection to both steps and share
+`--check` for formatting or `--message-format` for linting. Pass `--locked` and `--keep-going` only
+to Clippy. Keep tool-specific selections such as `--rule` on the individual tydi recipes.
+
 Keep `check` a fast type check. Compose `verify` from formatting checks, locked workspace checks,
-builds and tests (including doctests), the individual linters with locked Clippy, and locked policy.
-Pass `"--no-fail-fast"` to Cargo tests, not to Just. Leave optional reports and benchmarks out of
-the gate. Keep CI jobs independent of Just.
+builds and tests (including doctests), the linters including `(lint::rust "--locked")`, and locked
+policy. Do not schedule a second tydi lint run. Pass `"--no-fail-fast"` to Cargo tests, not to Just.
+Leave optional reports and benchmarks out of the gate. Keep CI jobs independent of Just.
 
 ### Managed tools
 

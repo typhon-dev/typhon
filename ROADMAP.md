@@ -700,23 +700,28 @@ performance or memory-usage baseline is established by these benchmark sources.
 
 | Feature                                     | Status         |
 | ------------------------------------------- | -------------- |
-| Tracked verification workflow               | ⚪ Not Started |
-| Automated workspace and documentation gates | ⚪ Not Started |
+| Tracked verification workflows              | 🟢 Complete    |
+| Automated workspace and documentation gates | 🟡 In Progress |
 
-No verification workflow is tracked under `.github/workflows/`. Dependency-update configuration is
-not a build/test workflow. [Contributor commands](CONTRIBUTING.md#development-commands) describe
-local checks; they are not evidence of reproducible CI runs.
+The [workflows](.github/workflows/) cover builds, tests and doctests, formatting, linting, and
+dependency policy. Markdown formatting and linting run in CI. Building the Rust API documentation is
+a separate local check (`just build::doc`); CI does not build or publish a documentation site. See
+[contributor verification](CONTRIBUTING.md#full-quality-gate) for the local gate. Workflow coverage
+does not indicate the result of any particular run.
 
 ## Policy enforcement coverage
 
 | Feature                                         | Status         |
 | ----------------------------------------------- | -------------- |
-| Configured formatting, Cargo, and Clippy checks | 🟡 In Progress |
-| Source-aware structure and fixture enforcement  | ⚪ Not Started |
+| Configured formatting, Cargo, and Clippy checks | 🟢 Complete    |
+| Source-aware structure and fixture enforcement  | 🟢 Complete    |
 | Compiler-boundary and snapshot review checks    | 🟡 In Progress |
 
-[Configured checks and review policies](docs/conventions/rust.md#review-policy-versus-installed-checks)
-exist, but strict lint and dependency-policy debt remain. The
-[compiler testing reports](docs/architecture/compiler-testing.md#advisory-checks) are advisory in
-part and do not enforce every structural, fixture, isolation, or snapshot requirement. Requirements
-without mechanical coverage need manual review; no passing full-policy gate is implied.
+[Tydi](tools/tydi/README.md) checks Rust structure, spacing, workspace manifests, and test and
+fixture conventions alongside rustfmt and Clippy. The [workspace policy](tydi.toml) makes all
+`tests.*` and `fixtures.*` findings blocking. File cohesion remains advisory. These checks do not
+replace review of test intent, coverage, or compiler semantics.
+
+The [compiler testing reports](docs/architecture/compiler-testing.md#advisory-checks) still flag
+stage-boundary violations and generic case names or list snapshots for review. A dedicated
+cross-stage test crate and automated snapshot review gates are not in place.

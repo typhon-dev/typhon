@@ -14,3 +14,13 @@
   [lint.dependencies.tool_dependency.settings]
     packages      = ["tydi"]
     shared_leaves = ["typhon-macros"]
+
+[lint.fixtures]
+  ambiguous_call.severity   = "error"
+  prefer_injection.severity = "error"
+  terminology.severity      = "error"
+
+[lint.tests]
+  parameterized_cases.severity = "error"
+  parameterized_setup.severity = "error"
+  repeated_setup.severity      = "error"

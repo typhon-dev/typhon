@@ -61,6 +61,9 @@ options.
 ## Project Structure
 
 - [`crates/`](crates/): Rust crates for the compiler, runtime, standard library, CLI, REPL, and LSP
+- [`tools/tydi/`](tools/tydi/README.md): Rust linting, formatting, and Cargo manifest checks
+- [`docs/cli/SPEC.md`](docs/cli/SPEC.md): proposed CLI behavior, distinct from the
+  [current commands](crates/typhon/README.md)
 - [`docs/language/`](docs/language/): language specification and grammar
 - [`docs/architecture/`](docs/architecture/): compiler architecture and cross-crate rules
 - [`docs/conventions/`](docs/conventions/): shared project conventions
@@ -75,7 +78,7 @@ Read the focused document that matches the change:
 - [Rust structure](docs/conventions/rust-structure.md) for module layout, declaration ordering,
   imports, and statement whitespace
 - [Rust testing](docs/conventions/rust-testing.md) for test attributes, fixture location and
-  injection, named cases, and advisory opportunities
+  injection, named cases, and shared setup
 - [Compiler stage boundaries](docs/architecture/compiler-stage-boundaries.md) for crate ownership
   and dependency direction
 - [Compiler source conventions](docs/conventions/compiler.md) for node-family organization and
@@ -92,19 +95,21 @@ Read the focused document that matches the change:
 This section is the canonical development command list. Run commands directly from the workspace
 root. Use the smallest useful validation while iterating:
 
-| Task                  | Command                                                                          |
-| --------------------- | -------------------------------------------------------------------------------- |
-| Build workspace       | `cargo build --workspace`                                                        |
-| Typecheck workspace   | `cargo check --workspace`                                                        |
-| Test workspace        | `cargo test --workspace`                                                         |
-| Check Rust formatting | `cargo +nightly-2026-12-08 fmt --all -- --check`                                 |
-| Lint Rust strictly    | `cargo clippy --workspace --all-targets --all-features --no-deps -- -D warnings` |
-| Run CLI help          | `cargo run --package typhon -- --help`                                           |
-| Run REPL              | `cargo run --package typhon`                                                     |
+| Task                  | Command                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| Build workspace       | `cargo build --workspace`                                                                 |
+| Typecheck workspace   | `cargo check --workspace`                                                                 |
+| Test workspace        | `cargo test --workspace`                                                                  |
+| Check rustfmt         | `cargo +nightly-2026-12-08 fmt --all -- --check`                                          |
+| Check Rust spacing    | `cargo run --locked --release --package tydi -- fmt --check --workspace`                  |
+| Run strict Clippy     | `cargo clippy --workspace --locked --all-targets --all-features --no-deps -- -D warnings` |
+| Lint workspace policy | `cargo run --locked --release --package tydi -- lint --workspace`                         |
+| Run CLI help          | `cargo run --package typhon -- --help`                                                    |
+| Run REPL              | `cargo run --package typhon`                                                              |
 
-Builds and tests use stable Rust and LLVM 18.1; Clippy also remains on stable Rust. Only formatting
-uses the pinned nightly toolchain. For crate-specific work, replace `--workspace` with
-`--package <crate name>`; for formatting, replace `--all` with `--package <crate name>`.
+Only rustfmt uses nightly Rust. Run both formatting checks and both lint checks. To narrow a
+workspace command, replace `--workspace` (or rustfmt's `--all`) with `--package <crate name>`. For
+tydi, change the selection **after** `--`; the first `--package tydi` selects the tool.
 
 For native commands, install the relevant utilities on `PATH`. Alternatively, use
 [Just's checkout-local tools](#checkout-local-tools). Run documentation, configuration, and
@@ -141,10 +146,9 @@ dependencies. For a focused compiler-stage isolation report, run
 diagnostics advisory; it does not suppress unrelated advisory, license, source, or wildcard
 failures. See the [dependency policy conventions](docs/conventions/rust.md#dependency-policy).
 
-Strict workspace lint debt and existing compiler-stage graph/dependency-policy debt remain. These
-commands report that debt; they describe available checks, not a claim that full gates pass. Report
-which checks ran, their results, and any known failures separately. Documentation or policy
-configuration updates alone do not resolve existing graph or dependency issues.
+A passing dependency check can still report
+[cross-stage test dependencies](docs/architecture/compiler-testing.md#stage-dependency-report) and
+unused wrapper allowances. Report these separately from failures.
 
 The additional
 [Rust review policies](docs/conventions/rust.md#review-policy-versus-installed-checks) are blocking
@@ -181,11 +185,15 @@ read-only check, or repeat `-p` to restrict both steps to the same packages. The
 the recipe. Run `just format::rustfmt` or `just format::tydi` for a single formatter. Both write by
 default and accept `--check`.
 
-Run `just lint::tydi` for Typhon-specific source and manifest conventions. It and
+`just lint::rust` runs strict Clippy followed by tydi. Repeat `-p` to select the same packages for
+both steps. Use `just lint::clippy` or `just lint::tydi` for one linter.
+
+`just lint::tydi` checks Typhon-specific source and manifest conventions. It and
 `just format::tydi --check` accept `-p`, `--rule`, `-m short` and `-m json`, or explicit Rust paths
 instead of `-p`. See [tydi](tools/tydi/README.md) for coverage and examples. Tydi returns 1 for
-blocking violations and 2 for operational errors. Local `just verify` includes tydi formatting via
-`format::check`, not tydi linting. CI still reports existing tydi violations as advisory.
+blocking violations and 2 for operational errors. Local `just verify` includes both tydi formatting
+and linting. CI enforces both checks. Test and fixture findings fail the check; file cohesion
+remains advisory.
 
 `just format` formats files in place. Use `just format::check` to check without writing or
 `just --list format` to list the formatters. For tools that write by default, use
@@ -193,10 +201,12 @@ blocking violations and 2 for operational errors. Local `just verify` includes t
 tracked-file discovery and can include new files. `just clean` asks before removing Cargo artifacts.
 
 Use `just check` for a fast type check. Add `--all-targets` to include examples, tests, and
-benchmarks. Checks, debug and release builds, and `lint::rust` accept `-m` or `--message-format`
-(`human`, `short`, or `json`). For example, `just check -p typhon-parser -m json` keeps progress on
-stderr and Cargo JSON on stdout. Use `just lint::rust --keep-going` to check independent packages
-after an error.
+benchmarks. Checks, debug and release builds, `lint::clippy`, and `lint::rust` accept `-m` or
+`--message-format` (`human`, `short`, or `json`). For example, `just check -p typhon-parser -m json`
+keeps progress on stderr and Cargo JSON on stdout. Use `just lint::clippy --keep-going` to check
+independent packages after an error. On `lint::rust`, `--locked` and `--keep-going` apply to Clippy.
+Tydi runs only if Clippy succeeds. For a single machine-readable JSON report, run the individual
+linter.
 
 #### Focused workflows
 
@@ -220,9 +230,9 @@ after an error.
 
 `just verify` checks formatting, then runs a locked workspace type check, debug build, and tests
 including doctests. Cargo continues across failing test targets (`--no-fail-fast`), but Just stops
-at the first failed operation. Next come Actions, Markdown, strict locked Clippy, shell, YAML, and
-all locked dependency policies. Run individual commands for independent results. Documentation
-builds, benchmarks, and advisory reports are opt-in. CI uses native commands. See
+at the first failed operation. Next come Actions, Markdown, strict locked Clippy, tydi lint, shell,
+YAML, and all locked dependency policies. Run individual commands for independent results.
+Documentation builds, benchmarks, and advisory reports are opt-in. CI uses native commands. See
 [Justfile conventions](docs/conventions/just.md) when editing tasks.
 
 #### Checkout-local tools
@@ -259,9 +269,10 @@ Continuous integration (CI) separates checks by category:
 
 - [Build](.github/workflows/build.yml): workspace typechecking and builds.
 - [Test](.github/workflows/test.yml): workspace tests, including doctests.
-- [Format](.github/workflows/format.yml): independent rustfmt, Taplo, and Prettier jobs.
-- [Lint](.github/workflows/lint.yml): independent strict Clippy, markdownlint, yamllint, and
-  actionlint jobs.
+- [Format](.github/workflows/format.yml): independent rustfmt, tydi formatting, Taplo, and Prettier
+  jobs.
+- [Lint](.github/workflows/lint.yml): independent strict Clippy, tydi lint, markdownlint, yamllint,
+  and actionlint jobs.
 - [Dependencies](.github/workflows/dependencies.yml): PR-only `actions/dependency-review-action` and
   the full cargo-deny policy on pull requests and pushes.
 
@@ -277,8 +288,8 @@ not depend on build or Clippy success. The [development commands](#development-c
 canonical. The full dependency check uses `cargo deny --locked check --warn banned`: matched stage
 bans are advisory, but advisory, license, source, and wildcard errors still fail.
 
-Strict Clippy and dependency-policy debt remain; these gates have no success overrides.
-Documentation-site deployment and benchmarks are not part of these checks.
+Both tydi jobs build the checker from the checkout and propagate its exit status. Documentation-site
+deployment and benchmarks are not part of these checks.
 
 ## Project Guidance
 
