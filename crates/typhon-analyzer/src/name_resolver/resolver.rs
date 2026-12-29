@@ -9,31 +9,20 @@
 //! - Marking symbols as used when referenced
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
+use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
+use typhon_ast::expressions::{AttributeExpr, CallExpr, LambdaExpr, SubscriptionExpr, VariableExpr};
+use typhon_ast::identifiers::BasicIdent;
+use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
+use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::statements::{
     AssignmentStmt,
-    AttributeExpr,
-    BasicIdent,
-    CallExpr,
-    CallableType,
-    ClassDecl,
     ForStmt,
-    FromImportStmt,
-    FunctionDecl,
-    GenericType,
     GlobalStmt,
-    ImportStmt,
-    LambdaExpr,
-    Module,
-    NodeID,
-    NodeKind,
     NonlocalStmt,
     ReturnStmt,
-    SubscriptionExpr,
-    UnionType,
-    VariableDecl,
-    VariableExpr,
     WithStmt,
 };
+use typhon_ast::types::{CallableType, GenericType, UnionType};
 use typhon_ast::visitor::ASTVisitor;
 use typhon_source::types::Span;
 

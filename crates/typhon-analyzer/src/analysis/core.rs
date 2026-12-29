@@ -1,7 +1,7 @@
 //! Semantic analysis pipeline orchestration.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 
 use crate::context::AnalysisContext;
 use crate::error::SemanticError;

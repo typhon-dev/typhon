@@ -1,6 +1,7 @@
 //! Declaration type checking.
 
-use typhon_ast::nodes::{FunctionDecl, NodeID, VariableDecl};
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::TypeChecker;

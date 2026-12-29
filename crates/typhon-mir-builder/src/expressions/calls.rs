@@ -1,6 +1,7 @@
 //! Call expression lowering.
 
-use typhon_ast::nodes::{AnyNode, CallExpr, NodeID};
+use typhon_ast::expressions::CallExpr;
+use typhon_ast::node::{AnyNode, NodeID};
 use typhon_mir::instr::{MIRInstr, ValueID};
 use typhon_source::types::Span;
 

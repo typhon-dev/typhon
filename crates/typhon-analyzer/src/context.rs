@@ -4,7 +4,7 @@
 //! symbol table management and type environment tracking.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 
 use crate::analysis::DeadCodeWarning;
 use crate::error::SemanticError;

@@ -3,7 +3,7 @@
 use std::{error, io, sync};
 
 use io::Write;
-use typhon_ast::nodes::AnyNode;
+use typhon_ast::node::AnyNode;
 use typhon_macros::unused_deps;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_parser::parser::Parser;

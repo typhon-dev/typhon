@@ -3,34 +3,30 @@
 use core::mem;
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    AnyNode,
-    AssignmentStmt,
-    BasicIdent,
+use typhon_ast::declarations::{ClassDecl, FunctionDecl};
+use typhon_ast::expressions::{
     BinaryOpExpr,
     BinaryOpKind,
-    BreakStmt,
-    ClassDecl,
     ComprehensionFor,
-    ContinueStmt,
-    ExceptHandler,
-    ForStmt,
-    FromImportStmt,
-    FunctionDecl,
-    IfStmt,
-    ImportStmt,
     LambdaExpr,
     ListComprehensionExpr,
     LiteralExpr,
     LiteralValue,
-    Module,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
+    VariableExpr,
+};
+use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
+use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
+use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::statements::{
+    AssignmentStmt,
+    BreakStmt,
+    ContinueStmt,
+    ExceptHandler,
+    ForStmt,
+    IfStmt,
     PassStmt,
     ReturnStmt,
     TryStmt,
-    VariableExpr,
     WhileStmt,
     WithStmt,
 };

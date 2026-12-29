@@ -6,55 +6,14 @@
 //! - [`LexErrorBuilder`]: Fluent builder for constructing [`LexError`] values.
 //! - [`LexWarning`]: Non-fatal lexer diagnostics (e.g. mixed tabs and spaces).
 //!
-//! These types are intentionally free of any dependency on the
-//! [`crate::diagnostics`] module so the lexer can be extracted into its own
-//! crate later without inducing a dependency cycle. Conversion into the
-//! consumer-side [`Diagnostic`](crate::diagnostics::Diagnostic) type is
-//! provided via `impl From<LexError> for Diagnostic` (and similarly for
-//! [`LexWarning`]) in the diagnostics module.
+//! These types are intentionally free of any dependency on consumer-side diagnostics.
+//! Consumers provide conversions such as `impl From<LexError> for Diagnostic`
+//! (and similarly for [`LexWarning`]) without introducing a dependency cycle.
 
 use std::fmt;
 
 use thiserror::Error;
 use typhon_source::types::SourceSpan;
-
-/// Lexer error kind.
-///
-/// Coarse-grained classification used by [`LexErrorBuilder`] to construct a
-/// [`LexError`] without specifying line/column up-front.
-#[expect(
-    variant_size_differences,
-    reason = "invalid indentation diagnostics intentionally carry expected and found indentation"
-)]
-#[derive(Clone, Copy, Debug)]
-pub enum LexErrorKind {
-    /// Expected indentation but found something else
-    ExpectedIndentation,
-    /// Indentation is inconsistent
-    InconsistentIndentation,
-    /// Invalid character
-    InvalidCharacter(char),
-    /// Docstring does not have a proper ending
-    InvalidDocStringEnding,
-    /// Invalid escape character in a string literal
-    InvalidEscapeChar(char),
-    /// Hexadecimal number literal is malformed
-    InvalidHexNumber,
-    /// Invalid indentation
-    InvalidIndentation { expected: usize, found: usize },
-    /// Number literal is malformed
-    InvalidNumber,
-    /// String literal does not have a closing quote
-    InvalidStringEnding,
-    /// Invalid token found
-    InvalidToken(char),
-    /// Invalid Unicode escape sequence
-    InvalidUnicodeEscape,
-    /// Tab character found in indentation
-    TabInIndentation,
-    /// Unexpected end of file
-    UnexpectedEOF,
-}
 
 /// Lexer error type.
 #[derive(Clone, Debug, Error)]
@@ -154,6 +113,78 @@ impl LexError {
     }
 }
 
+/// Lexer error kind.
+///
+/// Coarse-grained classification used by [`LexErrorBuilder`] to construct a
+/// [`LexError`] without specifying line/column up-front.
+#[expect(
+    variant_size_differences,
+    reason = "invalid indentation diagnostics intentionally carry expected and found indentation"
+)]
+#[derive(Clone, Copy, Debug)]
+pub enum LexErrorKind {
+    /// Expected indentation but found something else
+    ExpectedIndentation,
+    /// Indentation is inconsistent
+    InconsistentIndentation,
+    /// Invalid character
+    InvalidCharacter(char),
+    /// Docstring does not have a proper ending
+    InvalidDocStringEnding,
+    /// Invalid escape character in a string literal
+    InvalidEscapeChar(char),
+    /// Hexadecimal number literal is malformed
+    InvalidHexNumber,
+    /// Invalid indentation
+    InvalidIndentation { expected: usize, found: usize },
+    /// Number literal is malformed
+    InvalidNumber,
+    /// String literal does not have a closing quote
+    InvalidStringEnding,
+    /// Invalid token found
+    InvalidToken(char),
+    /// Invalid Unicode escape sequence
+    InvalidUnicodeEscape,
+    /// Tab character found in indentation
+    TabInIndentation,
+    /// Unexpected end of file
+    UnexpectedEOF,
+}
+
+/// Non-fatal lexer diagnostic (warning level).
+///
+/// Lexer warnings are accumulated separately from errors so that consumers can
+/// distinguish them when forwarding to a diagnostic reporter. Today the lexer
+/// only produces a single warning kind (mixed tabs and spaces in indentation),
+/// but the type is structured as an enum so additional warnings can be added
+/// without changing the public API.
+#[derive(Clone, Debug)]
+pub enum LexWarning {
+    /// A free-form warning message attached to a source span.
+    Message {
+        /// Human-readable warning message.
+        message: String,
+        /// Source span the warning refers to.
+        span: SourceSpan,
+    },
+}
+
+impl LexWarning {
+    /// Creates a new free-form warning message at the given span.
+    #[must_use]
+    pub fn message(message: impl Into<String>, span: SourceSpan) -> Self {
+        Self::Message { message: message.into(), span }
+    }
+}
+
+impl fmt::Display for LexWarning {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Message { message, .. } => write!(formatter, "{message}"),
+        }
+    }
+}
+
 /// Builder for [`LexError`] values.
 #[derive(Clone, Copy, Debug)]
 pub struct LexErrorBuilder {
@@ -163,12 +194,6 @@ pub struct LexErrorBuilder {
     kind: Option<LexErrorKind>,
     /// Line number
     line: Option<usize>,
-}
-
-impl Default for LexErrorBuilder {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl LexErrorBuilder {
@@ -232,6 +257,7 @@ impl LexErrorBuilder {
     #[must_use]
     pub const fn column(mut self, column: usize) -> Self {
         self.column = Some(column);
+
         self
     }
 
@@ -239,6 +265,7 @@ impl LexErrorBuilder {
     #[must_use]
     pub const fn kind(mut self, kind: LexErrorKind) -> Self {
         self.kind = Some(kind);
+
         self
     }
 
@@ -246,40 +273,13 @@ impl LexErrorBuilder {
     #[must_use]
     pub const fn line(mut self, line: usize) -> Self {
         self.line = Some(line);
+
         self
     }
 }
 
-/// Non-fatal lexer diagnostic (warning level).
-///
-/// Lexer warnings are accumulated separately from errors so that consumers can
-/// distinguish them when forwarding to a diagnostic reporter. Today the lexer
-/// only produces a single warning kind (mixed tabs and spaces in indentation),
-/// but the type is structured as an enum so additional warnings can be added
-/// without changing the public API.
-#[derive(Clone, Debug)]
-pub enum LexWarning {
-    /// A free-form warning message attached to a source span.
-    Message {
-        /// Human-readable warning message.
-        message: String,
-        /// Source span the warning refers to.
-        span: SourceSpan,
-    },
-}
-
-impl LexWarning {
-    /// Creates a new free-form warning message at the given span.
-    #[must_use]
-    pub fn message(message: impl Into<String>, span: SourceSpan) -> Self {
-        Self::Message { message: message.into(), span }
-    }
-}
-
-impl fmt::Display for LexWarning {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Message { message, .. } => write!(formatter, "{message}"),
-        }
+impl Default for LexErrorBuilder {
+    fn default() -> Self {
+        Self::new()
     }
 }

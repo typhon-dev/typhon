@@ -7,30 +7,28 @@ use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind};
 use typhon_analyzer::types::Type;
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    AnyNode,
-    AssignmentStmt,
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
+use typhon_ast::expressions::{
     AttributeExpr,
-    BasicIdent,
     BinaryOpExpr,
     BinaryOpKind,
-    BreakStmt,
     CallExpr,
-    ContinueStmt,
-    ExpressionStmt,
-    ForStmt,
-    FunctionDecl,
-    IfStmt,
     ListExpr,
     LiteralExpr,
     LiteralValue,
-    Module,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
-    ReturnStmt,
-    VariableDecl,
     VariableExpr,
+};
+use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
+use typhon_ast::modules::Module;
+use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::statements::{
+    AssignmentStmt,
+    BreakStmt,
+    ContinueStmt,
+    ExpressionStmt,
+    ForStmt,
+    IfStmt,
+    ReturnStmt,
     WhileStmt,
 };
 use typhon_source::types::Span;

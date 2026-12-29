@@ -4,23 +4,21 @@ use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    AnyNode,
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::expressions::{
     ArgumentExpr,
-    BasicIdent,
     CallExpr,
     DictExpr,
-    FunctionDecl,
     LiteralExpr,
     LiteralValue,
-    Module,
-    NodeKind,
-    ParameterIdent,
-    PassStmt,
     StarredExpr,
     TupleExpr,
     VariableExpr,
 };
+use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
+use typhon_ast::modules::Module;
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_ast::statements::PassStmt;
 use typhon_macros::unused_deps;
 use typhon_source::types::Span;
 

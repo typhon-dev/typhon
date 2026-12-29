@@ -1,7 +1,7 @@
 //! Symbol table implementation.
 
 use rustc_hash::FxHashMap;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_source::types::Span;
 
 use super::BUILTINS;

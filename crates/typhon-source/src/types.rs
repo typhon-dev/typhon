@@ -107,26 +107,8 @@ impl<'source> Source<'source> {
     #[must_use]
     pub fn new(code: &'source str) -> Self {
         let line_starts = Self::compute_line_starts(code);
+
         Self { code, line_starts }
-    }
-
-    /// Computes the byte offsets of all line starts in the content.
-    fn compute_line_starts(content: &str) -> Vec<usize> {
-        let mut line_starts = vec![0]; // First line always starts at byte 0
-
-        for (i, c) in content.char_indices() {
-            if c == '\n' {
-                line_starts.push(i + 1);
-            }
-        }
-
-        line_starts
-    }
-
-    /// Get a slice of the source code corresponding to the given span
-    #[must_use]
-    pub fn slice(&self, span: Span) -> &'source str {
-        &self.code[span.start..span.end]
     }
 
     /// Calculate the line and column numbers from a byte offset
@@ -159,11 +141,39 @@ impl<'source> Source<'source> {
         }
     }
 
+    /// Get the line of source code containing the given position
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the line index is out of bounds.
+    #[must_use]
+    pub fn line_at_position(&self, position: Position) -> &'source str {
+        let line_idx = position.line - 1;
+
+        assert!(line_idx < self.line_starts.len(), "Line index out of bounds");
+
+        let start_offset = self.line_starts[line_idx];
+        let end_offset = if line_idx + 1 < self.line_starts.len() {
+            self.line_starts[line_idx + 1] - 1 // Exclude the newline
+        } else {
+            self.code.len()
+        };
+
+        &self.code[start_offset..end_offset]
+    }
+
     /// Get a position from a byte offset
     #[must_use]
     pub fn position_from_offset(&self, offset: usize) -> Position {
         let (line, column) = self.get_line_column(offset);
+
         Position::new(line, column, offset)
+    }
+
+    /// Get a position from a span's end
+    #[must_use]
+    pub fn position_from_span_end(&self, span: Span) -> Position {
+        self.position_from_offset(span.end)
     }
 
     /// Get a position from a span's start
@@ -172,10 +182,10 @@ impl<'source> Source<'source> {
         self.position_from_offset(span.start)
     }
 
-    /// Get a position from a span's end
+    /// Get a slice of the source code corresponding to the given span
     #[must_use]
-    pub fn position_from_span_end(&self, span: Span) -> Position {
-        self.position_from_offset(span.end)
+    pub fn slice(&self, span: Span) -> &'source str {
+        &self.code[span.start..span.end]
     }
 
     /// Convert a `Span` to a full Span with positions and `file_id`
@@ -187,25 +197,17 @@ impl<'source> Source<'source> {
         SourceSpan::new(start, end, file_id)
     }
 
-    /// Get the line of source code containing the given position
-    ///
-    /// ## Panics
-    ///
-    /// Panics if the line index is out of bounds.
-    #[must_use]
-    pub fn line_at_position(&self, position: Position) -> &'source str {
-        let line_idx = position.line - 1;
-        assert!(line_idx < self.line_starts.len(), "Line index out of bounds");
+    /// Computes the byte offsets of all line starts in the content.
+    fn compute_line_starts(content: &str) -> Vec<usize> {
+        let mut line_starts = vec![0]; // First line always starts at byte 0
 
-        let start_offset = self.line_starts[line_idx];
+        for (i, c) in content.char_indices() {
+            if c == '\n' {
+                line_starts.push(i + 1);
+            }
+        }
 
-        let end_offset = if line_idx + 1 < self.line_starts.len() {
-            self.line_starts[line_idx + 1] - 1 // Exclude the newline
-        } else {
-            self.code.len()
-        };
-
-        &self.code[start_offset..end_offset]
+        line_starts
     }
 }
 
@@ -232,6 +234,7 @@ impl SourceFile {
     #[must_use]
     pub fn new(id: FileID, name: String, content: String) -> Self {
         let line_starts = Self::compute_line_starts(&content);
+
         Self { content, id, line_starts, name, path: None }
     }
 
@@ -239,20 +242,26 @@ impl SourceFile {
     #[must_use]
     pub fn with_path(id: FileID, name: String, path: PathBuf, content: String) -> Self {
         let line_starts = Self::compute_line_starts(&content);
+
         Self { id, name, path: Some(path), content, line_starts }
     }
 
-    /// Computes the byte offsets of all line starts in the content.
-    fn compute_line_starts(content: &str) -> Vec<usize> {
-        let mut line_starts = vec![0]; // First line always starts at byte 0
+    /// Returns the line of text containing the given position.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the position is not within this file.
+    #[must_use]
+    pub fn line_at_position(&self, position: Position) -> &str {
+        let line_idx = position.line - 1;
+        let start_offset = self.line_starts[line_idx];
+        let end_offset = if line_idx + 1 < self.line_starts.len() {
+            self.line_starts[line_idx + 1] - 1 // Exclude the newline
+        } else {
+            self.content.len()
+        };
 
-        for (i, c) in content.char_indices() {
-            if c == '\n' {
-                line_starts.push(i + 1);
-            }
-        }
-
-        line_starts
+        &self.content[start_offset..end_offset]
     }
 
     /// Converts a byte offset to a Position.
@@ -288,6 +297,16 @@ impl SourceFile {
         }
     }
 
+    /// Returns the text at the given simple span.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the span's range is invalid.
+    #[must_use]
+    pub fn text_at_simple_span(&self, span: Span) -> &str {
+        &self.content[span.start..span.end]
+    }
+
     /// Returns the text at the given span.
     ///
     /// ## Panics
@@ -300,33 +319,17 @@ impl SourceFile {
         &self.content[span.byte_range()]
     }
 
-    /// Returns the text at the given simple span.
-    ///
-    /// ## Panics
-    ///
-    /// Panics if the span's range is invalid.
-    #[must_use]
-    pub fn text_at_simple_span(&self, span: Span) -> &str {
-        &self.content[span.start..span.end]
-    }
+    /// Computes the byte offsets of all line starts in the content.
+    fn compute_line_starts(content: &str) -> Vec<usize> {
+        let mut line_starts = vec![0]; // First line always starts at byte 0
 
-    /// Returns the line of text containing the given position.
-    ///
-    /// ## Panics
-    ///
-    /// Panics if the position is not within this file.
-    #[must_use]
-    pub fn line_at_position(&self, position: Position) -> &str {
-        let line_idx = position.line - 1;
-        let start_offset = self.line_starts[line_idx];
+        for (i, c) in content.char_indices() {
+            if c == '\n' {
+                line_starts.push(i + 1);
+            }
+        }
 
-        let end_offset = if line_idx + 1 < self.line_starts.len() {
-            self.line_starts[line_idx + 1] - 1 // Exclude the newline
-        } else {
-            self.content.len()
-        };
-
-        &self.content[start_offset..end_offset]
+        line_starts
     }
 }
 
@@ -383,9 +386,11 @@ impl SourceManager {
     /// Adds a new source file and returns its `FileID`.
     pub fn add_file(&mut self, name: String, content: String) -> FileID {
         let id = FileID::new(self.next_id);
+
         self.next_id += 1;
 
         let file = SourceFile::new(id, name, content);
+
         drop(self.files.insert(id, file));
 
         id
@@ -394,9 +399,11 @@ impl SourceManager {
     /// Adds a new source file with a path and returns its `FileID`.
     pub fn add_file_with_path(&mut self, name: String, path: PathBuf, content: String) -> FileID {
         let id = FileID::new(self.next_id);
+
         self.next_id += 1;
 
         let file = SourceFile::with_path(id, name, path, content);
+
         drop(self.files.insert(id, file));
 
         id
@@ -408,16 +415,16 @@ impl SourceManager {
         self.files.get(&id)
     }
 
+    /// Returns the line of text containing the given position, if the file exists.
+    #[must_use]
+    pub fn line_at_position(&self, file_id: FileID, position: Position) -> Option<&str> {
+        self.get_file(file_id).map(|file| file.line_at_position(position))
+    }
+
     /// Returns the position corresponding to the given byte offset in the given file.
     #[must_use]
     pub fn position_from_offset(&self, file_id: FileID, byte_offset: usize) -> Option<Position> {
         self.get_file(file_id).map(|file| file.position_from_offset(byte_offset))
-    }
-
-    /// Returns the text at the given span, if the file exists.
-    #[must_use]
-    pub fn text_at_span(&self, span: SourceSpan) -> Option<&str> {
-        self.get_file(span.file_id).map(|file| file.text_at_span(span))
     }
 
     /// Returns the text at the given simple span for the given file.
@@ -426,10 +433,10 @@ impl SourceManager {
         self.get_file(file_id).map(|file| file.text_at_simple_span(span))
     }
 
-    /// Returns the line of text containing the given position, if the file exists.
+    /// Returns the text at the given span, if the file exists.
     #[must_use]
-    pub fn line_at_position(&self, file_id: FileID, position: Position) -> Option<&str> {
-        self.get_file(file_id).map(|file| file.line_at_position(position))
+    pub fn text_at_span(&self, span: SourceSpan) -> Option<&str> {
+        self.get_file(span.file_id).map(|file| file.text_at_span(span))
     }
 }
 
@@ -483,6 +490,7 @@ impl SourceSpan {
     #[must_use]
     pub const fn with_end(&mut self, end: Position) -> &mut Self {
         self.end = end;
+
         self
     }
 
@@ -491,6 +499,7 @@ impl SourceSpan {
     #[must_use]
     pub const fn with_start(&mut self, start: Position) -> &mut Self {
         self.start = start;
+
         self
     }
 }
@@ -542,6 +551,12 @@ impl Default for Span {
     }
 }
 
+impl fmt::Display for Span {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}-{}", self.start, self.end)
+    }
+}
+
 impl From<SourceSpan> for Span {
     fn from(source_span: SourceSpan) -> Self {
         Self::new(source_span.start.offset, source_span.end.offset)
@@ -557,11 +572,5 @@ impl From<Range<usize>> for Span {
 impl From<Span> for Range<usize> {
     fn from(span: Span) -> Self {
         span.start..span.end
-    }
-}
-
-impl fmt::Display for Span {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}-{}", self.start, self.end)
     }
 }

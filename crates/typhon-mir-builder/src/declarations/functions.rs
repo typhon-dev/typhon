@@ -1,6 +1,7 @@
 //! Function declaration lowering.
 
-use typhon_ast::nodes::{AnyNode, FunctionDecl, NodeID};
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::node::{AnyNode, NodeID};
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator};
 use typhon_mir::types::MIRType;

@@ -3,7 +3,7 @@
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_builder::symbol_resolution::{
     NameClassification,

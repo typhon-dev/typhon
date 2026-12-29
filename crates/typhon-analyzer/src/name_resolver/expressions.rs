@@ -1,6 +1,7 @@
 //! Expression name resolution.
 
-use typhon_ast::nodes::{AttributeExpr, CallExpr, LambdaExpr, NodeID, VariableExpr};
+use typhon_ast::expressions::{AttributeExpr, CallExpr, LambdaExpr, VariableExpr};
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 

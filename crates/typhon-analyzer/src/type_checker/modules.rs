@@ -1,6 +1,7 @@
 //! Module type checking.
 
-use typhon_ast::nodes::{Module, NodeID};
+use typhon_ast::modules::Module;
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::TypeChecker;

@@ -3,7 +3,7 @@
 //! This module defines error types that can occur during AST to MIR lowering.
 
 use thiserror::Error;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_source::types::Span;
 
 /// Result type for lowering operations

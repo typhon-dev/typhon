@@ -18,48 +18,58 @@
 //! variant is exercised here either via the lexer or via the constructor
 //! surface.
 
-use rstest::rstest;
-use typhon_lexer::{LexError, LexErrorBuilder, LexErrorKind};
-use typhon_source::types::{FileID, Position, SourceSpan};
-
+#[path = "fixtures/support.rs"]
 mod fixtures;
 
 use fixtures::lex_with_diagnostics;
+use typhon_lexer::error::{LexError, LexErrorBuilder, LexErrorKind};
+use typhon_source::types::{FileID, Position, SourceSpan};
 
-// -----------------------------------------------------------------------------
-// `InvalidToken` — produced by the lexer when logos rejects a byte
-// -----------------------------------------------------------------------------
+#[test]
+fn builder_kind_invalid_character_maps_to_invalid_character() {
+    let err =
+        LexErrorBuilder::new().line(2).column(3).kind(LexErrorKind::InvalidCharacter('!')).build();
 
-#[rstest]
-#[case::dollar('$')]
-#[case::backtick('`')]
-#[case::question_mark('?')]
-fn lexing_unknown_punctuation_records_invalid_token_error(#[case] bad: char) {
-    let source = bad.to_string();
-    let (_kinds, errors, _warnings) = lex_with_diagnostics(&source);
-
-    assert!(
-        errors.iter().any(
-            |err| matches!(err, LexError::InvalidToken { character, .. } if *character == bad)
-        ),
-        "expected at least one InvalidToken({bad:?}) error, got {errors:?}"
-    );
+    assert!(matches!(err, LexError::InvalidCharacter { line: 2, column: 3, character: '!' }));
 }
 
 #[test]
-fn invalid_token_error_carries_one_based_line_and_column() {
-    let (_kinds, errors, _warnings) = lex_with_diagnostics("$");
-    let err = errors.iter().find_map(|e| match e {
-        LexError::InvalidToken { line, column, character } => Some((*line, *column, *character)),
-        _ => None,
-    });
+fn builder_kind_invalid_indentation_maps_to_invalid_indentation() {
+    let err = LexErrorBuilder::new()
+        .line(3)
+        .column(0)
+        .kind(LexErrorKind::InvalidIndentation { expected: 4, found: 2 })
+        .build();
 
-    assert_eq!(err, Some((1, 1, '$')), "InvalidToken should carry 1-based source location");
+    assert!(matches!(err, LexError::InvalidIndentation {
+        line: 3,
+        column: 0,
+        expected: 4,
+        found: 2
+    }));
 }
 
-// -----------------------------------------------------------------------------
-// `IndentationError` — produced by the lexer on inconsistent dedents
-// -----------------------------------------------------------------------------
+#[test]
+fn builder_kind_invalid_token_maps_to_invalid_token() {
+    let err =
+        LexErrorBuilder::new().line(4).column(5).kind(LexErrorKind::InvalidToken('?')).build();
+
+    assert!(matches!(err, LexError::InvalidToken { line: 4, column: 5, character: '?' }));
+}
+
+#[test]
+fn builder_kind_unexpected_eof_maps_to_unexpected_eof() {
+    let err = LexErrorBuilder::new().line(1).column(1).kind(LexErrorKind::UnexpectedEOF).build();
+
+    assert!(matches!(err, LexError::UnexpectedEof));
+}
+
+#[test]
+fn builder_with_no_kind_falls_back_to_other() {
+    let err = LexErrorBuilder::new().build();
+
+    assert!(matches!(err, LexError::Other(_)));
+}
 
 #[test]
 fn dedent_to_unknown_level_records_indentation_error() {
@@ -74,10 +84,6 @@ fn dedent_to_unknown_level_records_indentation_error() {
          IndentationError, got {errors:?}"
     );
 }
-
-// -----------------------------------------------------------------------------
-// `LexError` constructor surface
-// -----------------------------------------------------------------------------
 
 #[test]
 fn invalid_character_constructor_populates_fields() {
@@ -107,10 +113,14 @@ fn invalid_syntax_constructor_uses_provided_message() {
 }
 
 #[test]
-fn unexpected_eof_constructor_returns_unit_variant() {
-    let err = LexError::unexpected_eof();
+fn invalid_token_error_carries_one_based_line_and_column() {
+    let (_kinds, errors, _warnings) = lex_with_diagnostics("$");
+    let err = errors.iter().find_map(|e| match e {
+        LexError::InvalidToken { line, column, character } => Some((*line, *column, *character)),
+        _ => None,
+    });
 
-    assert!(matches!(err, LexError::UnexpectedEof));
+    assert_eq!(err, Some((1, 1, '$')), "InvalidToken should carry 1-based source location");
 }
 
 #[test]
@@ -120,11 +130,23 @@ fn other_constructor_wraps_message() {
     assert!(matches!(err, LexError::Other(ref msg) if msg == "free form"));
 }
 
-// -----------------------------------------------------------------------------
-// `LexErrorBuilder` round-trips
-// -----------------------------------------------------------------------------
+#[test]
+fn unexpected_eof_constructor_returns_unit_variant() {
+    let err = LexError::unexpected_eof();
 
-#[rstest]
+    assert!(matches!(err, LexError::UnexpectedEof));
+}
+
+#[test]
+fn valid_program_produces_no_errors() {
+    let (kinds, errors, warnings) = lex_with_diagnostics("x = 42");
+
+    assert!(!kinds.is_empty(), "expected at least one token");
+    assert!(errors.is_empty(), "expected no lexer errors, got {errors:?}");
+    assert!(warnings.is_empty(), "expected no lexer warnings, got {warnings:?}");
+}
+
+#[rstest::rstest]
 #[case::expected_indent(LexErrorKind::ExpectedIndentation)]
 #[case::inconsistent_indent(LexErrorKind::InconsistentIndentation)]
 #[case::invalid_doc_string_ending(LexErrorKind::InvalidDocStringEnding)]
@@ -142,61 +164,18 @@ fn builder_kinds_collapse_to_other_or_indentation_variant(#[case] kind: LexError
     assert!(matches!(err, LexError::Other(_) | LexError::IndentationError { .. }));
 }
 
-#[test]
-fn builder_kind_invalid_character_maps_to_invalid_character() {
-    let err =
-        LexErrorBuilder::new().line(2).column(3).kind(LexErrorKind::InvalidCharacter('!')).build();
+#[rstest::rstest]
+#[case::dollar('$')]
+#[case::backtick('`')]
+#[case::question_mark('?')]
+fn lexing_unknown_punctuation_records_invalid_token_error(#[case] bad: char) {
+    let source = bad.to_string();
+    let (_kinds, errors, _warnings) = lex_with_diagnostics(&source);
 
-    assert!(matches!(err, LexError::InvalidCharacter { line: 2, column: 3, character: '!' }));
-}
-
-#[test]
-fn builder_kind_invalid_token_maps_to_invalid_token() {
-    let err =
-        LexErrorBuilder::new().line(4).column(5).kind(LexErrorKind::InvalidToken('?')).build();
-
-    assert!(matches!(err, LexError::InvalidToken { line: 4, column: 5, character: '?' }));
-}
-
-#[test]
-fn builder_kind_invalid_indentation_maps_to_invalid_indentation() {
-    let err = LexErrorBuilder::new()
-        .line(3)
-        .column(0)
-        .kind(LexErrorKind::InvalidIndentation { expected: 4, found: 2 })
-        .build();
-
-    assert!(matches!(err, LexError::InvalidIndentation {
-        line: 3,
-        column: 0,
-        expected: 4,
-        found: 2
-    }));
-}
-
-#[test]
-fn builder_kind_unexpected_eof_maps_to_unexpected_eof() {
-    let err = LexErrorBuilder::new().line(1).column(1).kind(LexErrorKind::UnexpectedEOF).build();
-
-    assert!(matches!(err, LexError::UnexpectedEof));
-}
-
-#[test]
-fn builder_with_no_kind_falls_back_to_other() {
-    let err = LexErrorBuilder::new().build();
-
-    assert!(matches!(err, LexError::Other(_)));
-}
-
-// -----------------------------------------------------------------------------
-// No false positives on valid input
-// -----------------------------------------------------------------------------
-
-#[test]
-fn valid_program_produces_no_errors() {
-    let (kinds, errors, warnings) = lex_with_diagnostics("x = 42");
-
-    assert!(!kinds.is_empty(), "expected at least one token");
-    assert!(errors.is_empty(), "expected no lexer errors, got {errors:?}");
-    assert!(warnings.is_empty(), "expected no lexer warnings, got {warnings:?}");
+    assert!(
+        errors.iter().any(
+            |err| matches!(err, LexError::InvalidToken { character, .. } if *character == bad)
+        ),
+        "expected at least one InvalidToken({bad:?}) error, got {errors:?}"
+    );
 }

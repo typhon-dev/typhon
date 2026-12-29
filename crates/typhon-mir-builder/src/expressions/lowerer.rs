@@ -1,15 +1,14 @@
 //! Expression lowering dispatcher.
 
-use typhon_ast::nodes::{
-    AnyNode,
+use typhon_ast::expressions::{
     AttributeExpr,
     BinaryOpExpr,
     CallExpr,
     LiteralExpr,
-    NodeID,
     UnaryOpExpr,
     VariableExpr,
 };
+use typhon_ast::node::{AnyNode, NodeID};
 use typhon_mir::instr::ValueID;
 use typhon_source::types::Span;
 

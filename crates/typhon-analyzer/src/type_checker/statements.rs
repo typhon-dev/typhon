@@ -1,6 +1,7 @@
 //! Statement type checking.
 
-use typhon_ast::nodes::{AssignmentStmt, ForStmt, NodeID, ReturnStmt};
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 

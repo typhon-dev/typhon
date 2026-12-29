@@ -1,6 +1,6 @@
 //! Typed AST-to-MIR lowering traits.
 
-use typhon_ast::nodes::{ASTNode, NodeID};
+use typhon_ast::node::{ASTNode, NodeID};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;

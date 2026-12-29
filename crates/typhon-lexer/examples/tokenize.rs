@@ -3,7 +3,8 @@
 use std::io;
 
 use io::Write;
-use typhon_lexer::{Lexer, TokenKind};
+use typhon_lexer::lexer::Lexer;
+use typhon_lexer::token::TokenKind;
 use typhon_macros::unused_deps;
 use typhon_source::types::FileID;
 
@@ -33,6 +34,14 @@ def resource_demo(items: list[int], manager: ResourceManager) -> Result:
         return handle.process(squares, lookup)
 ";
 
+fn format_lexeme(lexeme: &str) -> String {
+    if lexeme.is_empty() {
+        return "∅".to_string();
+    }
+
+    lexeme.escape_debug().to_string()
+}
+
 fn main() -> io::Result<()> {
     let mut lexer = Lexer::new(SOURCE, FileID::new(0));
     let mut stdout = io::stdout().lock();
@@ -58,6 +67,7 @@ fn main() -> io::Result<()> {
 
     if !warnings.is_empty() {
         writeln!(stdout, "\nWarnings:")?;
+
         for warning in warnings {
             writeln!(stdout, "  {warning}")?;
         }
@@ -67,18 +77,11 @@ fn main() -> io::Result<()> {
 
     if !errors.is_empty() {
         writeln!(stdout, "\nErrors:")?;
+
         for error in errors {
             writeln!(stdout, "  {error}")?;
         }
     }
 
     Ok(())
-}
-
-fn format_lexeme(lexeme: &str) -> String {
-    if lexeme.is_empty() {
-        return "∅".to_string();
-    }
-
-    lexeme.escape_debug().to_string()
 }

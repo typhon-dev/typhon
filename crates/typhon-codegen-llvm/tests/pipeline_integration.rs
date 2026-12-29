@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use typhon_ast::nodes::{AnyNode, NodeID};
+use typhon_ast::node::{AnyNode, NodeID};
 use typhon_codegen_llvm::compile_module;
 use typhon_mir::module::MIRModule;
 use typhon_mir_builder::context::LoweringContext;

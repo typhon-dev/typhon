@@ -4,14 +4,11 @@
 
 use std::collections::HashSet;
 
-use typhon_ast::nodes::{
-    ASTNode,
-    AssignmentStmt,
-    FunctionDecl,
-    NodeID,
-    ParameterIdent,
-    VariableExpr,
-};
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::expressions::VariableExpr;
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::node::{ASTNode, NodeID};
+use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::MIRCapture;
 use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator, ValueID};

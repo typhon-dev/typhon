@@ -1,14 +1,13 @@
 //! Statement lowering dispatcher.
 
-use typhon_ast::nodes::{
-    AnyNode,
+use typhon_ast::node::{AnyNode, NodeID};
+use typhon_ast::statements::{
     AssignmentStmt,
     BreakStmt,
     ContinueStmt,
     ExpressionStmt,
     ForStmt,
     IfStmt,
-    NodeID,
     ReturnStmt,
     WhileStmt,
 };

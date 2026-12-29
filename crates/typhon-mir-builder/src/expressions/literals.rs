@@ -1,6 +1,7 @@
 //! Literal expression lowering.
 
-use typhon_ast::nodes::{LiteralExpr, LiteralValue, NodeID};
+use typhon_ast::expressions::{LiteralExpr, LiteralValue};
+use typhon_ast::node::NodeID;
 use typhon_mir::instr::{MIRConst, MIRInstr, ValueID};
 use typhon_source::types::Span;
 

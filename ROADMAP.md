@@ -138,7 +138,7 @@ Python lexical construct.
 AST definitions and parsing implementations cover the authored syntax families; the component labels
 do not establish full Python syntax conformance.
 [Recovery helpers](crates/typhon-parser/src/parser/core.rs) exist, but the
-[module parser](crates/typhon-parser/src/parser/modules/module.rs) propagates parse errors directly.
+[module parser](crates/typhon-parser/src/modules/module.rs) propagates parse errors directly.
 Integrated recovery is therefore incomplete.
 
 ### Name resolution and binding analysis

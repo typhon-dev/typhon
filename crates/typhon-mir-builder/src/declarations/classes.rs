@@ -1,14 +1,10 @@
 //! Class declaration lowering.
 
-use typhon_ast::nodes::{
-    AssignmentStmt,
-    AttributeExpr,
-    ClassDecl,
-    FunctionDecl,
-    NodeID,
-    ParameterIdent,
-    VariableExpr,
-};
+use typhon_ast::declarations::{ClassDecl, FunctionDecl};
+use typhon_ast::expressions::{AttributeExpr, VariableExpr};
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator};
 use typhon_mir::module::{MIRField, MIRTypeDef, MethodInfo};

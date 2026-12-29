@@ -11,7 +11,7 @@ use typhon_analyzer::analysis::WarningSeverity;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_analyzer::types::Type;
-use typhon_ast::nodes::CallExpr;
+use typhon_ast::expressions::CallExpr;
 use typhon_macros::unused_deps;
 
 #[cfg(test)]

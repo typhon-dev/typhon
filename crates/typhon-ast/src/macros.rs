@@ -149,14 +149,14 @@ macro_rules! for_each_node_variant {
 #[macro_export]
 macro_rules! impl_astnode_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
-        impl $crate::nodes::ASTNode for $crate::nodes::AnyNode {
-            fn kind(&self) -> $crate::nodes::NodeKind {
+        impl $crate::node::ASTNode for $crate::node::AnyNode {
+            fn kind(&self) -> $crate::node::NodeKind {
                 match self {
                     $(Self::$variant(node) => node.kind(),)*
                 }
             }
 
-            fn children(&self) -> Vec<$crate::nodes::NodeID> {
+            fn children(&self) -> Vec<$crate::node::NodeID> {
                 match self {
                     $(Self::$variant(node) => node.children(),)*
                 }
@@ -184,7 +184,7 @@ macro_rules! impl_astnode_for_anynode {
 #[macro_export]
 macro_rules! impl_display_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
-        impl std::fmt::Display for $crate::nodes::AnyNode {
+        impl std::fmt::Display for $crate::node::AnyNode {
             fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 match self {
                     $(Self::$variant(node) => node.fmt(formatter),)*
@@ -196,17 +196,8 @@ macro_rules! impl_display_for_anynode {
 
 /// Generates the complete `get_as<T>()` method implementation for `AnyNode`.
 ///
-/// This macro creates a method that performs runtime type checking and safe
-/// pointer casting to return strongly-typed references to specific node types.
-///
-/// ## Safety
-///
-/// While this macro uses `unsafe` code internally for pointer casting, it is
-/// actually safe because:
-///
-/// 1. We verify the type matches using `type_name::<T>()` before casting
-/// 2. The pointer is derived from a valid reference with sufficient lifetime
-/// 3. The cast preserves the memory layout since we're casting to the exact type
+/// This macro creates a method that uses `Any` to check the concrete payload type
+/// and return a strongly typed reference without pointer casts.
 ///
 /// ## Example
 ///
@@ -218,7 +209,7 @@ macro_rules! impl_display_for_anynode {
 #[macro_export]
 macro_rules! impl_get_as_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
-        impl $crate::nodes::AnyNode {
+        impl $crate::node::AnyNode {
             /// Gets a strongly-typed reference to the inner node data.
             ///
             /// This method performs runtime type checking and returns a reference to the
@@ -243,22 +234,15 @@ macro_rules! impl_get_as_for_anynode {
             /// ## Errors
             ///
             /// Returns an error if the node type doesn't match the requested type `T`.
-            #[allow(unsafe_code, clippy::undocumented_unsafe_blocks)]
             pub fn get_as<T: 'static>(&self) -> Result<&T, String> {
                 let expected_type = std::any::type_name::<T>();
-
-                match self {
+                let payload: &dyn std::any::Any = match self {
                     $(
-                        Self::$variant(inner)
-                            if std::any::type_name::<$type>() == expected_type => {
-                            // SAFETY: We've verified the type matches via type_name comparison.
-                            // The pointer is derived from a valid reference with sufficient lifetime.
-                            // The cast is safe because we're casting to the exact type we checked for.
-                            Ok(unsafe { &*std::ptr::from_ref::<$type>(inner).cast::<T>() })
-                        }
+                        Self::$variant(inner) => inner,
                     )*
-                    _ => Err(format!("Type mismatch: expected {}, got {:?}", expected_type, self.kind())),
-                }
+                };
+
+                payload.downcast_ref::<T>().ok_or_else(|| format!("Type mismatch: expected {}, got {:?}", expected_type, self.kind()))
             }
         }
     };

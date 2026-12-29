@@ -7,7 +7,7 @@ use std::{ffi, fs, path, sync};
 
 use anyhow::{Context, Result};
 use log::{debug, info, warn};
-use typhon_ast::nodes::AnyNode;
+use typhon_ast::node::AnyNode;
 use typhon_codegen_llvm::compile_module;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_optimizer::config::OptimizerConfig;

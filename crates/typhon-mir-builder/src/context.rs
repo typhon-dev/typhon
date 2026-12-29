@@ -49,7 +49,7 @@
 //! ### Type Queries
 //!
 //! ```rust,ignore
-//! use typhon_ast::nodes::NodeID;
+//! use typhon_ast::node::NodeID;
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::AST;
 //! # use typhon_mir_builder::context::LoweringContext;
@@ -114,7 +114,7 @@ use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::Symbol;
 use typhon_analyzer::types::TypeID as AnalyzerTypeID;
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
 use typhon_mir::module::MIRModule;

@@ -1,6 +1,6 @@
 //! Tests for indentation tracking: synthetic
-//! [`Indent`](typhon_lexer::TokenKind::Indent) and
-//! [`Dedent`](typhon_lexer::TokenKind::Dedent) generation.
+//! [`Indent`](typhon_lexer::token::TokenKind::Indent) and
+//! [`Dedent`](typhon_lexer::token::TokenKind::Dedent) generation.
 //!
 //! Covers:
 //!
@@ -10,76 +10,22 @@
 //!   newline)
 //! - Blank lines and comment-only lines do *not* affect the indent stack
 //! - Indentation tokens are suppressed inside brackets (implicit continuation)
-//! - The [`calculate_indentation`](typhon_lexer::calculate_indentation) helper reports tab-vs-space
-//!   mixing
+//! - The [`calculate_indentation`](typhon_lexer::rules::calculate_indentation) helper reports
+//!   tab-vs-space mixing
 
-use typhon_lexer::{TokenKind, calculate_indentation};
-
+#[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{token_kinds, tokens};
+use fixtures::{
+    EOF_TERMINATED_DEDENT,
+    IMPLICIT_BRACKET_CONTINUATION,
+    NESTED_INDENT,
+    block_tokens,
+    kinds,
+};
+use typhon_lexer::rules;
+use typhon_lexer::token::{Token, TokenKind};
 
-// -----------------------------------------------------------------------------
-// Synthetic INDENT / DEDENT tokens
-// -----------------------------------------------------------------------------
-
-#[test]
-fn indented_block_emits_indent_token() {
-    let kinds = token_kinds("if True:\n    pass");
-
-    assert!(
-        kinds.windows(2).any(|w| w == [TokenKind::Newline, TokenKind::Indent]),
-        "expected an INDENT token after the introductory newline, got {kinds:?}"
-    );
-    assert!(kinds.contains(&TokenKind::Pass));
-}
-
-#[test]
-fn nested_block_emits_two_indent_tokens() {
-    let kinds = token_kinds("if True:\n    if False:\n        pass\n");
-    let indent_count = kinds.iter().filter(|k| **k == TokenKind::Indent).count();
-
-    assert_eq!(indent_count, 2, "two-level nesting should emit two INDENT tokens, got {kinds:?}");
-}
-
-#[test]
-fn dedent_returns_to_outer_block() {
-    let kinds = token_kinds("if True:\n    pass\noutside");
-    let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
-
-    assert!(dedent_count >= 1, "expected at least one DEDENT, got {kinds:?}");
-    assert!(kinds.contains(&TokenKind::Identifier));
-}
-
-#[test]
-fn eof_terminated_block_emits_dedent() {
-    // Source ends inside an indented block; the lexer must emit a DEDENT
-    // when the iterator is drained instead of leaving the indent stack
-    // dangling.
-    let kinds = token_kinds("if True:\n    pass");
-
-    assert!(
-        kinds.contains(&TokenKind::Dedent),
-        "EOF inside an indented block should emit a DEDENT, got {kinds:?}"
-    );
-}
-
-#[test]
-fn multi_level_dedent_emits_one_dedent_per_level() {
-    let source = "if True:\n    if False:\n        pass\n    x = 1\ny = 2";
-    let kinds = token_kinds(source);
-    let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
-
-    // Two levels of nesting → at least two DEDENT tokens by EOF.
-    assert!(
-        dedent_count >= 2,
-        "expected ≥2 DEDENT tokens for two-level nesting, got {dedent_count} in {kinds:?}"
-    );
-}
-
-// -----------------------------------------------------------------------------
-// Blank lines & comments inside an indented block
-// -----------------------------------------------------------------------------
 //
 // The current lexer treats blank and comment-only lines as `is_blank_or_comment`
 // for *indent processing on that line*, but the empty-line newline still flips
@@ -89,10 +35,10 @@ fn multi_level_dedent_emits_one_dedent_per_level() {
 // behaviour: the `pass` body and the `x = 1` body are both inside the same
 // `INDENT` level and produce the same identifier/keyword tokens.
 
-#[test]
-fn blank_line_inside_block_preserves_inner_tokens() {
-    let kinds = token_kinds("if True:\n    pass\n\n    x = 1");
-
+#[rstest::rstest]
+fn blank_line_inside_block_preserves_inner_tokens(
+    #[with("if True:\n    pass\n\n    x = 1")] kinds: Vec<TokenKind>,
+) {
     assert!(
         kinds.contains(&TokenKind::Pass),
         "first body token (pass) must survive the blank line: {kinds:?}"
@@ -103,10 +49,25 @@ fn blank_line_inside_block_preserves_inner_tokens() {
     );
 }
 
-#[test]
-fn comment_only_line_preserves_inner_tokens_and_emits_no_comment_token() {
-    let kinds = token_kinds("if True:\n    pass\n# top-level comment\n    x = 1");
+#[rstest::rstest]
+#[case::four_spaces("    foo", 4, false)]
+#[case::tab_counts_as_eight_spaces("\tfoo", 8, true)]
+#[case::empty_line("", 0, false)]
+fn calculate_indentation_reports_level_and_mixing(
+    #[case] line: &str,
+    #[case] expected_level: usize,
+    #[case] expected_mixed: bool,
+) {
+    let (level, mixed) = rules::calculate_indentation(line);
 
+    assert_eq!(level, expected_level, "indentation level for {line:?}");
+    assert_eq!(mixed, expected_mixed, "mixed-indentation flag for {line:?}");
+}
+
+#[rstest::rstest]
+fn comment_only_line_preserves_inner_tokens_and_emits_no_comment_token(
+    #[with("if True:\n    pass\n# top-level comment\n    x = 1")] kinds: Vec<TokenKind>,
+) {
     assert!(
         kinds.contains(&TokenKind::Pass),
         "first body token must survive the comment line: {kinds:?}"
@@ -121,76 +82,28 @@ fn comment_only_line_preserves_inner_tokens_and_emits_no_comment_token() {
     );
 }
 
-// -----------------------------------------------------------------------------
-// Brackets suppress INDENT
-// -----------------------------------------------------------------------------
+#[rstest::rstest]
+fn dedent_returns_to_outer_block(#[with("if True:\n    pass\noutside")] kinds: Vec<TokenKind>) {
+    let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
 
-#[test]
-fn newline_inside_brackets_does_not_emit_indent() {
-    let kinds = token_kinds("f(\n    1,\n    2,\n)");
+    assert!(dedent_count >= 1, "expected at least one DEDENT, got {kinds:?}");
+    assert!(kinds.contains(&TokenKind::Identifier));
+}
 
+#[rstest::rstest]
+fn eof_terminated_block_emits_dedent(#[with(EOF_TERMINATED_DEDENT)] kinds: Vec<TokenKind>) {
+    // Source ends inside an indented block; the lexer must emit a DEDENT
+    // when the iterator is drained instead of leaving the indent stack
+    // dangling.
     assert!(
-        !kinds.contains(&TokenKind::Indent),
-        "newlines inside `(`…`)` are implicit continuations: \
-         no INDENT/DEDENT/Newline tokens should be emitted. got {kinds:?}"
+        kinds.contains(&TokenKind::Dedent),
+        "EOF inside an indented block should emit a DEDENT, got {kinds:?}"
     );
 }
 
-#[test]
-fn newline_inside_brackets_does_not_emit_dedent() {
-    let kinds = token_kinds("f(\n    1,\n    2,\n)");
-
-    assert!(
-        !kinds.contains(&TokenKind::Dedent),
-        "newlines inside `(`…`)` are implicit continuations: \
-         no INDENT/DEDENT/Newline tokens should be emitted. got {kinds:?}"
-    );
-}
-
-#[test]
-fn list_literal_spans_lines_without_indent_tokens() {
-    let kinds = token_kinds("x = [\n    1,\n    2,\n]");
-
-    assert!(!kinds.contains(&TokenKind::Indent));
-    assert!(!kinds.contains(&TokenKind::Dedent));
-}
-
-// -----------------------------------------------------------------------------
-// `calculate_indentation` helper
-// -----------------------------------------------------------------------------
-
-#[test]
-fn calculate_indentation_counts_spaces() {
-    let (level, mixed) = calculate_indentation("    foo");
-
-    assert_eq!(level, 4);
-    assert!(!mixed);
-}
-
-#[test]
-fn calculate_indentation_counts_tab_as_eight_spaces() {
-    let (level, mixed) = calculate_indentation("\tfoo");
-
-    assert_eq!(level, 8);
-    assert!(mixed, "a leading tab should set the mixed-indentation flag");
-}
-
-#[test]
-fn calculate_indentation_handles_empty_line() {
-    let (level, mixed) = calculate_indentation("");
-
-    assert_eq!(level, 0);
-    assert!(!mixed);
-}
-
-// -----------------------------------------------------------------------------
-// Spans on synthetic tokens
-// -----------------------------------------------------------------------------
-
-#[test]
-fn indent_token_has_zero_length_span() {
-    let toks = tokens("if True:\n    pass");
-    let indent = toks
+#[rstest::rstest]
+fn indent_token_has_zero_length_span(block_tokens: Vec<Token<'_>>) {
+    let indent = block_tokens
         .iter()
         .find(|t| t.kind == TokenKind::Indent)
         .expect("expected at least one INDENT token");
@@ -200,4 +113,63 @@ fn indent_token_has_zero_length_span() {
         "INDENT is a synthetic token and should have a zero-length span"
     );
     assert_eq!(indent.lexeme, "");
+}
+
+#[rstest::rstest]
+fn indented_block_emits_indent_token(kinds: Vec<TokenKind>) {
+    assert!(
+        kinds.windows(2).any(|w| w == [TokenKind::Newline, TokenKind::Indent]),
+        "expected an INDENT token after the introductory newline, got {kinds:?}"
+    );
+    assert!(kinds.contains(&TokenKind::Pass));
+}
+
+#[rstest::rstest]
+fn list_literal_spans_lines_without_indent_tokens(
+    #[with("x = [\n    1,\n    2,\n]")] kinds: Vec<TokenKind>,
+) {
+    assert!(!kinds.contains(&TokenKind::Indent));
+    assert!(!kinds.contains(&TokenKind::Dedent));
+}
+
+#[rstest::rstest]
+fn multi_level_dedent_emits_one_dedent_per_level(
+    #[with("if True:\n    if False:\n        pass\n    x = 1\ny = 2")] kinds: Vec<TokenKind>,
+) {
+    let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
+
+    // Two levels of nesting → at least two DEDENT tokens by EOF.
+    assert!(
+        dedent_count >= 2,
+        "expected ≥2 DEDENT tokens for two-level nesting, got {dedent_count} in {kinds:?}"
+    );
+}
+
+#[rstest::rstest]
+fn nested_block_emits_two_indent_tokens(#[with(NESTED_INDENT)] kinds: Vec<TokenKind>) {
+    let indent_count = kinds.iter().filter(|k| **k == TokenKind::Indent).count();
+
+    assert_eq!(indent_count, 2, "two-level nesting should emit two INDENT tokens, got {kinds:?}");
+}
+
+#[rstest::rstest]
+fn newline_inside_brackets_does_not_emit_dedent(
+    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: Vec<TokenKind>,
+) {
+    assert!(
+        !kinds.contains(&TokenKind::Dedent),
+        "newlines inside `(`…`)` are implicit continuations: \
+         no INDENT/DEDENT/Newline tokens should be emitted. got {kinds:?}"
+    );
+}
+
+#[rstest::rstest]
+fn newline_inside_brackets_does_not_emit_indent(
+    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: Vec<TokenKind>,
+) {
+    assert!(
+        !kinds.contains(&TokenKind::Indent),
+        "newlines inside `(`…`)` are implicit continuations: \
+         no INDENT/DEDENT/Newline tokens should be emitted. got {kinds:?}"
+    );
 }

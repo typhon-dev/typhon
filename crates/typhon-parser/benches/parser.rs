@@ -18,24 +18,6 @@ use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, SourceManager};
 
 unused_deps![insta, rstest, thiserror, typhon_ast, typhon_lexer];
-
-// Test data for benchmarks
-const SIMPLE_FUNCTION: &str = r"
-def add(a, b):
-    return a + b
-";
-
-const FIBONACCI: &str = r"
-def fibonacci(n):
-    if n <= 1:
-        return n
-    else:
-        return fibonacci(n-1) + fibonacci(n-2)
-
-result = fibonacci(10)
-print(result)
-";
-
 const CLASS_DEFINITION: &str = r"
 class Point:
     def __init__(self, x, y):
@@ -54,23 +36,6 @@ result = ((a + b) * (c - d) / e) ** 2 + f % g
 condition = (x > 0 and y < 100) or (z == 42 and w != 0)
 nested = [i * 2 for i in range(10) if i % 2 == 0]
 ";
-
-const CONTROL_FLOW: &str = r#"
-def process(items):
-    for item in items:
-        if item > 0:
-            if item % 2 == 0:
-                print(f"Even positive: {item}")
-            else:
-                print(f"Odd positive: {item}")
-        elif item < 0:
-            print(f"Negative: {item}")
-        else:
-            continue
-
-    while len(items) > 0:
-        items.pop()
-"#;
 
 const COMPREHENSIVE: &str = r#"
 # Comprehensive test with multiple constructs
@@ -110,32 +75,63 @@ if __name__ == "__main__":
     main()
 "#;
 
-/// Benchmark parsing a simple function
-fn bench_simple_function(crit: &mut Criterion) {
+const CONTROL_FLOW: &str = r#"
+def process(items):
+    for item in items:
+        if item > 0:
+            if item % 2 == 0:
+                print(f"Even positive: {item}")
+            else:
+                print(f"Odd positive: {item}")
+        elif item < 0:
+            print(f"Negative: {item}")
+        else:
+            continue
+
+    while len(items) > 0:
+        items.pop()
+"#;
+
+const FIBONACCI: &str = r"
+def fibonacci(n):
+    if n <= 1:
+        return n
+    else:
+        return fibonacci(n-1) + fibonacci(n-2)
+
+result = fibonacci(10)
+print(result)
+";
+
+// Test data for benchmarks
+const SIMPLE_FUNCTION: &str = r"
+def add(a, b):
+    return a + b
+";
+
+/// Benchmark AST traversal operations
+fn bench_ast_traversal(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
 
-    let _ = crit.bench_function("parse_simple_function", |bencher| {
-        bencher.iter(|| {
-            let mut parser =
-                Parser::new(hint::black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+    // Parse once to get AST - use simple function for faster parsing
+    let mut parser = Parser::new(SIMPLE_FUNCTION, file_id, source_manager);
+    let module_id = parser.parse_module().expect("Failed to parse");
 
-            parser.parse_module()
+    // Get AST reference for benchmarking
+    let ast = parser.ast();
+    let _ = crit.bench_function("ast_pre_order_traversal", |bencher| {
+        bencher.iter(|| {
+            let nodes = hint::black_box(ast.collect_nodes_pre_order(module_id));
+
+            nodes.len()
         });
     });
-}
-
-/// Benchmark parsing fibonacci function
-fn bench_fibonacci(crit: &mut Criterion) {
-    let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
-
-    let _ = crit.bench_function("parse_fibonacci", |bencher| {
+    let _ = crit.bench_function("ast_post_order_traversal", |bencher| {
         bencher.iter(|| {
-            let mut parser =
-                Parser::new(hint::black_box(FIBONACCI), file_id, source_manager.clone());
+            let nodes = hint::black_box(ast.collect_nodes_post_order(module_id));
 
-            parser.parse_module()
+            nodes.len()
         });
     });
 }
@@ -144,7 +140,6 @@ fn bench_fibonacci(crit: &mut Criterion) {
 fn bench_class_definition(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
-
     let _ = crit.bench_function("parse_class_definition", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -159,7 +154,6 @@ fn bench_class_definition(crit: &mut Criterion) {
 fn bench_complex_expressions(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
-
     let _ = crit.bench_function("parse_complex_expressions", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -170,26 +164,10 @@ fn bench_complex_expressions(crit: &mut Criterion) {
     });
 }
 
-/// Benchmark parsing control flow statements
-fn bench_control_flow(crit: &mut Criterion) {
-    let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
-
-    let _ = crit.bench_function("parse_control_flow", |bencher| {
-        bencher.iter(|| {
-            let mut parser =
-                Parser::new(hint::black_box(CONTROL_FLOW), file_id, source_manager.clone());
-
-            parser.parse_module()
-        });
-    });
-}
-
 /// Benchmark parsing comprehensive code
 fn bench_comprehensive(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
-
     let mut group = crit.benchmark_group("parse_comprehensive");
     let _ = group.throughput(Throughput::Bytes(COMPREHENSIVE.len() as u64));
     let _ = group.bench_function("comprehensive", |bencher| {
@@ -204,59 +182,30 @@ fn bench_comprehensive(crit: &mut Criterion) {
     group.finish();
 }
 
-/// Benchmark parsing with varying code sizes
-fn bench_scaling(crit: &mut Criterion) {
+/// Benchmark parsing control flow statements
+fn bench_control_flow(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
     let file_id = FileID::new(0);
-
-    let mut group = crit.benchmark_group("parse_scaling");
-
-    for size in &[10, 50, 100, 500] {
-        // Generate code with N simple functions
-        let code = (0..*size).fold(String::new(), |acc, idx| {
-            format!("{acc}\n\ndef func_{idx}(x):\n    return x * {idx}\n")
-        });
-
-        let _ = group.throughput(Throughput::Bytes(code.len() as u64));
-        let _ =
-            group.bench_with_input(BenchmarkId::from_parameter(size), &code, |bencher, code| {
-                bencher.iter(|| {
-                    let mut parser =
-                        Parser::new(hint::black_box(code), file_id, source_manager.clone());
-
-                    parser.parse_module()
-                });
-            });
-    }
-
-    group.finish();
-}
-
-/// Benchmark AST traversal operations
-fn bench_ast_traversal(crit: &mut Criterion) {
-    let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
-
-    // Parse once to get AST - use simple function for faster parsing
-    let mut parser = Parser::new(SIMPLE_FUNCTION, file_id, source_manager);
-    let module_id = parser.parse_module().expect("Failed to parse");
-
-    // Get AST reference for benchmarking
-    let ast = parser.ast();
-
-    let _ = crit.bench_function("ast_pre_order_traversal", |bencher| {
+    let _ = crit.bench_function("parse_control_flow", |bencher| {
         bencher.iter(|| {
-            let nodes = hint::black_box(ast.collect_nodes_pre_order(module_id));
+            let mut parser =
+                Parser::new(hint::black_box(CONTROL_FLOW), file_id, source_manager.clone());
 
-            nodes.len()
+            parser.parse_module()
         });
     });
+}
 
-    let _ = crit.bench_function("ast_post_order_traversal", |bencher| {
+/// Benchmark parsing fibonacci function
+fn bench_fibonacci(crit: &mut Criterion) {
+    let source_manager = Arc::new(SourceManager::new());
+    let file_id = FileID::new(0);
+    let _ = crit.bench_function("parse_fibonacci", |bencher| {
         bencher.iter(|| {
-            let nodes = hint::black_box(ast.collect_nodes_post_order(module_id));
+            let mut parser =
+                Parser::new(hint::black_box(FIBONACCI), file_id, source_manager.clone());
 
-            nodes.len()
+            parser.parse_module()
         });
     });
 }
@@ -276,7 +225,6 @@ fn bench_node_allocation(crit: &mut Criterion) {
             parser.parse_module()
         });
     });
-
     let _ = group.bench_function("allocate_complex_class", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -287,6 +235,46 @@ fn bench_node_allocation(crit: &mut Criterion) {
     });
 
     group.finish();
+}
+
+/// Benchmark parsing with varying code sizes
+fn bench_scaling(crit: &mut Criterion) {
+    let source_manager = Arc::new(SourceManager::new());
+    let file_id = FileID::new(0);
+    let mut group = crit.benchmark_group("parse_scaling");
+
+    for size in &[10, 50, 100, 500] {
+        // Generate code with N simple functions
+        let code = (0..*size).fold(String::new(), |acc, idx| {
+            format!("{acc}\n\ndef func_{idx}(x):\n    return x * {idx}\n")
+        });
+        let _ = group.throughput(Throughput::Bytes(code.len() as u64));
+        let _ =
+            group.bench_with_input(BenchmarkId::from_parameter(size), &code, |bencher, code| {
+                bencher.iter(|| {
+                    let mut parser =
+                        Parser::new(hint::black_box(code), file_id, source_manager.clone());
+
+                    parser.parse_module()
+                });
+            });
+    }
+
+    group.finish();
+}
+
+/// Benchmark parsing a simple function
+fn bench_simple_function(crit: &mut Criterion) {
+    let source_manager = Arc::new(SourceManager::new());
+    let file_id = FileID::new(0);
+    let _ = crit.bench_function("parse_simple_function", |bencher| {
+        bencher.iter(|| {
+            let mut parser =
+                Parser::new(hint::black_box(SIMPLE_FUNCTION), file_id, source_manager.clone());
+
+            parser.parse_module()
+        });
+    });
 }
 
 criterion_group!(

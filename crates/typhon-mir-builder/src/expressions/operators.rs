@@ -1,6 +1,7 @@
 //! Operator expression lowering.
 
-use typhon_ast::nodes::{BinaryOpExpr, BinaryOpKind, NodeID, UnaryOpExpr, UnaryOpKind};
+use typhon_ast::expressions::{BinaryOpExpr, BinaryOpKind, UnaryOpExpr, UnaryOpKind};
+use typhon_ast::node::NodeID;
 use typhon_mir::instr::{BinOpKind, MIRInstr, UnOpKind, ValueID};
 use typhon_source::types::Span;
 

@@ -14,80 +14,6 @@ use rustc_hash::FxHashMap;
 
 use crate::token::{Token, TokenKind};
 
-/// Get a global map of soft keywords for efficient lookups
-pub fn soft_keywords() -> &'static FxHashMap<&'static str, TokenKind> {
-    static KEYWORDS: OnceLock<FxHashMap<&'static str, TokenKind>> = OnceLock::new();
-
-    KEYWORDS.get_or_init(|| {
-        let mut map = FxHashMap::default();
-        let _ = map.insert("match", TokenKind::Match);
-        let _ = map.insert("case", TokenKind::Case);
-        let _ = map.insert("type", TokenKind::Type);
-        let _ = map.insert("_", TokenKind::Underscore);
-
-        map
-    })
-}
-
-/// Check if an identifier is a soft keyword in the current context
-///
-/// This function checks if an identifier is actually a soft keyword. Soft keywords only
-/// act as keywords in specific contexts, but can be used as regular identifiers elsewhere.
-#[must_use]
-pub fn check_soft_keyword(lexeme: &str) -> Option<TokenKind> {
-    soft_keywords().get(lexeme).copied()
-}
-
-/// Determines if a token is in template string interpolation context
-///
-/// This function checks if we're inside template string interpolation, which affects
-/// how brackets are processed. In template strings, brackets need special handling for
-/// interpolation sections.
-#[must_use]
-pub const fn is_in_template_string_context(kind: TokenKind, in_brackets: usize) -> bool {
-    matches!(kind, TokenKind::TmplStringLiteral | TokenKind::MultilineTmplStringLiteral)
-        && in_brackets > 0
-}
-
-/// Check if a token represents a string literal
-///
-/// This function checks if a token is any type of string literal, which is
-/// useful for handling string concatenation.
-#[must_use]
-pub const fn is_string_literal(kind: TokenKind) -> bool {
-    matches!(
-        kind,
-        TokenKind::StringLiteral
-            | TokenKind::RawStringLiteral
-            | TokenKind::FmtStringLiteral
-            | TokenKind::TmplStringLiteral
-            | TokenKind::BytesLiteral
-            | TokenKind::MultilineStringLiteral
-            | TokenKind::MultilineFmtStringLiteral
-            | TokenKind::MultilineTmplStringLiteral
-            | TokenKind::MultilineBytesLiteral
-    )
-}
-
-/// Check if a token is a line continuation
-///
-/// This function checks if a token represents a line continuation, either
-/// explicit (via backslash) or implicit (inside brackets).
-#[must_use]
-pub fn is_line_continuation(kind: TokenKind, in_brackets: usize, next_char: Option<char>) -> bool {
-    // Inside brackets, line continuations are implicit
-    if in_brackets > 0 {
-        return true;
-    }
-
-    // Check for explicit line continuation with backslash
-    if kind == TokenKind::Newline && next_char == Some('\\') {
-        return true;
-    }
-
-    false
-}
-
 /// Calculate the indentation level for a line
 ///
 /// This function calculates the indentation level for a line, taking into
@@ -111,6 +37,15 @@ pub fn calculate_indentation(line: &str) -> (usize, bool) {
     }
 
     (indent_level, mixed_indentation)
+}
+
+/// Check if an identifier is a soft keyword in the current context
+///
+/// This function checks if an identifier is actually a soft keyword. Soft keywords only
+/// act as keywords in specific contexts, but can be used as regular identifiers elsewhere.
+#[must_use]
+pub fn check_soft_keyword(lexeme: &str) -> Option<TokenKind> {
+    soft_keywords().get(lexeme).copied()
 }
 
 /// Extract the actual content from a string literal
@@ -159,6 +94,56 @@ pub fn extract_string_content<'src>(token: &Token<'src>) -> &'src str {
     }
 }
 
+/// Determines if a token is in template string interpolation context
+///
+/// This function checks if we're inside template string interpolation, which affects
+/// how brackets are processed. In template strings, brackets need special handling for
+/// interpolation sections.
+#[must_use]
+pub const fn is_in_template_string_context(kind: TokenKind, in_brackets: usize) -> bool {
+    matches!(kind, TokenKind::TmplStringLiteral | TokenKind::MultilineTmplStringLiteral)
+        && in_brackets > 0
+}
+
+/// Check if a token is a line continuation
+///
+/// This function checks if a token represents a line continuation, either
+/// explicit (via backslash) or implicit (inside brackets).
+#[must_use]
+pub fn is_line_continuation(kind: TokenKind, in_brackets: usize, next_char: Option<char>) -> bool {
+    // Inside brackets, line continuations are implicit
+    if in_brackets > 0 {
+        return true;
+    }
+
+    // Check for explicit line continuation with backslash
+    if kind == TokenKind::Newline && next_char == Some('\\') {
+        return true;
+    }
+
+    false
+}
+
+/// Check if a token represents a string literal
+///
+/// This function checks if a token is any type of string literal, which is
+/// useful for handling string concatenation.
+#[must_use]
+pub const fn is_string_literal(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::StringLiteral
+            | TokenKind::RawStringLiteral
+            | TokenKind::FmtStringLiteral
+            | TokenKind::TmplStringLiteral
+            | TokenKind::BytesLiteral
+            | TokenKind::MultilineStringLiteral
+            | TokenKind::MultilineFmtStringLiteral
+            | TokenKind::MultilineTmplStringLiteral
+            | TokenKind::MultilineBytesLiteral
+    )
+}
+
 /// Join two string literals together
 ///
 /// This function joins two string literals together, handling the different
@@ -177,4 +162,19 @@ pub fn join_string_literals<'src>(
 
     // Create a new token with the same kind as the first token
     Token::new(token1.kind, combined_lexeme, combined_span)
+}
+
+/// Get a global map of soft keywords for efficient lookups
+pub fn soft_keywords() -> &'static FxHashMap<&'static str, TokenKind> {
+    static KEYWORDS: OnceLock<FxHashMap<&'static str, TokenKind>> = OnceLock::new();
+
+    KEYWORDS.get_or_init(|| {
+        let mut map = FxHashMap::default();
+        let _ = map.insert("match", TokenKind::Match);
+        let _ = map.insert("case", TokenKind::Case);
+        let _ = map.insert("type", TokenKind::Type);
+        let _ = map.insert("_", TokenKind::Underscore);
+
+        map
+    })
 }

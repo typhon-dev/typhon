@@ -4,7 +4,7 @@
 //! analysis when available, and gracefully falls back when unavailable.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_mir::types::MIRType;
 use typhon_mir_builder::context::LoweringContext;
 

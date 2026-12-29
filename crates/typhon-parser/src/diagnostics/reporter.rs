@@ -9,7 +9,6 @@ use std::{cmp, io, sync};
 use typhon_source::types::{SourceManager, SourceSpan};
 
 use super::error::{Diagnostic, DiagnosticLevel};
-
 /// Collects and formats diagnostic messages.
 ///
 /// The `DiagnosticReporter` is responsible for collecting diagnostic messages
@@ -27,7 +26,7 @@ impl DiagnosticReporter {
     /// Create a new diagnostic reporter with the given source manager.
     #[must_use]
     pub const fn new(source_manager: sync::Arc<SourceManager>) -> Self {
-        Self { diagnostics: Vec::new(), source_manager }
+        Self { diagnostics: vec![], source_manager }
     }
 
     /// Add a diagnostic to the collection.
@@ -35,58 +34,15 @@ impl DiagnosticReporter {
         self.diagnostics.push(diagnostic);
     }
 
-    /// Report a parser error.
-    pub fn error<E>(&mut self, error: E) -> &mut Self
-    where E: Into<Diagnostic> {
-        self.add_diagnostic(error.into());
-        self
-    }
-
-    /// Report a warning.
-    pub fn warning(&mut self, message: String, span: SourceSpan) -> &mut Self {
-        self.add_diagnostic(Diagnostic::warning(message, span));
-        self
-    }
-
-    /// Report an info message.
-    pub fn info(&mut self, message: String, span: SourceSpan) -> &mut Self {
-        self.add_diagnostic(Diagnostic::info(message, span));
-        self
-    }
-
-    /// Report a note.
-    pub fn note(&mut self, message: String, span: SourceSpan) -> &mut Self {
-        self.add_diagnostic(Diagnostic::note(message, span));
-        self
-    }
-
-    /// Check if there are any error-level diagnostics.
-    #[must_use]
-    pub fn has_errors(&self) -> bool {
-        self.diagnostics.iter().any(|d| d.level == DiagnosticLevel::Error)
-    }
-
-    /// Get the number of diagnostics.
-    #[must_use]
-    pub const fn len(&self) -> usize {
-        self.diagnostics.len()
-    }
-
-    /// Check if there are no diagnostics.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.diagnostics.is_empty()
+    /// Clear all diagnostics.
+    pub fn clear(&mut self) {
+        self.diagnostics.clear();
     }
 
     /// Get the collected diagnostics.
     #[must_use]
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
-    }
-
-    /// Clear all diagnostics.
-    pub fn clear(&mut self) {
-        self.diagnostics.clear();
     }
 
     /// Format and return all diagnostics as a string.
@@ -101,120 +57,146 @@ impl DiagnosticReporter {
         output
     }
 
-    /// Print all diagnostics to the given writer.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an I/O error if writing to the output writer fails.
-    pub fn print<W: io::Write>(&self, writer: &mut W) -> io::Result<()> {
-        for diagnostic in &self.diagnostics {
-            self.print_diagnostic(writer, diagnostic)?;
-        }
+    /// Report a parser error.
+    pub fn error<E>(&mut self, error: E) -> &mut Self
+    where E: Into<Diagnostic> {
+        self.add_diagnostic(error.into());
 
-        Ok(())
+        self
     }
 
     /// Format a single diagnostic and append it to the given string.
     fn format_diagnostic(&self, output: &mut String, diagnostic: &Diagnostic) {
         let file = self.source_manager.get_file(diagnostic.span.file_id);
-
-        if let Some(file) = file {
-            let color = diagnostic.level.color_code();
-            let reset = DiagnosticLevel::reset_code();
-
-            // Format the header line
-            if let Some(code) = &diagnostic.code {
-                let _ = writeln!(
-                    output,
-                    "{}{}{} [{}]: {} at {}:{}:{}",
-                    color,
-                    diagnostic.level,
-                    reset,
-                    code,
-                    diagnostic.message,
-                    file.name,
-                    diagnostic.span.start.line,
-                    diagnostic.span.start.column
-                );
-            } else {
-                let _ = writeln!(
-                    output,
-                    "{}{}{}: {} at {}:{}:{}",
-                    color,
-                    diagnostic.level,
-                    reset,
-                    diagnostic.message,
-                    file.name,
-                    diagnostic.span.start.line,
-                    diagnostic.span.start.column
-                );
-            }
-
-            // Format source code snippet
-            if let Some(line_text) =
-                self.source_manager.line_at_position(diagnostic.span.file_id, diagnostic.span.start)
-            {
-                // Format line number
-                let _ = writeln!(output, "{:>4} | {}", diagnostic.span.start.line, line_text);
-
-                // Format error underline - calculate the correct spacing for the underline
-                let column = diagnostic.span.start.column;
-                let underline_spaces = " ".repeat(column - 1); // Adjust for 1-indexed columns
-
-                // Calculate the underline length based on the span
-                let underline_length = if diagnostic.span.start.line == diagnostic.span.end.line {
-                    // For single-line spans, use the actual range
-                    (diagnostic.span.end.column - diagnostic.span.start.column).max(1)
-                } else {
-                    // For multi-line spans, underline to the end of this line
-                    line_text.len() - (column - 1)
-                };
-
-                let underline = "^".repeat(underline_length);
-
-                let _ = writeln!(output, "     | {underline_spaces}{color}{underline}{reset}");
-            }
-
-            // Format notes
-            for note in &diagnostic.notes {
-                let _ = writeln!(output, "note: {note}");
-            }
-
-            // Format suggestions
-            for suggestion in &diagnostic.suggestions {
-                let _ = writeln!(output, "suggestion: {suggestion}");
-            }
-
-            // Add a newline between diagnostics
-            output.push('\n');
-        } else {
-            // If we don't have the file, fall back to a simpler format
+        let Some(file) = file else {
             let _ = writeln!(output, "{}: {}", diagnostic.level, diagnostic.message);
+
+            return;
+        };
+        let color = diagnostic.level.color_code();
+        let reset = DiagnosticLevel::reset_code();
+
+        // Format the header line
+        if let Some(code) = &diagnostic.code {
+            let _ = writeln!(
+                output,
+                "{}{}{} [{}]: {} at {}:{}:{}",
+                color,
+                diagnostic.level,
+                reset,
+                code,
+                diagnostic.message,
+                file.name,
+                diagnostic.span.start.line,
+                diagnostic.span.start.column
+            );
+        } else {
+            let _ = writeln!(
+                output,
+                "{}{}{}: {} at {}:{}:{}",
+                color,
+                diagnostic.level,
+                reset,
+                diagnostic.message,
+                file.name,
+                diagnostic.span.start.line,
+                diagnostic.span.start.column
+            );
         }
+
+        // Format source code snippet
+        if let Some(line_text) =
+            self.source_manager.line_at_position(diagnostic.span.file_id, diagnostic.span.start)
+        {
+            // Format line number
+            let _ = writeln!(output, "{:>4} | {}", diagnostic.span.start.line, line_text);
+
+            // Format error underline - calculate the correct spacing for the underline
+            let column = diagnostic.span.start.column;
+            let underline_spaces = " ".repeat(column - 1); // Adjust for 1-indexed columns
+
+            // Calculate the underline length based on the span
+            let underline_length = underline_length(diagnostic.span, line_text);
+            let underline = "^".repeat(underline_length);
+            let _ = writeln!(output, "     | {underline_spaces}{color}{underline}{reset}");
+        }
+
+        // Format notes
+        for note in &diagnostic.notes {
+            let _ = writeln!(output, "note: {note}");
+        }
+
+        // Format suggestions
+        for suggestion in &diagnostic.suggestions {
+            let _ = writeln!(output, "suggestion: {suggestion}");
+        }
+
+        // Add a newline between diagnostics
+        output.push('\n');
     }
 
-    /// Print a single diagnostic to the given writer.
-    fn print_diagnostic<W: io::Write>(
-        &self,
-        writer: &mut W,
-        diagnostic: &Diagnostic,
-    ) -> io::Result<()> {
-        let mut formatted = String::new();
-        self.format_diagnostic(&mut formatted, diagnostic);
-        write!(writer, "{formatted}")
-    }
+    /// Render one rustc-style diagnostic, retaining the no-source fallback.
+    fn format_rustc_diagnostic(&self, output: &mut String, diagnostic: &Diagnostic) {
+        let Some(file) = self.source_manager.get_file(diagnostic.span.file_id) else {
+            let _ = writeln!(output, "{}: {}", diagnostic.level, diagnostic.message);
 
-    /// Generate a rich error message with context for the given diagnostic.
-    ///
-    /// This method generates a detailed error message that includes:
-    /// - The source code snippet around the error
-    /// - Underlines and arrows pointing to the exact location
-    /// - Explanatory notes and suggestions
-    #[must_use]
-    pub fn rich_message(&self, diagnostic: &Diagnostic) -> String {
-        let mut output = String::new();
-        self.format_diagnostic(&mut output, diagnostic);
-        output
+            return;
+        };
+        let color = diagnostic.level.color_code();
+        let reset = DiagnosticLevel::reset_code();
+
+        // Header line
+        if let Some(code) = &diagnostic.code {
+            let _ = writeln!(
+                output,
+                "{}{}{}[{}]: {}",
+                color, diagnostic.level, reset, code, diagnostic.message
+            );
+        } else {
+            let _ =
+                writeln!(output, "{}{}{}: {}", color, diagnostic.level, reset, diagnostic.message);
+        }
+
+        // File location line
+        let _ = writeln!(
+            output,
+            "  --> {}:{}:{}",
+            file.name, diagnostic.span.start.line, diagnostic.span.start.column
+        );
+
+        // Empty line with pipe
+        let _ = writeln!(output, "   |");
+
+        // Source line with line number
+        if let Some(line_text) =
+            self.source_manager.line_at_position(diagnostic.span.file_id, diagnostic.span.start)
+        {
+            let _ = writeln!(output, "{:>3} | {}", diagnostic.span.start.line, line_text);
+
+            // Underline line
+            let column = diagnostic.span.start.column;
+            let underline_spaces = " ".repeat(column - 1);
+            let underline_length = underline_length(diagnostic.span, line_text);
+            let underline = "^".repeat(underline_length);
+            let _ = writeln!(
+                output,
+                "    | {}{}{}{} {}",
+                underline_spaces, color, underline, reset, diagnostic.message
+            );
+        }
+
+        // Empty line with pipe
+        output.push_str("   |\n");
+
+        // Notes
+        for note in &diagnostic.notes {
+            let _ = writeln!(output, "   = note: {note}");
+        }
+
+        // Suggestions
+        for suggestion in &diagnostic.suggestions {
+            let _ = writeln!(output, "   = suggestion: {suggestion}");
+        }
     }
 
     /// Format diagnostics in a style similar to rustc.
@@ -233,77 +215,7 @@ impl DiagnosticReporter {
         let mut output = String::new();
 
         for diagnostic in &self.diagnostics {
-            if let Some(file) = self.source_manager.get_file(diagnostic.span.file_id) {
-                let color = diagnostic.level.color_code();
-                let reset = DiagnosticLevel::reset_code();
-
-                // Header line
-                if let Some(code) = &diagnostic.code {
-                    let _ = writeln!(
-                        output,
-                        "{}{}{}[{}]: {}",
-                        color, diagnostic.level, reset, code, diagnostic.message
-                    );
-                } else {
-                    let _ = writeln!(
-                        output,
-                        "{}{}{}: {}",
-                        color, diagnostic.level, reset, diagnostic.message
-                    );
-                }
-
-                // File location line
-                let _ = writeln!(
-                    output,
-                    "  --> {}:{}:{}",
-                    file.name, diagnostic.span.start.line, diagnostic.span.start.column
-                );
-
-                // Empty line with pipe
-                let _ = writeln!(output, "   |");
-
-                // Source line with line number
-                if let Some(line_text) = self
-                    .source_manager
-                    .line_at_position(diagnostic.span.file_id, diagnostic.span.start)
-                {
-                    let _ = writeln!(output, "{:>3} | {}", diagnostic.span.start.line, line_text);
-
-                    // Underline line
-                    let column = diagnostic.span.start.column;
-                    let underline_spaces = " ".repeat(column - 1);
-                    let underline_length = if diagnostic.span.start.line == diagnostic.span.end.line
-                    {
-                        (diagnostic.span.end.column - diagnostic.span.start.column).max(1)
-                    } else {
-                        line_text.len() - (column - 1)
-                    };
-
-                    let underline = "^".repeat(underline_length);
-
-                    let _ = writeln!(
-                        output,
-                        "    | {}{}{}{} {}",
-                        underline_spaces, color, underline, reset, diagnostic.message
-                    );
-                }
-
-                // Empty line with pipe
-                output.push_str("   |\n");
-
-                // Notes
-                for note in &diagnostic.notes {
-                    let _ = writeln!(output, "   = note: {note}");
-                }
-
-                // Suggestions
-                for suggestion in &diagnostic.suggestions {
-                    let _ = writeln!(output, "   = suggestion: {suggestion}");
-                }
-            } else {
-                // Fallback format if file isn't available
-                let _ = writeln!(output, "{}: {}", diagnostic.level, diagnostic.message);
-            }
+            self.format_rustc_diagnostic(&mut output, diagnostic);
 
             // Empty line between diagnostics
             output.push('\n');
@@ -311,22 +223,86 @@ impl DiagnosticReporter {
 
         output
     }
-}
 
-/// Formats a multiline error message with line indicators.
-///
-/// This utility function takes a multiline string and formats it with line numbers
-/// and pipes to create a more readable error message similar to rustc's output.
-#[must_use]
-pub fn format_with_line_numbers(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut result = String::new();
-
-    for (i, line) in lines.iter().enumerate() {
-        let _ = writeln!(result, "{:>3} | {}\n", i + 1, line);
+    /// Check if there are any error-level diagnostics.
+    #[must_use]
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.level == DiagnosticLevel::Error)
     }
 
-    result
+    /// Report an info message.
+    pub fn info(&mut self, message: String, span: SourceSpan) -> &mut Self {
+        self.add_diagnostic(Diagnostic::info(message, span));
+
+        self
+    }
+
+    /// Check if there are no diagnostics.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
+
+    /// Get the number of diagnostics.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.diagnostics.len()
+    }
+
+    /// Report a note.
+    pub fn note(&mut self, message: String, span: SourceSpan) -> &mut Self {
+        self.add_diagnostic(Diagnostic::note(message, span));
+
+        self
+    }
+
+    /// Print all diagnostics to the given writer.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an I/O error if writing to the output writer fails.
+    pub fn print<W: io::Write>(&self, writer: &mut W) -> io::Result<()> {
+        for diagnostic in &self.diagnostics {
+            self.print_diagnostic(writer, diagnostic)?;
+        }
+
+        Ok(())
+    }
+
+    /// Print a single diagnostic to the given writer.
+    fn print_diagnostic<W: io::Write>(
+        &self,
+        writer: &mut W,
+        diagnostic: &Diagnostic,
+    ) -> io::Result<()> {
+        let mut formatted = String::new();
+
+        self.format_diagnostic(&mut formatted, diagnostic);
+
+        write!(writer, "{formatted}")
+    }
+
+    /// Generate a rich error message with context for the given diagnostic.
+    ///
+    /// This method generates a detailed error message that includes:
+    /// - The source code snippet around the error
+    /// - Underlines and arrows pointing to the exact location
+    /// - Explanatory notes and suggestions
+    #[must_use]
+    pub fn rich_message(&self, diagnostic: &Diagnostic) -> String {
+        let mut output = String::new();
+
+        self.format_diagnostic(&mut output, diagnostic);
+
+        output
+    }
+
+    /// Report a warning.
+    pub fn warning(&mut self, message: String, span: SourceSpan) -> &mut Self {
+        self.add_diagnostic(Diagnostic::warning(message, span));
+
+        self
+    }
 }
 
 /// Helper function to create an error context around a code snippet.
@@ -352,6 +328,7 @@ pub fn format_error_context(
 
     // Add header
     let _ = writeln!(result, "--> {}:{}:{}", file.name, start_line, span.start.column);
+
     result.push_str("   |\n");
 
     // Add context lines before the error
@@ -380,12 +357,7 @@ pub fn format_error_context(
             if line_num == start_line {
                 let column = span.start.column;
                 let underline_spaces = " ".repeat(column - 1);
-                let underline_length = if start_line == end_line {
-                    (span.end.column - span.start.column).max(1)
-                } else {
-                    line.len() - (column - 1)
-                };
-
+                let underline_length = underline_length(span, line);
                 let underline = "^".repeat(underline_length);
                 let _ = writeln!(result, "    | {underline_spaces}{underline}");
             }
@@ -405,4 +377,29 @@ pub fn format_error_context(
     result.push_str("   |\n");
 
     result
+}
+
+/// Formats a multiline error message with line indicators.
+///
+/// This utility function takes a multiline string and formats it with line numbers
+/// and pipes to create a more readable error message similar to rustc's output.
+#[must_use]
+pub fn format_with_line_numbers(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut result = String::new();
+
+    for (i, line) in lines.iter().enumerate() {
+        let _ = writeln!(result, "{:>3} | {}\n", i + 1, line);
+    }
+
+    result
+}
+
+/// Calculate the existing single-line or first-line underline width for a diagnostic.
+fn underline_length(span: SourceSpan, line: &str) -> usize {
+    if span.start.line == span.end.line {
+        (span.end.column - span.start.column).max(1)
+    } else {
+        line.len() - (span.start.column - 1)
+    }
 }

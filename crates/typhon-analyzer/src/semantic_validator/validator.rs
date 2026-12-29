@@ -1,17 +1,10 @@
 //! Semantic validation pass state and dispatch.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    BreakStmt,
-    ContinueStmt,
-    ForStmt,
-    FunctionDecl,
-    Module,
-    NodeID,
-    NodeKind,
-    ReturnStmt,
-    WhileStmt,
-};
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::modules::Module;
+use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, ReturnStmt, WhileStmt};
 use typhon_ast::visitor::ASTVisitor;
 
 use crate::analysis::DeadCodeWarning;

@@ -5,7 +5,7 @@ mod fixtures;
 use rstest::rstest;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 use typhon_macros::unused_deps;
 use typhon_source::types::Span;
 

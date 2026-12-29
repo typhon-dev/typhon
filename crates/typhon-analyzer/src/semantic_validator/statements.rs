@@ -1,6 +1,7 @@
 //! Statement semantic validation.
 
-use typhon_ast::nodes::{BreakStmt, ContinueStmt, ForStmt, NodeID, ReturnStmt, WhileStmt};
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, ReturnStmt, WhileStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 

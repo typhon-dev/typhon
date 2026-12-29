@@ -1,11 +1,11 @@
 //! Statement name resolution.
 
-use typhon_ast::nodes::{
+use typhon_ast::identifiers::BasicIdent;
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{
     AssignmentStmt,
-    BasicIdent,
     ForStmt,
     GlobalStmt,
-    NodeID,
     NonlocalStmt,
     ReturnStmt,
     WithStmt,

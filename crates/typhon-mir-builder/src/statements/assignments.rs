@@ -1,6 +1,7 @@
 //! Assignment statement lowering.
 
-use typhon_ast::nodes::{AnyNode, AssignmentStmt, NodeID};
+use typhon_ast::node::{AnyNode, NodeID};
+use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::instr::MIRInstr;
 use typhon_source::types::Span;
 

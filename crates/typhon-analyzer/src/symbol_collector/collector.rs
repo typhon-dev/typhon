@@ -1,31 +1,25 @@
 //! Symbol collection pass state and dispatch.
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    AssignmentStmt,
-    AsyncForStmt,
-    AsyncFunctionDecl,
-    AsyncWithStmt,
-    BasicIdent,
-    ClassDecl,
+use typhon_ast::declarations::{AsyncFunctionDecl, ClassDecl, FunctionDecl, TypeDecl, VariableDecl};
+use typhon_ast::expressions::{
     DictComprehensionExpr,
-    ForStmt,
-    FromImportStmt,
-    FunctionDecl,
     GeneratorExpr,
-    IfStmt,
-    ImportStmt,
     LambdaExpr,
     ListComprehensionExpr,
-    Module,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
     SetComprehensionExpr,
-    TryStmt,
-    TypeDecl,
-    VariableDecl,
     VariableExpr,
+};
+use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
+use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
+use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::statements::{
+    AssignmentStmt,
+    AsyncForStmt,
+    AsyncWithStmt,
+    ForStmt,
+    IfStmt,
+    TryStmt,
     WhileStmt,
     WithStmt,
 };

@@ -1,7 +1,7 @@
 //! Type environment for tracking type information during analysis.
 
 use rustc_hash::FxHashMap;
-use typhon_ast::nodes::NodeID;
+use typhon_ast::node::NodeID;
 
 use super::r#type::{Type, TypeID};
 

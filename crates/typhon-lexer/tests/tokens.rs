@@ -5,18 +5,79 @@
 //! covers keywords, keyword literals, type-system tokens, operators,
 //! comparisons, assignments, delimiters, identifiers, and soft keywords.
 
-use rstest::rstest;
-use typhon_lexer::TokenKind;
-
+#[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{token_kinds, tokens};
+use fixtures::{first_token, kinds};
+use typhon_lexer::token::{Token, TokenKind};
 
-// -----------------------------------------------------------------------------
-// Hard keywords
-// -----------------------------------------------------------------------------
+#[rstest::rstest]
+fn comment_is_skipped_and_yields_no_token(#[with("42 # this is a comment")] kinds: Vec<TokenKind>) {
+    assert_eq!(kinds.first().copied(), Some(TokenKind::IntLiteral));
+    assert!(
+        !kinds.contains(&TokenKind::Comment),
+        "comments are configured with logos::skip and should never appear in the stream"
+    );
+}
 
-#[rstest]
+#[rstest::rstest]
+#[case::assign("=", TokenKind::Assign)]
+#[case::plus_equal("+=", TokenKind::PlusEqual)]
+#[case::minus_equal("-=", TokenKind::MinusEqual)]
+#[case::star_equal("*=", TokenKind::StarEqual)]
+#[case::slash_equal("/=", TokenKind::SlashEqual)]
+#[case::double_slash_equal("//=", TokenKind::DoubleSlashEqual)]
+#[case::percent_equal("%=", TokenKind::PercentEqual)]
+#[case::double_star_equal("**=", TokenKind::DoubleStarEqual)]
+#[case::left_shift_equal("<<=", TokenKind::LeftShiftEqual)]
+#[case::right_shift_equal(">>=", TokenKind::RightShiftEqual)]
+#[case::ampersand_equal("&=", TokenKind::AmpersandEqual)]
+#[case::pipe_equal("|=", TokenKind::PipeEqual)]
+#[case::caret_equal("^=", TokenKind::CaretEqual)]
+#[case::at_equal("@=", TokenKind::AtEqual)]
+fn lexes_assignment_operator(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+}
+
+#[rstest::rstest]
+#[case::less_than("<", TokenKind::LessThan)]
+#[case::greater_than(">", TokenKind::GreaterThan)]
+#[case::less_equal("<=", TokenKind::LessEqual)]
+#[case::greater_equal(">=", TokenKind::GreaterEqual)]
+#[case::equal("==", TokenKind::Equal)]
+#[case::not_equal("!=", TokenKind::NotEqual)]
+fn lexes_comparison_operator(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+}
+
+#[rstest::rstest]
+#[case::left_paren("(", TokenKind::LeftParen)]
+#[case::right_paren(")", TokenKind::RightParen)]
+#[case::left_bracket("[", TokenKind::LeftBracket)]
+#[case::right_bracket("]", TokenKind::RightBracket)]
+#[case::left_brace("{", TokenKind::LeftBrace)]
+#[case::right_brace("}", TokenKind::RightBrace)]
+#[case::comma(",", TokenKind::Comma)]
+#[case::colon(":", TokenKind::Colon)]
+#[case::dot(".", TokenKind::Dot)]
+#[case::semicolon(";", TokenKind::Semicolon)]
+fn lexes_delimiter(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+}
+
+#[rstest::rstest]
 #[case::keyword_and("and", TokenKind::And)]
 #[case::keyword_as("as", TokenKind::As)]
 #[case::keyword_assert("assert", TokenKind::Assert)]
@@ -49,50 +110,40 @@ use fixtures::{token_kinds, tokens};
 #[case::keyword_while("while", TokenKind::While)]
 #[case::keyword_with("with", TokenKind::With)]
 #[case::keyword_yield("yield", TokenKind::Yield)]
-fn lexes_hard_keyword_as_its_own_kind(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(
-        kinds.first().copied(),
-        Some(expected),
-        "lexing {source:?} should produce {expected:?} as the first token"
-    );
+fn lexes_hard_keyword_as_its_own_kind(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
 }
 
-// -----------------------------------------------------------------------------
-// Keyword literals
-// -----------------------------------------------------------------------------
+#[rstest::rstest]
+#[case::lowercase("variable")]
+#[case::camel_case("variableName")]
+#[case::snake_case("variable_name")]
+#[case::leading_underscore("_private")]
+#[case::dunder("__init__")]
+#[case::with_digits("foo123")]
+#[case::single_letter("x")]
+fn lexes_identifier(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
+    assert_eq!(first_token.kind, TokenKind::Identifier, "{source:?}");
+    assert_eq!(first_token.lexeme, source);
+}
 
-#[rstest]
+#[rstest::rstest]
 #[case::keyword_true("True", TokenKind::True)]
 #[case::keyword_false("False", TokenKind::False)]
 #[case::keyword_none("None", TokenKind::None)]
-fn lexes_keyword_literal(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
+fn lexes_keyword_literal(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
 }
 
-// -----------------------------------------------------------------------------
-// Type-system & misc punctuation
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::arrow("->", TokenKind::Arrow)]
-#[case::ellipsis("...", TokenKind::Ellipsis)]
-#[case::colon_equal(":=", TokenKind::ColonEqual)]
-#[case::exclamation("!", TokenKind::Exclamation)]
-fn lexes_type_system_token(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
-}
-
-// -----------------------------------------------------------------------------
-// Operators (arithmetic, bitwise, decorator)
-// -----------------------------------------------------------------------------
-
-#[rstest]
+#[rstest::rstest]
 #[case::plus("+", TokenKind::Plus)]
 #[case::minus("-", TokenKind::Minus)]
 #[case::star("*", TokenKind::Star)]
@@ -107,123 +158,41 @@ fn lexes_type_system_token(#[case] source: &str, #[case] expected: TokenKind) {
 #[case::caret("^", TokenKind::Caret)]
 #[case::tilde("~", TokenKind::Tilde)]
 #[case::at("@", TokenKind::At)]
-fn lexes_operator(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
+fn lexes_operator(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
 }
 
-// -----------------------------------------------------------------------------
-// Comparison operators
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::less_than("<", TokenKind::LessThan)]
-#[case::greater_than(">", TokenKind::GreaterThan)]
-#[case::less_equal("<=", TokenKind::LessEqual)]
-#[case::greater_equal(">=", TokenKind::GreaterEqual)]
-#[case::equal("==", TokenKind::Equal)]
-#[case::not_equal("!=", TokenKind::NotEqual)]
-fn lexes_comparison_operator(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
+#[rstest::rstest]
+fn lexes_simple_assignment_as_three_tokens(#[with("x = 42")] kinds: Vec<TokenKind>) {
+    assert_eq!(kinds[..3], [TokenKind::Identifier, TokenKind::Assign, TokenKind::IntLiteral]);
 }
 
-// -----------------------------------------------------------------------------
-// Assignment operators
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::assign("=", TokenKind::Assign)]
-#[case::plus_equal("+=", TokenKind::PlusEqual)]
-#[case::minus_equal("-=", TokenKind::MinusEqual)]
-#[case::star_equal("*=", TokenKind::StarEqual)]
-#[case::slash_equal("/=", TokenKind::SlashEqual)]
-#[case::double_slash_equal("//=", TokenKind::DoubleSlashEqual)]
-#[case::percent_equal("%=", TokenKind::PercentEqual)]
-#[case::double_star_equal("**=", TokenKind::DoubleStarEqual)]
-#[case::left_shift_equal("<<=", TokenKind::LeftShiftEqual)]
-#[case::right_shift_equal(">>=", TokenKind::RightShiftEqual)]
-#[case::ampersand_equal("&=", TokenKind::AmpersandEqual)]
-#[case::pipe_equal("|=", TokenKind::PipeEqual)]
-#[case::caret_equal("^=", TokenKind::CaretEqual)]
-#[case::at_equal("@=", TokenKind::AtEqual)]
-fn lexes_assignment_operator(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
-}
-
-// -----------------------------------------------------------------------------
-// Delimiters
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::left_paren("(", TokenKind::LeftParen)]
-#[case::right_paren(")", TokenKind::RightParen)]
-#[case::left_bracket("[", TokenKind::LeftBracket)]
-#[case::right_bracket("]", TokenKind::RightBracket)]
-#[case::left_brace("{", TokenKind::LeftBrace)]
-#[case::right_brace("}", TokenKind::RightBrace)]
-#[case::comma(",", TokenKind::Comma)]
-#[case::colon(":", TokenKind::Colon)]
-#[case::dot(".", TokenKind::Dot)]
-#[case::semicolon(";", TokenKind::Semicolon)]
-fn lexes_delimiter(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
-}
-
-// -----------------------------------------------------------------------------
-// Identifiers
-// -----------------------------------------------------------------------------
-
-#[rstest]
-#[case::lowercase("variable")]
-#[case::camel_case("variableName")]
-#[case::snake_case("variable_name")]
-#[case::leading_underscore("_private")]
-#[case::dunder("__init__")]
-#[case::with_digits("foo123")]
-#[case::single_letter("x")]
-fn lexes_identifier(#[case] source: &str) {
-    let toks = tokens(source);
-
-    assert_eq!(toks.first().map(|t| t.kind), Some(TokenKind::Identifier));
-    assert_eq!(toks.first().map(|t| t.lexeme), Some(source));
-}
-
-// -----------------------------------------------------------------------------
-// Soft keywords
-// -----------------------------------------------------------------------------
-
-#[rstest]
+#[rstest::rstest]
 #[case::soft_match("match", TokenKind::Match)]
 #[case::soft_case("case", TokenKind::Case)]
 #[case::soft_type("type", TokenKind::Type)]
 #[case::soft_underscore("_", TokenKind::Underscore)]
-fn lexes_soft_keyword(#[case] source: &str, #[case] expected: TokenKind) {
-    let kinds = token_kinds(source);
-
-    assert_eq!(kinds.first().copied(), Some(expected));
+fn lexes_soft_keyword(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
 }
 
-#[test]
-fn lexes_simple_assignment_as_three_tokens() {
-    let kinds = token_kinds("x = 42");
-
-    assert_eq!(kinds[..3], [TokenKind::Identifier, TokenKind::Assign, TokenKind::IntLiteral]);
-}
-
-#[test]
-fn comment_is_skipped_and_yields_no_token() {
-    let kinds = token_kinds("42 # this is a comment");
-
-    assert_eq!(kinds.first().copied(), Some(TokenKind::IntLiteral));
-    assert!(
-        !kinds.contains(&TokenKind::Comment),
-        "comments are configured with logos::skip and should never appear in the stream"
-    );
+#[rstest::rstest]
+#[case::arrow("->", TokenKind::Arrow)]
+#[case::ellipsis("...", TokenKind::Ellipsis)]
+#[case::colon_equal(":=", TokenKind::ColonEqual)]
+#[case::exclamation("!", TokenKind::Exclamation)]
+fn lexes_type_system_token(
+    #[case] source: &str,
+    #[case] expected: TokenKind,
+    #[with(source)] first_token: Token<'_>,
+) {
+    assert_eq!(first_token.kind, expected, "first token for {source:?}");
 }

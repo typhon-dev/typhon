@@ -1949,6 +1949,7 @@ dependencies = [
 name = "typhon-ast"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "typhon-source",
 ]
 
@@ -2088,6 +2089,7 @@ dependencies = [
 name = "typhon-source"
 version = "0.1.0"
 dependencies = [
+ "rstest",
  "rustc-hash 2.1.3",
  "typhon-macros",
 ]

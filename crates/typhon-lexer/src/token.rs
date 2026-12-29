@@ -1,6 +1,7 @@
 //! Token definitions for the Typhon programming language.
 //!
-//! This module defines the token types and structures used by the lexer.
+//! This module defines the token types and structures used by the lexer. String patterns use
+//! inline `(?i)` flags for the same Unicode case folding as Logos's `ignore(case)` option.
 
 use std::{fmt, ops};
 
@@ -142,50 +143,50 @@ pub enum TokenKind {
     MultilineStringLiteral,
 
     // Properly handle format strings, allowing for raw format strings
-    #[regex(r#"f"([^\\"]|\\.)*""#, ignore(case))]
-    #[regex(r#"f'([^\\']|\\.)*'"#, ignore(case))]
-    #[regex(r#"(rf|fr)"([^"])*""#, ignore(case))]
-    #[regex(r#"(rf|fr)'([^'])*'"#, ignore(case))]
+    #[regex(r#"(?i)f"([^\\"]|\\.)*""#)]
+    #[regex(r#"(?i)f'([^\\']|\\.)*'"#)]
+    #[regex(r#"(?i)(rf|fr)"([^"])*""#)]
+    #[regex(r#"(?i)(rf|fr)'([^'])*'"#)]
     FmtStringLiteral,
 
     // Properly handle template strings, allowing for raw template strings
-    #[regex(r#"t"([^\\"]|\\.)*""#, ignore(case))]
-    #[regex(r#"t'([^\\']|\\.)*'"#, ignore(case))]
-    #[regex(r#"(rt|tr)"([^"])*""#, ignore(case))]
-    #[regex(r#"(rt|tr)'([^'])*'"#, ignore(case))]
+    #[regex(r#"(?i)t"([^\\"]|\\.)*""#)]
+    #[regex(r#"(?i)t'([^\\']|\\.)*'"#)]
+    #[regex(r#"(?i)(rt|tr)"([^"])*""#)]
+    #[regex(r#"(?i)(rt|tr)'([^'])*'"#)]
     TmplStringLiteral,
 
     // Multiline format strings - allow quotes as long as not 3 in a row
-    #[regex(r#"f"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"f'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
-    #[regex(r#"(rf|fr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"(rf|fr)'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
+    #[regex(r#"(?i)f"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)f'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(rf|fr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)(rf|fr)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
     MultilineFmtStringLiteral,
 
     // Multiline template strings - allow quotes as long as not 3 in a row
-    #[regex(r#"t"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"t'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
-    #[regex(r#"(rt|tr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"(rt|tr)'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
+    #[regex(r#"(?i)t"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)t'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(rt|tr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)(rt|tr)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
     MultilineTmplStringLiteral,
 
     // Raw string literals
-    #[regex(r#"r"([^"])*""#, ignore(case))]
-    #[regex(r#"r'([^'])*'"#, ignore(case))]
+    #[regex(r#"(?i)r"([^"])*""#)]
+    #[regex(r#"(?i)r'([^'])*'"#)]
     RawStringLiteral,
 
     // Bytes literals, with and without raw prefix
-    #[regex(r#"b"([^\\"]|\\.)*""#, ignore(case))]
-    #[regex(r#"b'([^\\']|\\.)*'"#, ignore(case))]
-    #[regex(r#"(rb|br)"([^"])*""#, ignore(case))]
-    #[regex(r#"(rb|br)'([^'])*'"#, ignore(case))]
+    #[regex(r#"(?i)b"([^\\"]|\\.)*""#)]
+    #[regex(r#"(?i)b'([^\\']|\\.)*'"#)]
+    #[regex(r#"(?i)(rb|br)"([^"])*""#)]
+    #[regex(r#"(?i)(rb|br)'([^'])*'"#)]
     BytesLiteral,
 
     // Multiline bytes literals - allow quotes as long as not 3 in a row
-    #[regex(r#"b"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"b'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
-    #[regex(r#"(rb|br)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#, ignore(case))]
-    #[regex(r#"(rb|br)'{3}(([^']|'[^']|''[^'])*)'{3}"#, ignore(case))]
+    #[regex(r#"(?i)b"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)b'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(rb|br)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
+    #[regex(r#"(?i)(rb|br)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
     MultilineBytesLiteral,
 
     // Identifiers - single unified token type
@@ -481,6 +482,12 @@ impl<'src> Token<'src> {
         Self { kind, span, lexeme: "" }
     }
 
+    /// Checks if the token is of the specified kind.
+    #[must_use]
+    pub fn is(&self, kind: TokenKind) -> bool {
+        self.kind == kind
+    }
+
     /// Returns the token kind.
     #[must_use]
     pub const fn kind(&self) -> &TokenKind {
@@ -491,12 +498,6 @@ impl<'src> Token<'src> {
     #[must_use]
     pub const fn lexeme(&self) -> &'src str {
         self.lexeme
-    }
-
-    /// Returns the span.
-    #[must_use]
-    pub const fn span(&self) -> &ops::Range<usize> {
-        &self.span
     }
 
     /// Get the lexeme of the string literals token without surrounding quotes
@@ -543,10 +544,10 @@ impl<'src> Token<'src> {
         &self.lexeme[start..end]
     }
 
-    /// Checks if the token is of the specified kind.
+    /// Returns the span.
     #[must_use]
-    pub fn is(&self, kind: TokenKind) -> bool {
-        self.kind == kind
+    pub const fn span(&self) -> &ops::Range<usize> {
+        &self.span
     }
 }
 

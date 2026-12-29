@@ -1,15 +1,35 @@
 //! Tests for type annotation parsing.
 
-use rstest::rstest;
-use typhon_ast::nodes::{AnyNode, NodeKind};
-use typhon_parser::parser::Parser;
-
-mod fixtures;
+#[path = "fixtures/support.rs"]
+pub mod fixtures;
 
 use fixtures::{ParserSource, parser, source};
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_parser::parser::Parser;
+// Grammar: typed function parameters and return annotations.
+#[rstest::rstest]
+#[case::nested_parameter_and_tuple_return("function_nested_parameter_and_tuple_return")]
+#[case::none_return("function_none_return")]
+#[case::simple_parameters_and_return("function_simple_parameters_and_return")]
+fn parses_function_type_annotations(
+    #[case] fixture_name: &'static str,
+    #[with("types", fixture_name)] source: ParserSource,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let decl_id = parser.parse_declaration().unwrap_or_else(|error| {
+        panic!(
+            "typed function fixture {fixture_name:?} should parse for {:?}: {error}",
+            source.text
+        )
+    });
+    let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
+
+    assert_eq!(node.kind, NodeKind::Declaration);
+    assert!(matches!(node.data, AnyNode::FunctionDecl(_)), "unexpected node for {fixture_name:?}");
+}
 
 // Grammar: `type_annotation` and `type_expression` alternatives in section 8.
-#[rstest]
+#[rstest::rstest]
 #[case::callable_empty_parameters("variable_callable_empty_parameters")]
 #[case::callable_parameters("variable_callable_parameters")]
 #[case::generic_dict("variable_generic_dict")]
@@ -40,26 +60,4 @@ fn parses_variable_type_annotations(
 
     assert_eq!(node.kind, NodeKind::Declaration);
     assert!(matches!(node.data, AnyNode::VariableDecl(_)), "unexpected node for {fixture_name:?}");
-}
-
-// Grammar: typed function parameters and return annotations.
-#[rstest]
-#[case::nested_parameter_and_tuple_return("function_nested_parameter_and_tuple_return")]
-#[case::none_return("function_none_return")]
-#[case::simple_parameters_and_return("function_simple_parameters_and_return")]
-fn parses_function_type_annotations(
-    #[case] fixture_name: &'static str,
-    #[with("types", fixture_name)] source: ParserSource,
-    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
-) {
-    let decl_id = parser.parse_declaration().unwrap_or_else(|error| {
-        panic!(
-            "typed function fixture {fixture_name:?} should parse for {:?}: {error}",
-            source.text
-        )
-    });
-    let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
-
-    assert_eq!(node.kind, NodeKind::Declaration);
-    assert!(matches!(node.data, AnyNode::FunctionDecl(_)), "unexpected node for {fixture_name:?}");
 }

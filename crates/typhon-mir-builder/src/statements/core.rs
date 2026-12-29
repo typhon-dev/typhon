@@ -1,6 +1,7 @@
 //! Core statement lowering.
 
-use typhon_ast::nodes::{ExpressionStmt, NodeID};
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::ExpressionStmt;
 
 use crate::context::LoweringContext;
 use crate::error::LoweringResult;

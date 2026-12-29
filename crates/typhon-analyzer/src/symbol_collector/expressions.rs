@@ -1,13 +1,13 @@
 //! Expression symbol collection.
 
-use typhon_ast::nodes::{
+use typhon_ast::expressions::{
     DictComprehensionExpr,
     GeneratorExpr,
     LambdaExpr,
     ListComprehensionExpr,
-    NodeID,
     SetComprehensionExpr,
 };
+use typhon_ast::node::NodeID;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;

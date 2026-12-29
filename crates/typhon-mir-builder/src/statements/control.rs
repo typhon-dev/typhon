@@ -1,6 +1,7 @@
 //! Control-flow statement lowering.
 
-use typhon_ast::nodes::{BreakStmt, ContinueStmt, ForStmt, IfStmt, NodeID, ReturnStmt, WhileStmt};
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
 use typhon_mir::instr::Terminator;
 use typhon_source::types::Span;
 

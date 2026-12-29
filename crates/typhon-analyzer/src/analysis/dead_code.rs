@@ -5,7 +5,9 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{ASTNode, NodeID, NodeKind, VariableDecl, VariableExpr};
+use typhon_ast::declarations::VariableDecl;
+use typhon_ast::expressions::VariableExpr;
+use typhon_ast::node::{ASTNode, NodeID, NodeKind};
 use typhon_source::types::Span;
 
 use super::ControlFlowGraph;

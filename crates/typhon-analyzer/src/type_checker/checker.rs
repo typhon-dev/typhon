@@ -8,28 +8,24 @@
 //! - Detecting type errors
 
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
+use typhon_ast::expressions::{
     ArgumentExpr,
-    AssignmentStmt,
     AttributeExpr,
     BinaryOpExpr,
     BinaryOpKind,
     CallExpr,
-    ForStmt,
-    FunctionDecl,
     LiteralExpr,
     LiteralValue,
-    Module,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
-    ReturnStmt,
     StarredExpr,
     UnaryOpExpr,
     UnaryOpKind,
-    VariableDecl,
     VariableExpr,
 };
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::modules::Module;
+use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::ASTVisitor;
 use typhon_source::types::Span;
 

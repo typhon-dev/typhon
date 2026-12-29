@@ -36,7 +36,8 @@ The crate is organized into the following modules:
 ## Usage
 
 ```rust
-use typhon_lexer::{Lexer, TokenKind};
+use typhon_lexer::lexer::Lexer;
+use typhon_lexer::token::TokenKind;
 use typhon_source::types::FileID;
 
 let mut lexer = Lexer::new("def greet(): ...", FileID::new(1));

@@ -7,21 +7,11 @@ use std::mem;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use typhon_ast::ast::AST;
-use typhon_ast::nodes::{
-    ASTNode,
-    AssignmentExpr,
-    AssignmentStmt,
-    AugmentedAssignmentStmt,
-    ForStmt,
-    FunctionDecl,
-    IfStmt,
-    NodeID,
-    NodeKind,
-    ParameterIdent,
-    VariableDecl,
-    VariableExpr,
-    WhileStmt,
-};
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
+use typhon_ast::expressions::{AssignmentExpr, VariableExpr};
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::node::{ASTNode, NodeID, NodeKind};
+use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentStmt, ForStmt, IfStmt, WhileStmt};
 
 use super::ControlFlowGraph;
 use crate::error::SemanticError;

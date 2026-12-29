@@ -4,12 +4,12 @@
 //! in the Typhon compiler pipeline. It handles source file representation, content access,
 //! and precise location tracking through spans and positions.
 //!
-//! The crate consists of two main modules:
+//! The [`types`] module provides the source model:
 //!
-//! - [`source`]: Manages source files, content storage, and line/column tracking
-//! - [`span`]: Provides position and span tracking for accurate source locations
+//! - [`types::SourceManager`] manages source files and their content.
+//! - [`types::Position`] and [`types::Span`] identify source locations and ranges.
 //!
-//! Together, these modules form the foundation for source code representation used
+//! Together, these types form the foundation for source code representation used
 //! throughout the compiler, enabling precise error reporting and diagnostics.
 
 pub mod types;

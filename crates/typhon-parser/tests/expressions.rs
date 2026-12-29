@@ -1,41 +1,37 @@
 //! Tests for expression parsing.
 
-use rstest::rstest;
-use typhon_ast::nodes::{
-    AnyNode,
+#[path = "fixtures/parsers.rs"]
+pub mod fixtures;
+
+use fixtures::parser;
+use typhon_ast::expressions::{
     BinaryOpExpr,
     BinaryOpKind,
     LambdaExpr,
     LiteralExpr,
     LiteralValue,
-    NodeKind,
-    ParameterIdent,
     VariableExpr,
 };
-use typhon_lexer::TokenKind;
+use typhon_ast::identifiers::ParameterIdent;
+use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_lexer::token::TokenKind;
 use typhon_parser::parser::Parser;
-
-mod fixtures;
-
-use fixtures::parser;
-
-// Grammar: `literal` and atom productions in section 6.
-#[rstest]
-#[case::false_literal("False")]
-#[case::float_literal("3.14")]
-#[case::integer_literal("42")]
-#[case::none_literal("None")]
-#[case::string_literal("\"hello world\"")]
-#[case::true_literal("True")]
-fn parses_literal_expressions(
-    #[case] source: &'static str,
-    #[with(source)] mut parser: Parser<'static>,
+fn assert_expression_matches(
+    source: &'static str,
+    parser: &mut Parser<'static>,
+    expected: fn(&AnyNode) -> bool,
 ) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::LiteralExpr(_)));
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
+    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
+
+    assert_eq!(node.kind, NodeKind::Expression);
+    assert!(expected(&node.data), "unexpected expression node for {source:?}");
 }
 
 // Grammar: expression precedence productions from comparison through power.
-#[rstest]
+#[rstest::rstest]
 #[case::addition("1 + 2")]
 #[case::division("10 / 2")]
 #[case::equal_comparison("a == b")]
@@ -57,92 +53,8 @@ fn parses_binary_expressions(
     assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::BinaryOpExpr(_)));
 }
 
-// Grammar: `factor` unary operator alternatives.
-#[rstest]
-#[case::bitwise_invert("~42")]
-#[case::logical_not("not True")]
-#[case::negative_number("-42")]
-#[case::positive_number("+42")]
-fn parses_unary_expressions(
-    #[case] source: &'static str,
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::UnaryOpExpr(_)));
-}
-
-// Grammar: identifier atoms through `variable_expression` parser behavior.
-#[rstest]
-#[case::camel_case("myVariable")]
-#[case::dunder_name("__init__")]
-#[case::leading_underscore("_value")]
-#[case::mangled_name("__mangled")]
-#[case::private_name("_private")]
-#[case::single_letter("x")]
-#[case::snake_case("my_variable")]
-#[case::trailing_digits("var123")]
-fn parses_variable_expressions(
-    #[case] source: &'static str,
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::VariableExpr(_)));
-}
-
-// Grammar: `attributeref`, `subscription`, and `call` primary expressions.
-#[rstest]
-#[case::attribute_expression("obj.attr", |data: &AnyNode| matches!(data, AnyNode::AttributeExpr(_)))]
-#[case::call_expression("func()", |data: &AnyNode| matches!(data, AnyNode::CallExpr(_)))]
-#[case::subscription_expression("arr[0]", |data: &AnyNode| matches!(data, AnyNode::SubscriptionExpr(_)))]
-fn parses_postfix_expressions(
-    #[case] source: &'static str,
-    #[case] expected: fn(&AnyNode) -> bool,
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    assert_expression_matches(source, &mut parser, expected);
-}
-
-// Grammar: `lambda_expr` keeps the body colon separate from its unannotated parameters.
-#[rstest]
-#[case::no_parameters("lambda: 42", &[])]
-#[case::single_parameter("lambda value: 42", &["value"])]
-#[case::multiple_parameters("lambda left, right: 42", &["left", "right"])]
-#[case::underscore_parameter("lambda value, _: 42", &["value", "_"])]
-#[case::trailing_comma("lambda value,: 42", &["value"])]
-fn parses_lambda_parameter_lists(
-    #[case] source: &'static str,
-    #[case] expected_names: &[&str],
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    let expr_id = parser
-        .parse_expression()
-        .unwrap_or_else(|error| panic!("lambda should parse for {source:?}: {error}"));
-    let lambda = parser.ast().get_as::<LambdaExpr>(expr_id).expect("expression should be a lambda");
-
-    assert_eq!(lambda.parameters.len(), expected_names.len());
-
-    for (&parameter_id, &expected_name) in lambda.parameters.iter().zip(expected_names) {
-        let parameter = parser
-            .ast()
-            .get_as::<ParameterIdent>(parameter_id)
-            .expect("lambda parameter should be a ParameterIdent");
-
-        assert_eq!(parser.ast().resolve(parameter.name), Some(expected_name));
-        assert!(parameter.type_annotation.is_none());
-        assert!(parameter.default_value.is_none());
-        assert!(!parameter.keyword_only);
-        assert!(!parameter.positional_only);
-    }
-
-    let body = parser
-        .ast()
-        .get_as::<LiteralExpr>(lambda.body)
-        .expect("body should remain an integer literal");
-
-    assert!(matches!(body.kind, LiteralValue::Int(42)));
-    assert!(parser.check(TokenKind::EndOfFile));
-}
-
 // Defaults belong to parameters; the following colon still starts the lambda body.
-#[rstest]
+#[rstest::rstest]
 #[case::single_default("lambda value=42: value", &[("value", "42")])]
 #[case::multiple_defaults(
     "lambda first=1, value=2: value",
@@ -186,7 +98,150 @@ fn parses_lambda_parameter_defaults(
     assert!(parser.check(TokenKind::EndOfFile));
 }
 
-#[rstest]
+// Grammar: `lambda_expr` keeps the body colon separate from its unannotated parameters.
+#[rstest::rstest]
+#[case::no_parameters("lambda: 42", &[])]
+#[case::single_parameter("lambda value: 42", &["value"])]
+#[case::multiple_parameters("lambda left, right: 42", &["left", "right"])]
+#[case::underscore_parameter("lambda value, _: 42", &["value", "_"])]
+#[case::trailing_comma("lambda value,: 42", &["value"])]
+fn parses_lambda_parameter_lists(
+    #[case] source: &'static str,
+    #[case] expected_names: &[&str],
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("lambda should parse for {source:?}: {error}"));
+    let lambda = parser.ast().get_as::<LambdaExpr>(expr_id).expect("expression should be a lambda");
+
+    assert_eq!(lambda.parameters.len(), expected_names.len());
+
+    for (&parameter_id, &expected_name) in lambda.parameters.iter().zip(expected_names) {
+        let parameter = parser
+            .ast()
+            .get_as::<ParameterIdent>(parameter_id)
+            .expect("lambda parameter should be a ParameterIdent");
+
+        assert_eq!(parser.ast().resolve(parameter.name), Some(expected_name));
+        assert!(parameter.type_annotation.is_none());
+        assert!(parameter.default_value.is_none());
+        assert!(!parameter.keyword_only);
+        assert!(!parameter.positional_only);
+    }
+
+    let body = parser
+        .ast()
+        .get_as::<LiteralExpr>(lambda.body)
+        .expect("body should remain an integer literal");
+
+    assert!(matches!(body.kind, LiteralValue::Int(42)));
+    assert!(parser.check(TokenKind::EndOfFile));
+}
+
+// Grammar: `literal` and atom productions in section 6.
+#[rstest::rstest]
+#[case::false_literal("False")]
+#[case::float_literal("3.14")]
+#[case::integer_literal("42")]
+#[case::none_literal("None")]
+#[case::string_literal("\"hello world\"")]
+#[case::true_literal("True")]
+fn parses_literal_expressions(
+    #[case] source: &'static str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::LiteralExpr(_)));
+}
+
+// Grammar: `attributeref`, `subscription`, and `call` primary expressions.
+#[rstest::rstest]
+#[case::attribute_expression("obj.attr", |data: &AnyNode| matches!(data, AnyNode::AttributeExpr(_)))]
+#[case::call_expression("func()", |data: &AnyNode| matches!(data, AnyNode::CallExpr(_)))]
+#[case::subscription_expression("arr[0]", |data: &AnyNode| matches!(data, AnyNode::SubscriptionExpr(_)))]
+fn parses_postfix_expressions(
+    #[case] source: &'static str,
+    #[case] expected: fn(&AnyNode) -> bool,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    assert_expression_matches(source, &mut parser, expected);
+}
+
+// Grammar: `factor` unary operator alternatives.
+#[rstest::rstest]
+#[case::bitwise_invert("~42")]
+#[case::logical_not("not True")]
+#[case::negative_number("-42")]
+#[case::positive_number("+42")]
+fn parses_unary_expressions(
+    #[case] source: &'static str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::UnaryOpExpr(_)));
+}
+
+// Grammar: identifier atoms through `variable_expression` parser behavior.
+#[rstest::rstest]
+#[case::camel_case("myVariable")]
+#[case::dunder_name("__init__")]
+#[case::leading_underscore("_value")]
+#[case::mangled_name("__mangled")]
+#[case::private_name("_private")]
+#[case::single_letter("x")]
+#[case::snake_case("my_variable")]
+#[case::trailing_digits("var123")]
+fn parses_variable_expressions(
+    #[case] source: &'static str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::VariableExpr(_)));
+}
+
+// A call ends at its own closing delimiter, not at the next token's end.
+#[rstest::rstest]
+#[case::empty_arguments("func()\n", 6)]
+#[case::positional_argument("func(42)\n", 8)]
+#[case::keyword_argument("func(value=42)\n", 14)]
+#[case::multiline_trailing_comma("func(\n    42,\n)\n", 15)]
+#[case::nested_call("outer(inner())\n", 14)]
+#[case::chained_call("func()()\n", 8)]
+fn preserves_call_closing_delimiter_spans(
+    #[case] source: &'static str,
+    #[case] expected_end: usize,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("call should parse for {source:?}: {error}"));
+    let node = parser.ast().get_node(expr_id).expect("call expression node should exist");
+
+    assert!(matches!(node.data, AnyNode::CallExpr(_)));
+    assert_eq!(node.span.start, 0);
+    assert_eq!(node.span.end, expected_end);
+    assert!(parser.check(TokenKind::Newline));
+}
+
+// Span axis: structural expression checks stay separate from node span checks.
+#[rstest::rstest]
+#[case::binary_operator_node_span("1 + 2", 0, 5)]
+#[case::literal_node_span("42", 0, 2)]
+#[case::subscription_delimiter_node_span("arr[0]", 0, 6)]
+fn preserves_expression_node_spans(
+    #[case] source: &'static str,
+    #[case] expected_start: usize,
+    #[case] expected_end: usize,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let expr_id = parser
+        .parse_expression()
+        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
+    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
+
+    assert_eq!(node.span.start, expected_start);
+    assert_eq!(node.span.end, expected_end);
+}
+
+#[rstest::rstest]
 #[case::single_parameter("lambda value: value + 1", "value", "1")]
 #[case::multiple_parameters("lambda left, right: left + right", "left", "right")]
 fn preserves_lambda_binary_body(
@@ -210,62 +265,4 @@ fn preserves_lambda_binary_body(
     assert_eq!(&source[left.span.start..left.span.end], expected_left);
     assert_eq!(&source[right.span.start..right.span.end], expected_right);
     assert!(parser.check(TokenKind::EndOfFile));
-}
-
-// Span axis: structural expression checks stay separate from node span checks.
-#[rstest]
-#[case::binary_operator_node_span("1 + 2", 0, 5)]
-#[case::literal_node_span("42", 0, 2)]
-#[case::subscription_delimiter_node_span("arr[0]", 0, 6)]
-fn preserves_expression_node_spans(
-    #[case] source: &'static str,
-    #[case] expected_start: usize,
-    #[case] expected_end: usize,
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    let expr_id = parser
-        .parse_expression()
-        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
-    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
-
-    assert_eq!(node.span.start, expected_start);
-    assert_eq!(node.span.end, expected_end);
-}
-
-// A call ends at its own closing delimiter, not at the next token's end.
-#[rstest]
-#[case::empty_arguments("func()\n", 6)]
-#[case::positional_argument("func(42)\n", 8)]
-#[case::keyword_argument("func(value=42)\n", 14)]
-#[case::multiline_trailing_comma("func(\n    42,\n)\n", 15)]
-#[case::nested_call("outer(inner())\n", 14)]
-#[case::chained_call("func()()\n", 8)]
-fn preserves_call_closing_delimiter_spans(
-    #[case] source: &'static str,
-    #[case] expected_end: usize,
-    #[with(source)] mut parser: Parser<'static>,
-) {
-    let expr_id = parser
-        .parse_expression()
-        .unwrap_or_else(|error| panic!("call should parse for {source:?}: {error}"));
-    let node = parser.ast().get_node(expr_id).expect("call expression node should exist");
-
-    assert!(matches!(node.data, AnyNode::CallExpr(_)));
-    assert_eq!(node.span.start, 0);
-    assert_eq!(node.span.end, expected_end);
-    assert!(parser.check(TokenKind::Newline));
-}
-
-fn assert_expression_matches(
-    source: &'static str,
-    parser: &mut Parser<'static>,
-    expected: fn(&AnyNode) -> bool,
-) {
-    let expr_id = parser
-        .parse_expression()
-        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
-    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
-
-    assert_eq!(node.kind, NodeKind::Expression);
-    assert!(expected(&node.data), "unexpected expression node for {source:?}");
 }

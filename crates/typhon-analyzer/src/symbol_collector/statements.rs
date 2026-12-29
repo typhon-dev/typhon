@@ -1,16 +1,16 @@
 //! Statement symbol collection.
 
-use typhon_ast::nodes::{
+use typhon_ast::expressions::VariableExpr;
+use typhon_ast::identifiers::BasicIdent;
+use typhon_ast::node::NodeID;
+use typhon_ast::statements::{
     AssignmentStmt,
     AsyncForStmt,
     AsyncWithStmt,
-    BasicIdent,
     ExceptHandler,
     ForStmt,
     IfStmt,
-    NodeID,
     TryStmt,
-    VariableExpr,
     WhileStmt,
     WithStmt,
 };

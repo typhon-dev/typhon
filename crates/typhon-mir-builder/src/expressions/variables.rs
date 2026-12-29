@@ -1,6 +1,7 @@
 //! Variable expression lowering.
 
-use typhon_ast::nodes::{NodeID, VariableExpr};
+use typhon_ast::expressions::VariableExpr;
+use typhon_ast::node::NodeID;
 use typhon_mir::instr::{MIRInstr, ValueID};
 use typhon_mir::types::MIRType;
 use typhon_source::types::Span;
