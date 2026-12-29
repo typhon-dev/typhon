@@ -9,8 +9,7 @@
 //!
 //! The translation follows these principles:
 //!
-//! - **Primitive types** like [`MIRType::Bool`](typhon_mir::types::MIRType::Bool) use native LLVM
-//!   types (`i1` for booleans)
+//! - **Primitive types** like [`MIRType::Bool`] use native LLVM types (`i1` for booleans)
 //! - **Object types** are represented as pointers to struct types defined in the object layout
 //!   (e.g., `%TyphonInt*` for integers)
 //! - **Container types** use specialized struct pointers (e.g., `%TyphonList*` for lists)
@@ -47,6 +46,46 @@ use typhon_mir::types::MIRType;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
+
+/// Translates and caches a MIR type to LLVM type.
+///
+/// This variant requires mutable access to the context to enable caching. Use this when
+/// you have mutable context access and want to populate the cache for future lookups.
+///
+/// ## Arguments
+///
+/// - `ctx` - Mutable code generation context
+/// - `ty` - MIR type to translate
+///
+/// ## Returns
+///
+/// The corresponding LLVM basic type.
+///
+/// ## Errors
+///
+/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MIRType::Void`].
+/// Returns [`CodegenError::StructTypeNotFound`] if a required struct type was not declared.
+///
+/// ## Examples
+///
+/// ```ignore
+/// let float_type = translate_and_cache_type(&mut ctx, &MIRType::Float)?;
+/// // Type is now cached for future lookups
+/// ```
+pub fn translate_and_cache_type<'ctx>(
+    ctx: &mut CodegenContext<'ctx>,
+    ty: &MIRType,
+) -> CodegenResult<BasicTypeEnum<'ctx>> {
+    if let Some(cached) = ctx.type_cache.get(ty) {
+        return Ok(*cached);
+    }
+
+    let llvm_type = translate_type_uncached(ctx, ty)?;
+
+    ctx.cache_type(ty.clone(), llvm_type);
+
+    Ok(llvm_type)
+}
 
 /// Translates a MIR type to its corresponding LLVM type representation.
 ///
@@ -87,44 +126,6 @@ pub fn translate_type<'ctx>(
     }
 
     translate_type_uncached(ctx, ty)
-}
-
-/// Translates and caches a MIR type to LLVM type.
-///
-/// This variant requires mutable access to the context to enable caching. Use this when
-/// you have mutable context access and want to populate the cache for future lookups.
-///
-/// ## Arguments
-///
-/// - `ctx` - Mutable code generation context
-/// - `ty` - MIR type to translate
-///
-/// ## Returns
-///
-/// The corresponding LLVM basic type.
-///
-/// ## Errors
-///
-/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MIRType::Void`].
-/// Returns [`CodegenError::StructTypeNotFound`] if a required struct type was not declared.
-///
-/// ## Examples
-///
-/// ```ignore
-/// let float_type = translate_and_cache_type(&mut ctx, &MIRType::Float)?;
-/// // Type is now cached for future lookups
-/// ```
-pub fn translate_and_cache_type<'ctx>(
-    ctx: &mut CodegenContext<'ctx>,
-    ty: &MIRType,
-) -> CodegenResult<BasicTypeEnum<'ctx>> {
-    if let Some(cached) = ctx.type_cache.get(ty) {
-        return Ok(*cached);
-    }
-
-    let llvm_type = translate_type_uncached(ctx, ty)?;
-    ctx.cache_type(ty.clone(), llvm_type);
-    Ok(llvm_type)
 }
 
 /// Performs the actual type translation without consulting the cache.

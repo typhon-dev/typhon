@@ -3,9 +3,8 @@ lints.workspace = true
 [dependencies]
   thiserror.workspace = true
 
-  typhon-mir.workspace     = true
-  typhon-runtime.workspace = true
-  typhon-source.workspace  = true
+  typhon-mir.workspace    = true
+  typhon-source.workspace = true
 
   [dependencies.inkwell]
     features  = ["llvm18-1", "target-all"]
@@ -16,6 +15,7 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
+  rstest.workspace             = true
   typhon-ast.workspace         = true
   typhon-mir-builder.workspace = true
   typhon-parser.workspace      = true

@@ -28,6 +28,14 @@ use crate::document::DocumentManager;
 use crate::utils;
 
 /// Handle a completion request.
+///
+/// ## Errors
+///
+/// Returns an invalid-parameters error if the requested document is not open.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
 pub(crate) fn completion_handler(
     document_manager: &DocumentManager,
     params: &TextDocumentPositionParams,
@@ -36,18 +44,17 @@ pub(crate) fn completion_handler(
     let document = document_manager
         .get_document(&params.text_document.uri)
         .ok_or_else(|| jsonrpc::Error::invalid_params("Document not found"))?;
-
     let position = params.position;
     let text = document.text();
 
     // Find the word at the cursor position
-    let word_info = utils::word_at_position(&text, &position);
+    let word_info = utils::word_at_position(&text, position);
 
     // Simple completion based on the current word
     let items = match word_info {
         Some((word, _)) => {
             // Create completions based on word
-            let mut items = Vec::new();
+            let mut items = vec![];
 
             // Add keywords
             for keyword in &[
@@ -225,13 +232,96 @@ pub(crate) fn completion_handler(
 
             items
         }
-        None => Vec::new(),
+        None => vec![],
     };
 
     if items.is_empty() { Ok(None) } else { Ok(Some(CompletionResponse::Array(items))) }
 }
 
+/// Handle a goto definition request.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
+pub(crate) const fn definition_handler(
+    _document_manager: &DocumentManager,
+    _params: &TextDocumentPositionParams,
+) -> Option<GotoDefinitionResponse> {
+    // TODO: This is a placeholder implementation
+
+    // 1. Parse the document
+    // 2. Find the symbol at the position
+    // 3. Look up its definition in the symbol table
+    // 4. Return the location of the definition
+
+    None
+}
+
+/// Handle a document symbol request.
+///
+/// ## Errors
+///
+/// Returns an invalid-parameters error if the requested document is not open.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
+pub(crate) fn document_symbol_handler(
+    document_manager: &DocumentManager,
+    params: &TextDocumentIdentifier,
+) -> jsonrpc::Result<Option<DocumentSymbolResponse>> {
+    // Get the document
+    let document = document_manager
+        .get_document(&params.uri)
+        .ok_or_else(|| jsonrpc::Error::invalid_params("Document not found"))?;
+    let text = document.text();
+
+    // Create a SourceManager and register this document so the parser can resolve spans.
+    let mut source_manager = SourceManager::new();
+    let file_id = source_manager.add_file(params.uri.to_string(), text.clone());
+    let source_manager = Arc::new(source_manager);
+
+    // Parse the document for diagnostics side effects and future nested-symbol support.
+    // The top-level module symbol remains available even if parsing fails.
+    let mut parser = Parser::new(&text, file_id, source_manager);
+
+    drop(parser.parse_module());
+
+    // Derive a friendly module name from the URI path. We currently expose only the
+    // top-level module symbol; recursive AST traversal for nested function/class/variable
+    // symbols is tracked as future work.
+    let module_name = params
+        .uri
+        .path_segments()
+        .and_then(|mut segs| segs.next_back())
+        .map_or_else(|| "module".to_string(), |s| s.trim_end_matches(".ty").to_string());
+    let module_name_len = u32::try_from(module_name.len()).unwrap_or(u32::MAX);
+    let symbols = vec![{
+        #[expect(deprecated, reason = "lsp-types requires the legacy DocumentSymbol field.")]
+        DocumentSymbol {
+            name: module_name,
+            detail: Some("Module".to_string()),
+            kind: SymbolKind::FILE,
+            tags: None,
+            deprecated: None,
+            range: Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX)),
+            selection_range: Range::new(Position::new(0, 0), Position::new(0, module_name_len)),
+            children: None,
+        }
+    }];
+
+    Ok(Some(DocumentSymbolResponse::Nested(symbols)))
+}
+
 /// Handle a hover request.
+///
+/// ## Errors
+///
+/// Returns an invalid-parameters error if the requested document is not open.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
 pub(crate) fn hover_handler(
     document_manager: &DocumentManager,
     params: &TextDocumentPositionParams,
@@ -240,12 +330,11 @@ pub(crate) fn hover_handler(
     let document = document_manager
         .get_document(&params.text_document.uri)
         .ok_or_else(|| jsonrpc::Error::invalid_params("Document not found"))?;
-
     let position = params.position;
     let text = document.text();
 
     // Find the word at the cursor position
-    if let Some((word, range)) = utils::word_at_position(&text, &position) {
+    if let Some((word, range)) = utils::word_at_position(&text, position) {
         // Simple hover info based on the word
         let hover_text = match word.as_str() {
             // Keywords
@@ -291,7 +380,7 @@ pub(crate) fn hover_handler(
         Ok(Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,
-                value: format!("```python\n{}\n```\n\n{}", word, hover_text),
+                value: format!("```python\n{word}\n```\n\n{hover_text}"),
             }),
             range: Some(range),
         }))
@@ -300,27 +389,16 @@ pub(crate) fn hover_handler(
     }
 }
 
-/// Handle a goto definition request.
-pub(crate) const fn definition_handler(
-    _document_manager: &DocumentManager,
-    _params: &TextDocumentPositionParams,
-) -> jsonrpc::Result<Option<GotoDefinitionResponse>> {
-    // TODO: This is a placeholder implementation
-
-    // 1. Parse the document
-    // 2. Find the symbol at the position
-    // 3. Look up its definition in the symbol table
-    // 4. Return the location of the definition
-
-    Ok(None)
-}
-
 /// Handle a find references request.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
 pub(crate) const fn references_handler(
     _document_manager: &DocumentManager,
     _params: &TextDocumentPositionParams,
     _include_declaration: bool,
-) -> jsonrpc::Result<Option<Vec<Location>>> {
+) -> Option<Vec<Location>> {
     // TODO: This is a placeholder implementation
 
     // 1. Parse the document
@@ -328,56 +406,7 @@ pub(crate) const fn references_handler(
     // 3. Search for all references to the symbol
     // 4. Return the locations of the references
 
-    Ok(None)
-}
-
-/// Handle a document symbol request.
-pub(crate) fn document_symbol_handler(
-    document_manager: &DocumentManager,
-    params: &TextDocumentIdentifier,
-) -> jsonrpc::Result<Option<DocumentSymbolResponse>> {
-    // Get the document
-    let document = document_manager
-        .get_document(&params.uri)
-        .ok_or_else(|| jsonrpc::Error::invalid_params("Document not found"))?;
-
-    let text = document.text();
-
-    // Create a SourceManager and register this document so the parser can resolve spans.
-    let mut source_manager = SourceManager::new();
-    let file_id = source_manager.add_file(params.uri.to_string(), text.clone());
-    let source_manager = Arc::new(source_manager);
-
-    // Parse the document for diagnostics side effects and future nested-symbol support.
-    // The top-level module symbol remains available even if parsing fails.
-    let mut parser = Parser::new(&text, file_id, source_manager);
-    drop(parser.parse_module());
-
-    // Derive a friendly module name from the URI path. We currently expose only the
-    // top-level module symbol; recursive AST traversal for nested function/class/variable
-    // symbols is tracked as future work.
-    let module_name = params
-        .uri
-        .path_segments()
-        .and_then(|mut segs| segs.next_back())
-        .map_or_else(|| "module".to_string(), |s| s.trim_end_matches(".ty").to_string());
-
-    let module_name_len = u32::try_from(module_name.len()).unwrap_or(u32::MAX);
-    let symbols = vec![{
-        #[allow(deprecated)]
-        DocumentSymbol {
-            name: module_name,
-            detail: Some("Module".to_string()),
-            kind: SymbolKind::FILE,
-            tags: None,
-            deprecated: None,
-            range: Range::new(Position::new(0, 0), Position::new(u32::MAX, u32::MAX)),
-            selection_range: Range::new(Position::new(0, 0), Position::new(0, module_name_len)),
-            children: None,
-        }
-    }];
-
-    Ok(Some(DocumentSymbolResponse::Nested(symbols)))
+    None
 }
 
 fn top_level_function_names(text: &str) -> impl Iterator<Item = String> + '_ {

@@ -17,3 +17,9 @@ This crate owns Language Server Protocol integration for Typhon.
 - LSP features must reflect language behavior from parser, analyzer, and language documentation
 
 See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundaries.md).
+
+## Library API
+
+Construct the server through `typhon_lsp::server::TyphonLanguageServer`. The binary uses this same
+library implementation to serve the LSP connection over standard input and standard output; logging
+remains separate from the protocol stream.

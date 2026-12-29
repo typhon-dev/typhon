@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::errors::RuntimeError;
+use crate::errors::{self, RuntimeError};
 use crate::memory::MemoryManager;
 use crate::object::{Function, Value};
 
@@ -53,10 +53,13 @@ pub enum OpCode {
 #[derive(Debug)]
 struct Frame {
     /// Base pointer.
+    #[expect(dead_code, reason = "Retain call-frame state until bytecode execution uses it.")]
     bp: usize,
     /// Function being executed.
+    #[expect(dead_code, reason = "Retain call-frame state until bytecode execution uses it.")]
     function: Rc<Function>,
     /// Instruction pointer.
+    #[expect(dead_code, reason = "Retain call-frame state until bytecode execution uses it.")]
     ip: usize,
 }
 
@@ -64,8 +67,10 @@ struct Frame {
 #[derive(Debug)]
 pub struct VM {
     /// Call stack of frames.
+    #[expect(dead_code, reason = "Retain the VM call stack until bytecode execution uses it.")]
     frames: Vec<Frame>,
     /// Global variables.
+    #[expect(dead_code, reason = "Retain VM globals until bytecode execution uses them.")]
     globals: HashMap<String, Value>,
     /// Memory manager.
     memory: MemoryManager,
@@ -85,24 +90,11 @@ impl VM {
         }
     }
 
-    /// Push a value onto the stack.
-    pub fn push(&mut self, value: Value) {
-        self.stack.push(value);
-    }
-
-    /// Pop a value from the stack.
-    pub fn pop(&mut self) -> Result<Value, RuntimeError> {
-        self.stack.pop().ok_or_else(|| RuntimeError::generic("Stack underflow"))
-    }
-
-    /// Execute bytecode.
-    pub const fn execute(&mut self, _code: &[u8]) -> Result<Value, RuntimeError> {
-        // TODO: This is a simplified placeholder implementation; need to parse and execute the
-        // bytecode
-        Ok(Value::None)
-    }
-
     /// Call a function.
+    ///
+    /// ## Errors
+    ///
+    /// Function execution currently always returns `Ok(Value::None)`.
     pub fn call_function(
         &mut self,
         _function: Rc<Function>,
@@ -116,10 +108,48 @@ impl VM {
     pub const fn collect_garbage(&mut self) {
         self.memory.collect_garbage();
     }
+
+    /// Execute bytecode.
+    ///
+    /// ## Errors
+    ///
+    /// Bytecode execution currently always returns `Ok(Value::None)`.
+    pub const fn execute(&mut self, _code: &[u8]) -> Result<Value, RuntimeError> {
+        // TODO: This is a simplified placeholder implementation; need to parse and execute the
+        // bytecode
+        Ok(Value::None)
+    }
+
+    /// Pop a value from the stack.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if the stack is empty.
+    pub fn pop(&mut self) -> Result<Value, RuntimeError> {
+        self.stack.pop().ok_or_else(|| RuntimeError::generic("Stack underflow"))
+    }
+
+    /// Push a value onto the stack.
+    pub fn push(&mut self, value: Value) {
+        self.stack.push(value);
+    }
 }
 
 impl Default for VM {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Execute bytecode in the VM.
+///
+/// ## Errors
+///
+/// This entry point does not currently return an error.
+///
+/// ## Panics
+///
+/// Panics because standalone bytecode execution is not implemented.
+pub fn execute(_bytecode: &[u8]) -> errors::Result<()> {
+    todo!("Implement bytecode execution")
 }

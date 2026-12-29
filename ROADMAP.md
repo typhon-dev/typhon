@@ -324,8 +324,8 @@ exist.
 | LLVM optimization passes   | ⚪ Not Started |
 
 [Type mapping](crates/typhon-codegen-llvm/src/types.rs) and
-[LLVM module generation](crates/typhon-codegen-llvm/src/lib.rs) are implemented for a subset,
-including module verification. Unsupported instructions still produce errors. Target-machine
+[LLVM module generation](crates/typhon-codegen-llvm/src/compilation.rs) are implemented for a
+subset, including module verification. Unsupported instructions still produce errors. Target-machine
 optimization-level settings alone do not establish an explicit LLVM optimization-pass pipeline.
 
 ### Code generation
@@ -340,12 +340,12 @@ optimization-level settings alone do not establish an explicit LLVM optimization
 | Native executable linking       | 🟡 In Progress |
 
 [Function IR generation](crates/typhon-codegen-llvm/src/functions.rs), object emission, and a
-[system-linker invocation API](crates/typhon-codegen-llvm/src/lib.rs) exist. The executable helper
-writes an object and invokes a platform-selected linker, but does not automatically link the runtime
-or establish a tested native entry-point contract. [CLI builds](crates/typhon/src/commands/build.rs)
-still write LLVM IR even when executable output is requested. Global access and exception-aware
-invocation are not supported by the current LLVM instruction translator. Library linking code is not
-an integrated or verified native CLI workflow.
+[system-linker invocation API](crates/typhon-codegen-llvm/src/compilation.rs) exist. The executable
+helper writes an object and invokes a platform-selected linker, but does not automatically link the
+runtime or establish a tested native entry-point contract.
+[CLI builds](crates/typhon/src/commands/build.rs) still write LLVM IR even when executable output is
+requested. Global access and exception-aware invocation are not supported by the current LLVM
+instruction translator. Library linking code is not an integrated or verified native CLI workflow.
 
 ### Platform-specific optimizations
 
@@ -354,8 +354,8 @@ an integrated or verified native CLI workflow.
 | Target-specific code generation | 🟡 In Progress |
 | ABI compliance                  | ⚪ Not Started |
 
-The [backend](crates/typhon-codegen-llvm/src/lib.rs) constructs an LLVM target machine using target
-triple, CPU, features, and optimization settings. Native initialization and object-generation
+The [backend](crates/typhon-codegen-llvm/src/compilation.rs) constructs an LLVM target machine using
+target triple, CPU, features, and optimization settings. Native initialization and object-generation
 routines do not establish cross-platform portability or verified ABI compliance.
 
 ## Runtime System
@@ -523,8 +523,9 @@ establish working language-level collection support.
 The [build command](crates/typhon/src/commands/build.rs) lowers top-level functions and emits LLVM
 IR, but does not invoke the semantic-analysis path or produce a linked executable.
 [Check](crates/typhon/src/commands/check.rs) invokes the analyzer;
-[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success.
-Command availability is not evidence that the advertised operation is implemented.
+[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success. The
+[CLI README](crates/typhon/README.md) describes the available commands. The
+[CLI specification](docs/cli/SPEC.md) describes the proposed interface, not implementation status.
 
 ## Language server protocol implementation
 
@@ -548,7 +549,7 @@ errors; semantic diagnostics are not integrated.
 | History management         | 🟡 In Progress |
 | Auto-completion            | ⚪ Not Started |
 
-The [interactive shell](crates/typhon-repl/src/lib.rs) reads input and loads, updates, and saves
+The [interactive shell](crates/typhon-repl/src/repl.rs) reads input and loads, updates, and saves
 history. Its evaluator only prints an unimplemented message; history support does not imply
 incremental program execution. Custom completion is not implemented.
 
@@ -678,7 +679,7 @@ do not establish the separate memory-management, exception, or concurrency test 
 | Compatibility testing  | ⚪ Not Started |
 | Version smoke coverage | 🟡 In Progress |
 
-The [standard-library test module](crates/typhon-stdlib/src/lib.rs) checks a nonempty version
+The [standard-library test module](crates/typhon-stdlib/src/version.rs) checks a nonempty version
 string. This is test scaffolding, not behavioral API conformance, edge-case coverage, or
 compatibility verification. The detailed behavioral suites remain unimplemented.
 

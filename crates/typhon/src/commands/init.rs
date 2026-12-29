@@ -2,10 +2,16 @@
 
 use std::env;
 
-use anyhow::Result;
-
 /// Initialize a new Typhon project in the current directory
-pub fn execute(name: Option<String>, verbose: bool) -> Result<()> {
+#[expect(
+    clippy::print_stdout,
+    reason = "This function implements the user-facing terminal output contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(name: Option<String>, verbose: bool) {
     let project_name = name.unwrap_or_else(|| {
         env::current_dir()
             .ok()
@@ -14,7 +20,7 @@ pub fn execute(name: Option<String>, verbose: bool) -> Result<()> {
     });
 
     if verbose {
-        println!("Initializing project: {}", project_name);
+        println!("Initializing project: {project_name}");
     }
 
     // TODO: Implement actual project initialization
@@ -23,7 +29,5 @@ pub fn execute(name: Option<String>, verbose: bool) -> Result<()> {
     // 2. Initialize directory structure
     // 3. Create starter files
     println!("Init functionality not yet implemented");
-    println!("Would initialize project: {}", project_name);
-
-    Ok(())
+    println!("Would initialize project: {project_name}");
 }

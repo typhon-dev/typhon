@@ -47,7 +47,6 @@ fn translate_binop<'ctx>(
 ) -> CodegenResult<BasicValueEnum<'ctx>> {
     let lhs_val = ctx.get_value(lhs)?;
     let rhs_val = ctx.get_value(rhs)?;
-
     let (fn_name, call_name) = match op {
         // Arithmetic operations
         BinOpKind::Add => ("typhon_add", "add"),
@@ -72,7 +71,6 @@ fn translate_binop<'ctx>(
             )));
         }
     };
-
     let fn_val = ctx.get_runtime_function(fn_name)?;
     let call_site = ctx
         .builder
@@ -119,6 +117,7 @@ fn translate_const<'ctx>(
     match const_val {
         MIRConst::Bool(b) => {
             let bool_val = ctx.context.bool_type().const_int(u64::from(*b), false);
+
             Ok(bool_val.as_basic_value_enum())
         }
 
@@ -158,10 +157,8 @@ fn translate_const<'ctx>(
                 .builder
                 .build_global_string_ptr(s, "str_const")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-
             let len_val = ctx.context.i64_type().const_int(s.len() as u64, false);
             let fn_val = ctx.get_runtime_function("typhon_str_new")?;
-
             let call_site = ctx
                 .builder
                 .build_call(
@@ -180,7 +177,6 @@ fn translate_const<'ctx>(
 
         MIRConst::None => {
             let fn_val = ctx.get_runtime_function("typhon_none_get")?;
-
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[], "none_get")
@@ -247,6 +243,7 @@ pub fn translate_instruction<'ctx>(
         }
         MIRInstr::Load { local, ty: _ } => {
             let alloca = ctx.get_local(*local)?;
+
             // Load pointer type - all Typhon values are represented as pointers
             let ptr_type = ctx.context.ptr_type(AddressSpace::default());
             let loaded = ctx
@@ -259,6 +256,7 @@ pub fn translate_instruction<'ctx>(
         MIRInstr::Store { local, value } => {
             let alloca = ctx.get_local(*local)?;
             let val = ctx.get_value(*value)?;
+
             ctx.builder
                 .build_store(alloca, val)
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -273,6 +271,7 @@ pub fn translate_instruction<'ctx>(
         MIRInstr::IncRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_incref")?;
+
             ctx.builder
                 .build_call(fn_val, &[val.into()], "incref")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -282,6 +281,7 @@ pub fn translate_instruction<'ctx>(
         MIRInstr::DecRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_decref")?;
+
             ctx.builder
                 .build_call(fn_val, &[val.into()], "decref")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -298,6 +298,7 @@ pub fn translate_instruction<'ctx>(
             for (block_id, value_id) in incoming {
                 let block = ctx.get_block(*block_id)?;
                 let value = ctx.get_value(*value_id)?;
+
                 phi.add_incoming(&[(&value, block)]);
             }
 
@@ -308,6 +309,10 @@ pub fn translate_instruction<'ctx>(
 
             // Build args array for runtime call
             let ptr_type = ctx.context.ptr_type(AddressSpace::default());
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "Preserve the existing 32-bit LLVM argument-array length."
+            )]
             let args_array_type = ptr_type.array_type(args.len() as u32);
             let args_alloca = ctx
                 .builder
@@ -318,7 +323,11 @@ pub fn translate_instruction<'ctx>(
             for (i, arg_id) in args.iter().enumerate() {
                 let arg_val = ctx.get_value(*arg_id)?;
                 let i32_const = ctx.context.i32_type().const_int(i as u64, false);
-                // SAFETY: GEP indices are valid - zero for array, i for element
+                #[expect(
+                    unsafe_code,
+                    reason = "Inkwell requires unsafe for this in-bounds GEP into the allocated argument array."
+                )]
+                // SAFETY: GEP indices are valid - zero for array, i for element.
                 let gep = unsafe {
                     ctx.builder.build_in_bounds_gep(
                         args_array_type,
@@ -345,7 +354,6 @@ pub fn translate_instruction<'ctx>(
                     "call",
                 )
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-
             let result = call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_call didn't return value".to_string(),
@@ -386,8 +394,8 @@ pub fn translate_instruction<'ctx>(
                 .builder
                 .build_global_string_ptr(attr, "attr_name")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
-
             let fn_val = ctx.get_runtime_function("typhon_setattr")?;
+
             ctx.builder
                 .build_call(
                     fn_val,
@@ -401,7 +409,6 @@ pub fn translate_instruction<'ctx>(
         MIRInstr::GetItem { object, key, ty: _ } => {
             let obj_val = ctx.get_value(*object)?;
             let key_val = ctx.get_value(*key)?;
-
             let fn_val = ctx.get_runtime_function("typhon_getitem")?;
             let call_site = ctx
                 .builder
@@ -434,9 +441,7 @@ pub fn translate_instruction<'ctx>(
                 .i64_type()
                 .const_int(*type_id as u64, false)
                 .const_to_pointer(ctx.context.ptr_type(AddressSpace::default()));
-
             let fn_val = ctx.get_runtime_function("typhon_isinstance")?;
-
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[obj_val.into(), type_val.into()], "isinstance")
@@ -455,9 +460,7 @@ pub fn translate_instruction<'ctx>(
             // For cast, we need the target type as a runtime object
             // For now, use a null pointer as placeholder
             let type_val = ctx.context.ptr_type(AddressSpace::default()).const_null();
-
             let fn_val = ctx.get_runtime_function("typhon_cast")?;
-
             let call_site = ctx
                 .builder
                 .build_call(fn_val, &[obj_val.into(), type_val.into()], "cast")
@@ -512,6 +515,7 @@ pub fn translate_terminator(
     match terminator {
         Terminator::Return(Some(value_id)) => {
             let return_val = ctx.get_value(*value_id)?;
+
             ctx.builder
                 .build_return(Some(&return_val))
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -523,6 +527,7 @@ pub fn translate_terminator(
         }
         Terminator::Branch(target_block) => {
             let target = ctx.get_block(*target_block)?;
+
             ctx.builder
                 .build_unconditional_branch(target)
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
@@ -542,6 +547,7 @@ pub fn translate_terminator(
                     .builder
                     .build_call(fn_val, &[cond_val.into()], "is_truthy")
                     .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
+
                 call_site
                     .try_as_basic_value()
                     .basic()
@@ -565,6 +571,7 @@ pub fn translate_terminator(
         Terminator::Raise(exception) => {
             let exc_val = ctx.get_value(*exception)?;
             let fn_val = ctx.get_runtime_function("typhon_raise")?;
+
             ctx.builder
                 .build_call(fn_val, &[exc_val.into()], "raise")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;

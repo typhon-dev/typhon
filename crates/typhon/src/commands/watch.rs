@@ -1,9 +1,15 @@
 //! Watch command implementation
 
-use anyhow::Result;
-
 /// Watch for changes and rebuild
-pub fn execute(command: String, verbose: bool) -> Result<()> {
+#[expect(
+    clippy::print_stdout,
+    reason = "This function implements the user-facing terminal output contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(command: &str, verbose: bool) {
     if verbose {
         println!("Watch mode for command: {command}");
     }
@@ -11,6 +17,4 @@ pub fn execute(command: String, verbose: bool) -> Result<()> {
     // TODO: Implement actual file watching and rebuild
     println!("Watch functionality not yet implemented");
     println!("Would watch and run: {command}");
-
-    Ok(())
 }

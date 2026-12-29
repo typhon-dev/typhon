@@ -2,18 +2,14 @@ lints.workspace = true
 
 [dependencies]
   # Core dependencies
-  log.workspace       = true
-  thiserror.workspace = true
+  log.workspace = true
 
   # LSP-specific dependencies
   parking_lot.workspace = true # Synchronization primitives
-  serde.workspace       = true
 
   # Internal crates
-  typhon-analyzer.workspace = true
-  typhon-lexer.workspace    = true
-  typhon-parser.workspace   = true
-  typhon-source.workspace   = true
+  typhon-parser.workspace = true
+  typhon-source.workspace = true
 
   [dependencies.env_logger] # Logging implementation
     features  = ["auto-color", "humantime", "regex"]
@@ -21,10 +17,6 @@ lints.workspace = true
 
   [dependencies.ropey] # Rope data structure for text manipulation
     features  = ["simd", "unicode_lines"]
-    workspace = true
-
-  [dependencies.serde_json]
-    features  = ["std"]
     workspace = true
 
   [dependencies.tokio] # Async runtime
@@ -40,7 +32,7 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
-  insta.workspace = true # Snapshot testing
+  rstest.workspace = true
 
 [package]
   authors.workspace    = true

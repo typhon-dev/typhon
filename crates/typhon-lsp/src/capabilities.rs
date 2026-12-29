@@ -15,7 +15,11 @@ use tower_lsp::lsp_types::{
 
 /// Returns the server capabilities that the Typhon Language Server supports.
 #[must_use]
-pub fn server_capabilities() -> ServerCapabilities {
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "This internal LSP API is deliberately restricted to the crate."
+)]
+pub(crate) fn server_capabilities() -> ServerCapabilities {
     ServerCapabilities {
         position_encoding: Some(PositionEncodingKind::UTF8),
         text_document_sync: Some(TextDocumentSyncCapability::Options(TextDocumentSyncOptions {

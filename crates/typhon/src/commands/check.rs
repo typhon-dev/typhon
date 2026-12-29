@@ -11,46 +11,11 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use colored::Colorize;
 use log::{info, warn};
-use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity, analyze_module};
+use typhon_analyzer::analysis::{self, DeadCodeWarning, WarningSeverity};
 use typhon_analyzer::error::SemanticError;
 use typhon_parser::parser::Parser;
 use typhon_source::types::{FileID, Position, SourceManager};
 use walkdir::WalkDir;
-
-/// Type check a Typhon project or file without building
-pub fn execute(input: Option<PathBuf>, all: bool, verbose: bool) -> Result<()> {
-    let input_path = input.unwrap_or_else(|| PathBuf::from("."));
-
-    if verbose {
-        info!("Type checking: {}", input_path.display());
-        if all {
-            info!("Checking all files in workspace");
-        }
-    }
-
-    // Track overall success and error count
-    let (success, error_count, file_count) = if input_path.is_file() {
-        // Single file check
-        let (success, errors) = check_single_file(&input_path, verbose)?;
-
-        (success, errors, 1)
-    } else if input_path.is_dir() {
-        // Directory check
-        check_directory(&input_path, all, verbose)?
-    } else {
-        anyhow::bail!("Input path '{}' is not a valid file or directory", input_path.display());
-    };
-
-    // Print summary
-    print_error_summary(error_count, file_count, success);
-
-    // Return error if any errors were found
-    if !success {
-        anyhow::bail!("Type checking failed with {error_count} errors");
-    }
-
-    Ok(())
-}
 
 /// Checks files in a directory for semantic errors
 fn check_directory(dir_path: &Path, all: bool, verbose: bool) -> Result<(bool, usize, usize)> {
@@ -126,21 +91,21 @@ fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
     }
 
     // Perform semantic analysis
-    let result = analyze_module(parser.ast(), module_id);
+    let result = analysis::analyze_module(parser.ast(), module_id);
 
     match result {
         Ok(context) => {
             if verbose {
                 info!("✓ Type checking completed successfully");
+            }
 
-                // Report warnings
-                if !context.warnings().is_empty() {
-                    warn!("Warnings:");
-                    for warning in context.warnings() {
-                        // Format and display the warning
-                        let warning_msg = format_warning(warning);
-                        warn!("{warning_msg}");
-                    }
+            if verbose && !context.warnings().is_empty() {
+                warn!("Warnings:");
+
+                for warning in context.warnings() {
+                    let warning_msg = format_warning(warning);
+
+                    warn!("{warning_msg}");
                 }
             }
 
@@ -149,6 +114,7 @@ fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
         Err(semantic_errors) => {
             // Format and print semantic errors
             warn!("Type checking errors:");
+
             for error in &semantic_errors {
                 warn!("{}", format_semantic_error(error, &source_mgr_arc));
             }
@@ -156,6 +122,50 @@ fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
             Ok((false, semantic_errors.len()))
         }
     }
+}
+
+/// Type check a Typhon project or file without building
+///
+/// ## Errors
+///
+/// Returns an error if input resolution or reading fails, or if parsing or semantic checks fail.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(input: Option<PathBuf>, all: bool, verbose: bool) -> Result<()> {
+    let input_path = input.unwrap_or_else(|| PathBuf::from("."));
+
+    if verbose {
+        info!("Type checking: {}", input_path.display());
+
+        if all {
+            info!("Checking all files in workspace");
+        }
+    }
+
+    // Track overall success and error count
+    let (success, error_count, file_count) = if input_path.is_file() {
+        // Single file check
+        let (success, errors) = check_single_file(&input_path, verbose)?;
+
+        (success, errors, 1)
+    } else if input_path.is_dir() {
+        // Directory check
+        check_directory(&input_path, all, verbose)?
+    } else {
+        anyhow::bail!("Input path '{}' is not a valid file or directory", input_path.display());
+    };
+
+    // Print summary
+    print_error_summary(error_count, file_count, success);
+
+    // Return error if any errors were found
+    if !success {
+        anyhow::bail!("Type checking failed with {error_count} errors");
+    }
+
+    Ok(())
 }
 
 /// Formats a semantic error with source context for display
@@ -166,39 +176,41 @@ fn format_semantic_error(error: &SemanticError, source_manager: &Arc<SourceManag
     let _ = writeln!(output, "{}: {error}", "error".red().bold());
 
     // Add source context if span is available
-    if let Some(span) = error.span() {
-        // TODO: Improve error location handling when the analyzer provides SourceSpan with file_id
-        // For now, we'll use a simplified approach with the existing Span type
+    let Some(span) = error.span() else {
+        return output;
+    };
 
-        // Assume we're working with the first file
-        let file_id = source_manager.get_file(FileID::new(1));
+    // TODO: Improve error location handling when the analyzer provides SourceSpan with file_id
+    // For now, we'll use a simplified approach with the existing Span type
 
-        if let Some(file) = file_id {
-            let start_pos = Position::new(1, 1, span.start);
-            let end_pos = Position::new(1, 1, span.end);
-            let _ = writeln!(output, "  --> {}:{}:{}", file.name, start_pos.line, start_pos.column);
+    // Assume we're working with the first file
+    let file_id = source_manager.get_file(FileID::new(1));
+    let Some(file) = file_id else {
+        return output;
+    };
+    let start_pos = Position::new(1, 1, span.start);
+    let end_pos = Position::new(1, 1, span.end);
+    let _ = writeln!(output, "  --> {}:{}:{}", file.name, start_pos.line, start_pos.column);
 
-            output.push_str("   |\n");
+    output.push_str("   |\n");
 
-            // Add the source line
-            if let Some(line_text) = source_manager.line_at_position(file.id, start_pos) {
-                let _ = writeln!(output, "{:>3} | {line_text}", start_pos.line);
+    // Add the source line
+    if let Some(line_text) = source_manager.line_at_position(file.id, start_pos) {
+        let _ = writeln!(output, "{:>3} | {line_text}", start_pos.line);
 
-                // Add the error underline
-                let column = start_pos.column;
-                let underline_spaces = " ".repeat(column - 1);
-                let underline_length = if start_pos.line == end_pos.line {
-                    (end_pos.column - start_pos.column).max(1)
-                } else {
-                    line_text.len() - (column - 1)
-                };
-                let underline = "^".repeat(underline_length);
-                let _ = writeln!(output, "    | {underline_spaces}{} {error}", underline.red());
-            }
-
-            output.push_str("   |\n");
-        }
+        // Add the error underline
+        let column = start_pos.column;
+        let underline_spaces = " ".repeat(column - 1);
+        let underline_length = if start_pos.line == end_pos.line {
+            (end_pos.column - start_pos.column).max(1)
+        } else {
+            line_text.len() - (column - 1)
+        };
+        let underline = "^".repeat(underline_length);
+        let _ = writeln!(output, "    | {underline_spaces}{} {error}", underline.red());
     }
+
+    output.push_str("   |\n");
 
     output
 }
@@ -227,7 +239,7 @@ fn print_error_summary(error_count: usize, file_count: usize, success: bool) {
 
 /// Resolves which files to check based on input path and flags
 fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
+    let mut files = vec![];
 
     if path.try_exists().is_err() {
         anyhow::bail!("Input path '{}' is not a valid file or directory", path.display());
@@ -248,6 +260,7 @@ fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
             .filter(|e| !e.file_type().is_dir())
         {
             let path = entry.path();
+
             if let Some(extension) = path.extension()
                 && extension == "ty"
             {
@@ -260,6 +273,7 @@ fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
     } else {
         // Look for __main__.ty or __init__.ty
         let main_file = path.join("__main__.ty");
+
         if main_file.exists() && main_file.is_file() {
             files.push(main_file);
 
@@ -267,6 +281,7 @@ fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
         }
 
         let init_file = path.join("__init__.ty");
+
         if init_file.exists() && init_file.is_file() {
             files.push(init_file);
 
@@ -279,55 +294,35 @@ fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use super::resolve_input;
+    use crate::fixtures::project;
 
-    use tempfile::tempdir;
+    #[rstest::rstest]
+    fn test_resolve_files_all_flag(
+        #[with(&["test1.ty", "test2.ty", "subdir/test3.ty"])] project: tempfile::TempDir,
+    ) {
+        let resolved = resolve_input(project.path(), true).unwrap();
 
-    use super::*;
-
-    #[test]
-    fn test_resolve_files_single_file() {
-        let dir = tempdir().unwrap();
-        let file_path = dir.path().join("test.ty");
-
-        fs::write(&file_path, "").unwrap();
-
-        let files = resolve_input(&file_path, false).unwrap();
-
-        assert_eq!(files.len(), 1);
-        assert_eq!(files[0], file_path);
+        assert_eq!(resolved.len(), 3);
     }
 
-    #[test]
-    fn test_resolve_files_directory_with_main() {
-        let dir = tempdir().unwrap();
-        let main_file = dir.path().join("__main__.ty");
-
-        fs::write(&main_file, "").unwrap();
-
-        let files = resolve_input(dir.path(), false).unwrap();
+    #[rstest::rstest]
+    fn test_resolve_files_directory_with_main(
+        #[with(&["__main__.ty"])] project: tempfile::TempDir,
+    ) {
+        let main_file = project.path().join("__main__.ty");
+        let files = resolve_input(project.path(), false).unwrap();
 
         assert_eq!(files.len(), 1);
         assert_eq!(files[0], main_file);
     }
 
-    #[test]
-    fn test_resolve_files_all_flag() {
-        let dir = tempdir().unwrap();
-        let file1 = dir.path().join("test1.ty");
-        let file2 = dir.path().join("test2.ty");
-        let subdir = dir.path().join("subdir");
+    #[rstest::rstest]
+    fn test_resolve_files_single_file(#[with(&["test.ty"])] project: tempfile::TempDir) {
+        let file_path = project.path().join("test.ty");
+        let files = resolve_input(&file_path, false).unwrap();
 
-        fs::create_dir(&subdir).unwrap();
-
-        let file3 = subdir.join("test3.ty");
-
-        fs::write(&file1, "").unwrap();
-        fs::write(&file2, "").unwrap();
-        fs::write(&file3, "").unwrap();
-
-        let resolved = resolve_input(dir.path(), true).unwrap();
-
-        assert_eq!(resolved.len(), 3);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0], file_path);
     }
 }

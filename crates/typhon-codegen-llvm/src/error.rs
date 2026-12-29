@@ -7,9 +7,6 @@ use thiserror::Error;
 use typhon_mir::instr::{BasicBlockID, LocalID, ValueID};
 use typhon_mir::types::MIRType;
 
-/// Result type for LLVM code generation operations.
-pub type CodegenResult<T> = Result<T, CodegenError>;
-
 /// Errors that can occur during LLVM code generation.
 #[derive(Debug, Error)]
 pub enum CodegenError {
@@ -100,3 +97,6 @@ impl From<LLVMString> for CodegenError {
         Self::InkwellError(err.to_string())
     }
 }
+
+/// Result type for LLVM code generation operations.
+pub type CodegenResult<T> = Result<T, CodegenError>;

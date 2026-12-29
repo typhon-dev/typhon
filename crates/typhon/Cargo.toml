@@ -31,6 +31,7 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
+  rstest.workspace = true
 
   [dev-dependencies.tempfile]
     features  = ["getrandom"]

@@ -3,50 +3,148 @@
 //! Tests runtime function calls for object operations, type operations,
 //! and collection building.
 
+#[path = "fixtures/context.rs"]
+pub mod fixtures;
+
+use fixtures::{TestContext, context};
 use inkwell::context::Context;
 use inkwell::values::BasicValue;
 use typhon_codegen_llvm::context::CodegenContext;
-use typhon_codegen_llvm::instructions::translate_instruction;
-use typhon_codegen_llvm::runtime::declare_runtime_functions;
+use typhon_codegen_llvm::instructions;
 use typhon_mir::instr::{MIRConst, MIRInstr, ValueID};
 use typhon_mir::types::{MIRType, TypeID};
 
-/// Helper to create a test context with runtime functions declared.
-fn setup_test_context(context: &Context) -> CodegenContext<'_> {
-    let module = context.create_module("test");
-    let builder = context.create_builder();
-    let mut ctx = CodegenContext::new(context, module, builder);
+fn assert_getattr_translates(ctx: &mut CodegenContext<'_>, object: ValueID, attr_name: &str) {
+    let instr = MIRInstr::GetAttr {
+        object,
+        attr: attr_name.to_string(),
+        ty: MIRType::Object { type_id: None },
+    };
+    let result = instructions::translate_instruction(ctx, &instr);
 
-    declare_runtime_functions(&mut ctx).expect("Failed to declare runtime functions");
+    assert!(result.is_ok(), "GetAttr with attribute '{attr_name}' should translate successfully");
+}
 
-    // Create a dummy function and basic block for the builder to work in
-    let fn_type = context.void_type().fn_type(&[], false);
-    let function = ctx.module.add_function("test_fn", fn_type, None);
-    let basic_block = context.append_basic_block(function, "entry");
+fn assert_instanceof_translates(ctx: &mut CodegenContext<'_>, object: ValueID, type_id: TypeID) {
+    let instr = MIRInstr::InstanceOf { object, type_id };
+    let result = instructions::translate_instruction(ctx, &instr);
 
-    ctx.builder.position_at_end(basic_block);
-    ctx.current_function = Some(function);
+    assert!(result.is_ok(), "InstanceOf with type_id {type_id} should translate successfully");
+}
+
+/// Maps a MIR value ID to an LLVM null pointer in the default address space.
+/// The tests translate instructions without executing the generated runtime calls.
+fn register_null_object(ctx: &mut CodegenContext<'_>, value_id: ValueID) {
+    let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
+    let null_ptr = ptr_type.const_null();
+
+    ctx.set_value(value_id, null_ptr.as_basic_value_enum());
+}
+
+/// Runtime calls need the function containing the builder's insertion point as the active function.
+fn with_current_function(mut ctx: CodegenContext<'_>) -> CodegenContext<'_> {
+    let entry = ctx.builder.get_insert_block().expect("Missing entry block");
+
+    ctx.current_function = Some(entry.get_parent().expect("Missing test function"));
 
     ctx
 }
 
-/// Helper to create a mock object value.
-fn create_mock_object(ctx: &mut CodegenContext<'_>, value_id: ValueID) {
-    let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
-    let null_ptr = ptr_type.const_null();
-    ctx.set_value(value_id, null_ptr.as_basic_value_enum());
+#[rstest::rstest]
+#[case::getattr("typhon_getattr")]
+#[case::setattr("typhon_setattr")]
+#[case::hasattr("typhon_hasattr")]
+#[case::delattr("typhon_delattr")]
+fn test_all_attribute_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
+
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
 }
 
-// ===== Attribute Operations Tests =====
+#[rstest::rstest]
+#[case::list_new("typhon_list_new")]
+#[case::list_append("typhon_list_append")]
+#[case::dict_new("typhon_dict_new")]
+#[case::dict_set("typhon_dict_set")]
+#[case::tuple_new("typhon_tuple_new")]
+#[case::tuple_set("typhon_tuple_set")]
+fn test_all_collection_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
 
-#[test]
-fn test_getattr_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
+}
 
-    // Create mock object value
+#[rstest::rstest]
+#[case::getitem("typhon_getitem")]
+#[case::setitem("typhon_setitem")]
+#[case::delitem("typhon_delitem")]
+fn test_all_item_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
+
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
+}
+
+#[rstest::rstest]
+#[case::iter("typhon_iter")]
+#[case::iter_next("typhon_iter_next")]
+#[case::iter_has_next("typhon_iter_has_next")]
+fn test_all_iteration_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
+
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
+}
+
+#[rstest::rstest]
+#[case::str_concat("typhon_str_concat")]
+#[case::str_format("typhon_str_format")]
+fn test_all_string_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
+
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
+}
+
+#[rstest::rstest]
+#[case::isinstance("typhon_isinstance")]
+#[case::type_of("typhon_type_of")]
+#[case::cast("typhon_cast")]
+fn test_all_type_functions_declared(#[by_ref] context: &Context, #[case] name: &str) {
+    let ctx = with_current_function(context.for_instructions());
+
+    assert!(ctx.get_runtime_function(name).is_ok(), "{name} should be declared");
+}
+
+#[rstest::rstest]
+fn test_cast_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Use a null pointer as the object operand.
     let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
+
+    register_null_object(&mut ctx, obj_id);
+
+    // Create Cast instruction
+    let instr = MIRInstr::Cast { value: obj_id, target_ty: MIRType::Int };
+
+    // Translate instruction
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "Cast instruction should translate successfully");
+    assert!(result.unwrap().is_some(), "Cast should return a value");
+
+    // Verify LLVM IR contains call to typhon_cast
+    let module_str = ctx.module.print_to_string().to_string();
+
+    assert!(module_str.contains("typhon_cast"), "Generated IR should contain call to typhon_cast");
+}
+
+#[rstest::rstest]
+fn test_getattr_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Read the attribute from a null object pointer.
+    let obj_id = ValueID(1);
+
+    register_null_object(&mut ctx, obj_id);
 
     // Create GetAttr instruction
     let instr = MIRInstr::GetAttr {
@@ -56,7 +154,8 @@ fn test_getattr_generates_runtime_call() {
     };
 
     // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
     assert!(
         result.is_ok(),
         "GetAttr instruction should translate successfully: {:?}",
@@ -66,348 +165,39 @@ fn test_getattr_generates_runtime_call() {
 
     // Verify LLVM IR contains call to typhon_getattr
     let module_str = ctx.module.print_to_string().to_string();
+
     assert!(
         module_str.contains("typhon_getattr"),
         "Generated IR should contain call to typhon_getattr"
     );
 }
 
-#[test]
-fn test_setattr_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    // Create mock object and value
+#[rstest::rstest]
+#[case::attribute_foo(&["foo"])]
+#[case::attribute_bar(&["bar"])]
+#[case::attribute_baz(&["baz"])]
+#[case::same_object(&["foo", "bar", "baz"])]
+fn test_getattr_with_different_attribute_names(
+    #[by_ref] context: &Context,
+    #[case] attr_names: &[&str],
+) {
+    let mut ctx = with_current_function(context.for_instructions());
     let obj_id = ValueID(1);
-    let val_id = ValueID(2);
-    create_mock_object(&mut ctx, obj_id);
-    create_mock_object(&mut ctx, val_id);
 
-    // Create SetAttr instruction
-    let instr = MIRInstr::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
+    register_null_object(&mut ctx, obj_id);
 
-    // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "SetAttr instruction should translate successfully");
-    assert!(result.unwrap().is_none(), "SetAttr should not return a value");
-
-    // Verify LLVM IR contains call to typhon_setattr
-    let module_str = ctx.module.print_to_string().to_string();
-    assert!(
-        module_str.contains("typhon_setattr"),
-        "Generated IR should contain call to typhon_setattr"
-    );
-}
-
-#[test]
-fn test_getattr_with_different_attribute_names() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
-
-    // Test multiple attribute names
-    for attr_name in &["foo", "bar", "baz"] {
-        let instr = MIRInstr::GetAttr {
-            object: obj_id,
-            attr: (*attr_name).to_string(),
-            ty: MIRType::Object { type_id: None },
-        };
-
-        let result = translate_instruction(&mut ctx, &instr);
-        assert!(
-            result.is_ok(),
-            "GetAttr with attribute '{attr_name}' should translate successfully"
-        );
+    for &attr_name in attr_names {
+        assert_getattr_translates(&mut ctx, obj_id, attr_name);
     }
 }
 
-// ===== Item Operations Tests =====
-
-#[test]
-fn test_getitem_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    // Create mock object and key
-    let obj_id = ValueID(1);
-    let key_id = ValueID(2);
-    create_mock_object(&mut ctx, obj_id);
-    create_mock_object(&mut ctx, key_id);
-
-    // Create GetItem instruction
-    let instr =
-        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
-
-    // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "GetItem instruction should translate successfully");
-    assert!(result.unwrap().is_some(), "GetItem should return a value");
-
-    // Verify LLVM IR contains call to typhon_getitem
-    let module_str = ctx.module.print_to_string().to_string();
-    assert!(
-        module_str.contains("typhon_getitem"),
-        "Generated IR should contain call to typhon_getitem"
-    );
-}
-
-#[test]
-fn test_setitem_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    // Create mock object, key, and value
-    let obj_id = ValueID(1);
-    let key_id = ValueID(2);
-    let val_id = ValueID(3);
-    create_mock_object(&mut ctx, obj_id);
-    create_mock_object(&mut ctx, key_id);
-    create_mock_object(&mut ctx, val_id);
-
-    // Create SetItem instruction
-    let instr = MIRInstr::SetItem { object: obj_id, key: key_id, value: val_id };
-
-    // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "SetItem instruction should translate successfully");
-    assert!(result.unwrap().is_none(), "SetItem should not return a value");
-
-    // Verify LLVM IR contains call to typhon_setitem
-    let module_str = ctx.module.print_to_string().to_string();
-    assert!(
-        module_str.contains("typhon_setitem"),
-        "Generated IR should contain call to typhon_setitem"
-    );
-}
-
-#[test]
-fn test_getitem_with_integer_key() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
-
-    // Create integer constant as key
-    let key_instr = MIRInstr::Const(MIRConst::Int(42));
-    let key_val = translate_instruction(&mut ctx, &key_instr).unwrap().unwrap();
-    let key_id = ValueID(2);
-    ctx.set_value(key_id, key_val);
-
-    // Create GetItem instruction
-    let instr =
-        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
-
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "GetItem with integer key should translate successfully");
-}
-
-// ===== Type Operations Tests =====
-
-#[test]
-fn test_instanceof_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    // Create mock object
-    let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
-
-    // Create InstanceOf instruction
-    let type_id: TypeID = 123;
-    let instr = MIRInstr::InstanceOf { object: obj_id, type_id };
-
-    // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "InstanceOf instruction should translate successfully");
-    assert!(result.unwrap().is_some(), "InstanceOf should return a value");
-
-    // Verify LLVM IR contains call to typhon_isinstance
-    let module_str = ctx.module.print_to_string().to_string();
-    assert!(
-        module_str.contains("typhon_isinstance"),
-        "Generated IR should contain call to typhon_isinstance"
-    );
-}
-
-#[test]
-fn test_cast_generates_runtime_call() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    // Create mock object
-    let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
-
-    // Create Cast instruction
-    let instr = MIRInstr::Cast { value: obj_id, target_ty: MIRType::Int };
-
-    // Translate instruction
-    let result = translate_instruction(&mut ctx, &instr);
-    assert!(result.is_ok(), "Cast instruction should translate successfully");
-    assert!(result.unwrap().is_some(), "Cast should return a value");
-
-    // Verify LLVM IR contains call to typhon_cast
-    let module_str = ctx.module.print_to_string().to_string();
-    assert!(module_str.contains("typhon_cast"), "Generated IR should contain call to typhon_cast");
-}
-
-#[test]
-fn test_instanceof_with_different_type_ids() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
-
-    let obj_id = ValueID(1);
-    create_mock_object(&mut ctx, obj_id);
-
-    // Test multiple type IDs
-    for type_id in [1, 42, 100, 999] {
-        let instr = MIRInstr::InstanceOf { object: obj_id, type_id };
-
-        let result = translate_instruction(&mut ctx, &instr);
-        assert!(result.is_ok(), "InstanceOf with type_id {type_id} should translate successfully");
-    }
-}
-
-// ===== Runtime Function Declaration Tests =====
-
-#[test]
-fn test_all_attribute_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify attribute operation functions are declared
-    assert!(
-        ctx.get_runtime_function("typhon_getattr").is_ok(),
-        "typhon_getattr should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_setattr").is_ok(),
-        "typhon_setattr should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_hasattr").is_ok(),
-        "typhon_hasattr should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_delattr").is_ok(),
-        "typhon_delattr should be declared"
-    );
-}
-
-#[test]
-fn test_all_item_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify item operation functions are declared
-    assert!(
-        ctx.get_runtime_function("typhon_getitem").is_ok(),
-        "typhon_getitem should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_setitem").is_ok(),
-        "typhon_setitem should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_delitem").is_ok(),
-        "typhon_delitem should be declared"
-    );
-}
-
-#[test]
-fn test_all_type_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify type operation functions are declared
-    assert!(
-        ctx.get_runtime_function("typhon_isinstance").is_ok(),
-        "typhon_isinstance should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_type_of").is_ok(),
-        "typhon_type_of should be declared"
-    );
-    assert!(ctx.get_runtime_function("typhon_cast").is_ok(), "typhon_cast should be declared");
-}
-
-#[test]
-fn test_all_collection_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify collection operation functions are declared
-    assert!(
-        ctx.get_runtime_function("typhon_list_new").is_ok(),
-        "typhon_list_new should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_list_append").is_ok(),
-        "typhon_list_append should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_dict_new").is_ok(),
-        "typhon_dict_new should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_dict_set").is_ok(),
-        "typhon_dict_set should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_tuple_new").is_ok(),
-        "typhon_tuple_new should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_tuple_set").is_ok(),
-        "typhon_tuple_set should be declared"
-    );
-}
-
-#[test]
-fn test_all_string_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify string operation functions are declared
-    assert!(
-        ctx.get_runtime_function("typhon_str_concat").is_ok(),
-        "typhon_str_concat should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_str_format").is_ok(),
-        "typhon_str_format should be declared"
-    );
-}
-
-#[test]
-fn test_all_iteration_functions_declared() {
-    let context = Context::create();
-    let ctx = setup_test_context(&context);
-
-    // Verify iteration operation functions are declared
-    assert!(ctx.get_runtime_function("typhon_iter").is_ok(), "typhon_iter should be declared");
-    assert!(
-        ctx.get_runtime_function("typhon_iter_next").is_ok(),
-        "typhon_iter_next should be declared"
-    );
-    assert!(
-        ctx.get_runtime_function("typhon_iter_has_next").is_ok(),
-        "typhon_iter_has_next should be declared"
-    );
-}
-
-// ===== Error Cases Tests =====
-
-#[test]
-fn test_getattr_with_missing_object() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
+#[rstest::rstest]
+fn test_getattr_with_missing_object(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
 
     // Create GetAttr instruction with non-existent object
     let obj_id = ValueID(999); // Not created
+
     let instr = MIRInstr::GetAttr {
         object: obj_id,
         attr: "test_attr".to_string(),
@@ -415,25 +205,187 @@ fn test_getattr_with_missing_object() {
     };
 
     // Should fail because object value doesn't exist
-    let result = translate_instruction(&mut ctx, &instr);
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
     assert!(result.is_err(), "GetAttr with missing object should fail");
 }
 
-#[test]
-fn test_setitem_with_missing_value() {
-    let context = Context::create();
-    let mut ctx = setup_test_context(&context);
+#[rstest::rstest]
+fn test_getitem_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
 
-    // Create object and key but not value
+    // Register null pointers for both the object and the key.
+    let obj_id = ValueID(1);
+    let key_id = ValueID(2);
+
+    register_null_object(&mut ctx, obj_id);
+    register_null_object(&mut ctx, key_id);
+
+    // Create GetItem instruction
+    let instr =
+        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
+
+    // Translate instruction
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "GetItem instruction should translate successfully");
+    assert!(result.unwrap().is_some(), "GetItem should return a value");
+
+    // Verify LLVM IR contains call to typhon_getitem
+    let module_str = ctx.module.print_to_string().to_string();
+
+    assert!(
+        module_str.contains("typhon_getitem"),
+        "Generated IR should contain call to typhon_getitem"
+    );
+}
+
+#[rstest::rstest]
+fn test_getitem_with_integer_key(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+    let obj_id = ValueID(1);
+
+    register_null_object(&mut ctx, obj_id);
+
+    // Create integer constant as key
+    let key_instr = MIRInstr::Const(MIRConst::Int(42));
+    let key_val = instructions::translate_instruction(&mut ctx, &key_instr).unwrap().unwrap();
+    let key_id = ValueID(2);
+
+    ctx.set_value(key_id, key_val);
+
+    // Create GetItem instruction
+    let instr =
+        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "GetItem with integer key should translate successfully");
+}
+
+#[rstest::rstest]
+fn test_instanceof_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Use a null pointer as the object operand.
+    let obj_id = ValueID(1);
+
+    register_null_object(&mut ctx, obj_id);
+
+    // Create InstanceOf instruction
+    let type_id: TypeID = 123;
+    let instr = MIRInstr::InstanceOf { object: obj_id, type_id };
+
+    // Translate instruction
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "InstanceOf instruction should translate successfully");
+    assert!(result.unwrap().is_some(), "InstanceOf should return a value");
+
+    // Verify LLVM IR contains call to typhon_isinstance
+    let module_str = ctx.module.print_to_string().to_string();
+
+    assert!(
+        module_str.contains("typhon_isinstance"),
+        "Generated IR should contain call to typhon_isinstance"
+    );
+}
+
+#[rstest::rstest]
+#[case::type_1(&[1])]
+#[case::type_42(&[42])]
+#[case::type_100(&[100])]
+#[case::type_999(&[999])]
+#[case::same_object(&[1, 42, 100, 999])]
+fn test_instanceof_with_different_type_ids(
+    #[by_ref] context: &Context,
+    #[case] type_ids: &[TypeID],
+) {
+    let mut ctx = with_current_function(context.for_instructions());
+    let obj_id = ValueID(1);
+
+    register_null_object(&mut ctx, obj_id);
+
+    for &type_id in type_ids {
+        assert_instanceof_translates(&mut ctx, obj_id, type_id);
+    }
+}
+
+#[rstest::rstest]
+fn test_setattr_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Register null pointers for both the object and the assigned value.
+    let obj_id = ValueID(1);
+    let val_id = ValueID(2);
+
+    register_null_object(&mut ctx, obj_id);
+    register_null_object(&mut ctx, val_id);
+
+    // Create SetAttr instruction
+    let instr = MIRInstr::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
+
+    // Translate instruction
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "SetAttr instruction should translate successfully");
+    assert!(result.unwrap().is_none(), "SetAttr should not return a value");
+
+    // Verify LLVM IR contains call to typhon_setattr
+    let module_str = ctx.module.print_to_string().to_string();
+
+    assert!(
+        module_str.contains("typhon_setattr"),
+        "Generated IR should contain call to typhon_setattr"
+    );
+}
+
+#[rstest::rstest]
+fn test_setitem_generates_runtime_call(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Register null pointers for the object, key and value.
+    let obj_id = ValueID(1);
+    let key_id = ValueID(2);
+    let val_id = ValueID(3);
+
+    register_null_object(&mut ctx, obj_id);
+    register_null_object(&mut ctx, key_id);
+    register_null_object(&mut ctx, val_id);
+
+    // Create SetItem instruction
+    let instr = MIRInstr::SetItem { object: obj_id, key: key_id, value: val_id };
+
+    // Translate instruction
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
+    assert!(result.is_ok(), "SetItem instruction should translate successfully");
+    assert!(result.unwrap().is_none(), "SetItem should not return a value");
+
+    // Verify LLVM IR contains call to typhon_setitem
+    let module_str = ctx.module.print_to_string().to_string();
+
+    assert!(
+        module_str.contains("typhon_setitem"),
+        "Generated IR should contain call to typhon_setitem"
+    );
+}
+
+#[rstest::rstest]
+fn test_setitem_with_missing_value(#[by_ref] context: &Context) {
+    let mut ctx = with_current_function(context.for_instructions());
+
+    // Register null pointers for the object and key, but leave the value ID unbound.
     let obj_id = ValueID(1);
     let key_id = ValueID(2);
     let val_id = ValueID(999); // Not created
-    create_mock_object(&mut ctx, obj_id);
-    create_mock_object(&mut ctx, key_id);
+
+    register_null_object(&mut ctx, obj_id);
+    register_null_object(&mut ctx, key_id);
 
     let instr = MIRInstr::SetItem { object: obj_id, key: key_id, value: val_id };
 
     // Should fail because value doesn't exist
-    let result = translate_instruction(&mut ctx, &instr);
+    let result = instructions::translate_instruction(&mut ctx, &instr);
+
     assert!(result.is_err(), "SetItem with missing value should fail");
 }

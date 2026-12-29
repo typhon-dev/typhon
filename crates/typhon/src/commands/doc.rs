@@ -1,9 +1,15 @@
 //! Documentation command implementation
 
-use anyhow::Result;
-
 /// Generate documentation
-pub fn execute(open: bool, no_deps: bool, verbose: bool) -> Result<()> {
+#[expect(
+    clippy::print_stdout,
+    reason = "This function implements the user-facing terminal output contract."
+)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "The private command facade re-exports this handler only within the binary crate."
+)]
+pub(crate) fn execute(open: bool, no_deps: bool, verbose: bool) {
     if verbose {
         println!("Generating documentation");
 
@@ -23,6 +29,4 @@ pub fn execute(open: bool, no_deps: bool, verbose: bool) -> Result<()> {
     // 3. Generate HTML documentation
     // 4. Optionally open in browser
     println!("Documentation generation not yet implemented");
-
-    Ok(())
 }
