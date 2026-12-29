@@ -73,14 +73,14 @@ fn literal_includes_do_not_require_module_headers(
     project.write("demo/src/part.rs", "fn helper() {}\n");
     project.write("demo/src/other.rs", "fn other() {}\n");
 
-    let report = project.json(&["lint", "--rule", "source.module_docs", "demo/src"], 1);
+    let report = project.json(&["lint", "--rule", "source.missing_module_docs", "demo/src"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
     assert_eq!(report["findings"][0]["path"], "demo/src/other.rs");
 
     project.write("demo/src/lib.rs", "//! Library\ninclude_str!(\"part.rs\");\n");
 
-    let report = project.json(&["lint", "--rule", "source.module_docs", "demo/src"], 1);
+    let report = project.json(&["lint", "--rule", "source.missing_module_docs", "demo/src"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 2);
 }
@@ -95,7 +95,7 @@ fn mixed_reads_retain_findings_but_operational_failure_wins(
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
     assert_eq!(report["findings"][0]["path"], "demo/src/lib.rs");
-    assert_eq!(report["findings"][0]["id"], "source.module_docs");
+    assert_eq!(report["findings"][0]["id"], "source.missing_module_docs");
     assert_eq!(report["findings"][0]["start"], 3);
     assert_eq!(report["findings"][0]["column"], 2);
     assert!(report["errors"][0].as_str().unwrap().starts_with("demo/src/bad.rs:"));
@@ -110,7 +110,7 @@ fn package_includes_nonstandard_targets_without_running_build_scripts(
     project.write("demo/custom.rs", "fn main() {}\n");
     project.write("demo/build.rs", "//! Build\nfn main() { panic!() }\n");
 
-    let report = project.json(&["lint", "--rule", "source.module_docs", "-p", "demo"], 1);
+    let report = project.json(&["lint", "--rule", "source.missing_module_docs", "-p", "demo"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
     assert_eq!(report["findings"][0]["path"], "demo/custom.rs");

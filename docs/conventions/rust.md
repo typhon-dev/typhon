@@ -93,7 +93,7 @@ For the focused stage-isolation report, run `cargo deny check --warn banned bans
 stage bans are downgraded; unrelated advisory, license, source, and wildcard failures still fail.
 Existing policy and graph debt are separate remediation work, not evidence of invalid configuration
 or a reason to suppress diagnostics. See the
-[compiler testing report documentation](../architecture/compiler-testing.md#advisory-checks).
+[stage dependency report](../architecture/compiler-testing.md#stage-dependency-report).
 
 ## Module Export and Import Conventions
 

@@ -92,7 +92,7 @@ fn declarations(source: &mut Source<'_>, root: &SyntaxNode) {
         let key = (!attrs.is_empty(), attrs, rank, name.text().to_ascii_lowercase());
 
         if imported || prior.as_ref().is_some_and(|last| last > &key) {
-            source.flag("modules.declarations", name.syntax());
+            source.flag("modules.misordered_declarations", name.syntax());
         }
 
         prior = Some(key);
@@ -211,7 +211,7 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
         // A guard can change name resolution, but a guarded implementation still
         // belongs in a leaf on every platform where it is compiled.
         if routing && ast::Item::can_cast(node.kind()) && !routing_item(&node) {
-            source.flag("modules.routing_facade", &node);
+            source.flag("modules.implementation_in_facade", &node);
         }
 
         if conditional(&node) {
@@ -222,7 +222,7 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
             && let Some(item) = ast::Use::cast(node.clone())
             && item.visibility().is_some()
         {
-            source.flag("modules.library_exports", &node);
+            source.flag("modules.member_export_at_root", &node);
         }
 
         if routing
@@ -231,7 +231,7 @@ pub(super) fn inspect(source: &mut Source<'_>, root: &SyntaxNode) -> Facts {
             && let Some(module) = ast::Module::cast(node.clone())
             && let Some(vis) = module.visibility()
         {
-            source.flag("modules.facade_exports", vis.syntax());
+            source.flag("modules.namespace_export_in_facade", vis.syntax());
         }
     }
 
@@ -355,9 +355,9 @@ pub(super) fn resolve(
         for export in &info.exports {
             if !exposed(info, export, &visible).is_empty() {
                 source.emit(
-                    "modules.facade_exports",
+                    "modules.namespace_export_in_facade",
                     export.span.clone(),
-                    rules::message("modules.facade_exports").into(),
+                    rules::message("modules.namespace_export_in_facade").into(),
                 );
             }
         }
@@ -366,7 +366,11 @@ pub(super) fn resolve(
             && !file.ends_with("/tests.rs")
             && info.children.values().any(|child| index.get(child).is_some_and(|item| item.facade))
         {
-            source.emit("modules.nesting", 0..0, rules::message("modules.nesting").into());
+            source.emit(
+                "modules.nested_facade",
+                0..0,
+                rules::message("modules.nested_facade").into(),
+            );
         }
 
         reports.push(source.finish(false));

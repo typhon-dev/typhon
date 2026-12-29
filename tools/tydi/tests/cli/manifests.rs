@@ -5,11 +5,11 @@ use std::{fs, process};
 use super::workspaces::{feature_workspace, inactive_alias, project, workspace};
 use super::{INACTIVE, Project};
 
-const CONSUMER: &str = "dependencies.consumer_features";
-const DEFAULTS: &str = "dependencies.disable_default_features";
-const EXPLICIT: &str = "dependencies.explicit_features";
+const CONSUMER: &str = "dependencies.workspace_features";
+const DEFAULTS: &str = "dependencies.enabled_default_features";
+const EXPLICIT: &str = "dependencies.forbidden_feature";
 const FORBIDDEN: &str =
-    "[lint.dependencies.explicit_features]\nsettings.forbidden=['provider/full']\n";
+    "[lint.dependencies.forbidden_feature]\nsettings.forbidden=['provider/full']\n";
 
 #[rstest::rstest]
 fn declared_defaults_include_empty_but_not_absent_features(#[from(feature_workspace)] p: Project) {
@@ -28,7 +28,7 @@ fn declared_defaults_include_empty_but_not_absent_features(#[from(feature_worksp
     p.run(&flags, 0);
     p.write("Cargo.toml", &format!("{original}default-features=true\n"));
     p.run(&flags, 1);
-    p.write("tydi.toml", "lint.dependencies.disable_default_features.severity='warning'");
+    p.write("tydi.toml", "lint.dependencies.enabled_default_features.severity='warning'");
 
     let warning = p.json(&flags, 0);
 
@@ -97,7 +97,7 @@ fn explicit_member_manifest_never_expands_to_other_members_or_sources(
     let report = p.json(&["lint", "demo/Cargo.toml"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
-    assert_eq!(report["findings"][0]["id"], "workspace.workspace_lints");
+    assert_eq!(report["findings"][0]["id"], "workspace.missing_lint_inheritance");
     assert_eq!(report["findings"][0]["path"], "demo/Cargo.toml");
 
     p.run(&["fmt", "--check", "demo/Cargo.toml"], 2);
@@ -123,9 +123,9 @@ fn feature_selections_cover_each_dependency_table(
 }
 
 #[rstest::rstest]
-#[case::binary_only("dependencies.binary_only")]
-#[case::centralized_version("dependencies.centralized_versions")]
-#[case::workspace_inheritance("dependencies.inherit_workspace")]
+#[case::binary_only("dependencies.binary_dependency_in_library")]
+#[case::centralized_version("dependencies.member_version")]
+#[case::workspace_inheritance("dependencies.invalid_workspace_inheritance")]
 fn inactive_renames_match_package_identity_and_original_key(
     #[from(inactive_alias)] p: Project,
     #[case] rule: &str,
@@ -142,25 +142,25 @@ fn inactive_renames_match_package_identity_and_original_key(
 #[rstest::rstest]
 fn invalid_project_data_cannot_activate_a_rule(#[from(workspace)] p: Project) {
     for text in [
-        "lint.dependencies.explicit_features.settings.forbidden=['full']",
-        "lint.dependencies.explicit_features.settings.forbidden=['/feature']",
-        "lint.dependencies.explicit_features.settings.forbidden=['package/']",
-        "lint.dependencies.explicit_features.settings.forbidden=['package/a/b']",
-        "lint.dependencies.explicit_features.settings.forbidden=['alias?/full']",
-        "lint.dependencies.consumer_features.settings.forbidden=[]",
-        "lint.dependencies.tool_dependency.settings.packages=['demo']\nlint.dependencies.tool_dependency.settings.shared_leaves=['demo']",
-        "lint.dependencies.tool_dependency.settings.packages=['demo']\nlint.dependencies.tool_dependency.settings.shared_leaves=['unknown']",
-        "lint.source.module_docs.settings.shared_leaves=['demo']",
+        "lint.dependencies.forbidden_feature.settings.forbidden=['full']",
+        "lint.dependencies.forbidden_feature.settings.forbidden=['/feature']",
+        "lint.dependencies.forbidden_feature.settings.forbidden=['package/']",
+        "lint.dependencies.forbidden_feature.settings.forbidden=['package/a/b']",
+        "lint.dependencies.forbidden_feature.settings.forbidden=['alias?/full']",
+        "lint.dependencies.workspace_features.settings.forbidden=[]",
+        "lint.dependencies.tool_boundary_violation.settings.packages=['demo']\nlint.dependencies.tool_boundary_violation.settings.shared_leaves=['demo']",
+        "lint.dependencies.tool_boundary_violation.settings.packages=['demo']\nlint.dependencies.tool_boundary_violation.settings.shared_leaves=['unknown']",
+        "lint.source.missing_module_docs.settings.shared_leaves=['demo']",
         "lint.dependencies.direction.enabled=true",
         "lint.imports.stdlib_imports.enabled=false",
         "lint.imports.qualified_macros.enabled=false",
         "lint.features.optional_dependency_gate.enabled=true",
         "fmt.thought_groups.blank_after_multiline_let.enabled=true",
         "fmt.thought_groups.blank_before_multiline_let.enabled=true",
-        "lint.dependencies.tool_dependency.enabled=true",
-        "lint.dependencies.tool_dependency.settings.packages=['missing']",
+        "lint.dependencies.tool_boundary_violation.enabled=true",
+        "lint.dependencies.tool_boundary_violation.settings.packages=['missing']",
         "lint.features.forwarding.settings.chains=[['demo/one']]",
-        "lint.source.module_docs.settings.packages=['demo']",
+        "lint.source.missing_module_docs.settings.packages=['demo']",
     ] {
         p.write("tydi.toml", text);
         p.run(&["config", "validate"], 2);
@@ -240,17 +240,17 @@ fn root_features_are_scoped_and_reported_once(#[from(feature_workspace)] p: Proj
 
 #[rstest::rstest]
 fn shared_leaves_accept_inbound_edges_only(#[from(inactive_alias)] p: Project) {
-    let id = "dependencies.tool_dependency";
-    let policy = "[lint.dependencies.tool_dependency.settings]\npackages=['demo']\nshared_leaves=['provider']\n";
+    let id = "dependencies.tool_boundary_violation";
+    let policy = "[lint.dependencies.tool_boundary_violation.settings]\npackages=['demo']\nshared_leaves=['provider']\n";
 
     p.write("tydi.toml", policy);
     p.run(&["lint", "--rule", id, "demo/Cargo.toml"], 0);
     p.write("tydi.toml", &p.run(&["config", "show"], 0));
     p.run(&["lint", "--rule", id, "demo/Cargo.toml"], 0);
-    p.run(&["lint", "--rule", "dependencies.centralized_versions", "demo/Cargo.toml"], 1);
+    p.run(&["lint", "--rule", "dependencies.member_version", "demo/Cargo.toml"], 1);
     p.write(
         "tydi.toml",
-        "[lint.dependencies.tool_dependency.settings]\npackages=['provider']\nshared_leaves=['demo']",
+        "[lint.dependencies.tool_boundary_violation.settings]\npackages=['provider']\nshared_leaves=['demo']",
     );
     p.run(&["lint", "--rule", id, "demo/Cargo.toml"], 1);
     p.write("demo/Cargo.toml", "[package]\nname='demo'\nversion='0.1.0'\nedition.workspace=true\n[dev-dependencies]\nexternal='1'\n");
@@ -259,17 +259,20 @@ fn shared_leaves_accept_inbound_edges_only(#[from(inactive_alias)] p: Project) {
 
 #[rstest::rstest]
 fn tool_role_exempts_version_and_inheritance_only(#[from(inactive_alias)] p: Project) {
-    p.write("tydi.toml", "lint.dependencies.tool_dependency.settings.packages=['provider']");
+    p.write(
+        "tydi.toml",
+        "lint.dependencies.tool_boundary_violation.settings.packages=['provider']",
+    );
 
     let report = p.json(
         &[
             "lint",
             "--rule",
-            "dependencies.tool_dependency",
+            "dependencies.tool_boundary_violation",
             "--rule",
-            "dependencies.inherit_workspace",
+            "dependencies.invalid_workspace_inheritance",
             "--rule",
-            "dependencies.centralized_versions",
+            "dependencies.member_version",
             "-p",
             "demo",
         ],
@@ -277,7 +280,7 @@ fn tool_role_exempts_version_and_inheritance_only(#[from(inactive_alias)] p: Pro
     );
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
-    assert_eq!(report["findings"][0]["id"], "dependencies.tool_dependency");
+    assert_eq!(report["findings"][0]["id"], "dependencies.tool_boundary_violation");
     assert_eq!(fs::read_to_string(p.0.path().join("demo/Cargo.toml")).unwrap(), INACTIVE);
     assert!(!p.0.path().join("Cargo.lock").exists());
 }
@@ -315,7 +318,7 @@ fn workspace_names_and_inheritance_are_manifest_only(#[from(workspace)] p: Proje
 
     p.write(file, manifest);
 
-    for id in ["workspace.crate_name", "workspace.workspace_lints"] {
+    for id in ["workspace.generic_crate_name", "workspace.missing_lint_inheritance"] {
         let report = p.json(&["lint", "--rule", id, "-p", "utils"], 1);
         let finding = &report["findings"][0];
 
@@ -335,10 +338,13 @@ fn workspace_settings_and_reverse_tool_edges(#[from(inactive_alias)] p: Project)
     let input = "demo/Cargo.toml";
 
     p.write(input, &INACTIVE.replace("[package]", "[package]\nautotests=false"));
-    p.write("tydi.toml", "lint.dependencies.tool_dependency.settings.packages=['demo']");
+    p.write("tydi.toml", "lint.dependencies.tool_boundary_violation.settings.packages=['demo']");
 
-    for id in ["workspace.edition", "workspace.test_autodiscovery", "dependencies.tool_dependency"]
-    {
+    for id in [
+        "workspace.invalid_edition_policy",
+        "workspace.disabled_test_autodiscovery",
+        "dependencies.tool_boundary_violation",
+    ] {
         let result = p.json(&["lint", "--rule", id, input], 1);
 
         assert_eq!(result["findings"][0]["id"], id);

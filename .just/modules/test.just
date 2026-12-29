@@ -1,12 +1,6 @@
 import "../lib/config.just"
 
 # ---------------------------------------------------------------------------
-# Variables
-# ---------------------------------------------------------------------------
-
-advisory_script := root_dir / "tools" / "compiler-testing-advisory.sh"
-
-# ---------------------------------------------------------------------------
 # Public recipes
 # ---------------------------------------------------------------------------
 
@@ -14,19 +8,6 @@ advisory_script := root_dir / "tools" / "compiler-testing-advisory.sh"
 [doc("Run workspace tests including doctests")]
 [group("test")]
 _: workspace
-
-[arg("scope", long, pattern="parser|workspace", help="Override the parser scope for rstest-names only")]
-[arg("report", pattern="all|rstest-names|snapshot-churn", help="Select a compiler testing report")]
-[doc("Run compiler testing advisory reports")]
-[group("test")]
-[working-directory(root_dir)]
-advisory report="all" scope=[]:
-    {{ assert(!scope || report == "rstest-names", "--scope requires rstest-names") }}
-    {{ info(banner("advisory reports", report == "all" && "compiler tests" || colored_args(report))) }}
-
-    {{ bash }} {{ quote(advisory_script) }} {{ quote(report) }} {{ quote(scope && ["--scope", scope]) }}
-
-    {{ info(done_msg()) }}
 
 [arg("no-run", long, value="--no-run", help="Compile without running")]
 [doc("Build or run the parser benchmark")]

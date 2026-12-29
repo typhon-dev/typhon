@@ -142,7 +142,7 @@ impl Config {
     }
 
     pub(crate) fn shared_leaves(&self) -> &[String] {
-        self.get("dependencies.tool_dependency")
+        self.get("dependencies.tool_boundary_violation")
             .settings
             .as_ref()
             .and_then(|settings| settings.shared_leaves.as_deref())
@@ -192,7 +192,8 @@ impl Config {
             }
         };
 
-        for tool in self.packages("dependencies.tool_dependency").iter().chain(self.shared_leaves())
+        for tool in
+            self.packages("dependencies.tool_boundary_violation").iter().chain(self.shared_leaves())
         {
             check(tool)?;
         }
@@ -301,7 +302,7 @@ fn apply(
                 return Err(invalid(
                     "settings.forbidden",
                     value.span(),
-                    "expected package/feature entries for dependencies.explicit_features",
+                    "expected package/feature entries for dependencies.forbidden_feature",
                 ));
             }
 
@@ -394,7 +395,7 @@ fn parts(id: &str) -> (&str, &str) {
 
 fn project_settings(id: &str, raw: &Overrides, policy: &mut Policy) -> Result<(), String> {
     if let Some(leaves) = &raw.shared_leaves
-        && (id != "dependencies.tool_dependency"
+        && (id != "dependencies.tool_boundary_violation"
             || leaves.get_ref().iter().any(|leaf| {
                 leaf.is_empty()
                     || raw.packages.as_ref().is_some_and(|tools| tools.get_ref().contains(leaf))

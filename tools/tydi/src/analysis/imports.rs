@@ -179,9 +179,9 @@ fn scope_imports(source: &mut Source<'_>, scope: &SyntaxNode) {
 
         // One structural recommendation covers both edges and any interrupted runs.
         if let Some(at) = duplicate.or_else(|| split.map(|pair| pair[1]))
-            && source.config.get("imports.attributed_imports").enabled
+            && source.config.get("imports.split_attributed_imports").enabled
         {
-            source.flag("imports.attributed_imports", &items[at]);
+            source.flag("imports.split_attributed_imports", &items[at]);
 
             continue;
         }

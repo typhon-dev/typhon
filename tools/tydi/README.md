@@ -11,7 +11,7 @@ From the workspace root:
 ```shell
 just lint::tydi --package tydi
 just lint::tydi -m short crates/typhon-parser/src/lib.rs
-just lint::tydi --message-format json --rule source.module_docs
+just lint::tydi --message-format json --rule source.missing_module_docs
 just lint::tydi Cargo.toml
 just format::rust --check -p tydi
 just format::rust -p tydi
@@ -44,19 +44,21 @@ lines between declarations, statements and module groups. `tydi fmt --check` pri
 diffs. Both tydi commands report invalid Rust. A `--rule` selector must belong to that command;
 `explain` identifies the owner.
 
-`modules.routing_facade` keeps implementation items out of `src/lib.rs` even when it declares no
-child modules. The same rule applies to submodule facades. Define declarative macros in leaves;
-`#[macro_export]` still exposes them at the crate root. Required procedural macro entry points and
-`unused_deps!` calls are allowed.
+`modules.implementation_in_facade` keeps implementation items out of `src/lib.rs` even when it
+declares no child modules. The same rule applies to submodule facades. Define declarative macros in
+leaves; `#[macro_export]` still exposes them at the crate root. Required procedural macro entry
+points and `unused_deps!` calls are allowed.
 
 Rustfmt owns standard-library, external and crate-local import grouping, including on save.
-`tydi lint` owns `spacing.import_groups` and `imports.attributed_imports`. Review visibility, guards
-and comments before combining imports. Tydi never moves imports or inserts attributes.
+`tydi lint` owns `spacing.invalid_import_gap` and `imports.split_attributed_imports`. Review
+visibility, guards and comments before combining imports. Tydi never moves imports or inserts
+attributes.
 
-`imports.unused_deps` recommends the [shared macro](../../crates/typhon-macros/README.md) for
-private, bare `use dependency as _;` markers, including groups under `#[rustfmt::skip]`. It reports
-once per `use` item. Keep qualified traits such as `use std::io::Write as _;` explicit. Rustfmt
-wraps long macro calls; use separate invocations for different guards:
+`imports.anonymous_dependency_import` recommends the
+[shared macro](../../crates/typhon-macros/README.md) for private, bare `use dependency as _;`
+markers, including groups under `#[rustfmt::skip]`. It reports once per `use` item. Keep qualified
+traits such as `use std::io::Write as _;` explicit. Rustfmt wraps long macro calls; use separate
+invocations for different guards:
 
 ```rust
 #[cfg(test)]
@@ -82,19 +84,19 @@ Configure tydi in the workspace root's [tydi.toml](../../tydi.toml). The
 [documented defaults](tydi.default.toml) list every configurable rule and setting. Tydi does not
 load that reference file. Omitted values retain their built-in defaults.
 
-Prefix the diagnostic ID with its command: `file_lines.cohesion` becomes
-`[lint.file_lines.cohesion]`. Keep the ID unprefixed for `--rule` and `explain`. Use dotted keys for
-one property and a table for several related properties:
+Prefix the diagnostic ID with its command: `file_lines.long_file` becomes
+`[lint.file_lines.long_file]`. Keep the ID unprefixed for `--rule` and `explain`. Use dotted keys
+for one property and a table for several related properties:
 
 ```toml
 [fmt.thought_groups]
   blank_before_continue.enabled = false
 
-[lint.file_lines.cohesion]
+[lint.file_lines.long_file]
   severity         = "error"
   settings.minimum = 600
 
-[lint.method_ordering.constructors.settings]
+[lint.method_ordering.misordered_constructors.settings]
   alphabetical   = true
   case_sensitive = true
 ```
@@ -108,28 +110,29 @@ under `settings`. Tydi rejects unknown keys, misplaced rules and controls for th
 - `lint` accepts `severity` (`"warning"` or `"error"`), not `fix`. Lints never write files. The
   default file thresholds are 501 lines for review and 1,000 for an error. Only the highest
   applicable threshold fires.
-- `source.parse` is mandatory for both commands and has no configuration table. Syntax errors block
-  success and prevent structural analysis of that file.
+- `source.invalid_syntax` is mandatory for both commands and has no configuration table. Syntax
+  errors block success and prevent structural analysis of that file.
 
 The setup rules compare one or two leading call bindings in selected tests, including `rstest`
 tests. Both default to three tests; the minimum is two. `tests.repeated_setup` compares exact
-bindings. `tests.parameterized_setup` allows binding names and same-kind literals to vary. To
+bindings. `tests.unparameterized_setup` allows binding names and same-kind literals to vary. To
 compare across files, select the test root and its modules together so tydi can match imports.
 
-`fixtures.prefer_injection` needs only one use. It suggests a visible `rstest` fixture when it
+`fixtures.redundant_construction` needs only one use. It suggests a visible `rstest` fixture when it
 simply wraps the same `Type::new` call with fixed or directly forwarded arguments. It also checks
 setup in other fixtures. Ambiguous providers and computed inputs are skipped. Tydi does not rewrite
 tests.
 
 Comparison rules accept `settings.alphabetical` and `settings.case_sensitive`. Two dependency rules
-start disabled: `dependencies.binary_only` and `dependencies.tool_dependency`. Both require a
-nonempty `settings.packages` list of package names, not local aliases. Providing it enables the rule
-unless `enabled = false` is explicit. The [workspace policy](../../tydi.toml) explicitly enables
-both, reserving `anyhow` for binary-only packages and designating `tydi` as a tool.
+start disabled: `dependencies.binary_dependency_in_library` and
+`dependencies.tool_boundary_violation`. Both require a nonempty `settings.packages` list of package
+names, not local aliases. Providing it enables the rule unless `enabled = false` is explicit. The
+[workspace policy](../../tydi.toml) explicitly enables both, reserving `anyhow` for binary-only
+packages and designating `tydi` as a tool.
 
 Tools and compiler crates must not depend on one another. Both may depend on `typhon-macros`, listed
-in `lint.dependencies.tool_dependency.settings.shared_leaves`. A shared leaf cannot be a tool or
-declare any dependencies, including dev, build and target-specific ones. Cargo-deny owns
+in `lint.dependencies.tool_boundary_violation.settings.shared_leaves`. A shared leaf cannot be a
+tool or declare any dependencies, including dev, build and target-specific ones. Cargo-deny owns
 compiler-stage dependency restrictions. Members inherit Rust 2024 and keep Cargo test autodiscovery
 enabled. Put shared integration-test infrastructure under `tests/fixtures/`, not in
 `tests/fixtures.rs`. Gate unit-test entry modules with `#[cfg(test)]`.
@@ -137,14 +140,14 @@ enabled. Put shared integration-test infrastructure under `tests/fixtures/`, not
 The [feature conventions](../../docs/conventions/toml.md) apply to direct requests, not features
 enabled transitively. These checks never edit manifests:
 
-- `dependencies.disable_default_features` requires `default-features = false` in the workspace when
+- `dependencies.enabled_default_features` requires `default-features = false` in the workspace when
   the dependency declares `default`, even `default = []`. If member metadata is insufficient, tydi
   requests the locked, offline dependency graph at most once. It uses the package's declared
   features, not the active feature set. Missing or ambiguous evidence produces a nonblocking note
   and a JSON `limitations` entry.
-- `dependencies.consumer_features` flags nonempty `features` lists in workspace dependencies.
+- `dependencies.workspace_features` flags nonempty `features` lists in workspace dependencies.
   Request only what a member needs alongside `workspace = true`.
-- `dependencies.explicit_features` rejects direct requests for `default` and any `package/feature`
+- `dependencies.forbidden_feature` rejects direct requests for `default` and any `package/feature`
   pairs in `settings.forbidden` (empty by default; Typhon forbids `tokio/full`). It follows aliases,
   including `alias/feature` and `alias?/feature` forwarding, across normal, development, build and
   target-specific declarations. The member's own `default` feature is allowed.
@@ -155,6 +158,14 @@ effective configuration. CI enforces workspace lint and formatting checks. Block
 operational errors fail the job; lint warnings remain advisory. Local `just verify` runs both tydi
 formatting through `format::check` and tydi linting.
 
+## Case descriptions
+
+On `rstest` functions, `tests.missing_case_description` rejects `#[case(...)]` but not parameter
+markers such as `#[case]`. `tests.generic_case_description` rejects the lowercase labels `case`,
+`example`, `fixture`, `invalid`, `ok`, `one`, `success`, `test` and `valid`, optionally followed by
+an underscore and/or digits. Describe the behavior instead: `#[case::empty_input("")]` rather than
+`#[case::test_1("")]`. Review other descriptions for meaning manually.
+
 ## Evidence and limitations
 
 The checker follows explicit local paths and aliases. It does not resolve arbitrary Rust names,
@@ -164,9 +175,8 @@ Review type imports, aliases and module-qualified free functions manually. Liter
 are exempt from the header rule only when their including source is selected. `include_str!` is not
 an exemption. Typhon’s [workspace policy](../../tydi.toml) makes all `tests.*` and `fixtures.*`
 findings blocking, including ambiguous calls. An uncertain call requires clarification, not an
-assumption that a fixture was called. File cohesion remains advisory. The existing advisory script
-remains independent: its generic-case-name warnings and snapshot-file inventory are not provided by
-tydi.
+assumption that a fixture was called. File cohesion remains advisory. Tydi checks test-double
+terminology separately in provider names, test function names, bindings and documentation comments.
 
 ## Safety and testing
 

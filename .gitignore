@@ -73,7 +73,6 @@
 # Include reviewed developer tools, not arbitrary local tools
 !/tools/
 /tools/*
-!/tools/compiler-testing-advisory.sh
 !/tools/tydi/
 !/tools/tydi/benches/
 !/tools/tydi/src/

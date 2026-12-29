@@ -10,8 +10,8 @@ use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules;
 
-const BINARY: &str = "dependencies.binary_only";
-const TOOLS: &str = "dependencies.tool_dependency";
+const BINARY: &str = "dependencies.binary_dependency_in_library";
+const TOOLS: &str = "dependencies.tool_boundary_violation";
 
 struct Member<'input> {
     library: bool,
@@ -50,7 +50,7 @@ impl Member<'_> {
         }
 
         if item.is_str() || item.get("version").is_some() {
-            emit(source, "dependencies.centralized_versions", span.clone());
+            emit(source, "dependencies.member_version", span.clone());
         }
 
         if inherited && item.get("default-features").is_some()
@@ -59,7 +59,7 @@ impl Member<'_> {
                     deps.iter().any(|(key, value)| identity(key, value) == name)
                 })
         {
-            emit(source, "dependencies.inherit_workspace", span);
+            emit(source, "dependencies.invalid_workspace_inheritance", span);
         }
     }
 }
@@ -190,7 +190,7 @@ fn inspect(source: &mut Source<'_>, package: &Package, root: &Item, workspace: &
     let name = package.name.as_str();
 
     if matches!(name, "common" | "core" | "shared" | "utils") {
-        emit(source, "workspace.crate_name", package_span(root));
+        emit(source, "workspace.generic_crate_name", package_span(root));
     }
 
     if let Some(table) = root.get("package") {
@@ -199,7 +199,7 @@ fn inspect(source: &mut Source<'_>, package: &Package, root: &Item, workspace: &
         {
             emit(
                 source,
-                "workspace.edition",
+                "workspace.invalid_edition_policy",
                 table.get("edition").and_then(Item::span).unwrap_or_else(|| package_span(root)),
             );
         }
@@ -207,14 +207,14 @@ fn inspect(source: &mut Source<'_>, package: &Package, root: &Item, workspace: &
         if let Some(value) = table.get("autotests")
             && value.as_bool() == Some(false)
         {
-            emit(source, "workspace.test_autodiscovery", value.span().unwrap_or_default());
+            emit(source, "workspace.disabled_test_autodiscovery", value.span().unwrap_or_default());
         }
     }
 
     if workspace.get("lints").is_some()
         && !root.get("lints").is_some_and(|lints| boolean(lints, "workspace"))
     {
-        emit(source, "workspace.workspace_lints", package_span(root));
+        emit(source, "workspace.missing_lint_inheritance", package_span(root));
     }
 
     features::forwarded(source, package, root);

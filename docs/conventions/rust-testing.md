@@ -17,8 +17,9 @@ assertions, inputs, and coverage when reorganizing tests.
   `*_tests.rs`.
 - Qualify `#[rstest::rstest]` and `#[rstest::fixture]`. Recognize supported local aliases and nested
   `cfg_attr` forms during review; unrelated derive-helper attributes are unaffected.
-- Give parameterized cases names, such as `#[case::empty_input(...)]`. Parameter-level `#[case]`
-  remains valid. Naming syntax is required; the quality of a name still needs human review.
+- Describe the behavior or boundary of each parameterized case, e.g. `#[case::empty_input(...)]`.
+  Tydi rejects missing and [generic descriptions](../../tools/tydi/README.md#case-descriptions).
+  Parameter-level `#[case]` remains valid. Review the meaning of descriptions manually.
 - Cover successful behavior, invalid inputs, boundaries, and diagnostic quality. Use property
   testing, snapshots, benchmarks, and mutation testing where they answer a concrete question.
 

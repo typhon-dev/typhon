@@ -33,7 +33,7 @@ Follow [Rust test and fixture conventions](../../../../docs/conventions/rust-tes
 qualified attributes, fixture injection, and provider names. The shared entry file is
 [`support.rs`](support.rs), which routes to the parser constructor and static-source providers.
 Expression-only tests include the parser provider directly so unused source support does not need
-lint suppressions. The advisory scripts do not mechanically enforce all review requirements.
+lint suppressions. Snapshot updates and fixture hygiene require manual review.
 
 ## Fixture Hygiene Checklist
 

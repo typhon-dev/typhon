@@ -195,14 +195,14 @@ fn command_boundary(#[with(LIBRARY)] project: Project) {
     project.run(&["lint", "--rule", "unknown.rule"], 2);
     project.run(&["lint", "--package", "demo"], 0);
 
-    assert!(project.run(&["explain", "source.module_docs"], 0).contains("//!"));
+    assert!(project.run(&["explain", "source.missing_module_docs"], 0).contains("//!"));
 }
 
 #[rstest::rstest]
 #[case::below_review(500, None, 0)]
-#[case::review_threshold(501, Some("file_lines.cohesion"), 0)]
-#[case::below_limit(999, Some("file_lines.cohesion"), 0)]
-#[case::hard_limit(1000, Some("file_lines.excessive"), 1)]
+#[case::review_threshold(501, Some("file_lines.long_file"), 0)]
+#[case::below_limit(999, Some("file_lines.long_file"), 0)]
+#[case::hard_limit(1000, Some("file_lines.oversized_file"), 1)]
 fn file_limits_and_bom(
     project: Project,
     #[case] lines: usize,
@@ -242,7 +242,7 @@ fn independent_rules_share_one_boundary(
 fn invalid_input_is_not_a_clean_or_partial_scan(#[with(LIBRARY)] project: Project) {
     project.write("demo/src/other.txt", "not Rust");
     project.json(&["lint", "demo/src/lib.rs", "demo/src/other.txt"], 2);
-    project.json(&["fmt", "--check", "--rule", "source.module_docs", "demo/src"], 2);
+    project.json(&["fmt", "--check", "--rule", "source.missing_module_docs", "demo/src"], 2);
     project.write("tydi.toml", "[lint.source]\nparse.enabled = false\n");
     project.json(&["lint", "demo/src"], 2);
 }
@@ -267,7 +267,7 @@ fn lint_and_format_are_disjoint_except_for_syntax_errors(
     let rule = project.run(&["explain", "thought_groups.blank_before_block"], 0);
 
     assert!(rule.contains("tydi fmt --check"));
-    assert!(project.run(&["explain", "source.module_docs"], 0).contains("tydi lint"));
+    assert!(project.run(&["explain", "source.missing_module_docs"], 0).contains("tydi lint"));
 
     project.write("demo/src/lib.rs", "mod worker;\n");
     project.write("demo/src/worker.rs", "//! Worker\n");
@@ -279,14 +279,14 @@ fn lint_and_format_are_disjoint_except_for_syntax_errors(
     let fmt = project.json(&["fmt", "--check", "demo/src"], 1);
 
     assert_eq!(lint["findings"], fmt["findings"]);
-    assert_eq!(lint["findings"][0]["id"], "source.parse");
+    assert_eq!(lint["findings"][0]["id"], "source.invalid_syntax");
 }
 
 #[rstest::rstest]
 fn lint_uses_compiler_diagnostics_on_stderr(#[with("fn f() {}\n")] project: Project) {
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
-        .args(["lint", "--rule", "source.module_docs", "demo/src/lib.rs"])
+        .args(["lint", "--rule", "source.missing_module_docs", "demo/src/lib.rs"])
         .output()
         .unwrap();
 
@@ -296,7 +296,7 @@ fn lint_uses_compiler_diagnostics_on_stderr(#[with("fn f() {}\n")] project: Proj
 
     assert_eq!(
         error,
-        "error: Begin the file with //! documentation describing its responsibility.\n --> demo/src/lib.rs:1:1\n  |\n1 | fn f() {}\n  | ^\n  |\n  = note: `source.module_docs` is set to `error`\n\nerror: aborting due to 1 previous error\n\n"
+        "error: Begin the file with //! documentation describing its responsibility.\n --> demo/src/lib.rs:1:1\n  |\n1 | fn f() {}\n  | ^\n  |\n  = note: `source.missing_module_docs` is set to `error`\n\nerror: aborting due to 1 previous error\n\n"
     );
 }
 
@@ -307,7 +307,7 @@ fn malformed_rust_blocks_formatting(#[with("//! module\nfn f() {}\nfn g( {\n")] 
     let errors = report["findings"].as_array().unwrap();
 
     assert_ne!(errors.len(), 0);
-    assert!(errors.iter().all(|f| f["id"] == "source.parse"));
+    assert!(errors.iter().all(|f| f["id"] == "source.invalid_syntax"));
 }
 
 #[rstest::rstest]
@@ -349,7 +349,7 @@ fn short_messages_are_one_location_per_diagnostic(
 ) {
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
-        .args(["lint", option, "short", "--rule", "source.module_docs", "demo/src/lib.rs"])
+        .args(["lint", option, "short", "--rule", "source.missing_module_docs", "demo/src/lib.rs"])
         .output()
         .unwrap();
 
@@ -363,7 +363,7 @@ fn short_messages_are_one_location_per_diagnostic(
 
 #[rstest::rstest]
 fn short_warning_colors_only_the_level(#[with("mod worker;\n")] project: Project) {
-    project.write("tydi.toml", "lint.source.module_docs.severity = 'warning'");
+    project.write("tydi.toml", "lint.source.missing_module_docs.severity = 'warning'");
 
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
@@ -428,7 +428,7 @@ fn terminal_colors_match_compiler_and_formatter_streams(
 ) {
     let diagnostics = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
-        .args(["lint", "--color", "always", "--rule", "source.module_docs", "demo/src"])
+        .args(["lint", "--color", "always", "--rule", "source.missing_module_docs", "demo/src"])
         .output()
         .unwrap();
     let stderr = String::from_utf8(diagnostics.stderr).unwrap();

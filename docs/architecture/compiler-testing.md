@@ -71,10 +71,12 @@ where a static file would obscure the test intent.
 
 ## Case-Based Tests
 
-Use `rstest` for case-based compiler tests. Every case should have a descriptive case name:
+Use `rstest` for case-based compiler tests. Follow the
+[case description conventions](../conventions/rust-testing.md#test-placement-and-attributes).
+Describe the behavior under test:
 
 ```rust
-#[case::should_parse_binary_expression]
+#[case::parses_binary_expression("a + b")]
 ```
 
 Property tests and fuzz tests supplement named case-based tests. They do not replace named
@@ -82,11 +84,17 @@ test-driven expectations.
 
 ## Snapshots and Diagnostics
 
-Snapshots are review artifacts.
+Parser snapshot tests in `crates/typhon-parser/tests/snapshots.rs` check AST outlines and
+diagnostics against reviewed, tracked baselines. Follow the
+[parser fixture governance](../../crates/typhon-parser/tests/fixtures/README.md#parser-snapshot-review-fields)
+when updating them; keep automatic snapshot acceptance disabled during verification. Review snapshot
+changes manually:
 
 - Snapshot updates require review notes
 - Broad snapshot updates should be staged by compiler layer
 - Mixed unrelated snapshot churn should be rejected
+- Separate semantic, formatting-only, redaction-only, and fixture-schema changes
+- Redact nondeterministic values such as machine paths, addresses, timestamps, and generated names
 - Canonical serialized fixtures require explicit schema versions and migration notes
 
 Diagnostics are compatibility contracts across stage-local tests, CLI output, LSP payloads, and
@@ -121,25 +129,9 @@ specification sections where available.
 Syntax or semantic behavior changes require grammar or specification updates when existing
 documentation is missing or stale.
 
-## Advisory Checks
+## Stage Dependency Report
 
-Advisory reports expose isolation, naming, and snapshot-governance issues before they become hard
-validation gates. The shell reports are non-enforcing, and matched stage-boundary bans are
-downgraded to warnings. The dependency commands still enforce unrelated dependency policy; their
-exit status is not an advisory-only result.
-
-Run the focused stage check and both compiler testing reports from the workspace root:
-
-```shell
-just deps::check bans
-just test::advisory
-```
-
-Use `just test::advisory snapshot-churn` for the snapshot inventory. The `rstest-names` report
-checks parser tests by default; use `just test::advisory rstest-names --scope workspace` for all
-crates.
-
-### Stage Dependency Report
+Run `just deps::check bans` from the workspace root for the focused report.
 
 The stage dependency report uses `cargo-deny` bans in the default [`deny.toml`](../../deny.toml)
 configuration.
@@ -160,49 +152,14 @@ as a Cargo normal dependency, dev-dependency, or fixture-crate dependency in the
 Treat that distinction as a limitation of the tool. Future enforcement can add a manifest classifier
 if maintainers decide the extra dependency-kind annotation is required.
 
-### rstest Naming Report
-
-The `rstest` naming report scans Rust test files for case attributes that are anonymous or too
-generic. The default report focuses on parser tests under
-[`../../crates/typhon-parser/tests/`](../../crates/typhon-parser/tests/).
-
-Actionable cases should use descriptive names such as:
-
-```rust
-#[case::should_parse_nested_suite_at_eof]
-```
-
-Anonymous cases such as `#[case(...)]` and generic cases such as `#[case::case(...)]` remain
-warnings in this script. Tydi separately enforces named-case syntax through
-`attributes.case_description`; its blocking CI check does not judge whether names are descriptive.
-Keep the script for generic-case-name warnings and snapshot-file discovery until equivalent useful
-coverage has migrated. Name quality remains a human review concern beyond the naming-syntax
-requirement.
-
-### Snapshot Churn Report
-
-Parser snapshot tests in `crates/typhon-parser/tests/snapshots.rs` check AST outlines and
-diagnostics against reviewed, tracked baselines. Follow the parser fixture governance when updating
-them; keep automatic snapshot acceptance disabled during verification.
-
-The advisory command lists discovered `.snap` and `.snap.new` files for manual review; it does not
-filter for tracked files or calculate churn. If no snapshot files are available, it reports that
-limitation. Automated enforcement of the following review requirements remains deferred:
-
-- Broad snapshot churn by compiler layer.
-- Missing review notes for snapshot updates.
-- Mixed semantic, formatting-only, redaction-only, and fixture-schema changes.
-- Unredacted nondeterministic values such as machine paths, temporary directories, addresses,
-  timestamps, and generated artifact names.
-
 ## CI Rollout
 
-CI runs workspace tests and enforces the configured tydi rules, including named-case syntax. The
-sequence below describes the intended scope, not a list of active gates. Compiler isolation,
-snapshot review, and end-to-end coverage remain incomplete.
+CI runs workspace tests and enforces the configured tydi rules, including checks for missing and
+generic `rstest` case descriptions. The sequence below describes the intended scope, not a list of
+active gates. Compiler isolation, snapshot review, and end-to-end coverage remain incomplete.
 
-1. Advisory reports
-2. Parser isolation and named `rstest` cases
+1. Stage dependency warnings
+2. Parser isolation and descriptive `rstest` cases
 3. Dependency-boundary checks
 4. Snapshot review gates
 5. End-to-end manifests

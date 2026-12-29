@@ -17,7 +17,10 @@ pub(crate) fn feature_workspace(workspace: Project) -> Project {
 pub(crate) fn inactive_alias(workspace: Project) -> Project {
     workspace.write("demo/Cargo.toml", INACTIVE);
     workspace.write("demo/src/main.rs", "//! Binary\nfn main() {}\n");
-    workspace.write("tydi.toml", "lint.dependencies.binary_only.settings.packages=['provider']\n");
+    workspace.write(
+        "tydi.toml",
+        "lint.dependencies.binary_dependency_in_library.settings.packages=['provider']\n",
+    );
 
     workspace
 }

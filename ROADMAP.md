@@ -722,6 +722,7 @@ fixture conventions alongside rustfmt and Clippy. The [workspace policy](tydi.to
 `tests.*` and `fixtures.*` findings blocking. File cohesion remains advisory. These checks do not
 replace review of test intent, coverage, or compiler semantics.
 
-The [compiler testing reports](docs/architecture/compiler-testing.md#advisory-checks) still flag
-stage-boundary violations and generic case names or list snapshots for review. A dedicated
-cross-stage test crate and automated snapshot review gates are not in place.
+Tydi rejects missing and generic `rstest` case descriptions. The
+[stage dependency report](docs/architecture/compiler-testing.md#stage-dependency-report) warns about
+stage-boundary violations. A dedicated cross-stage test crate and automated snapshot review gates
+are not in place.

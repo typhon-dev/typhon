@@ -153,8 +153,7 @@ unused wrapper allowances. Report these separately from failures.
 The additional
 [Rust review policies](docs/conventions/rust.md#review-policy-versus-installed-checks) are blocking
 unless explicitly advisory or threshold-based. Current tooling does not mechanically cover all of
-these requirements. Do not equate a successful formatter, compiler, or advisory script with complete
-policy coverage. Requirements without mechanical checks still need manual review.
+these requirements. Review policies without mechanical checks manually.
 
 ### Optional Just workflows
 
@@ -222,9 +221,9 @@ linter.
 - Add `--no-run` to `test::workspace`, `test::package`, or `test::integration` to compile tests
   without running them. `just test::bench --no-run` builds the parser benchmark; omit `--no-run` to
   measure it.
-- `just test::advisory` runs both compiler testing reports. Select `snapshot-churn` or
-  `rstest-names` for one report. Only `rstest-names` accepts `--scope parser` (the default) or
-  `--scope workspace`.
+- `just lint::tydi --rule tests.missing_case_description --rule tests.generic_case_description`
+  checks `rstest` case descriptions. Review
+  [snapshot changes](docs/architecture/compiler-testing.md#snapshots-and-diagnostics) separately.
 
 #### Full quality gate
 
@@ -232,7 +231,7 @@ linter.
 including doctests. Cargo continues across failing test targets (`--no-fail-fast`), but Just stops
 at the first failed operation. Next come Actions, Markdown, strict locked Clippy, tydi lint, shell,
 YAML, and all locked dependency policies. Run individual commands for independent results.
-Documentation builds, benchmarks, and advisory reports are opt-in. CI uses native commands. See
+Documentation builds and benchmarks are opt-in. CI uses native commands. See
 [Justfile conventions](docs/conventions/just.md) when editing tasks.
 
 #### Checkout-local tools

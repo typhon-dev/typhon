@@ -1,5 +1,4 @@
 # Host prerequisites
-bash := quote(require("bash"))
 cargo := quote(require("cargo"))
 curl := quote(require("curl"))
 git := quote(require("git"))

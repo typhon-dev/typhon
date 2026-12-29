@@ -2,7 +2,7 @@
 #
 # This reference is not loaded. Configure the workspace in tydi.toml. Run `tydi config validate`
 # to check it and `tydi config show` to see the resulting policy. Use `tydi explain category.rule`
-# for examples. Invalid Rust syntax (source.parse) always blocks both commands.
+# for examples. Invalid Rust syntax (source.invalid_syntax) always blocks both commands.
 #
 # Categories only organize rules. Set enabled = false to remove a rule's constraint without
 # changing other rules at the same location. Only the settings shown for each rule are valid.
@@ -85,46 +85,36 @@
   enabled = true
   fix     = true
 
-# Linting (tydi lint)
-#
-# Lints never change files. Severity "error" blocks success; "warning" blocks only with
-# --deny-warnings. For ordering rules, alphabetical = false skips name comparisons, not
-# structural ordering. With alphabetical = true, case_sensitive selects exact comparison
-# (true) or comparison ignoring ASCII case (false).
-#
-# Name each rstest case, e.g. #[case::empty_input("")].
-[lint.attributes.case_description]
-  enabled  = true
-  severity = "error"
+  # Linting (tydi lint)
+  #
+  # Lints never change files. Severity "error" blocks success; "warning" blocks only with
+  # --deny-warnings. For ordering rules, alphabetical = false skips name comparisons, not
+  # structural ordering. With alphabetical = true, case_sensitive selects exact comparison
+  # (true) or comparison ignoring ASCII case (false).
 
-# Use the defining crate's path for framework attributes, e.g. #[rstest::fixture].
-[lint.attributes.qualified_attributes]
+# Prefer vec![] for empty standard vectors.
+[lint.conventions.empty_vec_constructor]
   enabled  = true
   severity = "error"
 
 # Give declared lifetimes descriptive names, e.g. 'input instead of 'a.
-[lint.conventions.lifetime_name]
+[lint.conventions.single_character_lifetime]
   enabled  = true
   severity = "error"
 
-# Prefer vec![] for empty standard vectors.
-[lint.conventions.vector_construction]
+# Group declarations by kind and functions by role, with tests after regular functions.
+[lint.declarations.misgrouped_declarations]
   enabled  = true
   severity = "error"
 
 # Order names within groups; put associated constants before types and methods.
-[lint.declarations.group_ordering]
+[lint.declarations.misordered_group_members]
   enabled  = true
   severity = "error"
 
-  [lint.declarations.group_ordering.settings]
+  [lint.declarations.misordered_group_members.settings]
     alphabetical   = true
     case_sensitive = false
-
-# Group declarations by kind and functions by role, with tests after regular functions.
-[lint.declarations.grouping]
-  enabled  = true
-  severity = "error"
 
 # The two disabled dependency rules have no built-in package lists. The commented examples
 # show Typhon's policy, not defaults. Set enabled = true and provide settings.packages to
@@ -132,61 +122,61 @@
 # enabled = false takes precedence. Use package names, not local dependency aliases.
 #
 # Reserve listed dependencies for packages without a library target.
-[lint.dependencies.binary_only]
+[lint.dependencies.binary_dependency_in_library]
   enabled  = false
   severity = "error"
 
   # settings.packages = ["anyhow"]
 
-# Declare dependency versions in the workspace manifest.
-[lint.dependencies.centralized_versions]
-  enabled  = true
-  severity = "error"
-
-# Select features in each member rather than in the workspace dependency table.
-[lint.dependencies.consumer_features]
-  enabled  = true
-  severity = "error"
-
 # Disable defaults at the root when the package defines default, including default = [].
-[lint.dependencies.disable_default_features]
+[lint.dependencies.enabled_default_features]
   enabled  = true
   severity = "error"
 
 # Reject direct requests for default, including forwarding in member feature definitions.
 # Add package/feature pairs to forbidden for other bundles. Use package names, not aliases.
-[lint.dependencies.explicit_features]
+[lint.dependencies.forbidden_feature]
   enabled            = true
   settings.forbidden = []
   severity           = "error"
 
 # Inherit workspace dependencies and their default-feature policy.
-[lint.dependencies.inherit_workspace]
+[lint.dependencies.invalid_workspace_inheritance]
+  enabled  = true
+  severity = "error"
+
+# Declare dependency versions in the workspace manifest.
+[lint.dependencies.member_version]
   enabled  = true
   severity = "error"
 
 # Forbid dependencies between tools and compiler crates in either direction.
-[lint.dependencies.tool_dependency]
+[lint.dependencies.tool_boundary_violation]
   enabled  = false
   severity = "error"
 
   # Tools and shared leaves must be distinct workspace members. Both sides may use the
   # optional shared_leaves (none by default), which must declare no dependencies of any kind.
-  # [lint.dependencies.tool_dependency.settings]
+  # [lint.dependencies.tool_boundary_violation.settings]
   #   packages      = ["tydi"]
   #   shared_leaves = ["typhon-macros"]
 
+# Select features in each member rather than in the workspace dependency table.
+[lint.dependencies.workspace_features]
+  enabled  = true
+  severity = "error"
+
 # Both minimums are inclusive counts of physical lines, including comments and blanks.
-# Both must be positive, with cohesion below excessive. Only the highest enabled match fires.
+# Both must be positive, with long_file below oversized_file. Only the highest enabled match fires.
 #
 # Review whether a long file has more than one responsibility.
-[lint.file_lines.cohesion]
+[lint.file_lines.long_file]
   enabled          = true
   settings.minimum = 501
   severity         = "warning"
 
 # Flag oversized files for splitting.
-[lint.file_lines.excessive]
+[lint.file_lines.oversized_file]
   enabled          = true
   settings.minimum = 1000
   severity         = "error"
@@ -201,183 +191,213 @@
   enabled  = true
   severity = "error"
 
-# Keep shared helpers under tests/fixtures/, not in the test target tests/fixtures.rs.
-[lint.fixtures.entrypoint]
-  enabled  = true
-  severity = "error"
-
 # Define providers in the owning fixture scope, outside routing facades.
-[lint.fixtures.location]
-  enabled  = true
-  severity = "error"
-
-# Name providers after the value they supply, without the word "fixture".
-[lint.fixtures.naming]
+[lint.fixtures.misplaced_provider]
   enabled  = true
   severity = "error"
 
 # Suggest a visible fixture that already wraps the same constructor call.
-[lint.fixtures.prefer_injection]
+[lint.fixtures.redundant_construction]
   enabled  = true
   severity = "warning"
 
-# Prefer fixture terminology over mock, fake, dummy or test double in tests.
-[lint.fixtures.terminology]
+# Name providers after the value they supply, without the word "fixture".
+[lint.fixtures.redundant_fixture_term]
+  enabled  = true
+  severity = "error"
+
+# Name providers after their values rather than test doubles.
+[lint.fixtures.test_double_provider_name]
   enabled  = true
   severity = "warning"
+
+# Keep shared helpers under tests/fixtures/, not in the test target tests/fixtures.rs.
+[lint.fixtures.unintended_test_target]
+  enabled  = true
+  severity = "error"
 
 # Place implementations next to the type they implement.
-[lint.implementations.adjacency]
+[lint.implementations.detached_impl]
+  enabled  = true
+  severity = "error"
+
+# Combine equivalent implementations in one block.
+[lint.implementations.duplicate_impl]
   enabled  = true
   severity = "error"
 
 # Put inherent impls first, then order trait impls by name.
-[lint.implementations.ordering]
+[lint.implementations.misordered_impls]
   enabled  = true
   severity = "error"
 
-  [lint.implementations.ordering.settings]
+  [lint.implementations.misordered_impls.settings]
     alphabetical   = true
     case_sensitive = false
 
-# Combine equivalent implementations in one block.
-[lint.implementations.uniqueness]
+# Use unused_deps! for bare dependency markers, not for anonymous trait imports.
+[lint.imports.anonymous_dependency_import]
   enabled  = true
   severity = "error"
 
 # Group imports with matching attributes and visibility by module.
-[lint.imports.attributed_imports]
-  enabled  = true
-  severity = "error"
-
-# Use unused_deps! for bare dependency markers, not for anonymous trait imports.
-[lint.imports.unused_deps]
+[lint.imports.split_attributed_imports]
   enabled  = true
   severity = "error"
 
 # Order non-constructor associated functions by name.
-[lint.method_ordering.associated_functions]
+[lint.method_ordering.misordered_associated_functions]
   enabled  = true
   severity = "error"
 
-  [lint.method_ordering.associated_functions.settings]
+  [lint.method_ordering.misordered_associated_functions.settings]
     alphabetical   = true
     case_sensitive = false
 
 # Order constructors by name.
-[lint.method_ordering.constructors]
+[lint.method_ordering.misordered_constructors]
   enabled  = true
   severity = "error"
 
-  [lint.method_ordering.constructors.settings]
+  [lint.method_ordering.misordered_constructors.settings]
     alphabetical   = true
     case_sensitive = false
 
 # Order methods with a receiver by name.
-[lint.method_ordering.instance_methods]
+[lint.method_ordering.misordered_instance_methods]
   enabled  = true
   severity = "error"
 
-  [lint.method_ordering.instance_methods.settings]
+  [lint.method_ordering.misordered_instance_methods.settings]
     alphabetical   = true
     case_sensitive = false
 
 # Within each role, put constructors before methods, then other associated functions.
-[lint.method_ordering.kind_order]
-  enabled  = true
-  severity = "error"
-
-# Group external modules by visibility and attributes before imports.
-[lint.modules.declarations]
-  enabled  = true
-  severity = "error"
-
-# Export members rather than child modules from non-root facades.
-[lint.modules.facade_exports]
-  enabled  = true
-  severity = "error"
-
-# Export modules rather than individual members from the library root.
-[lint.modules.library_exports]
-  enabled  = true
-  severity = "error"
-
-# Use named module files such as parser.rs instead of parser/mod.rs.
-[lint.modules.named_modules]
-  enabled  = true
-  severity = "error"
-
-# Keep file-backed children of production facades as leaves.
-[lint.modules.nesting]
+[lint.method_ordering.misordered_kinds]
   enabled  = true
   severity = "error"
 
 # Keep implementation items out of src/lib.rs and submodule facades.
-[lint.modules.routing_facade]
-  enabled  = true
-  severity = "error"
-
-# Keep extracted children of unit-test modules as leaves.
-[lint.modules.test_depth]
+[lint.modules.implementation_in_facade]
   enabled  = true
   severity = "error"
 
 # Name extracted unit-test modules tests.
-[lint.modules.test_module_name]
+[lint.modules.invalid_test_module_name]
+  enabled  = true
+  severity = "error"
+
+# Use named module files such as parser.rs instead of parser/mod.rs.
+[lint.modules.legacy_mod_file]
+  enabled  = true
+  severity = "error"
+
+# Export modules rather than individual members from the library root.
+[lint.modules.member_export_at_root]
+  enabled  = true
+  severity = "error"
+
+# Group external modules by visibility and attributes before imports.
+[lint.modules.misordered_declarations]
+  enabled  = true
+  severity = "error"
+
+# Export members rather than child modules from non-root facades.
+[lint.modules.namespace_export_in_facade]
+  enabled  = true
+  severity = "error"
+
+# Keep file-backed children of production facades as leaves.
+[lint.modules.nested_facade]
+  enabled  = true
+  severity = "error"
+
+# Keep extracted children of unit-test modules as leaves.
+[lint.modules.nested_test_module]
   enabled  = true
   severity = "error"
 
 # Gate unit-test entry modules with #[cfg(test)].
-[lint.modules.unit_test_gate]
+[lint.modules.ungated_test_module]
   enabled  = true
   severity = "error"
 
 # Start Rust files with //! documentation describing the module.
-[lint.source.module_docs]
+[lint.source.missing_module_docs]
   enabled  = true
   severity = "error"
 
 # Separate attributed import groups from adjacent imports. Review grouping manually.
-[lint.spacing.import_groups]
+[lint.spacing.invalid_import_gap]
   enabled  = true
   severity = "error"
 
-# Suggest named cases for tests that repeat the same behavior with different inputs.
-[lint.tests.parameterized_cases]
+# Reject generic rstest descriptions such as valid and test_1.
+[lint.tests.generic_case_description]
   enabled  = true
-  severity = "warning"
+  severity = "error"
+
+# Name each rstest case, e.g. #[case::empty_input("")].
+[lint.tests.missing_case_description]
+  enabled  = true
+  severity = "error"
 
 # Both setup rules compare one or two leading call bindings. Each minimum counts matching
 # tests, not bindings, and must be at least 2.
 #
-# Suggest a fixture when setup differs in literal inputs or binding names.
-[lint.tests.parameterized_setup]
-  enabled          = true
-  settings.minimum = 3
-  severity         = "warning"
-
 # Suggest a fixture for identical setup across tests.
 [lint.tests.repeated_setup]
   enabled          = true
   settings.minimum = 3
   severity         = "warning"
 
-# Avoid generic package names: common, core, shared and utils.
-[lint.workspace.crate_name]
+# Name test and provider bindings after their roles.
+[lint.tests.test_double_binding_name]
   enabled  = true
-  severity = "error"
+  severity = "warning"
 
-# Inherit Rust 2024 from the workspace.
-[lint.workspace.edition]
+# Avoid test-double terminology in test and provider documentation.
+[lint.tests.test_double_documentation]
+  enabled  = true
+  severity = "warning"
+
+# Describe the tested behavior without test-double terminology.
+[lint.tests.test_double_function_name]
+  enabled  = true
+  severity = "warning"
+
+# Suggest named cases for tests that repeat the same behavior with different inputs.
+[lint.tests.unparameterized_cases]
+  enabled  = true
+  severity = "warning"
+
+# Suggest a fixture when setup differs in literal inputs or binding names.
+[lint.tests.unparameterized_setup]
+  enabled          = true
+  settings.minimum = 3
+  severity         = "warning"
+
+# Use the defining crate's path for framework attributes, e.g. #[rstest::fixture].
+[lint.tests.unqualified_attribute]
   enabled  = true
   severity = "error"
 
 # Keep Cargo integration-test autodiscovery enabled.
-[lint.workspace.test_autodiscovery]
+[lint.workspace.disabled_test_autodiscovery]
+  enabled  = true
+  severity = "error"
+
+# Avoid generic package names: common, core, shared and utils.
+[lint.workspace.generic_crate_name]
+  enabled  = true
+  severity = "error"
+
+# Inherit Rust 2024 from the workspace.
+[lint.workspace.invalid_edition_policy]
   enabled  = true
   severity = "error"
 
 # Inherit the workspace lint policy in each member manifest.
-[lint.workspace.workspace_lints]
+[lint.workspace.missing_lint_inheritance]
   enabled  = true
   severity = "error"

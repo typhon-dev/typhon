@@ -8,7 +8,7 @@ use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode};
 use super::declarations::compact;
 use crate::report::Source;
 
-const CASES: &str = "tests.parameterized_cases";
+const CASES: &str = "tests.unparameterized_cases";
 
 #[derive(Default)]
 pub(super) struct Patterns {

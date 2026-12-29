@@ -97,7 +97,7 @@ fn inspect(
             if errors.is_empty() {
                 let root = parsed.syntax_node();
 
-                if source.config.enabled("source.module_docs") && rust.contains("include") {
+                if source.config.enabled("source.missing_module_docs") && rust.contains("include") {
                     source::fragments(source, &root);
                 }
 
@@ -106,10 +106,10 @@ fn inspect(
                     "declarations.",
                     "method_ordering.",
                     "implementations.",
-                    "modules.named_modules",
-                    "modules.test_depth",
-                    "modules.test_module_name",
-                    "modules.unit_test_gate",
+                    "modules.legacy_mod_file",
+                    "modules.nested_test_module",
+                    "modules.invalid_test_module_name",
+                    "modules.ungated_test_module",
                 ]
                 .iter()
                 .any(|id| source.config.enabled(id))
@@ -121,10 +121,7 @@ fn inspect(
                     imports::lint(source, &root);
                 }
 
-                if source.config.enabled("tests.")
-                    || source.config.enabled("fixtures.")
-                    || source.config.enabled("attributes.")
-                {
+                if source.config.enabled("tests.") || source.config.enabled("fixtures.") {
                     fixtures::lint(source, &root);
                 }
 
@@ -237,8 +234,8 @@ fn run(current: &path::Path, request: Request<'_>, write: bool) -> Result<Report
         writer::apply(&base, &files, changes, &mut reports);
     }
 
-    let indexed = config.enabled("modules.facade_exports")
-        || config.enabled("modules.nesting")
+    let indexed = config.enabled("modules.namespace_export_in_facade")
+        || config.enabled("modules.nested_facade")
         || fixtures::calls(&config);
 
     if indexed {

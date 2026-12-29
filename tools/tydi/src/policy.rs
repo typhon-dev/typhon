@@ -51,11 +51,11 @@ pub(crate) fn default_policy(rule: &Rule) -> Policy {
             rules::EXPLICIT_FEATURES => {
                 Some(Settings { forbidden: Some(vec![]), ..Settings::default() })
             }
-            "declarations.group_ordering"
-            | "implementations.ordering"
-            | "method_ordering.constructors"
-            | "method_ordering.instance_methods"
-            | "method_ordering.associated_functions" => Some(Settings {
+            "declarations.misordered_group_members"
+            | "implementations.misordered_impls"
+            | "method_ordering.misordered_constructors"
+            | "method_ordering.misordered_instance_methods"
+            | "method_ordering.misordered_associated_functions" => Some(Settings {
                 alphabetical: Some(true),
                 case_sensitive: Some(false),
                 ..Settings::default()
@@ -68,8 +68,11 @@ pub(crate) fn default_policy(rule: &Rule) -> Policy {
             rule.id,
             rules::COHESION
                 | "fixtures.ambiguous_call"
-                | "fixtures.terminology"
-                | "tests.parameterized_cases"
+                | "fixtures.test_double_provider_name"
+                | "tests.test_double_binding_name"
+                | "tests.test_double_documentation"
+                | "tests.test_double_function_name"
+                | "tests.unparameterized_cases"
                 | rules::PARAMETERIZED_SETUP
                 | rules::PREFER_INJECTION
                 | rules::REPEATED_SETUP
@@ -82,5 +85,8 @@ pub(crate) fn default_policy(rule: &Rule) -> Policy {
 }
 
 pub(crate) fn requires_data(id: &str) -> bool {
-    matches!(id, "dependencies.tool_dependency" | "dependencies.binary_only")
+    matches!(
+        id,
+        "dependencies.tool_boundary_violation" | "dependencies.binary_dependency_in_library"
+    )
 }

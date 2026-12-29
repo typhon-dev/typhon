@@ -27,8 +27,7 @@ Just owns the workflows. Use variables for data, functions for computations, pri
 operations, and dependencies for ordering. Ordinary recipe lines may run tools, parse a version, or
 move a file. Do not implement workflows with standalone scripts, `[script]` attributes, shebang
 recipes, heredoc programs, embedded shell applications, command dispatchers, or nested interpreter
-calls. Existing independent tools such as the
-[compiler advisory utility](../../tools/compiler-testing-advisory.sh) remain valid commands.
+calls. Invoke independent tools directly from recipes.
 
 Use this section order, omitting sections without declarations:
 
@@ -112,9 +111,9 @@ Use `set no-cd` in the shared configuration. Give each recipe that operates on t
 `[working-directory(root_dir)]`; dependencies do not inherit the caller's working directory.
 Explicit file arguments are workspace-relative even when invoked from a crate. Anchor Git queries
 with `git -C` and `root_dir` because expression evaluation can precede the recipe shell. Join
-computed paths with `/`, for example `root_dir / "tools" / "compiler-testing-advisory.sh"`. Just
-1.60.0 requires literal paths in `mod` and `import` declarations. Reserve `/` for filesystem paths.
-Construct URLs with interpolated strings such as `f"{{ base }}/{{ tag }}/{{ file }}"`.
+computed paths with `/`, for example `root_dir / "tools" / "tydi"`. Just 1.60.0 requires literal
+paths in `mod` and `import` declarations. Reserve `/` for filesystem paths. Construct URLs with
+interpolated strings such as `f"{{ base }}/{{ tag }}/{{ file }}"`.
 
 ## Defaults and discovery
 

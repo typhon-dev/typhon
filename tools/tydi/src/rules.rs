@@ -1,16 +1,16 @@
 //! Static rule identifiers, ownership and policy explanations.
 
-pub(crate) const COHESION: &str = "file_lines.cohesion";
-pub(crate) const CONSUMER_FEATURES: &str = "dependencies.consumer_features";
-pub(crate) const DISABLE_DEFAULT_FEATURES: &str = "dependencies.disable_default_features";
-pub(crate) const DOCS: &str = "source.module_docs";
-pub(crate) const EXCESSIVE: &str = "file_lines.excessive";
-pub(crate) const EXPLICIT_FEATURES: &str = "dependencies.explicit_features";
-pub(crate) const IMPORT_GROUPS: &str = "spacing.import_groups";
-pub(crate) const PARAMETERIZED_SETUP: &str = "tests.parameterized_setup";
-pub(crate) const PARSE: &str = "source.parse";
+pub(crate) const COHESION: &str = "file_lines.long_file";
+pub(crate) const CONSUMER_FEATURES: &str = "dependencies.workspace_features";
+pub(crate) const DISABLE_DEFAULT_FEATURES: &str = "dependencies.enabled_default_features";
+pub(crate) const DOCS: &str = "source.missing_module_docs";
+pub(crate) const EXCESSIVE: &str = "file_lines.oversized_file";
+pub(crate) const EXPLICIT_FEATURES: &str = "dependencies.forbidden_feature";
+pub(crate) const IMPORT_GROUPS: &str = "spacing.invalid_import_gap";
+pub(crate) const PARAMETERIZED_SETUP: &str = "tests.unparameterized_setup";
+pub(crate) const PARSE: &str = "source.invalid_syntax";
 
-pub(crate) const PREFER_INJECTION: &str = "fixtures.prefer_injection";
+pub(crate) const PREFER_INJECTION: &str = "fixtures.redundant_construction";
 pub(crate) const REPEATED_SETUP: &str = "tests.repeated_setup";
 
 pub(crate) const RULES: &[Rule] = &[
@@ -138,103 +138,107 @@ pub(crate) const RULES: &[Rule] = &[
         "let x = 1;\nlet y = 2;",
     ),
     lint(
-        "modules.named_modules",
+        "modules.legacy_mod_file",
         "Use a named module file instead of mod.rs.",
         "Use parser.rs with leaves under parser/.",
     ),
     lint(
-        "modules.test_depth",
+        "modules.nested_test_module",
         "Keep extracted unit-test children as leaves.",
         "Route focused leaves directly from src/tests.rs or use a sibling tests.rs leaf.",
     ),
     lint(
-        "modules.unit_test_gate",
+        "modules.ungated_test_module",
         "Gate the unit-test entry module with #[cfg(test)].",
         "Use #[cfg(test)] mod tests; in production sources.",
     ),
     lint(
-        "modules.test_module_name",
+        "modules.invalid_test_module_name",
         "Name extracted unit-test modules tests.",
         "#[cfg(test)] mod tests;",
     ),
     lint(
-        "declarations.grouping",
+        "declarations.misgrouped_declarations",
         "Keep declaration kinds and callable roles in order.",
         "Put constants before traits and ordinary functions before tests.",
     ),
     lint(
-        "declarations.group_ordering",
+        "declarations.misordered_group_members",
         "Order names within comparable groups and constants before associated types and methods.",
         "fn a() {} followed by fn b() {}",
     ),
     lint(
-        "implementations.adjacency",
+        "implementations.detached_impl",
         "Keep implementations next to their owning declaration.",
         "struct Item; followed by impl Item {}",
     ),
     lint(
-        "implementations.ordering",
+        "implementations.misordered_impls",
         "Put inherent implementations first, then sort trait implementations by name.",
         "impl Item {} before impl Display for Item {}",
     ),
     lint(
-        "implementations.uniqueness",
+        "implementations.duplicate_impl",
         "Keep equivalent implementations together in one block.",
         "Combine two inherent impl Item blocks.",
     ),
     lint(
-        "method_ordering.kind_order",
+        "method_ordering.misordered_kinds",
         "Order by role, then constructors, receiver methods and associated functions.",
         "Place from_parts() -> Self before run(&self).",
     ),
-    lint("method_ordering.constructors", "Order constructors by name.", "from_parts before new"),
     lint(
-        "method_ordering.instance_methods",
+        "method_ordering.misordered_constructors",
+        "Order constructors by name.",
+        "from_parts before new",
+    ),
+    lint(
+        "method_ordering.misordered_instance_methods",
         "Order receiver methods by name.",
         "read(&self) before write(&self)",
     ),
     lint(
-        "method_ordering.associated_functions",
+        "method_ordering.misordered_associated_functions",
         "Order other associated functions by name.",
         "check() before validate()",
     ),
     lint(
-        "conventions.lifetime_name",
+        "conventions.single_character_lifetime",
         "Give declared lifetimes descriptive names.",
         "Use 'input instead of 'a.",
     ),
     lint(
-        "conventions.vector_construction",
+        "conventions.empty_vec_constructor",
         "Prefer vec![] for an empty standard vector.",
         "let values: Vec<u8> = vec![];",
     ),
     lint(
-        "modules.declarations",
+        "modules.misordered_declarations",
         "Group external modules by visibility and attributes before imports.",
         "Place pub mod api; before mod internal;.",
     ),
     lint(
-        "modules.nesting",
+        "modules.nested_facade",
         "Keep filesystem-backed children of a production facade as leaves.",
         "Put the implementation directly in the child file.",
     ),
     lint(
-        "modules.routing_facade",
+        "modules.implementation_in_facade",
         "Move implementation items out of library roots and routing facades.",
         "Move this declaration into an implementation leaf.",
     ),
     lint(
-        "modules.library_exports",
+        "modules.member_export_at_root",
         "Expose modules rather than individual members at the library root.",
         "Use pub mod api; instead of pub use api::Item;.",
     ),
     lint(
-        "modules.facade_exports",
+        "modules.namespace_export_in_facade",
         "Expose members, not child namespaces, from non-root facades.",
         "Keep mod implementation; private and export its members.",
     ),
     lint(
-        "imports.attributed_imports",
+        "imports.split_attributed_imports",
         "Group imports sharing ordered attributes and visibility by module.",
         "Combine adjacent imports from the same guarded module.",
     ),
@@ -248,27 +252,27 @@ pub(crate) const RULES: &[Rule] = &[
         message: "Use `unused_deps!` for dependency markers instead of anonymous crate imports.",
     },
     lint(
-        "workspace.crate_name",
+        "workspace.generic_crate_name",
         "Choose a package name describing its responsibility.",
         "Use parser instead of utils.",
     ),
     lint(
-        "workspace.edition",
+        "workspace.invalid_edition_policy",
         "Inherit Rust 2024 from the workspace.",
         "Set edition.workspace = true and workspace.package.edition = \"2024\" at the root.",
     ),
     lint(
-        "workspace.test_autodiscovery",
+        "workspace.disabled_test_autodiscovery",
         "Keep Cargo integration-test autodiscovery enabled.",
         "Remove autotests = false and place shared infrastructure under tests/fixtures/.",
     ),
     lint(
-        "workspace.workspace_lints",
+        "workspace.missing_lint_inheritance",
         "Inherit the workspace lint policy.",
         "Set lints.workspace = true in the member manifest.",
     ),
     lint(
-        "dependencies.centralized_versions",
+        "dependencies.member_version",
         "Declare dependency versions in the workspace manifest.",
         "Move a local version into workspace.dependencies.",
     ),
@@ -300,42 +304,47 @@ pub(crate) const RULES: &[Rule] = &[
         message: "Request individual dependency features instead of this aggregate feature.",
     },
     lint(
-        "dependencies.inherit_workspace",
+        "dependencies.invalid_workspace_inheritance",
         "Inherit the shared dependency and default-feature policy.",
         "Use workspace = true with consumer-specific features.",
     ),
     lint(
-        "dependencies.binary_only",
+        "dependencies.binary_dependency_in_library",
         "Keep this dependency out of packages providing libraries.",
-        "[lint.dependencies.binary_only]\nenabled = true\nsettings.packages = [\"anyhow\"]",
+        "[lint.dependencies.binary_dependency_in_library]\nenabled = true\nsettings.packages = [\"anyhow\"]",
     ),
     lint(
-        "dependencies.tool_dependency",
+        "dependencies.tool_boundary_violation",
         "Keep tools isolated from compiler crates and shared leaves dependency-free.",
-        "[lint.dependencies.tool_dependency]\nenabled = true\n\n[lint.dependencies.tool_dependency.settings]\npackages = [\"tydi\"]\nshared_leaves = [\"typhon-macros\"]",
+        "[lint.dependencies.tool_boundary_violation]\nenabled = true\n\n[lint.dependencies.tool_boundary_violation.settings]\npackages = [\"tydi\"]\nshared_leaves = [\"typhon-macros\"]",
     ),
     lint(
-        "attributes.qualified_attributes",
+        "tests.unqualified_attribute",
         "Qualify the framework attribute through its defining crate.",
         "Use #[rstest::fixture] rather than an imported alias.",
     ),
     lint(
-        "attributes.case_description",
-        "Give each parameterized case a name.",
+        "tests.missing_case_description",
+        "Give each rstest case a description.",
         "Use #[case::empty_input(\"\")] instead of #[case(\"\")].",
     ),
     lint(
-        "fixtures.entrypoint",
+        "tests.generic_case_description",
+        "Describe the behavior or boundary instead of using a generic case label.",
+        "Use #[case::empty_input(\"\")] instead of #[case::test_1(\"\")].",
+    ),
+    lint(
+        "fixtures.unintended_test_target",
         "Cargo discovers tests/fixtures.rs as an integration test.",
         "Move the shared entry point to tests/fixtures/support.rs and update module paths.",
     ),
     lint(
-        "fixtures.location",
+        "fixtures.misplaced_provider",
         "Define providers in the owning fixture scope, not in a routing facade.",
         "Place a unit provider in src/fixtures.rs or a fixtures leaf.",
     ),
     lint(
-        "fixtures.naming",
+        "fixtures.redundant_fixture_term",
         "Name the injected value without the word fixture.",
         "Use database for a DatabaseFixture value.",
     ),
@@ -350,12 +359,27 @@ pub(crate) const RULES: &[Rule] = &[
         "Review conditional or reassigned bindings before refactoring.",
     ),
     lint(
-        "fixtures.terminology",
-        "Prefer fixture terminology in test identifiers and documentation.",
-        "Use service_fixture rather than mock_service for a test helper.",
+        "fixtures.test_double_provider_name",
+        "Name the fixture provider after the value it supplies.",
+        "Use service instead of mock_service.",
     ),
     lint(
-        "tests.parameterized_cases",
+        "tests.test_double_binding_name",
+        "Name the binding after its role rather than its test-double implementation.",
+        "Use input instead of dummy_input.",
+    ),
+    lint(
+        "tests.test_double_documentation",
+        "Describe the test input or provider without test-double terminology.",
+        "Use 'an in-memory store' instead of 'a fake store'.",
+    ),
+    lint(
+        "tests.test_double_function_name",
+        "Name the test after the behavior it verifies without test-double terminology.",
+        "Use rejects_empty_input instead of rejects_dummy_input.",
+    ),
+    lint(
+        "tests.unparameterized_cases",
         "Consider named cases for repeated test behavior.",
         "Replace varying literal inputs with named cases after review.",
     ),
@@ -388,7 +412,7 @@ pub(crate) const RULES: &[Rule] = &[
     },
 ];
 
-pub(crate) const UNUSED_DEPS: &str = "imports.unused_deps";
+pub(crate) const UNUSED_DEPS: &str = "imports.anonymous_dependency_import";
 
 /// A request selects exactly one family of rules. Parser integrity is shared.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -448,7 +472,7 @@ pub(crate) fn help(id: &str) -> Option<&'static str> {
         );
     }
 
-    matches!(id, IMPORT_GROUPS | "imports.attributed_imports").then_some(
+    matches!(id, IMPORT_GROUPS | "imports.split_attributed_imports").then_some(
         "Consider a single `use { ... };` block with `#[rustfmt::skip]` to keep these imports together on save. Preserve visibility, guards and comments.",
     )
 }
