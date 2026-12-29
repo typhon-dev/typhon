@@ -1,6 +1,6 @@
 //! Core pattern parsing for the Typhon programming language.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::{
     AsPattern,
     ClassPattern,
@@ -16,7 +16,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for IdentifierPattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let name = parser.parse_identifier()?;
         let end_pos = parser.get_node_span(name)?.end;
@@ -35,7 +35,7 @@ impl Parse for IdentifierPattern {
 }
 
 impl Parse for LiteralPattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let value = parser.parse_expression()?;
         let end_pos = parser.get_node_span(value)?.end;
@@ -54,7 +54,7 @@ impl Parse for LiteralPattern {
 }
 
 impl Parser<'_> {
-    pub(super) fn parse_pattern(&mut self) -> ParseResult<NodeID> {
+    pub(super) fn parse_pattern(&mut self) -> ParseResult<NodeId> {
         let pattern = self.parse_primary_pattern()?;
 
         if self.check(TokenKind::As) {
@@ -78,7 +78,7 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_primary_pattern(&mut self) -> ParseResult<NodeID> {
+    fn parse_primary_pattern(&mut self) -> ParseResult<NodeId> {
         match self.current_token().kind {
             TokenKind::IntLiteral
             | TokenKind::FloatLiteral
@@ -119,7 +119,7 @@ impl Parser<'_> {
 }
 
 impl Parse for WildcardPattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let token = parser.current_token().clone();
         let span = Parser::token_to_span(&token);
 

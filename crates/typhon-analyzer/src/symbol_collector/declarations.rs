@@ -7,14 +7,14 @@ use typhon_ast::declarations::{
     TypeDecl,
     VariableDecl,
 };
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;
 use crate::symbol::{ScopeKind, SymbolKind};
 
 impl VisitNode<AsyncFunctionDecl> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, function: &AsyncFunctionDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, function: &AsyncFunctionDecl) -> VisitorResult<()> {
         // Similar to regular function
         let scope_id = self.enter_scope(ScopeKind::Function);
 
@@ -33,7 +33,7 @@ impl VisitNode<AsyncFunctionDecl> for SymbolCollector<'_> {
 }
 
 impl VisitNode<ClassDecl> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, class: &ClassDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, class: &ClassDecl) -> VisitorResult<()> {
         // Class name was already hoisted, enter class scope
         let scope_id = self.enter_scope(ScopeKind::Class);
 
@@ -54,7 +54,7 @@ impl VisitNode<ClassDecl> for SymbolCollector<'_> {
 }
 
 impl VisitNode<FunctionDecl> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, function: &FunctionDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, function: &FunctionDecl) -> VisitorResult<()> {
         // Function name was already hoisted, enter function scope
         let scope_id = self.enter_scope(ScopeKind::Function);
 
@@ -78,7 +78,7 @@ impl VisitNode<FunctionDecl> for SymbolCollector<'_> {
 }
 
 impl VisitNode<TypeDecl> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, type_decl: &TypeDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, type_decl: &TypeDecl) -> VisitorResult<()> {
         if let Some(name) = self.ast.resolve(type_decl.name) {
             self.define_symbol(name.to_string(), SymbolKind::Variable, node_id);
         }
@@ -88,7 +88,7 @@ impl VisitNode<TypeDecl> for SymbolCollector<'_> {
 }
 
 impl VisitNode<VariableDecl> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, variable: &VariableDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, variable: &VariableDecl) -> VisitorResult<()> {
         if let Some(name) = self.ast.resolve(variable.name) {
             self.define_symbol(name.to_string(), SymbolKind::Variable, node_id);
         }

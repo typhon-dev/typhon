@@ -1,6 +1,6 @@
 //! Statement symbol collection.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{
     AssignmentStmt,
     AsyncForStmt,
@@ -18,7 +18,7 @@ use super::SymbolCollector;
 use crate::symbol::ScopeKind;
 
 impl VisitNode<AssignmentStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, assignment: &AssignmentStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {
         // For simple assignments, collect the target as a variable
         // The target might be an identifier, tuple, or other pattern
         // Only define as a new symbol if it doesn't already exist in the scope chain
@@ -33,7 +33,7 @@ impl VisitNode<AssignmentStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<AsyncForStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &AsyncForStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, for_stmt: &AsyncForStmt) -> VisitorResult<()> {
         // Similar to regular for loop - no new scope for loop body
         self.define_target_symbol(for_stmt.target);
 
@@ -54,7 +54,7 @@ impl VisitNode<AsyncForStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<AsyncWithStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, with_stmt: &AsyncWithStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, with_stmt: &AsyncWithStmt) -> VisitorResult<()> {
         // Similar to regular with statement
         for item in &with_stmt.items {
             // Visit the context expression (first element of tuple)
@@ -79,7 +79,7 @@ impl VisitNode<AsyncWithStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<ForStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &ForStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, for_stmt: &ForStmt) -> VisitorResult<()> {
         // Python: loop variables are scoped to the containing function/module, not the loop
         // So we define them in the current scope, not a block scope
         self.define_target_symbol(for_stmt.target);
@@ -104,7 +104,7 @@ impl VisitNode<ForStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<IfStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, if_stmt: &IfStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, if_stmt: &IfStmt) -> VisitorResult<()> {
         // Visit condition
         let _ = self.visit(if_stmt.condition);
 
@@ -135,7 +135,7 @@ impl VisitNode<IfStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<TryStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, try_stmt: &TryStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, try_stmt: &TryStmt) -> VisitorResult<()> {
         // Enter block scope for try body
         let _ = self.enter_scope(ScopeKind::Block);
 
@@ -194,7 +194,7 @@ impl VisitNode<TryStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<WhileStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, while_stmt: &WhileStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, while_stmt: &WhileStmt) -> VisitorResult<()> {
         // Visit condition
         let _ = self.visit(while_stmt.test);
 
@@ -216,7 +216,7 @@ impl VisitNode<WhileStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<WithStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, with_stmt: &WithStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, with_stmt: &WithStmt) -> VisitorResult<()> {
         // Collect context manager variables
         for item in &with_stmt.items {
             // Visit the context expression (first element of tuple)

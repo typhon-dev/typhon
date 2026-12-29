@@ -4,7 +4,7 @@
 #[path = "fixtures/ast.rs"]
 pub mod fixtures;
 
-use fixtures::{ASTFixtureBuilder, AnalyzerAST};
+use fixtures::{AnalyzerAst, AstFixtureBuilder};
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_macros::unused_deps;
@@ -12,10 +12,10 @@ use typhon_macros::unused_deps;
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-type ASTFactory = fn() -> AnalyzerAST;
+type AstFactory = fn() -> AnalyzerAst;
 
-fn build_assignment_to_variable_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_assignment_to_variable_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let first = builder.assignment_int("value", 1);
     let second = builder.assignment_int("value", 2);
 
@@ -25,8 +25,8 @@ fn build_assignment_to_variable_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_function_parameter_reference_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_function_parameter_reference_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let left = builder.variable("left");
     let right = builder.variable("right");
     let sum = builder.binary_add(left, right);
@@ -38,8 +38,8 @@ fn build_function_parameter_reference_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_function_reference_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_function_reference_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.pass_statement()];
     let function = builder.function_decl("compute", &[], "None", body);
     let assignment = builder.assignment_var("alias", "compute");
@@ -50,8 +50,8 @@ fn build_function_reference_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_lambda_parameter_reference_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_lambda_parameter_reference_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let body = builder.variable("value");
     let lambda = builder.lambda(&["value"], body);
     let assignment = builder.assignment_node("identity", lambda);
@@ -61,8 +61,8 @@ fn build_lambda_parameter_reference_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_multiple_undefined_variables_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_multiple_undefined_variables_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let left = builder.variable("missing_left");
     let right = builder.variable("missing_right");
     let sum = builder.binary_add(left, right);
@@ -73,8 +73,8 @@ fn build_multiple_undefined_variables_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_nested_function_reference_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_nested_function_reference_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let inner_body = vec![builder.return_var("value")];
     let inner = builder.function_decl("inner", &[], "int", inner_body);
     let outer_body = vec![builder.assignment_int("value", 1), inner, builder.return_var("inner")];
@@ -85,8 +85,8 @@ fn build_nested_function_reference_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_scope_shadowing_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_scope_shadowing_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let outer_assignment = builder.assignment_int("value", 1);
     let body = vec![builder.assignment_int("value", 2), builder.return_var("value")];
     let function = builder.function_decl("read", &[], "int", body);
@@ -97,8 +97,8 @@ fn build_scope_shadowing_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_simple_variable_reference_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_simple_variable_reference_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let first = builder.assignment_int("source", 42);
     let second = builder.assignment_var("target", "source");
 
@@ -108,8 +108,8 @@ fn build_simple_variable_reference_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_undefined_variable_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_undefined_variable_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let assignment = builder.assignment_var("target", "missing");
 
     builder.push_statement(assignment);
@@ -120,7 +120,7 @@ fn build_undefined_variable_ast() -> AnalyzerAST {
 #[rstest::rstest]
 #[case::single_undefined_variable_reports_error(build_undefined_variable_ast, 1)]
 #[case::two_undefined_variables_report_errors(build_multiple_undefined_variables_ast, 2)]
-fn reports_undefined_names(#[case] build_ast: ASTFactory, #[case] minimum_error_count: usize) {
+fn reports_undefined_names(#[case] build_ast: AstFactory, #[case] minimum_error_count: usize) {
     let fixture = build_ast();
     let mut context = AnalysisContext::new();
 
@@ -149,7 +149,7 @@ fn reports_undefined_names(#[case] build_ast: ASTFactory, #[case] minimum_error_
 #[case::lambda_parameter_reference_resolves(build_lambda_parameter_reference_ast)]
 #[case::scope_shadowing_resolves_inner_binding(build_scope_shadowing_ast)]
 #[case::simple_variable_reference_resolves(build_simple_variable_reference_ast)]
-fn resolves_defined_names(#[case] build_ast: ASTFactory) {
+fn resolves_defined_names(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let mut context = AnalysisContext::new();
 
@@ -165,7 +165,7 @@ fn resolves_defined_names(#[case] build_ast: ASTFactory) {
 #[rstest::rstest]
 #[case::nested_function_resolution_preserves_scope_table(build_nested_function_reference_ast, 3)]
 fn resolves_nested_function_scope_graph(
-    #[case] build_ast: ASTFactory,
+    #[case] build_ast: AstFactory,
     #[case] minimum_scope_count: usize,
 ) {
     let fixture = build_ast();

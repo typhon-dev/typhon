@@ -3,8 +3,8 @@
 //! This module provides the main context for semantic analysis, which coordinates
 //! symbol table management and type environment tracking.
 
-use typhon_ast::ast::AST;
-use typhon_ast::node::NodeID;
+use typhon_ast::ast::Ast;
+use typhon_ast::node::NodeId;
 
 use crate::analysis::DeadCodeWarning;
 use crate::error::SemanticError;
@@ -53,7 +53,7 @@ impl AnalysisContext {
     ///
     /// Returns semantic errors if any were encountered during type checking,
     /// such as type mismatches or invalid operations.
-    pub fn check_types(&mut self, ast: &AST, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
+    pub fn check_types(&mut self, ast: &Ast, module_id: NodeId) -> Result<(), Vec<SemanticError>> {
         let visitor = TypeChecker::new(ast, &mut self.type_env, &mut self.symbol_table);
 
         visitor.check(module_id)
@@ -70,8 +70,8 @@ impl AnalysisContext {
     /// such as duplicate symbol definitions.
     pub fn collect_symbols(
         &mut self,
-        ast: &AST,
-        module_id: NodeID,
+        ast: &Ast,
+        module_id: NodeId,
     ) -> Result<(), Vec<SemanticError>> {
         let visitor = SymbolCollector::new(ast);
 
@@ -92,8 +92,8 @@ impl AnalysisContext {
     /// such as undefined names or invalid type references.
     pub fn resolve_names(
         &mut self,
-        ast: &AST,
-        module_id: NodeID,
+        ast: &Ast,
+        module_id: NodeId,
     ) -> Result<(), Vec<SemanticError>> {
         let visitor = NameResolver::new(ast, &mut self.symbol_table, &mut self.type_env);
 
@@ -143,8 +143,8 @@ impl AnalysisContext {
     /// to fail.
     pub fn validate_semantics(
         &mut self,
-        ast: &AST,
-        module_id: NodeID,
+        ast: &Ast,
+        module_id: NodeId,
     ) -> Result<(), Vec<SemanticError>> {
         // Run context validation which includes:
         // - break/continue only in loops

@@ -25,7 +25,7 @@ semantic analysis, or native compilation supports every corresponding construct.
 
 ## How Nodes Fit Together
 
-The `AST` arena owns node storage. Relationships between nodes use `NodeID` handles rather than
+The `Ast` arena owns node storage. Relationships between nodes use `NodeId` handles rather than
 recursively owned child objects; each handle contains a slot index and generation counter. A
 `Module`, for example, refers to its statements by ID, while a `FunctionDecl` refers to its
 parameters, decorators, optional return annotation, and body statements in the same way.
@@ -37,12 +37,12 @@ Each stored `Node` combines a concrete payload with common metadata:
 - Source spans associate syntax with locations for diagnostics, and optional parent IDs represent
   parent relationships.
 
-Names use interned `SymbolID` values. The arena's interner maps those identifiers to their text;
+Names use interned `SymbolId` values. The arena's interner maps those identifiers to their text;
 these are name-storage handles, not resolved declarations or semantic symbol bindings.
 
 ## Traversal
 
-`ASTNode` describes a node's family and child IDs. `ASTVisitor` provides traversal entry points, and
+`AstNode` describes a node's family and child IDs. `AstVisitor` provides traversal entry points, and
 `VisitNode<NodeType>` supplies a handler for a concrete node type. This lets compiler stages express
 node-specific operations while sharing the same AST representation.
 

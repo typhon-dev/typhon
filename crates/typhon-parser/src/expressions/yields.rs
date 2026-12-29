@@ -1,14 +1,14 @@
 //! Yield expression parsing.
 
 use typhon_ast::expressions::{YieldExpr, YieldFromExpr};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for YieldExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
 
         parser.skip();
@@ -48,7 +48,7 @@ impl Parse for YieldExpr {
 }
 
 impl Parse for YieldFromExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
 
         parser.expect(TokenKind::From)?;

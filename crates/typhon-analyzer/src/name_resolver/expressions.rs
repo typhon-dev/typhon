@@ -1,7 +1,7 @@
 //! Expression name resolution.
 
 use typhon_ast::expressions::{AttributeExpr, CallExpr, LambdaExpr, VariableExpr};
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 
@@ -10,7 +10,7 @@ use crate::error::SemanticError;
 use crate::symbol::ScopeKind;
 
 impl VisitNode<AttributeExpr> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, attribute: &AttributeExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, attribute: &AttributeExpr) -> VisitorResult<()> {
         // Resolve the base expression first
         let _ = self.visit(attribute.value);
 
@@ -22,7 +22,7 @@ impl VisitNode<AttributeExpr> for NameResolver<'_> {
 }
 
 impl VisitNode<CallExpr> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, call: &CallExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, call: &CallExpr) -> VisitorResult<()> {
         // Resolve the function expression
         let _ = self.visit(call.func);
 
@@ -41,7 +41,7 @@ impl VisitNode<CallExpr> for NameResolver<'_> {
 }
 
 impl VisitNode<LambdaExpr> for NameResolver<'_> {
-    fn visit_node(&mut self, node_id: NodeID, lambda: &LambdaExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, lambda: &LambdaExpr) -> VisitorResult<()> {
         // Get the lambda's scope
         let lambda_scope_id = self.symbol_table.get_node_scope(node_id);
 
@@ -72,7 +72,7 @@ impl VisitNode<LambdaExpr> for NameResolver<'_> {
 }
 
 impl VisitNode<VariableExpr> for NameResolver<'_> {
-    fn visit_node(&mut self, node_id: NodeID, variable: &VariableExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, variable: &VariableExpr) -> VisitorResult<()> {
         let Some(name) = self.ast.resolve(variable.name) else {
             return Ok(());
         };

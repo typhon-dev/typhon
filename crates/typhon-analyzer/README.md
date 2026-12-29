@@ -10,13 +10,13 @@ checking, type inference, and semantic validation used throughout the Typhon com
 The crate is organized into the following modules:
 
 - **`symbol`**: Symbol table implementation with scopes and symbol management
-  - `Scope`, `ScopeID`, `ScopeKind`: Scope representation and identification
+  - `Scope`, `ScopeId`, `ScopeKind`: Scope representation and identification
   - `Symbol`, `SymbolKind`, `SymbolFlags`: Symbol metadata and properties
   - `SymbolTable`: Main symbol table with scope management and name resolution
 
 - **`types`**: Type system infrastructure
   - `Type`: Comprehensive type enum covering all Typhon types
-  - `TypeID`: Unique type identifier
+  - `TypeId`: Unique type identifier
   - `TypeEnvironment`: Tracks type information during analysis
 
 - **`error`**: Semantic error types

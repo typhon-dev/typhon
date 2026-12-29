@@ -1,15 +1,15 @@
 //! Import statement parsing.
 
 use typhon_ast::modules::{FromImportStmt, ImportStmt};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
-use typhon_ast::symbols::SymbolID;
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
+use typhon_ast::symbols::SymbolId;
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for FromImportStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span().start;
 
         parser.skip();
@@ -59,7 +59,7 @@ impl Parse for FromImportStmt {
 }
 
 impl Parse for ImportStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -80,7 +80,7 @@ impl Parse for ImportStmt {
 
 impl Parser<'_> {
     /// Parse a dotted name (e.g. `module.submodule.name`).
-    fn parse_dotted_name(&mut self) -> ParseResult<Vec<SymbolID>> {
+    fn parse_dotted_name(&mut self) -> ParseResult<Vec<SymbolId>> {
         let mut parts = vec![];
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
@@ -105,7 +105,7 @@ impl Parser<'_> {
     }
 
     /// Parse an optional import alias without changing its identifier validation.
-    fn parse_import_alias(&mut self) -> ParseResult<Option<SymbolID>> {
+    fn parse_import_alias(&mut self) -> ParseResult<Option<SymbolId>> {
         if !self.check(TokenKind::As) {
             return Ok(None);
         }
@@ -124,7 +124,7 @@ impl Parser<'_> {
     }
 
     /// Parse a comma-separated list of import names with optional aliases.
-    fn parse_import_names(&mut self) -> ParseResult<Vec<(SymbolID, Option<SymbolID>)>> {
+    fn parse_import_names(&mut self) -> ParseResult<Vec<(SymbolId, Option<SymbolId>)>> {
         let mut names = vec![];
 
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {

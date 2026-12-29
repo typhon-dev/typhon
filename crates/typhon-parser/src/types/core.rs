@@ -1,6 +1,6 @@
 //! Type expression parsing.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::types::{CallableType, LiteralType};
 use typhon_lexer::token::TokenKind;
 
@@ -12,7 +12,7 @@ impl Parser<'_> {
     /// ## Errors
     ///
     /// Returns a parse error when the current tokens do not form a valid type expression.
-    pub fn parse_type_expression(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_type_expression(&mut self) -> ParseResult<NodeId> {
         if self.current.kind == TokenKind::Identifier && self.current.lexeme == "Callable" {
             return self.parse::<CallableType>();
         }

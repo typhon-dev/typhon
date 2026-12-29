@@ -1,11 +1,11 @@
 //! Semantic validation pass state and dispatch.
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::modules::Module;
-use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, ReturnStmt, WhileStmt};
-use typhon_ast::visitor::ASTVisitor;
+use typhon_ast::visitor::AstVisitor;
 
 use crate::analysis::DeadCodeWarning;
 use crate::error::SemanticError;
@@ -17,7 +17,7 @@ use crate::symbol::SymbolTable;
 #[derive(Debug)]
 pub struct SemanticValidator<'ast> {
     /// Reference to the AST
-    pub(super) ast: &'ast AST,
+    pub(super) ast: &'ast Ast,
     /// Validation context
     pub(super) context: ValidationContext,
     /// Collected errors
@@ -31,7 +31,7 @@ pub struct SemanticValidator<'ast> {
 impl<'ast> SemanticValidator<'ast> {
     /// Creates a new semantic validator.
     #[must_use]
-    pub const fn new(ast: &'ast AST, symbol_table: &'ast SymbolTable) -> Self {
+    pub const fn new(ast: &'ast Ast, symbol_table: &'ast SymbolTable) -> Self {
         Self {
             ast,
             context: ValidationContext::new(),
@@ -54,7 +54,7 @@ impl<'ast> SemanticValidator<'ast> {
     }
 
     /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+    pub(super) fn visit(&mut self, node_id: NodeId) -> Option<()> {
         self.visit_any(node_id)
     }
 
@@ -67,9 +67,9 @@ impl<'ast> SemanticValidator<'ast> {
     /// Returns semantic errors if validation fails. Warnings are collected but don't
     /// cause validation to fail.
     pub fn validate(
-        ast: &'ast AST,
+        ast: &'ast Ast,
         symbol_table: &'ast SymbolTable,
-        module_id: NodeID,
+        module_id: NodeId,
     ) -> Result<Vec<DeadCodeWarning>, Vec<SemanticError>> {
         let mut validator = Self::new(ast, symbol_table);
 
@@ -82,14 +82,14 @@ impl<'ast> SemanticValidator<'ast> {
     }
 }
 
-impl ASTVisitor for SemanticValidator<'_> {
+impl AstVisitor for SemanticValidator<'_> {
     type Output = ();
 
-    fn ast(&self) -> &AST {
+    fn ast(&self) -> &Ast {
         self.ast
     }
 
-    fn visit_any(&mut self, node_id: NodeID) -> Option<Self::Output> {
+    fn visit_any(&mut self, node_id: NodeId) -> Option<Self::Output> {
         let node = self.ast.get_node(node_id)?;
 
         match node.kind {

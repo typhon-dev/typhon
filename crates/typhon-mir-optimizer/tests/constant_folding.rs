@@ -3,17 +3,17 @@
 pub mod fixtures;
 
 use fixtures::{count_const_instrs, create_function_with_instrs};
-use typhon_mir::instr::{BinOpKind, MIRConst, MIRInstr, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{BinOpKind, MirConst, MirInstr, ValueId};
+use typhon_mir::types::MirType;
 use typhon_mir_optimizer::passes::ConstantFolder;
 
 #[test]
 fn test_arithmetic_folding() {
     // Create: 2 + 3 (as BinOp with constant operands)
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::Const(MIRConst::Int(3)),
-        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Int },
+        MirInstr::Const(MirConst::Int(2)),
+        MirInstr::Const(MirConst::Int(3)),
+        MirInstr::BinOp { op: BinOpKind::Add, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Int },
     ];
     let mut func = create_function_with_instrs("test_arithmetic", instrs);
     let mut folder = ConstantFolder::new();
@@ -32,9 +32,9 @@ fn test_arithmetic_folding() {
 fn test_comparison_folding() {
     // Create: 5 > 3
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(5)),
-        MIRInstr::Const(MIRConst::Int(3)),
-        MIRInstr::BinOp { op: BinOpKind::Gt, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Bool },
+        MirInstr::Const(MirConst::Int(5)),
+        MirInstr::Const(MirConst::Int(3)),
+        MirInstr::BinOp { op: BinOpKind::Gt, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Bool },
     ];
     let mut func = create_function_with_instrs("test_comparison", instrs);
     let mut folder = ConstantFolder::new();
@@ -54,15 +54,15 @@ fn test_constant_propagation() {
     // Create: 10 * 5  -> should become 50
     //         50 / 2  -> should become 25
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(10)),
-        MIRInstr::Const(MIRConst::Int(5)),
-        MIRInstr::BinOp { op: BinOpKind::Mul, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Int },
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::BinOp {
+        MirInstr::Const(MirConst::Int(10)),
+        MirInstr::Const(MirConst::Int(5)),
+        MirInstr::BinOp { op: BinOpKind::Mul, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Int },
+        MirInstr::Const(MirConst::Int(2)),
+        MirInstr::BinOp {
             op: BinOpKind::Div,
-            lhs: ValueID(2), // Result of previous BinOp
-            rhs: ValueID(3),
-            ty: MIRType::Int,
+            lhs: ValueId(2), // Result of previous BinOp
+            rhs: ValueId(3),
+            ty: MirType::Int,
         },
     ];
     let mut func = create_function_with_instrs("test_propagation", instrs);
@@ -82,9 +82,9 @@ fn test_constant_propagation() {
 fn test_logical_folding() {
     // Create: true && false
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Bool(true)),
-        MIRInstr::Const(MIRConst::Bool(false)),
-        MIRInstr::BinOp { op: BinOpKind::And, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Bool },
+        MirInstr::Const(MirConst::Bool(true)),
+        MirInstr::Const(MirConst::Bool(false)),
+        MirInstr::BinOp { op: BinOpKind::And, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Bool },
     ];
     let mut func = create_function_with_instrs("test_logical", instrs);
     let mut folder = ConstantFolder::new();
@@ -103,9 +103,9 @@ fn test_logical_folding() {
 fn test_string_concat() {
     // Create: "hello" + " world"
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Str("hello".to_string())),
-        MIRInstr::Const(MIRConst::Str(" world".to_string())),
-        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Str },
+        MirInstr::Const(MirConst::Str("hello".to_string())),
+        MirInstr::Const(MirConst::Str(" world".to_string())),
+        MirInstr::BinOp { op: BinOpKind::Add, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Str },
     ];
     let mut func = create_function_with_instrs("test_string_concat", instrs);
     let mut folder = ConstantFolder::new();

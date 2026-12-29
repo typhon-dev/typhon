@@ -1,6 +1,6 @@
 //! Statement lowering dispatcher.
 
-use typhon_ast::node::{AnyNode, NodeID};
+use typhon_ast::node::{AnyNode, NodeId};
 use typhon_ast::statements::{
     AssignmentStmt,
     BreakStmt,
@@ -25,7 +25,7 @@ impl LoweringContext<'_, '_> {
     /// - The node does not exist in the AST
     /// - The node is not a supported statement type
     /// - Lowering of the statement fails
-    pub fn lower_stmt(&mut self, node_id: NodeID) -> LoweringResult<()> {
+    pub fn lower_stmt(&mut self, node_id: NodeId) -> LoweringResult<()> {
         let node = self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Node not found: {node_id}"),
             span: Span::default(),

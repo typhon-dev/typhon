@@ -1,23 +1,23 @@
 //! Module scopes, symbol definitions and nested tables for symbol-table tests.
 
-use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
-use typhon_ast::node::NodeID;
+use typhon_analyzer::symbol::{ScopeId, ScopeKind, Symbol, SymbolKind, SymbolTable};
+use typhon_ast::node::NodeId;
 use typhon_source::types::Span;
 
 pub(crate) fn make_symbol_in_scope(
     name: &str,
     kind: SymbolKind,
     node_index: u32,
-    scope: ScopeID,
+    scope: ScopeId,
 ) -> Symbol {
-    Symbol::new(name.to_string(), kind, NodeID::new(node_index, 0), Span::new(0, 10), scope)
+    Symbol::new(name.to_string(), kind, NodeId::new(node_index, 0), Span::new(0, 10), scope)
 }
 
 #[rstest::fixture]
 pub(crate) fn module_symbol(
     #[default("value")] name: &str,
     #[default(SymbolKind::Variable)] kind: SymbolKind,
-    module_table: (SymbolTable, ScopeID),
+    module_table: (SymbolTable, ScopeId),
 ) -> (SymbolTable, Symbol) {
     let (table, scope) = module_table;
     let symbol = make_symbol_in_scope(name, kind, 1, scope);
@@ -26,14 +26,14 @@ pub(crate) fn module_symbol(
 }
 
 #[rstest::fixture]
-pub(crate) fn module_table(table: SymbolTable) -> (SymbolTable, ScopeID) {
+pub(crate) fn module_table(table: SymbolTable) -> (SymbolTable, ScopeId) {
     let module_scope = table.current_scope().expect("module scope should exist");
 
     (table, module_scope)
 }
 
 #[rstest::fixture]
-pub(crate) fn scope_hierarchy_table(module_table: (SymbolTable, ScopeID)) -> SymbolTable {
+pub(crate) fn scope_hierarchy_table(module_table: (SymbolTable, ScopeId)) -> SymbolTable {
     let (mut table, module_scope) = module_table;
     let class_scope = table.create_scope(ScopeKind::Class, Some(module_scope));
     let function_scope = table.create_scope(ScopeKind::Function, Some(class_scope));
@@ -49,7 +49,7 @@ pub(crate) fn table() -> SymbolTable {
 
 #[rstest::fixture]
 pub(crate) fn table_with_global_and_local_symbols(
-    module_table: (SymbolTable, ScopeID),
+    module_table: (SymbolTable, ScopeId),
 ) -> SymbolTable {
     let (mut table, module_scope) = module_table;
     let mut module_symbol =

@@ -248,8 +248,8 @@
     # Duplicate dependency checks are managed in deny.toml.
     multiple_crate_versions = "allow"
 
-    # Style/Miscellaneous
-    upper_case_acronyms = "allow"
+    # Treat acronyms as words in project-owned type and variant names.
+    upper_case_acronyms = "deny"
 
     # Enable all clippy categories with appropriate levels
     [workspace.lints.clippy.all]

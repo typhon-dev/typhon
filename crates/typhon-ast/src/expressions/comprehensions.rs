@@ -4,12 +4,12 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// A common trait for all comprehension expressions
-pub trait Comprehension: ASTNode {
+pub trait Comprehension: AstNode {
     /// Returns the element or key-value expressions for the comprehension
-    fn element(&self) -> NodeID;
+    fn element(&self) -> NodeId;
 
     /// Returns the list of generators (for clauses) in the comprehension
     fn generators(&self) -> &[ComprehensionFor];
@@ -19,23 +19,23 @@ pub trait Comprehension: ASTNode {
 #[derive(Debug, Clone)]
 pub struct ComprehensionFor {
     /// The condition expressions (e.g. `z` in `for x in y if z`)
-    pub ifs: Vec<NodeID>,
+    pub ifs: Vec<NodeId>,
     /// The iterable expression (e.g. `y` in `for x in y`)
-    pub iter: NodeID,
+    pub iter: NodeId,
     /// The target expression for the iteration (e.g. `x` in `for x in y`)
-    pub target: NodeID,
+    pub target: NodeId,
 }
 
 impl ComprehensionFor {
     /// Creates a new for clause for a comprehension
     #[must_use]
-    pub const fn new(target: NodeID, iter: NodeID, ifs: Vec<NodeID>) -> Self {
+    pub const fn new(target: NodeId, iter: NodeId, ifs: Vec<NodeId>) -> Self {
         Self { ifs, iter, target }
     }
 
     /// Returns a list of children nodes
     #[must_use]
-    pub fn children(&self) -> Vec<NodeID> {
+    pub fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.target, self.iter];
 
         children.extend_from_slice(&self.ifs);
@@ -57,21 +57,21 @@ pub struct DictComprehensionExpr {
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
     /// The key expression (e.g. `k` in `{k: v for k, v in zip(keys, values)}`)
-    pub key: NodeID,
+    pub key: NodeId,
     /// The value expression (e.g. `v` in `{k: v for k, v in zip(keys, values)}`)
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl DictComprehensionExpr {
     /// Creates a new dictionary comprehension expression
     #[must_use]
-    pub const fn new(key: NodeID, value: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+    pub const fn new(key: NodeId, value: NodeId, generators: Vec<ComprehensionFor>) -> Self {
         Self { generators, key, value }
     }
 }
 
-impl ASTNode for DictComprehensionExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for DictComprehensionExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.key, self.value];
 
         for generator in &self.generators {
@@ -87,7 +87,7 @@ impl ASTNode for DictComprehensionExpr {
 }
 
 impl Comprehension for DictComprehensionExpr {
-    fn element(&self) -> NodeID {
+    fn element(&self) -> NodeId {
         self.key
     }
 
@@ -107,7 +107,7 @@ impl fmt::Display for DictComprehensionExpr {
 #[derive(Debug, Clone)]
 pub struct GeneratorExpr {
     /// The element expression (e.g. `x` in `(x for x in range(10))`)
-    pub element: NodeID,
+    pub element: NodeId,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
 }
@@ -115,13 +115,13 @@ pub struct GeneratorExpr {
 impl GeneratorExpr {
     /// Creates a new generator expression
     #[must_use]
-    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+    pub const fn new(element: NodeId, generators: Vec<ComprehensionFor>) -> Self {
         Self { element, generators }
     }
 }
 
-impl ASTNode for GeneratorExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for GeneratorExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.element];
 
         for generator in &self.generators {
@@ -137,7 +137,7 @@ impl ASTNode for GeneratorExpr {
 }
 
 impl Comprehension for GeneratorExpr {
-    fn element(&self) -> NodeID {
+    fn element(&self) -> NodeId {
         self.element
     }
 
@@ -157,7 +157,7 @@ impl fmt::Display for GeneratorExpr {
 #[derive(Debug, Clone)]
 pub struct ListComprehensionExpr {
     /// The element expression (e.g. `x` in `[x for x in range(10)]`)
-    pub element: NodeID,
+    pub element: NodeId,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
 }
@@ -165,13 +165,13 @@ pub struct ListComprehensionExpr {
 impl ListComprehensionExpr {
     /// Creates a new list comprehension expression
     #[must_use]
-    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+    pub const fn new(element: NodeId, generators: Vec<ComprehensionFor>) -> Self {
         Self { element, generators }
     }
 }
 
-impl ASTNode for ListComprehensionExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ListComprehensionExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.element];
 
         for generator in &self.generators {
@@ -187,7 +187,7 @@ impl ASTNode for ListComprehensionExpr {
 }
 
 impl Comprehension for ListComprehensionExpr {
-    fn element(&self) -> NodeID {
+    fn element(&self) -> NodeId {
         self.element
     }
 
@@ -207,7 +207,7 @@ impl fmt::Display for ListComprehensionExpr {
 #[derive(Debug, Clone)]
 pub struct SetComprehensionExpr {
     /// The element expression (e.g. `x*2` in `{x*2 for x in range(5)}`)
-    pub element: NodeID,
+    pub element: NodeId,
     /// The generators (for clauses) in the comprehension
     pub generators: Vec<ComprehensionFor>,
 }
@@ -215,13 +215,13 @@ pub struct SetComprehensionExpr {
 impl SetComprehensionExpr {
     /// Creates a new set comprehension expression
     #[must_use]
-    pub const fn new(element: NodeID, generators: Vec<ComprehensionFor>) -> Self {
+    pub const fn new(element: NodeId, generators: Vec<ComprehensionFor>) -> Self {
         Self { element, generators }
     }
 }
 
-impl ASTNode for SetComprehensionExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for SetComprehensionExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.element];
 
         for generator in &self.generators {
@@ -237,7 +237,7 @@ impl ASTNode for SetComprehensionExpr {
 }
 
 impl Comprehension for SetComprehensionExpr {
-    fn element(&self) -> NodeID {
+    fn element(&self) -> NodeId {
         self.element
     }
 

@@ -6,8 +6,8 @@
 //! 2. Mark live instructions via backward dataflow
 //! 3. Remove dead instructions and blocks
 use indexmap::IndexSet;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRInstr, Terminator, ValueID};
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirInstr, Terminator, ValueId};
 
 /// Dead code elimination optimization pass.
 ///
@@ -40,7 +40,7 @@ impl DeadCodeEliminator {
     /// Eliminate dead code from the function.
     ///
     /// Returns `(blocks_removed, instrs_removed)`.
-    pub fn eliminate_dead_code(&mut self, func: &mut MIRFunction) -> (usize, usize) {
+    pub fn eliminate_dead_code(&mut self, func: &mut MirFunction) -> (usize, usize) {
         self.removed_blocks = 0;
         self.removed_instrs = 0;
 
@@ -59,9 +59,9 @@ impl DeadCodeEliminator {
     /// Remove dead instructions and blocks.
     fn remove_dead_code(
         &mut self,
-        func: &mut MIRFunction,
-        reachable: &IndexSet<BasicBlockID>,
-        live: &IndexSet<ValueID>,
+        func: &mut MirFunction,
+        reachable: &IndexSet<BasicBlockId>,
+        live: &IndexSet<ValueId>,
     ) {
         let mut value_counter = 0u32;
 
@@ -72,7 +72,7 @@ impl DeadCodeEliminator {
             }
 
             block.instrs.retain(|instr| {
-                let value_id = ValueID(value_counter);
+                let value_id = ValueId(value_counter);
 
                 value_counter += 1;
 
@@ -105,7 +105,7 @@ impl Default for DeadCodeEliminator {
 }
 
 /// Find all live values using backward dataflow analysis.
-fn find_live_values(func: &MIRFunction, reachable: &IndexSet<BasicBlockID>) -> IndexSet<ValueID> {
+fn find_live_values(func: &MirFunction, reachable: &IndexSet<BasicBlockId>) -> IndexSet<ValueId> {
     let mut live = IndexSet::new();
 
     // Mark all values used in side-effecting instructions as live
@@ -132,7 +132,7 @@ fn find_live_values(func: &MIRFunction, reachable: &IndexSet<BasicBlockID>) -> I
 }
 
 /// Find all reachable blocks using depth-first search from entry.
-fn find_reachable_blocks(func: &MIRFunction) -> IndexSet<BasicBlockID> {
+fn find_reachable_blocks(func: &MirFunction) -> IndexSet<BasicBlockId> {
     let mut reachable = IndexSet::new();
     let mut worklist = vec![];
 
@@ -160,23 +160,23 @@ fn find_reachable_blocks(func: &MIRFunction) -> IndexSet<BasicBlockID> {
 }
 
 /// Check if an instruction has side effects and must be kept.
-const fn has_side_effects(instr: &MIRInstr) -> bool {
+const fn has_side_effects(instr: &MirInstr) -> bool {
     matches!(
         instr,
-        MIRInstr::Call { .. }
-            | MIRInstr::MethodCall { .. }
-            | MIRInstr::Store { .. }
-            | MIRInstr::StoreGlobal { .. }
-            | MIRInstr::SetItem { .. }
-            | MIRInstr::SetAttr { .. }
-            | MIRInstr::SetCapture { .. }
-            | MIRInstr::IncRef(_)
-            | MIRInstr::DecRef(_)
+        MirInstr::Call { .. }
+            | MirInstr::MethodCall { .. }
+            | MirInstr::Store { .. }
+            | MirInstr::StoreGlobal { .. }
+            | MirInstr::SetItem { .. }
+            | MirInstr::SetAttr { .. }
+            | MirInstr::SetCapture { .. }
+            | MirInstr::IncRef(_)
+            | MirInstr::DecRef(_)
     )
 }
 
 /// Mark all values used by a terminator as live.
-fn mark_terminator_uses(terminator: &Terminator, live: &mut IndexSet<ValueID>) {
+fn mark_terminator_uses(terminator: &Terminator, live: &mut IndexSet<ValueId>) {
     match terminator {
         Terminator::CondBranch { condition, .. } => {
             live.insert(*condition);
@@ -198,75 +198,75 @@ fn mark_terminator_uses(terminator: &Terminator, live: &mut IndexSet<ValueID>) {
 }
 
 /// Mark all values used by an instruction as live.
-fn mark_used_values(instr: &MIRInstr, live: &mut IndexSet<ValueID>) {
+fn mark_used_values(instr: &MirInstr, live: &mut IndexSet<ValueId>) {
     match instr {
-        MIRInstr::BinOp { lhs, rhs, .. } => {
+        MirInstr::BinOp { lhs, rhs, .. } => {
             live.insert(*lhs);
             live.insert(*rhs);
         }
-        MIRInstr::UnOp { operand, .. } => {
+        MirInstr::UnOp { operand, .. } => {
             live.insert(*operand);
         }
-        MIRInstr::Call { callee, args, .. } => {
+        MirInstr::Call { callee, args, .. } => {
             live.insert(*callee);
 
             for arg in args {
                 live.insert(*arg);
             }
         }
-        MIRInstr::MethodCall { object, args, .. } => {
+        MirInstr::MethodCall { object, args, .. } => {
             live.insert(*object);
 
             for arg in args {
                 live.insert(*arg);
             }
         }
-        MIRInstr::Store { value, .. }
-        | MIRInstr::StoreGlobal { value, .. }
-        | MIRInstr::Cast { value, .. } => {
+        MirInstr::Store { value, .. }
+        | MirInstr::StoreGlobal { value, .. }
+        | MirInstr::Cast { value, .. } => {
             live.insert(*value);
         }
-        MIRInstr::GetItem { object, key, .. } => {
+        MirInstr::GetItem { object, key, .. } => {
             live.insert(*object);
             live.insert(*key);
         }
-        MIRInstr::SetItem { object, key, value } => {
+        MirInstr::SetItem { object, key, value } => {
             live.insert(*object);
             live.insert(*key);
             live.insert(*value);
         }
-        MIRInstr::GetAttr { object, .. } | MIRInstr::InstanceOf { object, .. } => {
+        MirInstr::GetAttr { object, .. } | MirInstr::InstanceOf { object, .. } => {
             live.insert(*object);
         }
-        MIRInstr::SetAttr { object, value, .. } => {
+        MirInstr::SetAttr { object, value, .. } => {
             live.insert(*object);
             live.insert(*value);
         }
-        MIRInstr::CreateClosure { captures, .. } => {
+        MirInstr::CreateClosure { captures, .. } => {
             for cap in captures {
                 live.insert(*cap);
             }
         }
-        MIRInstr::GetCapture { closure, .. } => {
+        MirInstr::GetCapture { closure, .. } => {
             live.insert(*closure);
         }
-        MIRInstr::SetCapture { closure, value, .. } => {
+        MirInstr::SetCapture { closure, value, .. } => {
             live.insert(*closure);
             live.insert(*value);
         }
-        MIRInstr::Phi { incoming, .. } => {
+        MirInstr::Phi { incoming, .. } => {
             for (_, value) in incoming {
                 live.insert(*value);
             }
         }
-        MIRInstr::IncRef(val) | MIRInstr::DecRef(val) => {
+        MirInstr::IncRef(val) | MirInstr::DecRef(val) => {
             live.insert(*val);
         }
-        MIRInstr::Const(_)
-        | MIRInstr::Load { .. }
-        | MIRInstr::LoadGlobal { .. }
-        | MIRInstr::AllocObject { .. }
-        | MIRInstr::GetClassAttr { .. } => {
+        MirInstr::Const(_)
+        | MirInstr::Load { .. }
+        | MirInstr::LoadGlobal { .. }
+        | MirInstr::AllocObject { .. }
+        | MirInstr::GetClassAttr { .. } => {
             // These don't use values
         }
     }

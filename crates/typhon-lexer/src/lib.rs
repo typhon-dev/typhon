@@ -19,9 +19,9 @@
 //! ```rust,ignore
 //! use typhon_lexer::lexer::Lexer;
 //! use typhon_lexer::token::TokenKind;
-//! use typhon_source::types::FileID;
+//! use typhon_source::types::FileId;
 //!
-//! let mut lexer = Lexer::new("def greet(): ...", FileID::new(1));
+//! let mut lexer = Lexer::new("def greet(): ...", FileId::new(1));
 //! let kinds: Vec<TokenKind> = (&mut lexer).map(|t| t.kind).collect();
 //! let errors = lexer.take_errors();
 //! let warnings = lexer.take_warnings();

@@ -2,13 +2,13 @@
 
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::NameResolver;
 
 impl VisitNode<ClassDecl> for NameResolver<'_> {
-    fn visit_node(&mut self, node_id: NodeID, class: &ClassDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, class: &ClassDecl) -> VisitorResult<()> {
         // Resolve base classes
         for &base_id in &class.bases {
             let _ = self.visit(base_id);
@@ -31,7 +31,7 @@ impl VisitNode<ClassDecl> for NameResolver<'_> {
 }
 
 impl VisitNode<FunctionDecl> for NameResolver<'_> {
-    fn visit_node(&mut self, node_id: NodeID, function: &FunctionDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, function: &FunctionDecl) -> VisitorResult<()> {
         // Get the function's scope
         let func_scope_id = self.symbol_table.get_node_scope(node_id);
 
@@ -85,7 +85,7 @@ impl VisitNode<FunctionDecl> for NameResolver<'_> {
 }
 
 impl VisitNode<VariableDecl> for NameResolver<'_> {
-    fn visit_node(&mut self, node_id: NodeID, variable: &VariableDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, variable: &VariableDecl) -> VisitorResult<()> {
         // Resolve type annotation if present
         if let Some(type_ann_id) = variable.type_annotation {
             match self.resolve_type_annotation(type_ann_id) {

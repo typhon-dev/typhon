@@ -5,8 +5,8 @@
 //! explicit control flow terminators.
 
 use inkwell::values::FunctionValue;
-use typhon_mir::block::BasicBlock as MIRBasicBlock;
-use typhon_mir::instr::ValueID;
+use typhon_mir::block::BasicBlock as MirBasicBlock;
+use typhon_mir::instr::ValueId;
 
 use crate::context::CodegenContext;
 use crate::error::CodegenResult;
@@ -34,7 +34,7 @@ use crate::instructions;
 /// ```
 pub fn create_basic_blocks<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
-    mir_blocks: &[MIRBasicBlock],
+    mir_blocks: &[MirBasicBlock],
     llvm_func: FunctionValue<'ctx>,
 ) {
     for block in mir_blocks {
@@ -52,7 +52,7 @@ pub fn create_basic_blocks<'ctx>(
 /// 2. Translates all instructions in sequence
 /// 3. Translates the terminator instruction
 ///
-/// Instructions that produce values are stored in the context with their `ValueID`.
+/// Instructions that produce values are stored in the context with their `ValueId`.
 /// IDs start at zero for the function and continue across blocks in stored order.
 /// Every instruction consumes an ID, including side-effect-only instructions such as
 /// `Store`, matching [`FunctionBuilder::add_instruction`]. Terminators do not consume IDs.
@@ -84,7 +84,7 @@ pub fn create_basic_blocks<'ctx>(
 /// ```
 pub fn translate_blocks(
     ctx: &mut CodegenContext<'_>,
-    mir_blocks: &[MIRBasicBlock],
+    mir_blocks: &[MirBasicBlock],
 ) -> CodegenResult<()> {
     // Track the next value ID across all blocks
     let mut next_value_id = 0u32;
@@ -98,7 +98,7 @@ pub fn translate_blocks(
         for instr in &block.instrs {
             if let Some(value) = instructions::translate_instruction(ctx, instr)? {
                 // Store the value with its sequential ID
-                ctx.set_value(ValueID(next_value_id), value);
+                ctx.set_value(ValueId(next_value_id), value);
             }
 
             next_value_id += 1;

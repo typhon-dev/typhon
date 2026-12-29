@@ -33,13 +33,13 @@ pub enum ScopeKind {
 #[derive(Debug, Clone)]
 pub struct Scope {
     /// Child scope IDs.
-    pub children: Vec<ScopeID>,
+    pub children: Vec<ScopeId>,
     /// Unique identifier for this scope.
-    pub id: ScopeID,
+    pub id: ScopeId,
     /// The kind of scope.
     pub kind: ScopeKind,
     /// Parent scope ID (None for module scope).
-    pub parent: Option<ScopeID>,
+    pub parent: Option<ScopeId>,
     /// Symbols defined in this scope.
     pub symbols: FxHashMap<String, Symbol>,
 }
@@ -47,13 +47,13 @@ pub struct Scope {
 impl Scope {
     /// Creates a new scope with the given ID, kind, and parent.
     #[must_use]
-    pub fn new(id: ScopeID, kind: ScopeKind, parent: Option<ScopeID>) -> Self {
+    pub fn new(id: ScopeId, kind: ScopeKind, parent: Option<ScopeId>) -> Self {
         Self { children: vec![], id, kind, parent, symbols: FxHashMap::default() }
     }
 
     /// Returns the child scope IDs.
     #[must_use]
-    pub fn children(&self) -> &[ScopeID] {
+    pub fn children(&self) -> &[ScopeId] {
         &self.children
     }
 
@@ -94,33 +94,33 @@ impl Scope {
 
     /// Returns the parent scope ID, if any.
     #[must_use]
-    pub const fn parent(&self) -> Option<ScopeID> {
+    pub const fn parent(&self) -> Option<ScopeId> {
         self.parent
     }
 }
 
 /// Unique identifier for a scope.
 ///
-/// `ScopeID` is a newtype wrapper around `u32` that uniquely identifies
+/// `ScopeId` is a newtype wrapper around `u32` that uniquely identifies
 /// a scope within a symbol table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ScopeID(u32);
+pub struct ScopeId(u32);
 
-impl ScopeID {
-    /// Creates a new `ScopeID` with the given value.
+impl ScopeId {
+    /// Creates a new `ScopeId` with the given value.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
     }
 
-    /// Returns the inner value of the `ScopeID`.
+    /// Returns the inner value of the `ScopeId`.
     #[must_use]
     pub const fn value(self) -> u32 {
         self.0
     }
 }
 
-impl fmt::Display for ScopeID {
+impl fmt::Display for ScopeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "scope:{}", self.0)
     }

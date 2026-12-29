@@ -1,6 +1,6 @@
 //! Tuple type parsing.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::types::TupleType;
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
 impl Parser<'_> {
     /// Parse a tuple type (e.g. `tuple[int, str, float]`).
-    pub(super) fn parse_tuple_type(&mut self, base_id: NodeID) -> ParseResult<NodeID> {
+    pub(super) fn parse_tuple_type(&mut self, base_id: NodeId) -> ParseResult<NodeId> {
         self.skip();
 
         let base_span = self.get_node_span(base_id)?;

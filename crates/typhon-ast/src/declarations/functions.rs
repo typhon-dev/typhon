@@ -2,34 +2,34 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Async function definition in the AST (e.g. `async def func(params): body`).
 #[derive(Debug, Clone)]
 pub struct AsyncFunctionDecl {
     /// The function body statements
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// Optional function decorators
-    pub decorators: Vec<NodeID>,
+    pub decorators: Vec<NodeId>,
     /// The ID of the interned function name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// The function parameters
-    pub parameters: Vec<NodeID>,
+    pub parameters: Vec<NodeId>,
     /// Optional return type annotation
-    pub return_type: Option<NodeID>,
+    pub return_type: Option<NodeId>,
 }
 
 impl AsyncFunctionDecl {
     /// Creates a new async function definition
     #[must_use]
-    pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+    pub const fn new(name: SymbolId, parameters: Vec<NodeId>, body: Vec<NodeId>) -> Self {
         Self { body, decorators: vec![], name, parameters, return_type: None }
     }
 
     /// Adds decorators to this async function
     #[must_use]
-    pub fn with_decorators(mut self, decorators: Vec<NodeID>) -> Self {
+    pub fn with_decorators(mut self, decorators: Vec<NodeId>) -> Self {
         self.decorators = decorators;
 
         self
@@ -37,15 +37,15 @@ impl AsyncFunctionDecl {
 
     /// Sets the return type of this async function
     #[must_use]
-    pub const fn with_return_type(mut self, return_type: NodeID) -> Self {
+    pub const fn with_return_type(mut self, return_type: NodeId) -> Self {
         self.return_type = Some(return_type);
 
         self
     }
 }
 
-impl ASTNode for AsyncFunctionDecl {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AsyncFunctionDecl {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         children.extend(&self.decorators);
@@ -75,23 +75,23 @@ impl fmt::Display for AsyncFunctionDecl {
 #[derive(Debug, Clone)]
 pub struct FunctionDecl {
     /// The function body statements
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// Optional function decorators
-    pub decorators: Vec<NodeID>,
+    pub decorators: Vec<NodeId>,
     /// Whether the function is async
     pub is_async: bool,
     /// The ID of the interned function name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// The function parameters
-    pub parameters: Vec<NodeID>,
+    pub parameters: Vec<NodeId>,
     /// Optional return type annotation
-    pub return_type: Option<NodeID>,
+    pub return_type: Option<NodeId>,
 }
 
 impl FunctionDecl {
     /// Creates a new function definition
     #[must_use]
-    pub const fn new(name: SymbolID, parameters: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+    pub const fn new(name: SymbolId, parameters: Vec<NodeId>, body: Vec<NodeId>) -> Self {
         Self { body, decorators: vec![], is_async: false, name, parameters, return_type: None }
     }
 
@@ -105,7 +105,7 @@ impl FunctionDecl {
 
     /// Adds decorators to this function
     #[must_use]
-    pub fn with_decorators(mut self, decorators: Vec<NodeID>) -> Self {
+    pub fn with_decorators(mut self, decorators: Vec<NodeId>) -> Self {
         self.decorators = decorators;
 
         self
@@ -113,15 +113,15 @@ impl FunctionDecl {
 
     /// Sets the return type of this function
     #[must_use]
-    pub const fn with_return_type(mut self, return_type: NodeID) -> Self {
+    pub const fn with_return_type(mut self, return_type: NodeId) -> Self {
         self.return_type = Some(return_type);
 
         self
     }
 }
 
-impl ASTNode for FunctionDecl {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for FunctionDecl {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         children.extend(&self.decorators);

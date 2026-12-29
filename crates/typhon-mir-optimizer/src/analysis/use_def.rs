@@ -4,18 +4,18 @@
 //! to the set of definitions that may reach it.
 use indexmap::IndexSet;
 use rustc_hash::FxHashMap;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
 
 /// A definition site in the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DefSite {
     /// Block containing the definition.
-    pub block: BasicBlockID,
+    pub block: BasicBlockId,
     /// Instruction index within the block.
     pub instr_index: usize,
     /// The variable being defined.
-    pub local: LocalID,
+    pub local: LocalId,
 }
 
 /// Use-def chains for a function.
@@ -24,7 +24,7 @@ pub struct DefSite {
 #[derive(Debug, Clone)]
 pub struct UseDefChains {
     /// Maps (block, instruction index, local) to set of defining instructions.
-    uses: FxHashMap<(BasicBlockID, usize, LocalID), IndexSet<DefSite>>,
+    uses: FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>>,
 }
 
 impl UseDefChains {
@@ -33,13 +33,13 @@ impl UseDefChains {
     /// This performs a simple intraprocedural analysis, tracking definitions
     /// and uses within each block.
     #[must_use]
-    pub fn compute(func: &MIRFunction) -> Self {
-        let mut uses: FxHashMap<(BasicBlockID, usize, LocalID), IndexSet<DefSite>> =
+    pub fn compute(func: &MirFunction) -> Self {
+        let mut uses: FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>> =
             FxHashMap::default();
 
         // For each block, track which definitions reach each use
         for block in &func.blocks {
-            let mut current_defs: FxHashMap<LocalID, DefSite> = FxHashMap::default();
+            let mut current_defs: FxHashMap<LocalId, DefSite> = FxHashMap::default();
 
             // Initialize with parameter definitions (entry block only)
             if block.id == func.blocks[0].id {
@@ -59,7 +59,7 @@ impl UseDefChains {
     ///
     /// This is useful for optimization passes that require single definitions.
     #[must_use]
-    pub fn has_single_def(&self, block: BasicBlockID, instr_index: usize, local: LocalID) -> bool {
+    pub fn has_single_def(&self, block: BasicBlockId, instr_index: usize, local: LocalId) -> bool {
         self.reaching_defs(block, instr_index, local).len() == 1
     }
 
@@ -69,9 +69,9 @@ impl UseDefChains {
     #[must_use]
     pub fn reaching_defs(
         &self,
-        block: BasicBlockID,
+        block: BasicBlockId,
         instr_index: usize,
-        local: LocalID,
+        local: LocalId,
     ) -> IndexSet<DefSite> {
         self.uses.get(&(block, instr_index, local)).cloned().unwrap_or_default()
     }
@@ -80,9 +80,9 @@ impl UseDefChains {
     #[must_use]
     pub fn unique_def(
         &self,
-        block: BasicBlockID,
+        block: BasicBlockId,
         instr_index: usize,
-        local: LocalID,
+        local: LocalId,
     ) -> Option<DefSite> {
         let defs = self.reaching_defs(block, instr_index, local);
 
@@ -92,15 +92,15 @@ impl UseDefChains {
 
 /// Record one instruction's uses before updating its local definition.
 fn record_instruction(
-    instr: &MIRInstr,
+    instr: &MirInstr,
     instr_idx: usize,
-    block_id: BasicBlockID,
-    func: &MIRFunction,
-    current_defs: &mut FxHashMap<LocalID, DefSite>,
-    uses: &mut FxHashMap<(BasicBlockID, usize, LocalID), IndexSet<DefSite>>,
+    block_id: BasicBlockId,
+    func: &MirFunction,
+    current_defs: &mut FxHashMap<LocalId, DefSite>,
+    uses: &mut FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>>,
 ) {
     match instr {
-        MIRInstr::Store { local, value } => {
+        MirInstr::Store { local, value } => {
             // Record use of the value being stored
             record_value_use(*value, block_id, instr_idx, func, current_defs, uses);
 
@@ -111,23 +111,23 @@ fn record_instruction(
                 local: *local,
             });
         }
-        MIRInstr::Load { local, .. } => {
+        MirInstr::Load { local, .. } => {
             // Record use of the local being loaded
             if let Some(&def_site) = current_defs.get(local) {
                 uses.entry((block_id, instr_idx, *local)).or_default().insert(def_site);
             }
         }
-        MIRInstr::BinOp { lhs, rhs, .. } => {
+        MirInstr::BinOp { lhs, rhs, .. } => {
             // Record uses of operands
             for &value_id in &[*lhs, *rhs] {
                 record_value_use(value_id, block_id, instr_idx, func, current_defs, uses);
             }
         }
-        MIRInstr::UnOp { operand, .. } => {
+        MirInstr::UnOp { operand, .. } => {
             // Record use of operand
             record_value_use(*operand, block_id, instr_idx, func, current_defs, uses);
         }
-        MIRInstr::Call { callee, args, .. } => {
+        MirInstr::Call { callee, args, .. } => {
             // Record use of callee
             record_value_use(*callee, block_id, instr_idx, func, current_defs, uses);
 
@@ -144,9 +144,9 @@ fn record_instruction(
 
 /// Record parameter definitions in the entry block without changing instruction indexing.
 fn record_parameter_definitions(
-    func: &MIRFunction,
-    block: BasicBlockID,
-    definitions: &mut FxHashMap<LocalID, DefSite>,
+    func: &MirFunction,
+    block: BasicBlockId,
+    definitions: &mut FxHashMap<LocalId, DefSite>,
 ) {
     for param in &func.params {
         definitions.insert(param.local, DefSite { block, instr_index: 0, local: param.local });
@@ -155,12 +155,12 @@ fn record_parameter_definitions(
 
 /// Record the reaching definition for an operand referring to a local.
 fn record_value_use(
-    value: ValueID,
-    block: BasicBlockID,
+    value: ValueId,
+    block: BasicBlockId,
     instruction: usize,
-    func: &MIRFunction,
-    definitions: &FxHashMap<LocalID, DefSite>,
-    uses: &mut FxHashMap<(BasicBlockID, usize, LocalID), IndexSet<DefSite>>,
+    func: &MirFunction,
+    definitions: &FxHashMap<LocalId, DefSite>,
+    uses: &mut FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>>,
 ) {
     if let Some(local) = value_to_local(value, func)
         && let Some(&definition) = definitions.get(&local)
@@ -169,11 +169,11 @@ fn record_value_use(
     }
 }
 
-/// Helper to extract a `LocalID` from a `ValueID` if it represents a Load.
+/// Helper to extract a `LocalId` from a `ValueId` if it represents a Load.
 ///
-/// Returns None if the `ValueID` doesn't correspond to a local variable.
-const fn value_to_local(_value_id: ValueID, _func: &MIRFunction) -> Option<LocalID> {
-    // TODO: maintain a mapping from ValueID to its source instruction,
+/// Returns None if the `ValueId` doesn't correspond to a local variable.
+const fn value_to_local(_value_id: ValueId, _func: &MirFunction) -> Option<LocalId> {
+    // TODO: maintain a mapping from ValueId to its source instruction,
     // then check if that instruction is a Load of a local variable.
     // For now, we return None as this requires additional infrastructure.
     None
@@ -182,25 +182,25 @@ const fn value_to_local(_value_id: ValueID, _func: &MIRFunction) -> Option<Local
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
-    use typhon_mir::instr::{MIRConst, Terminator};
-    use typhon_mir::types::MIRType;
+    use typhon_mir::function::{MirFunction, MirLocal, MirParam};
+    use typhon_mir::instr::{MirConst, Terminator};
+    use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
     use super::*;
 
     #[test]
     fn test_use_def_parameter() {
-        let local = LocalID(0);
-        let func = MIRFunction {
+        let local = LocalId(0);
+        let func = MirFunction {
             name: "test".to_string(),
-            params: vec![MIRParam { name: "x".to_string(), local, ty: MIRType::Int }],
-            return_type: MIRType::Int,
-            locals: vec![MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true }],
+            params: vec![MirParam { name: "x".to_string(), local, ty: MirType::Int }],
+            return_type: MirType::Int,
+            locals: vec![MirLocal { name: Some("x".to_string()), ty: MirType::Int, mutable: true }],
             blocks: vec![BasicBlock {
-                id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Load { local, ty: MIRType::Int }],
-                terminator: Terminator::Return(Some(ValueID(0))),
+                id: BasicBlockId(0),
+                instrs: vec![MirInstr::Load { local, ty: MirType::Int }],
+                terminator: Terminator::Return(Some(ValueId(0))),
                 landing_pad: None,
                 predecessors: vec![],
                 successors: vec![],
@@ -211,33 +211,33 @@ mod tests {
         let chains = UseDefChains::compute(&func);
 
         // The Load should see the parameter definition
-        let defs = chains.reaching_defs(BasicBlockID(0), 0, local);
+        let defs = chains.reaching_defs(BasicBlockId(0), 0, local);
 
         assert_eq!(defs.len(), 1);
 
         let def = defs.into_iter().next().unwrap();
 
-        assert_eq!(def.block, BasicBlockID(0));
+        assert_eq!(def.block, BasicBlockId(0));
         assert_eq!(def.instr_index, 0);
         assert_eq!(def.local, local);
     }
 
     #[test]
     fn test_use_def_simple() {
-        let local = LocalID(0);
-        let func = MIRFunction {
+        let local = LocalId(0);
+        let func = MirFunction {
             name: "test".to_string(),
-            params: vec![MIRParam { name: "x".to_string(), local, ty: MIRType::Int }],
-            return_type: MIRType::Int,
-            locals: vec![MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: true }],
+            params: vec![MirParam { name: "x".to_string(), local, ty: MirType::Int }],
+            return_type: MirType::Int,
+            locals: vec![MirLocal { name: Some("x".to_string()), ty: MirType::Int, mutable: true }],
             blocks: vec![BasicBlock {
-                id: BasicBlockID(0),
+                id: BasicBlockId(0),
                 instrs: vec![
-                    MIRInstr::Const(MIRConst::Int(42)),
-                    MIRInstr::Store { local, value: ValueID(0) },
-                    MIRInstr::Load { local, ty: MIRType::Int },
+                    MirInstr::Const(MirConst::Int(42)),
+                    MirInstr::Store { local, value: ValueId(0) },
+                    MirInstr::Load { local, ty: MirType::Int },
                 ],
-                terminator: Terminator::Return(Some(ValueID(1))),
+                terminator: Terminator::Return(Some(ValueId(1))),
                 landing_pad: None,
                 predecessors: vec![],
                 successors: vec![],
@@ -248,12 +248,12 @@ mod tests {
         let chains = UseDefChains::compute(&func);
 
         // The Load at instruction 2 should see the Store at instruction 1
-        let defs = chains.reaching_defs(BasicBlockID(0), 2, local);
+        let defs = chains.reaching_defs(BasicBlockId(0), 2, local);
 
         assert_eq!(defs.len(), 1);
         assert_eq!(
             defs.into_iter().next(),
-            Some(DefSite { block: BasicBlockID(0), instr_index: 1, local })
+            Some(DefSite { block: BasicBlockId(0), instr_index: 1, local })
         );
     }
 }

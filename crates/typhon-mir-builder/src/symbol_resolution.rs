@@ -111,13 +111,13 @@ pub fn resolve_name<'sym>(symbol_table: &'sym SymbolTable, name: &str) -> Option
 
 #[cfg(test)]
 mod tests {
-    use typhon_analyzer::symbol::ScopeID;
-    use typhon_ast::node::NodeID;
+    use typhon_analyzer::symbol::ScopeId;
+    use typhon_ast::node::NodeId;
     use typhon_source::types::Span;
 
     use super::*;
     fn create_test_symbol(name: &str, kind: SymbolKind) -> Symbol {
-        Symbol::new(name.to_string(), kind, NodeID::placeholder(), Span::default(), ScopeID::new(0))
+        Symbol::new(name.to_string(), kind, NodeId::placeholder(), Span::default(), ScopeId::new(0))
     }
 
     #[test]

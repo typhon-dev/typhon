@@ -2,28 +2,28 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Represents a function call argument in the AST (e.g. `name=value`).
 #[derive(Copy, Debug, Clone)]
 pub struct ArgumentExpr {
     /// The ID of the interned argument name (if keyword argument)
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// The argument value
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl ArgumentExpr {
     /// Creates a new function call argument
     #[must_use]
-    pub const fn new(name: SymbolID, value: NodeID) -> Self {
+    pub const fn new(name: SymbolId, value: NodeId) -> Self {
         Self { name, value }
     }
 }
 
-impl ASTNode for ArgumentExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ArgumentExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.value]
     }
 
@@ -42,23 +42,23 @@ impl fmt::Display for ArgumentExpr {
 #[derive(Debug, Clone)]
 pub struct CallExpr {
     /// The arguments passed to the function
-    pub args: Vec<NodeID>,
+    pub args: Vec<NodeId>,
     /// The function being called (expression)
-    pub func: NodeID,
+    pub func: NodeId,
     /// The keyword arguments passed to the function
-    pub keywords: Vec<NodeID>,
+    pub keywords: Vec<NodeId>,
 }
 
 impl CallExpr {
     /// Creates a new function call
     #[must_use]
-    pub const fn new(func: NodeID, args: Vec<NodeID>, keywords: Vec<NodeID>) -> Self {
+    pub const fn new(func: NodeId, args: Vec<NodeId>, keywords: Vec<NodeId>) -> Self {
         Self { args, func, keywords }
     }
 }
 
-impl ASTNode for CallExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for CallExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = Vec::with_capacity(1 + self.args.len() + self.keywords.len());
 
         children.push(self.func);

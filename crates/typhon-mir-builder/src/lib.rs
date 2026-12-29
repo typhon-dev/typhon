@@ -16,17 +16,17 @@
 //!
 //! ```rust,no_run
 //! use typhon_analyzer::context::AnalysisContext;
-//! use typhon_ast::ast::AST;
-//! use typhon_ast::node::NodeID;
-//! use typhon_mir::module::MIRModule;
+//! use typhon_ast::ast::Ast;
+//! use typhon_ast::node::NodeId;
+//! use typhon_mir::module::MirModule;
 //! use typhon_mir_builder::context::LoweringContext;
 //! use typhon_mir_builder::error::LoweringResult;
 //!
 //! fn lower(
-//!     ast: &AST,
-//!     function: NodeID,
+//!     ast: &Ast,
+//!     function: NodeId,
 //!     analysis: Option<&AnalysisContext>,
-//! ) -> LoweringResult<MIRModule> {
+//! ) -> LoweringResult<MirModule> {
 //!     let name = "example".to_string();
 //!     let mut context = match analysis {
 //!         Some(results) => LoweringContext::new_with_semantics(ast, name, results),

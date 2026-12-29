@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Variable definition in the AST (e.g. `x: int = 5`).
 #[derive(Copy, Debug, Clone)]
@@ -13,17 +13,17 @@ pub struct VariableDecl {
     /// Whether the variable is private
     pub is_private: bool,
     /// The ID of the interned variable name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// Optional type annotation
-    pub type_annotation: Option<NodeID>,
+    pub type_annotation: Option<NodeId>,
     /// Optional initial value
-    pub value: Option<NodeID>,
+    pub value: Option<NodeId>,
 }
 
 impl VariableDecl {
     /// Creates a new variable definition
     #[must_use]
-    pub const fn new(name: SymbolID) -> Self {
+    pub const fn new(name: SymbolId) -> Self {
         Self { is_final: false, is_private: false, name, type_annotation: None, value: None }
     }
 
@@ -45,7 +45,7 @@ impl VariableDecl {
 
     /// Sets the type annotation of this variable
     #[must_use]
-    pub const fn with_type(mut self, type_annotation: NodeID) -> Self {
+    pub const fn with_type(mut self, type_annotation: NodeId) -> Self {
         self.type_annotation = Some(type_annotation);
 
         self
@@ -53,15 +53,15 @@ impl VariableDecl {
 
     /// Sets the initial value of this variable
     #[must_use]
-    pub const fn with_value(mut self, value: NodeID) -> Self {
+    pub const fn with_value(mut self, value: NodeId) -> Self {
         self.value = Some(value);
 
         self
     }
 }
 
-impl ASTNode for VariableDecl {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for VariableDecl {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         if let Some(type_id) = self.type_annotation {

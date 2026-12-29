@@ -6,11 +6,11 @@
 use std::fmt;
 
 use crate::block::BasicBlock;
-use crate::function::MIRFunction;
-use crate::instr::{BinOpKind, LocalID, MIRConst, MIRInstr, Terminator, UnOpKind, ValueID};
-use crate::module::MIRModule;
+use crate::function::MirFunction;
+use crate::instr::{BinOpKind, LocalId, MirConst, MirInstr, Terminator, UnOpKind, ValueId};
+use crate::module::MirModule;
 
-impl fmt::Display for MIRModule {
+impl fmt::Display for MirModule {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(formatter, "module {}", self.name)?;
         writeln!(formatter)?;
@@ -23,7 +23,7 @@ impl fmt::Display for MIRModule {
     }
 }
 
-impl fmt::Display for MIRFunction {
+impl fmt::Display for MirFunction {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             formatter,
@@ -66,7 +66,7 @@ impl fmt::Display for BasicBlock {
     }
 }
 
-impl fmt::Display for MIRInstr {
+impl fmt::Display for MirInstr {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AllocObject { type_id, size } => {
@@ -172,7 +172,7 @@ impl fmt::Display for Terminator {
     }
 }
 
-impl fmt::Display for MIRConst {
+impl fmt::Display for MirConst {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bool(b) => write!(formatter, "{b} : Bool"),
@@ -184,13 +184,13 @@ impl fmt::Display for MIRConst {
     }
 }
 
-impl fmt::Display for ValueID {
+impl fmt::Display for ValueId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "%{}", self.0)
     }
 }
 
-impl fmt::Display for LocalID {
+impl fmt::Display for LocalId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "%{}", self.0)
     }

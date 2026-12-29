@@ -19,7 +19,7 @@ pub enum Type {
         /// Name of the class
         name: String,
         /// Type parameter IDs
-        type_params: Vec<TypeID>,
+        type_params: Vec<TypeId>,
     },
     /// Dictionary type with key and value types.
     Dict(Box<Self>, Box<Self>),
@@ -447,26 +447,26 @@ impl fmt::Display for Type {
 
 /// Unique identifier for a type.
 ///
-/// `TypeID` is a newtype wrapper around `usize` that uniquely identifies
+/// `TypeId` is a newtype wrapper around `usize` that uniquely identifies
 /// a type within a type environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TypeID(usize);
+pub struct TypeId(usize);
 
-impl TypeID {
-    /// Creates a new `TypeID` with the given value.
+impl TypeId {
+    /// Creates a new `TypeId` with the given value.
     #[must_use]
     pub const fn new(id: usize) -> Self {
         Self(id)
     }
 
-    /// Returns the inner value of the `TypeID`.
+    /// Returns the inner value of the `TypeId`.
     #[must_use]
     pub const fn value(self) -> usize {
         self.0
     }
 }
 
-impl fmt::Display for TypeID {
+impl fmt::Display for TypeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "type:{}", self.0)
     }

@@ -1,6 +1,6 @@
 //! Container expression parsing (lists, dicts, sets, tuples)
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_lexer::token::TokenKind;
 
 use crate::diagnostics::ParseResult;
@@ -9,9 +9,9 @@ impl Parser<'_> {
     /// Finish dictionary entries after the first key has been parsed.
     fn parse_dict_literal_entries(
         &mut self,
-        first_expr: NodeID,
+        first_expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         // It's a dictionary
         self.skip(); // Consume ':'
 
@@ -61,7 +61,7 @@ impl Parser<'_> {
     }
 
     /// Parse a list or list comprehension expression
-    pub(crate) fn parse_list_or_list_comprehension(&mut self) -> ParseResult<NodeID> {
+    pub(crate) fn parse_list_or_list_comprehension(&mut self) -> ParseResult<NodeId> {
         // Consume '['
         let bracket = self.consume(TokenKind::LeftBracket)?;
 
@@ -110,9 +110,9 @@ impl Parser<'_> {
     /// Finish set elements after the first element has been parsed.
     fn parse_set_literal_elements(
         &mut self,
-        first_expr: NodeID,
+        first_expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         // It's a set
         // Check for comprehension
         if self.check(TokenKind::For) {
@@ -150,7 +150,7 @@ impl Parser<'_> {
     }
 
     /// Parse a set or dictionary literal
-    pub(crate) fn parse_set_or_dict_literal(&mut self) -> ParseResult<NodeID> {
+    pub(crate) fn parse_set_or_dict_literal(&mut self) -> ParseResult<NodeId> {
         // Empty dictionary or set
         let start = self.current_token().span().start;
 
@@ -179,7 +179,7 @@ impl Parser<'_> {
     }
 
     /// Parse a tuple literal after the first element has already been parsed.
-    pub(crate) fn parse_tuple_literal(&mut self, first_element: NodeID) -> ParseResult<NodeID> {
+    pub(crate) fn parse_tuple_literal(&mut self, first_element: NodeId) -> ParseResult<NodeId> {
         let mut elements = vec![first_element];
 
         while self.check(TokenKind::Comma) {

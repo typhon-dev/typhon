@@ -1,6 +1,6 @@
 //! Pass orchestration and statistics tracking.
-use typhon_mir::function::MIRFunction;
-use typhon_mir::module::MIRModule;
+use typhon_mir::function::MirFunction;
+use typhon_mir::module::MirModule;
 
 use crate::analysis::LivenessAnalysis;
 use crate::config::OptimizerConfig;
@@ -65,7 +65,7 @@ impl PassManager {
     /// ## Errors
     ///
     /// Returns an error if any optimization pass fails.
-    pub fn run_on_function(&mut self, func: &mut MIRFunction) -> OptimizerResult<()> {
+    pub fn run_on_function(&mut self, func: &mut MirFunction) -> OptimizerResult<()> {
         // Constant Folding + Dead Code Elimination
         // Run iteratively until convergence
         for _ in 0..self.config.max_iterations {
@@ -127,7 +127,7 @@ impl PassManager {
     /// ## Errors
     ///
     /// Returns an error if any optimization pass fails.
-    pub fn run_on_module(&mut self, module: &mut MIRModule) -> OptimizerResult<()> {
+    pub fn run_on_module(&mut self, module: &mut MirModule) -> OptimizerResult<()> {
         // Phase 1: Run function-local optimization passes
         for func in &mut module.functions {
             self.run_on_function(func)?;

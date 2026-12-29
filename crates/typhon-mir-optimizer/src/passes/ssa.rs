@@ -4,9 +4,9 @@
 //! load replacement remain incomplete.
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxHashMap;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::types::MirType;
 
 use crate::analysis::{DominanceFrontiers, DominatorTree};
 use crate::error::{OptimizerError, OptimizerResult};
@@ -19,11 +19,11 @@ use crate::error::{OptimizerError, OptimizerResult};
 )]
 struct PhiUpdate {
     /// Block containing the phi node.
-    block_id: BasicBlockID,
+    block_id: BasicBlockId,
     /// Index in phi's incoming list to update.
     incoming_index: usize,
     /// Variable being renamed.
-    local_id: LocalID,
+    local_id: LocalId,
     /// Index of phi instruction in block.
     phi_index: usize,
 }
@@ -42,7 +42,7 @@ pub struct VariableRenamer {
     phi_updates: Vec<PhiUpdate>,
     /// Stacks of SSA values for each variable.
     /// When we see a use of a variable, we use the top value from its stack.
-    stacks: FxHashMap<LocalID, Vec<ValueID>>,
+    stacks: FxHashMap<LocalId, Vec<ValueId>>,
     /// Counter for generating fresh SSA value IDs.
     value_counter: u32,
 }
@@ -55,24 +55,24 @@ impl VariableRenamer {
     }
 
     /// Generate a fresh SSA value ID.
-    const fn new_value(&mut self) -> ValueID {
+    const fn new_value(&mut self) -> ValueId {
         let id = self.value_counter;
 
         self.value_counter += 1;
 
-        ValueID(id)
+        ValueId(id)
     }
 
     /// Push a value onto a variable's stack.
-    fn push_value(&mut self, local: LocalID, value: ValueID) {
+    fn push_value(&mut self, local: LocalId, value: ValueId) {
         self.stacks.entry(local).or_default().push(value);
     }
 
     /// Rename variables in a block and its dominated children.
     fn rename_block(
         &mut self,
-        func: &mut MIRFunction,
-        block_id: BasicBlockID,
+        func: &mut MirFunction,
+        block_id: BasicBlockId,
         dom_tree: &DominatorTree,
     ) -> OptimizerResult<()> {
         // Save stack state to restore after processing dominated blocks
@@ -118,11 +118,11 @@ impl VariableRenamer {
     }
 
     /// Rename a single instruction.
-    fn rename_instruction(&mut self, func: &MIRFunction, block_idx: usize, instr_idx: usize) {
+    fn rename_instruction(&mut self, func: &MirFunction, block_idx: usize, instr_idx: usize) {
         let instr = &func.blocks[block_idx].instrs[instr_idx];
 
         match instr {
-            MIRInstr::Store { local, value: _value } => {
+            MirInstr::Store { local, value: _value } => {
                 // This is a definition - create new SSA value
                 let fresh_value = self.new_value();
 
@@ -131,7 +131,7 @@ impl VariableRenamer {
                 // Rename the value being stored (if it references a variable)
                 // Note: Store instruction itself doesn't change, but we track the new value
             }
-            MIRInstr::Load { local, .. } => {
+            MirInstr::Load { local, .. } => {
                 // This is a use - replace with top of stack for this variable
                 if let Some(&current_value) = self.top_value(*local) {
                     // In SSA form, loads should be replaced with direct value references
@@ -139,7 +139,7 @@ impl VariableRenamer {
                     let _ = current_value;
                 }
             }
-            MIRInstr::Phi { .. } => {
+            MirInstr::Phi { .. } => {
                 // Phi nodes create definitions
                 // For now, assign a fresh value to represent the phi result
                 // The actual phi operands will be filled in fill_phi_operands
@@ -165,7 +165,7 @@ impl VariableRenamer {
     /// Returns an error if variable renaming encounters invalid structure.
     pub fn rename_variables(
         &mut self,
-        func: &mut MIRFunction,
+        func: &mut MirFunction,
         dom_tree: &DominatorTree,
     ) -> OptimizerResult<usize> {
         if func.blocks.is_empty() {
@@ -191,7 +191,7 @@ impl VariableRenamer {
     }
 
     /// Restore stacks to a previous snapshot.
-    fn restore_stacks(&mut self, snapshot: IndexMap<LocalID, usize>) {
+    fn restore_stacks(&mut self, snapshot: IndexMap<LocalId, usize>) {
         for (local, size) in snapshot {
             if let Some(stack) = self.stacks.get_mut(&local) {
                 stack.truncate(size);
@@ -200,17 +200,17 @@ impl VariableRenamer {
     }
 
     /// Take a snapshot of current stack state.
-    fn snapshot_stacks(&self) -> IndexMap<LocalID, usize> {
+    fn snapshot_stacks(&self) -> IndexMap<LocalId, usize> {
         self.stacks.iter().map(|(local, stack)| (*local, stack.len())).collect()
     }
 
     /// Get the current (top) value for a variable.
-    fn top_value(&self, local: LocalID) -> Option<&ValueID> {
+    fn top_value(&self, local: LocalId) -> Option<&ValueId> {
         self.stacks.get(&local).and_then(|stack| stack.last())
     }
 
     /// Apply all recorded phi updates.
-    const fn apply_phi_updates(_func: &mut MIRFunction) {
+    const fn apply_phi_updates(_func: &mut MirFunction) {
         // Apply all phi updates we recorded during renaming
         // This is done as a separate phase to avoid borrowing issues
     }
@@ -227,14 +227,14 @@ impl Default for VariableRenamer {
 /// This builds a map from each local variable to the set of basic blocks
 /// where that variable is assigned (defined).
 #[must_use]
-pub fn compute_definitions(func: &MIRFunction) -> IndexMap<LocalID, IndexSet<BasicBlockID>> {
-    let mut definitions: IndexMap<LocalID, IndexSet<BasicBlockID>> = IndexMap::new();
+pub fn compute_definitions(func: &MirFunction) -> IndexMap<LocalId, IndexSet<BasicBlockId>> {
+    let mut definitions: IndexMap<LocalId, IndexSet<BasicBlockId>> = IndexMap::new();
 
     // Walk through all blocks and instructions
     for block in &func.blocks {
         for instr in &block.instrs {
             // Check if this instruction defines a local variable
-            if let MIRInstr::Store { local, .. } = instr {
+            if let MirInstr::Store { local, .. } = instr {
                 definitions.entry(*local).or_default().insert(block.id);
             }
         }
@@ -266,7 +266,7 @@ pub fn compute_definitions(func: &MIRFunction) -> IndexMap<LocalID, IndexSet<Bas
 /// ## Errors
 ///
 /// Returns an error if SSA construction fails.
-pub fn construct_ssa(func: &mut MIRFunction) -> OptimizerResult<()> {
+pub fn construct_ssa(func: &mut MirFunction) -> OptimizerResult<()> {
     // Phase 1: Compute dominance information
     let dom_tree = DominatorTree::compute(func);
     let frontiers = DominanceFrontiers::compute(func, &dom_tree);
@@ -283,9 +283,9 @@ pub fn construct_ssa(func: &mut MIRFunction) -> OptimizerResult<()> {
 
 /// Fill phi node operands for a successor block.
 fn fill_phi_operands(
-    func: &MIRFunction,
-    pred_id: BasicBlockID,
-    succ_id: BasicBlockID,
+    func: &MirFunction,
+    pred_id: BasicBlockId,
+    succ_id: BasicBlockId,
 ) -> OptimizerResult<()> {
     // Find successor block
     let succ_block = func
@@ -306,7 +306,7 @@ fn fill_phi_operands(
         reason = "Retain phi instruction indexes for the unfinished PhiUpdate bookkeeping; operand filling is outside this lint-only change."
     )]
     for (_phi_index, instr) in succ_block.instrs.iter().enumerate() {
-        if let MIRInstr::Phi { incoming, .. } = instr {
+        if let MirInstr::Phi { incoming, .. } = instr {
             // For each phi node, we need to fill in the value from this predecessor
             // The phi insertion phase should have created placeholders
             // We need to determine which variable this phi is for and use
@@ -327,7 +327,7 @@ fn fill_phi_operands(
 ///
 /// This implements the algorithm from Cytron et al., placing phi nodes
 /// at join points where multiple definitions of a variable converge.
-pub fn insert_phi_nodes(func: &mut MIRFunction, frontiers: &DominanceFrontiers) -> usize {
+pub fn insert_phi_nodes(func: &mut MirFunction, frontiers: &DominanceFrontiers) -> usize {
     let mut phi_count = 0;
 
     // Compute which variables are defined in which blocks
@@ -344,7 +344,7 @@ pub fn insert_phi_nodes(func: &mut MIRFunction, frontiers: &DominanceFrontiers) 
         let local_type = func
             .locals
             .get(local_id.0 as usize)
-            .map_or(MIRType::Object { type_id: None }, |l| l.ty.clone());
+            .map_or(MirType::Object { type_id: None }, |l| l.ty.clone());
 
         // Compute iterated dominance frontier
         let idf = frontiers.iterated_frontier(def_blocks);
@@ -365,8 +365,8 @@ pub fn insert_phi_nodes(func: &mut MIRFunction, frontiers: &DominanceFrontiers) 
             // Create phi node with placeholders for each predecessor
             // The actual values will be filled in during variable renaming
             let incoming =
-                block.predecessors.iter().map(|&pred_id| (pred_id, ValueID(0))).collect();
-            let phi_instr = MIRInstr::Phi { incoming, ty: local_type.clone() };
+                block.predecessors.iter().map(|&pred_id| (pred_id, ValueId(0))).collect();
+            let phi_instr = MirInstr::Phi { incoming, ty: local_type.clone() };
 
             // Insert phi at the beginning of the block
             block.instrs.insert(0, phi_instr);

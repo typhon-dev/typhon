@@ -7,7 +7,7 @@ use typhon_ast::expressions::{
     ListComprehensionExpr,
     SetComprehensionExpr,
 };
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;
@@ -16,7 +16,7 @@ use crate::symbol::ScopeKind;
 impl VisitNode<DictComprehensionExpr> for SymbolCollector<'_> {
     fn visit_node(
         &mut self,
-        node_id: NodeID,
+        node_id: NodeId,
         comprehension: &DictComprehensionExpr,
     ) -> VisitorResult<()> {
         let scope_id = self.enter_scope(ScopeKind::Comprehension);
@@ -43,7 +43,7 @@ impl VisitNode<DictComprehensionExpr> for SymbolCollector<'_> {
 }
 
 impl VisitNode<GeneratorExpr> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, comprehension: &GeneratorExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, comprehension: &GeneratorExpr) -> VisitorResult<()> {
         let scope_id = self.enter_scope(ScopeKind::Comprehension);
 
         self.symbol_table.associate_node_with_scope(node_id, scope_id);
@@ -67,7 +67,7 @@ impl VisitNode<GeneratorExpr> for SymbolCollector<'_> {
 }
 
 impl VisitNode<LambdaExpr> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, lambda: &LambdaExpr) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, lambda: &LambdaExpr) -> VisitorResult<()> {
         // Enter lambda scope
         let scope_id = self.enter_scope(ScopeKind::Lambda);
 
@@ -88,7 +88,7 @@ impl VisitNode<LambdaExpr> for SymbolCollector<'_> {
 impl VisitNode<ListComprehensionExpr> for SymbolCollector<'_> {
     fn visit_node(
         &mut self,
-        node_id: NodeID,
+        node_id: NodeId,
         comprehension: &ListComprehensionExpr,
     ) -> VisitorResult<()> {
         // Enter comprehension scope
@@ -122,7 +122,7 @@ impl VisitNode<ListComprehensionExpr> for SymbolCollector<'_> {
 impl VisitNode<SetComprehensionExpr> for SymbolCollector<'_> {
     fn visit_node(
         &mut self,
-        node_id: NodeID,
+        node_id: NodeId,
         comprehension: &SetComprehensionExpr,
     ) -> VisitorResult<()> {
         let scope_id = self.enter_scope(ScopeKind::Comprehension);

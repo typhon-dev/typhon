@@ -6,7 +6,7 @@ use io::Write;
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::TokenKind;
 use typhon_macros::unused_deps;
-use typhon_source::types::FileID;
+use typhon_source::types::FileId;
 
 unused_deps![logos, rstest, rustc_hash, thiserror];
 
@@ -43,7 +43,7 @@ fn format_lexeme(lexeme: &str) -> String {
 }
 
 fn main() -> io::Result<()> {
-    let mut lexer = Lexer::new(SOURCE, FileID::new(0));
+    let mut lexer = Lexer::new(SOURCE, FileId::new(0));
     let mut stdout = io::stdout().lock();
 
     writeln!(stdout, "Tokens:")?;

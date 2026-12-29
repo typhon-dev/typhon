@@ -10,9 +10,9 @@
 //! - Captured by a closure
 //! - Stored in a heap-allocated container
 use indexmap::{IndexMap, IndexSet};
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRInstr, Terminator, ValueID};
-use typhon_mir::module::MIRModule;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirInstr, Terminator, ValueId};
+use typhon_mir::module::MirModule;
 
 use crate::error::{OptimizerError, OptimizerResult};
 
@@ -42,7 +42,7 @@ pub struct EscapeAnalysis {
     /// Fixed-point iteration flag.
     changed: bool,
     /// Escape state for each value.
-    escape_map: IndexMap<ValueID, EscapeState>,
+    escape_map: IndexMap<ValueId, EscapeState>,
     /// Function summaries for interprocedural analysis.
     function_summaries: IndexMap<String, FunctionSummary>,
     /// Points-to graph: which values point to which objects.
@@ -53,7 +53,7 @@ pub struct EscapeAnalysis {
             reason = "Points-to state is retained until value-to-instruction mapping and propagation are implemented in a separately approved change."
         )
     )]
-    points_to: IndexMap<ValueID, IndexSet<ValueID>>,
+    points_to: IndexMap<ValueId, IndexSet<ValueId>>,
 }
 
 impl EscapeAnalysis {
@@ -69,7 +69,7 @@ impl EscapeAnalysis {
     }
 
     /// Analyze a basic block for escape states.
-    fn analyze_block(&mut self, func: &MIRFunction, block_id: BasicBlockID) -> OptimizerResult<()> {
+    fn analyze_block(&mut self, func: &MirFunction, block_id: BasicBlockId) -> OptimizerResult<()> {
         let block = func
             .blocks
             .iter()
@@ -88,7 +88,7 @@ impl EscapeAnalysis {
     }
 
     /// Analyze function to compute escape states.
-    fn analyze_function(&mut self, func: &MIRFunction) -> OptimizerResult<()> {
+    fn analyze_function(&mut self, func: &MirFunction) -> OptimizerResult<()> {
         // Build points-to graph
         build_points_to_graph(func);
 
@@ -97,7 +97,7 @@ impl EscapeAnalysis {
 
         for block in &func.blocks {
             for instr in &block.instrs {
-                self.initialize_allocation(instr, ValueID(value_id));
+                self.initialize_allocation(instr, ValueId(value_id));
                 value_id += 1;
             }
         }
@@ -111,7 +111,7 @@ impl EscapeAnalysis {
     }
 
     /// Analyze function to build initial summary.
-    fn analyze_function_summary(&mut self, func: &MIRFunction) {
+    fn analyze_function_summary(&mut self, func: &MirFunction) {
         let mut summary = FunctionSummary { param_escapes: vec![false; func.params.len()] };
 
         // Analyze each block
@@ -129,46 +129,46 @@ impl EscapeAnalysis {
     }
 
     /// Analyze an instruction for escape behavior.
-    fn analyze_instruction(&mut self, instr: &MIRInstr) {
+    fn analyze_instruction(&mut self, instr: &MirInstr) {
         #[expect(
             clippy::match_same_arms,
             reason = "Preserve explicit unfinished escape-analysis dispatch without completing parameter/value propagation in a lint-only change."
         )]
         match instr {
             // Object allocation - initially NoEscape
-            MIRInstr::AllocObject { .. } => {
-                // TODO: Track which ValueID corresponds to this allocation.
+            MirInstr::AllocObject { .. } => {
+                // TODO: Track which ValueId corresponds to this allocation.
                 // Currently handled in analyze_function by walking instructions
                 // and assigning sequential ValueIDs. This assumes instructions
                 // produce ValueIDs in order, which matches the current MIR design.
             }
 
             // Store to global - causes escape
-            MIRInstr::StoreGlobal { value, .. } => {
+            MirInstr::StoreGlobal { value, .. } => {
                 self.mark_escape(*value, EscapeState::GlobalEscape);
             }
 
             // Set attribute - object and value may escape
-            MIRInstr::SetAttr { object, value, .. } => {
+            MirInstr::SetAttr { object, value, .. } => {
                 self.mark_escape(*object, EscapeState::GlobalEscape);
                 self.mark_escape(*value, EscapeState::GlobalEscape);
             }
 
             // Set item - container and value may escape
-            MIRInstr::SetItem { object, value, .. } => {
+            MirInstr::SetItem { object, value, .. } => {
                 self.mark_escape(*object, EscapeState::GlobalEscape);
                 self.mark_escape(*value, EscapeState::GlobalEscape);
             }
 
             // Function call - arguments may escape
-            MIRInstr::Call { args, .. } => {
+            MirInstr::Call { args, .. } => {
                 for arg in args {
                     self.mark_escape(*arg, EscapeState::ArgEscape);
                 }
             }
 
             // Method call - object and arguments may escape
-            MIRInstr::MethodCall { object, args, .. } => {
+            MirInstr::MethodCall { object, args, .. } => {
                 self.mark_escape(*object, EscapeState::ArgEscape);
 
                 for arg in args {
@@ -177,14 +177,14 @@ impl EscapeAnalysis {
             }
 
             // Closure capture - captured values escape
-            MIRInstr::CreateClosure { captures, .. } => {
+            MirInstr::CreateClosure { captures, .. } => {
                 for capture in captures {
                     self.mark_escape(*capture, EscapeState::GlobalEscape);
                 }
             }
 
             // Set capture - value escapes
-            MIRInstr::SetCapture { value, .. } => {
+            MirInstr::SetCapture { value, .. } => {
                 self.mark_escape(*value, EscapeState::GlobalEscape);
             }
 
@@ -201,7 +201,7 @@ impl EscapeAnalysis {
     /// ## Errors
     ///
     /// Returns an error if the analysis encounters invalid MIR structure.
-    pub fn analyze_module(&mut self, module: &MIRModule) -> OptimizerResult<()> {
+    pub fn analyze_module(&mut self, module: &MirModule) -> OptimizerResult<()> {
         // Phase 1: Build function summaries
         for func in &module.functions {
             self.analyze_function_summary(func);
@@ -251,7 +251,7 @@ impl EscapeAnalysis {
     ///
     /// Returns `true` if the value does not escape and can safely use stack allocation.
     #[must_use]
-    pub fn can_stack_allocate(&self, value: ValueID) -> bool {
+    pub fn can_stack_allocate(&self, value: ValueId) -> bool {
         matches!(self.escape_map.get(&value), Some(EscapeState::NoEscape))
     }
 
@@ -259,19 +259,19 @@ impl EscapeAnalysis {
     ///
     /// Returns `None` if the value has not been analyzed.
     #[must_use]
-    pub fn get_escape_state(&self, value: ValueID) -> Option<EscapeState> {
+    pub fn get_escape_state(&self, value: ValueId) -> Option<EscapeState> {
         self.escape_map.get(&value).copied()
     }
 
     /// Preserve the sequential allocation IDs used by the current MIR analysis.
-    fn initialize_allocation(&mut self, instr: &MIRInstr, value: ValueID) {
-        if matches!(instr, MIRInstr::AllocObject { .. }) {
+    fn initialize_allocation(&mut self, instr: &MirInstr, value: ValueId) {
+        if matches!(instr, MirInstr::AllocObject { .. }) {
             self.escape_map.entry(value).or_insert(EscapeState::NoEscape);
         }
     }
 
     /// Mark a value as escaping with the given state.
-    fn mark_escape(&mut self, value: ValueID, new_state: EscapeState) {
+    fn mark_escape(&mut self, value: ValueId, new_state: EscapeState) {
         let current = self.escape_map.entry(value).or_insert(EscapeState::NoEscape);
 
         // Propagate more severe escape states
@@ -293,17 +293,17 @@ impl EscapeAnalysis {
     }
 
     /// Check if instruction causes parameter escapes.
-    const fn check_instruction_escapes(instr: &MIRInstr, _summary: &mut FunctionSummary) {
+    const fn check_instruction_escapes(instr: &MirInstr, _summary: &mut FunctionSummary) {
         // Track which parameters escape through various operations
         #[expect(
             clippy::match_same_arms,
             reason = "Preserve explicit unfinished escape-analysis dispatch without completing parameter/value propagation in a lint-only change."
         )]
         match instr {
-            MIRInstr::StoreGlobal { .. }
-            | MIRInstr::SetAttr { .. }
-            | MIRInstr::SetItem { .. }
-            | MIRInstr::CreateClosure { .. } => {
+            MirInstr::StoreGlobal { .. }
+            | MirInstr::SetAttr { .. }
+            | MirInstr::SetItem { .. }
+            | MirInstr::CreateClosure { .. } => {
                 // These operations cause parameters to escape
             }
             _ => {}
@@ -343,34 +343,34 @@ struct FunctionSummary {
 }
 
 /// Build points-to graph for the function.
-fn build_points_to_graph(func: &MIRFunction) {
+fn build_points_to_graph(func: &MirFunction) {
     for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
         inspect_points_to_instruction(instr);
     }
 }
 
 /// Inspect existing points-to relationships without inventing missing value-ID mapping.
-fn inspect_points_to_instruction(instr: &MIRInstr) {
+fn inspect_points_to_instruction(instr: &MirInstr) {
     match instr {
         // Track pointer relationships
-        MIRInstr::Load { local: _local, .. } => {
+        MirInstr::Load { local: _local, .. } => {
             // Load creates a points-to relationship
-            // ValueID would need to be tracked per instruction
+            // ValueId would need to be tracked per instruction
         }
 
-        MIRInstr::GetAttr { object: _object, .. } => {
+        MirInstr::GetAttr { object: _object, .. } => {
             // Attribute access creates points-to relationship
-            // ValueID would need to be tracked per instruction
+            // ValueId would need to be tracked per instruction
         }
 
-        MIRInstr::GetItem { object: _object, .. } => {
+        MirInstr::GetItem { object: _object, .. } => {
             // Item access creates points-to relationship
-            // ValueID would need to be tracked per instruction
+            // ValueId would need to be tracked per instruction
         }
 
-        MIRInstr::Phi { incoming, .. } => {
+        MirInstr::Phi { incoming, .. } => {
             // Phi merges points-to sets
-            // Would need ValueID for phi result
+            // Would need ValueId for phi result
             for (_, value) in incoming {
                 // Merge points-to sets
                 let _ = value;

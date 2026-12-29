@@ -1,14 +1,14 @@
 //! Declaration type checking.
 
 use typhon_ast::declarations::{FunctionDecl, VariableDecl};
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::TypeChecker;
 use crate::types::Type;
 
 impl VisitNode<FunctionDecl> for TypeChecker<'_> {
-    fn visit_node(&mut self, node_id: NodeID, function: &FunctionDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, function: &FunctionDecl) -> VisitorResult<()> {
         // Get return type if annotated
         let return_type_id = if let Some(return_type_node) = function.return_type {
             self.type_env.get_node_type(return_type_node)
@@ -44,7 +44,7 @@ impl VisitNode<FunctionDecl> for TypeChecker<'_> {
 }
 
 impl VisitNode<VariableDecl> for TypeChecker<'_> {
-    fn visit_node(&mut self, node_id: NodeID, variable: &VariableDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, variable: &VariableDecl) -> VisitorResult<()> {
         // If there's a value, check the assignment
         if let Some(value_id) = variable.value
             && let Err(err) = self.check_assignment(node_id, value_id)

@@ -1,7 +1,7 @@
 //! Declaration semantic validation.
 
 use typhon_ast::declarations::FunctionDecl;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 
@@ -10,7 +10,7 @@ use crate::analysis::{ControlFlowGraph, DeadCodeDetector, DefiniteAssignmentAnal
 use crate::error::SemanticError;
 
 impl VisitNode<FunctionDecl> for SemanticValidator<'_> {
-    fn visit_node(&mut self, node_id: NodeID, function: &FunctionDecl) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, function: &FunctionDecl) -> VisitorResult<()> {
         // Build CFG for the function
         let mut cfg = ControlFlowGraph::build_from_function(self.ast, node_id);
 

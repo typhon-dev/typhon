@@ -4,25 +4,25 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Represents a dictionary expression in the AST (e.g. `{key: value, ...}`)
 #[derive(Debug, Clone)]
 pub struct DictExpr {
     /// The dictionary entries (key-value pairs)
-    pub entries: Vec<(NodeID, NodeID)>,
+    pub entries: Vec<(NodeId, NodeId)>,
 }
 
 impl DictExpr {
     /// Creates a new dictionary expression
     #[must_use]
-    pub const fn new(entries: Vec<(NodeID, NodeID)>) -> Self {
+    pub const fn new(entries: Vec<(NodeId, NodeId)>) -> Self {
         Self { entries }
     }
 }
 
-impl ASTNode for DictExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for DictExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = Vec::with_capacity(self.entries.len() * 2);
 
         for (key, value) in &self.entries {
@@ -48,19 +48,19 @@ impl fmt::Display for DictExpr {
 #[derive(Debug, Clone)]
 pub struct ListExpr {
     /// The elements of the list
-    pub elements: Vec<NodeID>,
+    pub elements: Vec<NodeId>,
 }
 
 impl ListExpr {
     /// Creates a new list expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self {
+    pub const fn new(elements: Vec<NodeId>) -> Self {
         Self { elements }
     }
 }
 
-impl ASTNode for ListExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ListExpr {
+    fn children(&self) -> Vec<NodeId> {
         self.elements.clone()
     }
 
@@ -79,19 +79,19 @@ impl fmt::Display for ListExpr {
 #[derive(Debug, Clone)]
 pub struct SetExpr {
     /// The elements of the set
-    pub elements: Vec<NodeID>,
+    pub elements: Vec<NodeId>,
 }
 
 impl SetExpr {
     /// Creates a new set expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self {
+    pub const fn new(elements: Vec<NodeId>) -> Self {
         Self { elements }
     }
 }
 
-impl ASTNode for SetExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for SetExpr {
+    fn children(&self) -> Vec<NodeId> {
         self.elements.clone()
     }
 
@@ -110,19 +110,19 @@ impl fmt::Display for SetExpr {
 #[derive(Debug, Clone)]
 pub struct TupleExpr {
     /// The elements of the tuple
-    pub elements: Vec<NodeID>,
+    pub elements: Vec<NodeId>,
 }
 
 impl TupleExpr {
     /// Creates a new tuple expression
     #[must_use]
-    pub const fn new(elements: Vec<NodeID>) -> Self {
+    pub const fn new(elements: Vec<NodeId>) -> Self {
         Self { elements }
     }
 }
 
-impl ASTNode for TupleExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for TupleExpr {
+    fn children(&self) -> Vec<NodeId> {
         self.elements.clone()
     }
 

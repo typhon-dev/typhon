@@ -21,9 +21,9 @@
 //!
 //! use typhon_codegen_llvm::compilation;
 //! use typhon_codegen_llvm::target::Target;
-//! use typhon_mir::module::MIRModule;
+//! use typhon_mir::module::MirModule;
 //!
-//! # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
+//! # fn example(mir_module: MirModule) -> Result<(), Box<dyn std::error::Error>> {
 //! // Compile MIR module to object file
 //! let object_data = compilation::compile_to_object_file(&mir_module, &Target::default())?;
 //! # Ok(())

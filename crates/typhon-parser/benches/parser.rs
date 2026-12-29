@@ -15,7 +15,7 @@ use std::sync::Arc;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use typhon_macros::unused_deps;
 use typhon_parser::parser::Parser;
-use typhon_source::types::{FileID, SourceManager};
+use typhon_source::types::{FileId, SourceManager};
 
 unused_deps![insta, rstest, thiserror, typhon_ast, typhon_lexer];
 const CLASS_DEFINITION: &str = r"
@@ -112,7 +112,7 @@ def add(a, b):
 /// Benchmark AST traversal operations
 fn bench_ast_traversal(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
 
     // Parse once to get AST - use simple function for faster parsing
     let mut parser = Parser::new(SIMPLE_FUNCTION, file_id, source_manager);
@@ -139,7 +139,7 @@ fn bench_ast_traversal(crit: &mut Criterion) {
 /// Benchmark parsing class definition
 fn bench_class_definition(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let _ = crit.bench_function("parse_class_definition", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -153,7 +153,7 @@ fn bench_class_definition(crit: &mut Criterion) {
 /// Benchmark parsing complex expressions
 fn bench_complex_expressions(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let _ = crit.bench_function("parse_complex_expressions", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -167,7 +167,7 @@ fn bench_complex_expressions(crit: &mut Criterion) {
 /// Benchmark parsing comprehensive code
 fn bench_comprehensive(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let mut group = crit.benchmark_group("parse_comprehensive");
     let _ = group.throughput(Throughput::Bytes(COMPREHENSIVE.len() as u64));
     let _ = group.bench_function("comprehensive", |bencher| {
@@ -185,7 +185,7 @@ fn bench_comprehensive(crit: &mut Criterion) {
 /// Benchmark parsing control flow statements
 fn bench_control_flow(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let _ = crit.bench_function("parse_control_flow", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -199,7 +199,7 @@ fn bench_control_flow(crit: &mut Criterion) {
 /// Benchmark parsing fibonacci function
 fn bench_fibonacci(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let _ = crit.bench_function("parse_fibonacci", |bencher| {
         bencher.iter(|| {
             let mut parser =
@@ -213,7 +213,7 @@ fn bench_fibonacci(crit: &mut Criterion) {
 /// Benchmark node allocation patterns
 fn bench_node_allocation(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let mut group = crit.benchmark_group("node_allocation");
 
     // Measure allocation overhead for different constructs
@@ -240,7 +240,7 @@ fn bench_node_allocation(crit: &mut Criterion) {
 /// Benchmark parsing with varying code sizes
 fn bench_scaling(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let mut group = crit.benchmark_group("parse_scaling");
 
     for size in &[10, 50, 100, 500] {
@@ -266,7 +266,7 @@ fn bench_scaling(crit: &mut Criterion) {
 /// Benchmark parsing a simple function
 fn bench_simple_function(crit: &mut Criterion) {
     let source_manager = Arc::new(SourceManager::new());
-    let file_id = FileID::new(0);
+    let file_id = FileId::new(0);
     let _ = crit.bench_function("parse_simple_function", |bencher| {
         bencher.iter(|| {
             let mut parser =

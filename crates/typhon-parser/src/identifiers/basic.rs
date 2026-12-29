@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::VariableExpr;
 use typhon_ast::identifiers::BasicIdent;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 
 use crate::diagnostics::ParseResult;
@@ -66,7 +66,7 @@ impl Parser<'_> {
     ///
     /// - The current token is not a valid identifier
     /// - The current token is not an underscore token
-    pub fn parse_identifier(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_identifier(&mut self) -> ParseResult<NodeId> {
         // Accept both Identifier and Underscore tokens as identifiers
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
             let message = format!("Expected identifier, found {}", self.current.kind);
@@ -136,7 +136,7 @@ impl Parser<'_> {
     ///
     /// - The current token is not an identifier
     /// - Expected module name is missing
-    pub fn parse_module_identifier(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_module_identifier(&mut self) -> ParseResult<NodeId> {
         // Ensure we have an identifier
         if self.current.kind != TokenKind::Identifier {
             return Err(self.error("Expected module name"));
@@ -198,7 +198,7 @@ impl Parser<'_> {
     /// Returns [`ParseError`](crate::diagnostics::ParseError) if:
     ///
     /// - The current token is not `type`, `match`, or `case`
-    pub fn parse_soft_keyword_as_identifier(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_soft_keyword_as_identifier(&mut self) -> ParseResult<NodeId> {
         // Verify we have a soft keyword token
         if !self.matches(&[TokenKind::Type, TokenKind::Match, TokenKind::Case]) {
             return Err(self.error("Expected soft keyword"));
@@ -265,7 +265,7 @@ impl Parser<'_> {
     ///
     /// - The current token is not an identifier
     /// - Expected type name is missing
-    pub fn parse_type_identifier(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_type_identifier(&mut self) -> ParseResult<NodeId> {
         // Ensure we have an identifier
         if self.current.kind != TokenKind::Identifier {
             return Err(self.error("Expected type name"));

@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Module node in the AST
 ///
@@ -11,21 +11,21 @@ use crate::symbols::SymbolID;
 #[derive(Debug, Clone)]
 pub struct Module {
     /// The ID of the interned module name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// The statements in the module
-    pub statements: Vec<NodeID>,
+    pub statements: Vec<NodeId>,
 }
 
 impl Module {
     /// Creates a new module
     #[must_use]
-    pub const fn new(name: SymbolID, statements: Vec<NodeID>) -> Self {
+    pub const fn new(name: SymbolId, statements: Vec<NodeId>) -> Self {
         Self { name, statements }
     }
 }
 
-impl ASTNode for Module {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for Module {
+    fn children(&self) -> Vec<NodeId> {
         self.statements.clone()
     }
 

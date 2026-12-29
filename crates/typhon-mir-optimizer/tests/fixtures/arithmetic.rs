@@ -1,47 +1,47 @@
 //! Single-block integer arithmetic for optimizer and validation tests.
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::{MIRFunction, MIRLocal, MIRParam};
+use typhon_mir::function::{MirFunction, MirLocal, MirParam};
 use typhon_mir::instr::{
-    BasicBlockID,
+    BasicBlockId,
     BinOpKind,
-    LocalID,
-    MIRConst,
-    MIRInstr,
+    LocalId,
+    MirConst,
+    MirInstr,
     Terminator,
-    ValueID,
+    ValueId,
 };
-use typhon_mir::types::MIRType;
+use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
 /// Store two constants in locals and return their sum.
 #[rstest::fixture]
-pub fn sum_of_locals() -> MIRFunction {
-    MIRFunction {
+pub fn sum_of_locals() -> MirFunction {
+    MirFunction {
         name: "test_func".to_string(),
-        params: vec![MIRParam { name: "x".to_string(), local: LocalID(0), ty: MIRType::Int }],
-        return_type: MIRType::Int,
+        params: vec![MirParam { name: "x".to_string(), local: LocalId(0), ty: MirType::Int }],
+        return_type: MirType::Int,
         locals: vec![
-            MIRLocal { name: Some("x".to_string()), ty: MIRType::Int, mutable: false },
-            MIRLocal { name: Some("y".to_string()), ty: MIRType::Int, mutable: false },
-            MIRLocal { name: Some("z".to_string()), ty: MIRType::Int, mutable: false },
+            MirLocal { name: Some("x".to_string()), ty: MirType::Int, mutable: false },
+            MirLocal { name: Some("y".to_string()), ty: MirType::Int, mutable: false },
+            MirLocal { name: Some("z".to_string()), ty: MirType::Int, mutable: false },
         ],
         blocks: vec![BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![
-                MIRInstr::Const(MIRConst::Int(10)),
-                MIRInstr::Store { local: LocalID(1), value: ValueID(0) },
-                MIRInstr::Const(MIRConst::Int(20)),
-                MIRInstr::Store { local: LocalID(2), value: ValueID(1) },
-                MIRInstr::Load { local: LocalID(1), ty: MIRType::Int },
-                MIRInstr::Load { local: LocalID(2), ty: MIRType::Int },
-                MIRInstr::BinOp {
+                MirInstr::Const(MirConst::Int(10)),
+                MirInstr::Store { local: LocalId(1), value: ValueId(0) },
+                MirInstr::Const(MirConst::Int(20)),
+                MirInstr::Store { local: LocalId(2), value: ValueId(1) },
+                MirInstr::Load { local: LocalId(1), ty: MirType::Int },
+                MirInstr::Load { local: LocalId(2), ty: MirType::Int },
+                MirInstr::BinOp {
                     op: BinOpKind::Add,
-                    lhs: ValueID(2),
-                    rhs: ValueID(3),
-                    ty: MIRType::Int,
+                    lhs: ValueId(2),
+                    rhs: ValueId(3),
+                    ty: MirType::Int,
                 },
             ],
-            terminator: Terminator::Return(Some(ValueID(4))),
+            terminator: Terminator::Return(Some(ValueId(4))),
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],

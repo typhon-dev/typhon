@@ -1,15 +1,15 @@
 //! `#[rstest::fixture]` constructors for [`Lexer`] instances used in tests.
 //!
 //! The default fixture, [`lexer`], is parametrised over a `&str` source so
-//! callers can override it with `#[with(source)]`. A fixed [`FileID`] is used
+//! callers can override it with `#[with(source)]`. A fixed [`FileId`] is used
 //! across all fixtures to keep span comparisons stable.
 
 use typhon_lexer::lexer::Lexer;
-use typhon_source::types::FileID;
+use typhon_source::types::FileId;
 
-/// Stable [`FileID`] used by every test lexer so span equality assertions are
+/// Stable [`FileId`] used by every test lexer so span equality assertions are
 /// deterministic.
-pub const TEST_FILE_ID: FileID = FileID::new(1);
+pub const TEST_FILE_ID: FileId = FileId::new(1);
 
 /// Default [`Lexer`] fixture.
 ///

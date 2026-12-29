@@ -2,28 +2,28 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 use crate::patterns::{Pattern, PatternKind};
 
 /// A sequence pattern node for pattern matching (e.g. `case [a, b, *rest]:`)
 #[derive(Debug, Clone)]
 pub struct SequencePattern {
     /// The patterns to match against the elements of the sequence
-    pub patterns: Vec<NodeID>,
+    pub patterns: Vec<NodeId>,
     /// Optional starred pattern (e.g. `*rest`)
-    pub starred: Option<NodeID>,
+    pub starred: Option<NodeId>,
 }
 
 impl SequencePattern {
     /// Creates a new sequence pattern
     #[must_use]
-    pub const fn new(patterns: Vec<NodeID>, starred: Option<NodeID>) -> Self {
+    pub const fn new(patterns: Vec<NodeId>, starred: Option<NodeId>) -> Self {
         Self { patterns, starred }
     }
 }
 
-impl ASTNode for SequencePattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for SequencePattern {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = self.patterns.clone();
 
         if let Some(starred) = self.starred {

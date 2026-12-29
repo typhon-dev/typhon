@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeKind};
-use crate::symbols::{Interner, SymbolID};
+use crate::node::{AstNode, NodeKind};
+use crate::symbols::{Interner, SymbolId};
 
 /// A variable reference in an expression
 ///
@@ -13,13 +13,13 @@ use crate::symbols::{Interner, SymbolID};
 #[derive(Copy, Debug, Clone)]
 pub struct VariableExpr {
     /// The ID of the interned variable name
-    pub name: SymbolID,
+    pub name: SymbolId,
 }
 
 impl VariableExpr {
     /// Creates a new variable reference
     #[must_use]
-    pub const fn new(name: SymbolID) -> Self {
+    pub const fn new(name: SymbolId) -> Self {
         Self { name }
     }
 
@@ -48,7 +48,7 @@ impl VariableExpr {
     }
 }
 
-impl ASTNode for VariableExpr {
+impl AstNode for VariableExpr {
     fn kind(&self) -> NodeKind {
         NodeKind::Expression
     }

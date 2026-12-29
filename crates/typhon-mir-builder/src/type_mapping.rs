@@ -1,50 +1,50 @@
 //! Type mapping between analyzer types and MIR types.
 //!
-//! This module handles conversion from [`Type`] to [`MIRType`].
+//! This module handles conversion from [`Type`] to [`MirType`].
 
 use typhon_analyzer::types::Type;
-use typhon_mir::types::MIRType;
+use typhon_mir::types::MirType;
 
 /// Trait for converting analyzer types to MIR types.
 ///
 /// This trait is similar to `From` but is defined locally to satisfy
-/// Rust's orphan rules, since both `Type` and `MIRType` are defined
+/// Rust's orphan rules, since both `Type` and `MirType` are defined
 /// in external crates.
-pub trait ToMIRType {
+pub trait ToMirType {
     /// Converts this type to a MIR type.
-    fn to_mir_type(&self) -> MIRType;
+    fn to_mir_type(&self) -> MirType;
 }
 
-impl ToMIRType for Type {
-    fn to_mir_type(&self) -> MIRType {
+impl ToMirType for Type {
+    fn to_mir_type(&self) -> MirType {
         match self {
-            Self::Int => MIRType::Int,
-            Self::Float => MIRType::Float,
-            Self::Bool => MIRType::Bool,
-            Self::Str => MIRType::Str,
-            Self::None => MIRType::None,
+            Self::Int => MirType::Int,
+            Self::Float => MirType::Float,
+            Self::Bool => MirType::Bool,
+            Self::Str => MirType::Str,
+            Self::None => MirType::None,
 
             Self::Bytes | Self::Any | Self::Never | Self::Variable(_) => {
-                MIRType::Object { type_id: None }
+                MirType::Object { type_id: None }
             }
 
             Self::List(elem_ty) => {
                 let elem = elem_ty.to_mir_type();
 
-                MIRType::List(Box::new(elem))
+                MirType::List(Box::new(elem))
             }
 
             Self::Dict(key_ty, val_ty) => {
                 let key = key_ty.to_mir_type();
                 let val = val_ty.to_mir_type();
 
-                MIRType::Dict { key: Box::new(key), value: Box::new(val) }
+                MirType::Dict { key: Box::new(key), value: Box::new(val) }
             }
 
             Self::Tuple(elem_tys) => {
-                let elems = elem_tys.iter().map(ToMIRType::to_mir_type).collect();
+                let elems = elem_tys.iter().map(ToMirType::to_mir_type).collect();
 
-                MIRType::Tuple(elems)
+                MirType::Tuple(elems)
             }
 
             Self::Set(elem_ty) => {
@@ -52,14 +52,14 @@ impl ToMIRType for Type {
                 // Will be enhanced when MIR adds Set support
                 let _ = elem_ty;
 
-                MIRType::Object { type_id: None }
+                MirType::Object { type_id: None }
             }
 
             Self::Function { params, return_type } => {
-                let param_types = params.iter().map(ToMIRType::to_mir_type).collect();
+                let param_types = params.iter().map(ToMirType::to_mir_type).collect();
                 let ret = Box::new(return_type.to_mir_type());
 
-                MIRType::Function { params: param_types, return_type: ret }
+                MirType::Function { params: param_types, return_type: ret }
             }
 
             Self::Class { name, type_params } => {
@@ -67,12 +67,12 @@ impl ToMIRType for Type {
                 // Will be refined when we add proper class type support to MIR
                 let _ = (name, type_params);
 
-                MIRType::Object { type_id: None }
+                MirType::Object { type_id: None }
             }
 
             Self::Union(_types) => {
                 // Unions mapped to Object - MIR doesn't have union types yet
-                MIRType::Object { type_id: None }
+                MirType::Object { type_id: None }
             }
 
             Self::Optional(inner) => {
@@ -80,7 +80,7 @@ impl ToMIRType for Type {
                 // For now map to Object, will enhance when MIR supports unions
                 let _ = inner;
 
-                MIRType::Object { type_id: None }
+                MirType::Object { type_id: None }
             }
         }
     }
@@ -108,7 +108,7 @@ mod tests {
         let class = Type::Class { name: "MyClass".to_string(), type_params: vec![] };
         let mir_type = class.to_mir_type();
 
-        assert_eq!(mir_type, MIRType::Object { type_id: None });
+        assert_eq!(mir_type, MirType::Object { type_id: None });
     }
 
     #[test]
@@ -117,9 +117,9 @@ mod tests {
         let mir_type = dict.to_mir_type();
 
         match mir_type {
-            MIRType::Dict { key, value } => {
-                assert_eq!(*key, MIRType::Str);
-                assert_eq!(*value, MIRType::Int);
+            MirType::Dict { key, value } => {
+                assert_eq!(*key, MirType::Str);
+                assert_eq!(*value, MirType::Int);
             }
             _ => panic!("Expected Dict type"),
         }
@@ -134,11 +134,11 @@ mod tests {
         let mir_type = func.to_mir_type();
 
         match mir_type {
-            MIRType::Function { params, return_type } => {
+            MirType::Function { params, return_type } => {
                 assert_eq!(params.len(), 2);
-                assert_eq!(params[0], MIRType::Int);
-                assert_eq!(params[1], MIRType::Str);
-                assert_eq!(*return_type, MIRType::Bool);
+                assert_eq!(params[0], MirType::Int);
+                assert_eq!(params[1], MirType::Str);
+                assert_eq!(*return_type, MirType::Bool);
             }
             _ => panic!("Expected Function type"),
         }
@@ -150,7 +150,7 @@ mod tests {
         let mir_type = list_int.to_mir_type();
 
         match mir_type {
-            MIRType::List(elem) => assert_eq!(*elem, MIRType::Int),
+            MirType::List(elem) => assert_eq!(*elem, MirType::Int),
             _ => panic!("Expected List type"),
         }
     }
@@ -162,10 +162,10 @@ mod tests {
         let mir_type = nested.to_mir_type();
 
         match mir_type {
-            MIRType::List(elem) => match *elem {
-                MIRType::Dict { key, value } => {
-                    assert_eq!(*key, MIRType::Str);
-                    assert_eq!(*value, MIRType::Int);
+            MirType::List(elem) => match *elem {
+                MirType::Dict { key, value } => {
+                    assert_eq!(*key, MirType::Str);
+                    assert_eq!(*value, MirType::Int);
                 }
                 _ => panic!("Expected Dict inside List"),
             },
@@ -178,16 +178,16 @@ mod tests {
         let optional = Type::Optional(Box::new(Type::Int));
         let mir_type = optional.to_mir_type();
 
-        assert_eq!(mir_type, MIRType::Object { type_id: None });
+        assert_eq!(mir_type, MirType::Object { type_id: None });
     }
 
     #[test]
     fn test_primitive_type_conversion() {
-        assert_eq!(Type::Int.to_mir_type(), MIRType::Int);
-        assert_eq!(Type::Float.to_mir_type(), MIRType::Float);
-        assert_eq!(Type::Bool.to_mir_type(), MIRType::Bool);
-        assert_eq!(Type::Str.to_mir_type(), MIRType::Str);
-        assert_eq!(Type::None.to_mir_type(), MIRType::None);
+        assert_eq!(Type::Int.to_mir_type(), MirType::Int);
+        assert_eq!(Type::Float.to_mir_type(), MirType::Float);
+        assert_eq!(Type::Bool.to_mir_type(), MirType::Bool);
+        assert_eq!(Type::Str.to_mir_type(), MirType::Str);
+        assert_eq!(Type::None.to_mir_type(), MirType::None);
     }
 
     #[test]
@@ -196,11 +196,11 @@ mod tests {
         let mir_type = &tuple.to_mir_type();
 
         match mir_type {
-            MIRType::Tuple(elems) => {
+            MirType::Tuple(elems) => {
                 assert_eq!(elems.len(), 3);
-                assert_eq!(elems[0], MIRType::Int);
-                assert_eq!(elems[1], MIRType::Str);
-                assert_eq!(elems[2], MIRType::Bool);
+                assert_eq!(elems[0], MirType::Int);
+                assert_eq!(elems[1], MirType::Str);
+                assert_eq!(elems[2], MirType::Bool);
             }
             _ => panic!("Expected Tuple type"),
         }
@@ -211,12 +211,12 @@ mod tests {
         let union = Type::Union(vec![Type::Int, Type::Str]);
         let mir_type = union.to_mir_type();
 
-        assert_eq!(mir_type, MIRType::Object { type_id: None });
+        assert_eq!(mir_type, MirType::Object { type_id: None });
     }
 
     #[test]
     fn test_unknown_type_conversion() {
-        assert_eq!(Type::Any.to_mir_type(), MIRType::Object { type_id: None });
-        assert_eq!(Type::Never.to_mir_type(), MIRType::Object { type_id: None });
+        assert_eq!(Type::Any.to_mir_type(), MirType::Object { type_id: None });
+        assert_eq!(Type::Never.to_mir_type(), MirType::Object { type_id: None });
     }
 }

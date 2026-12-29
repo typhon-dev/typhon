@@ -65,7 +65,7 @@ struct Frame {
 
 /// The Typhon virtual machine.
 #[derive(Debug)]
-pub struct VM {
+pub struct Vm {
     /// Call stack of frames.
     #[expect(dead_code, reason = "Retain the VM call stack until bytecode execution uses it.")]
     frames: Vec<Frame>,
@@ -78,7 +78,7 @@ pub struct VM {
     stack: Vec<Value>,
 }
 
-impl VM {
+impl Vm {
     /// Create a new VM.
     #[must_use]
     pub fn new() -> Self {
@@ -147,7 +147,7 @@ impl VM {
     }
 }
 
-impl Default for VM {
+impl Default for Vm {
     fn default() -> Self {
         Self::new()
     }

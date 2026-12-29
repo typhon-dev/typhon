@@ -1,6 +1,6 @@
 //! Function and module optimization entry points.
-use typhon_mir::function::MIRFunction;
-use typhon_mir::module::MIRModule;
+use typhon_mir::function::MirFunction;
+use typhon_mir::module::MirModule;
 
 use crate::config::OptimizerConfig;
 use crate::error::OptimizerResult;
@@ -13,7 +13,7 @@ use crate::pass_manager::PassManager;
 /// ## Errors
 ///
 /// Returns an error if any optimization pass fails.
-pub fn optimize_function(func: &mut MIRFunction, config: &OptimizerConfig) -> OptimizerResult<()> {
+pub fn optimize_function(func: &mut MirFunction, config: &OptimizerConfig) -> OptimizerResult<()> {
     let mut pass_manager = PassManager::new(*config);
 
     pass_manager.run_on_function(func)
@@ -27,7 +27,7 @@ pub fn optimize_function(func: &mut MIRFunction, config: &OptimizerConfig) -> Op
 /// ## Errors
 ///
 /// Returns an error if any optimization pass fails.
-pub fn optimize_module(module: &mut MIRModule) -> OptimizerResult<()> {
+pub fn optimize_module(module: &mut MirModule) -> OptimizerResult<()> {
     let config = OptimizerConfig::default();
 
     optimize_module_with_config(module, &config)
@@ -39,7 +39,7 @@ pub fn optimize_module(module: &mut MIRModule) -> OptimizerResult<()> {
 ///
 /// Returns an error if any optimization pass fails.
 pub fn optimize_module_with_config(
-    module: &mut MIRModule,
+    module: &mut MirModule,
     config: &OptimizerConfig,
 ) -> OptimizerResult<()> {
     let mut pass_manager = PassManager::new(*config);

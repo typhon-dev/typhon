@@ -2,9 +2,9 @@
 
 use std::{fs, path, sync};
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::modules::Module;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::{SourceManager, Span};
 
@@ -12,7 +12,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for Module {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         parser.context_stack.push(Context::new(ContextType::Global, None, 0));
 
         let mut statements = vec![];
@@ -79,7 +79,7 @@ impl Parser<'_> {
     /// ## Errors
     ///
     /// Returns a parse error if the source does not form a valid module.
-    pub fn parse_module(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_module(&mut self) -> ParseResult<NodeId> {
         self.parse::<Module>()
     }
 
@@ -90,7 +90,7 @@ impl Parser<'_> {
     /// ## Errors
     ///
     /// This function will return a `ParserError` if the file cannot be read or parsed.
-    pub fn parse_module_from_file(file_path: &str) -> ParseResult<(AST, NodeID)> {
+    pub fn parse_module_from_file(file_path: &str) -> ParseResult<(Ast, NodeId)> {
         let source = fs::read_to_string(file_path).map_err(|error| {
             ParseError::other(format!("Failed to read file '{file_path}': {error}"))
         })?;

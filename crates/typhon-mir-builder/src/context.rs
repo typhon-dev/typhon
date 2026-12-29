@@ -8,10 +8,10 @@
 //! ### Basic Usage Without Semantic Analysis
 //!
 //! ```rust,ignore
-//! use typhon_ast::ast::AST;
+//! use typhon_ast::ast::Ast;
 //! use typhon_mir_builder::context::LoweringContext;
 //!
-//! # fn example(ast: &AST) {
+//! # fn example(ast: &Ast) {
 //! // Create context without semantic analysis
 //! let mut ctx = LoweringContext::new(ast, "my_module".to_string());
 //!
@@ -26,10 +26,10 @@
 //!
 //! ```rust,ignore
 //! use typhon_analyzer::context::AnalysisContext;
-//! use typhon_ast::ast::AST;
+//! use typhon_ast::ast::Ast;
 //! use typhon_mir_builder::context::LoweringContext;
 //!
-//! # fn example(ast: &AST, semantic_ctx: &AnalysisContext) {
+//! # fn example(ast: &Ast, semantic_ctx: &AnalysisContext) {
 //! // Create context with semantic analysis for type information
 //! let ctx = LoweringContext::new_with_semantics(
 //!     ast,
@@ -49,12 +49,12 @@
 //! ### Type Queries
 //!
 //! ```rust,ignore
-//! use typhon_ast::node::{NodeID};
+//! use typhon_ast::node::{NodeId};
 //! # use typhon_analyzer::context::AnalysisContext;
-//! # use typhon_ast::ast::AST;
+//! # use typhon_ast::ast::Ast;
 //! # use typhon_mir_builder::context::LoweringContext;
 //!
-//! # fn example(ast: &AST, semantic_ctx: &AnalysisContext, node_id: NodeID) {
+//! # fn example(ast: &Ast, semantic_ctx: &AnalysisContext, node_id: NodeId) {
 //! let mut ctx = LoweringContext::new_with_semantics(
 //!     ast,
 //!     "my_module".to_string(),
@@ -75,11 +75,11 @@
 //!
 //! ```rust,ignore
 //! # use typhon_analyzer::context::AnalysisContext;
-//! # use typhon_ast::ast::AST;
+//! # use typhon_ast::ast::Ast;
 //! # use typhon_mir_builder::context::LoweringContext;
 //! # use typhon_mir_builder::symbol_resolution::NameClassification;
 //!
-//! # fn example(ast: &AST, semantic_ctx: &AnalysisContext) {
+//! # fn example(ast: &Ast, semantic_ctx: &AnalysisContext) {
 //! let ctx = LoweringContext::new_with_semantics(
 //!     ast,
 //!     "my_module".to_string(),
@@ -112,18 +112,18 @@ use std::collections::HashMap;
 use rustc_hash::FxHashMap;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::Symbol;
-use typhon_analyzer::types::TypeID as AnalyzerTypeID;
-use typhon_ast::ast::AST;
-use typhon_ast::node::NodeID;
+use typhon_analyzer::types::TypeId as AnalyzerTypeId;
+use typhon_ast::ast::Ast;
+use typhon_ast::node::NodeId;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRInstr, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::{MIRType, TypeID};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::{MirType, TypeId};
 use typhon_source::types::Span;
 
 use crate::error::{LoweringError, LoweringResult};
 use crate::symbol_resolution::{NameClassification, classify_name, resolve_base_class};
-use crate::type_mapping::ToMIRType;
+use crate::type_mapping::ToMirType;
 
 /// Capture information for closures
 #[derive(Debug, Clone)]
@@ -131,27 +131,27 @@ pub struct CaptureInfo {
     /// The name of the captured variable
     pub name: String,
     /// The source local ID of the captured variable
-    pub source_local: LocalID,
+    pub source_local: LocalId,
     /// The MIR type of the captured variable
-    pub ty: MIRType,
+    pub ty: MirType,
 }
 
 /// Context for exception handling (try/except)
 #[derive(Debug, Clone, Copy)]
 pub struct ExceptionContext {
     /// Cleanup block (finally clause)
-    pub cleanup_block: Option<BasicBlockID>,
+    pub cleanup_block: Option<BasicBlockId>,
     /// Handler block for exceptions
-    pub handler_block: BasicBlockID,
+    pub handler_block: BasicBlockId,
 }
 
 /// Context for a loop (break/continue targets)
 #[derive(Debug, Clone, Copy)]
 pub struct LoopContext {
     /// Block to jump to on break
-    pub break_block: BasicBlockID,
+    pub break_block: BasicBlockId,
     /// Block to jump to on continue
-    pub continue_block: BasicBlockID,
+    pub continue_block: BasicBlockId,
 }
 
 /// Context for AST→MIR lowering
@@ -161,33 +161,33 @@ pub struct LoweringContext<'ast, 'sem> {
     /// When None, falls back to default type inference behavior
     analysis_context: Option<&'sem AnalysisContext>,
     /// Reference to the AST being lowered
-    ast: &'ast AST,
+    ast: &'ast Ast,
     /// Capture stack for closures (full capture information)
     capture_stack: Vec<Vec<CaptureInfo>>,
     /// Current class being lowered (class name, `type_id`)
-    current_class: Option<(String, TypeID)>,
+    current_class: Option<(String, TypeId)>,
     /// Current function builder (if lowering a function)
     current_function: Option<FunctionBuilder>,
     /// Exception handler stack (for try/except)
     exception_stack: Vec<ExceptionContext>,
-    /// Local variable mapping (variable name → MIR `LocalID`)
-    locals: HashMap<String, LocalID>,
+    /// Local variable mapping (variable name → MIR `LocalId`)
+    locals: HashMap<String, LocalId>,
     /// Block stack (for break/continue)
     loop_stack: Vec<LoopContext>,
     /// MIR module being built
-    module: MIRModule,
+    module: MirModule,
     /// Type ID counter for generating unique type IDs
-    next_type_id: TypeID,
+    next_type_id: TypeId,
     /// Cache for resolved types to avoid repeated lookups
-    type_cache: HashMap<usize, MIRType>,
+    type_cache: HashMap<usize, MirType>,
     /// Value mapping (for SSA)
-    values: HashMap<NodeID, ValueID>,
+    values: HashMap<NodeId, ValueId>,
 }
 
 impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Creates a new lowering context without semantic analysis
     #[must_use]
-    pub fn new(ast: &'ast AST, module_name: String) -> Self {
+    pub fn new(ast: &'ast Ast, module_name: String) -> Self {
         Self {
             ast,
             capture_stack: vec![],
@@ -196,7 +196,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
             exception_stack: vec![],
             locals: HashMap::new(),
             loop_stack: vec![],
-            module: MIRModule {
+            module: MirModule {
                 name: module_name,
                 functions: vec![],
                 globals: vec![],
@@ -213,7 +213,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Creates a new lowering context with semantic analysis
     #[must_use]
     pub fn new_with_semantics(
-        ast: &'ast AST,
+        ast: &'ast Ast,
         module_name: String,
         semantic_context: &'sem AnalysisContext,
     ) -> Self {
@@ -225,7 +225,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
             exception_stack: vec![],
             locals: HashMap::new(),
             loop_stack: vec![],
-            module: MIRModule {
+            module: MirModule {
                 name: module_name,
                 functions: vec![],
                 globals: vec![],
@@ -240,7 +240,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Allocates a new unique type ID
-    pub const fn allocate_type_id(&mut self) -> TypeID {
+    pub const fn allocate_type_id(&mut self) -> TypeId {
         let id = self.next_type_id;
 
         self.next_type_id += 1;
@@ -250,13 +250,13 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets a reference to the AST
     #[must_use]
-    pub const fn ast(&self) -> &'ast AST {
+    pub const fn ast(&self) -> &'ast Ast {
         self.ast
     }
 
     /// Get the MIR module
     #[must_use]
-    pub fn build(self) -> MIRModule {
+    pub fn build(self) -> MirModule {
         self.module
     }
 
@@ -284,7 +284,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets the current class being lowered
     #[must_use]
-    pub const fn current_class(&self) -> Option<&(String, TypeID)> {
+    pub const fn current_class(&self) -> Option<&(String, TypeId)> {
         self.current_class.as_ref()
     }
 
@@ -316,7 +316,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// ## Panics
     ///
     /// Panics if no current function is set.
-    pub fn emit(&mut self, instr: MIRInstr) -> ValueID {
+    pub fn emit(&mut self, instr: MirInstr) -> ValueId {
         self.current_function.as_mut().map_or_else(
             || panic!("No current function set"),
             |builder| builder.add_instruction(instr),
@@ -340,9 +340,9 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// ## Errors
     ///
     /// Returns an error if the variable is not found in the local scope.
-    pub fn get_local(&self, name: &str) -> LoweringResult<LocalID> {
+    pub fn get_local(&self, name: &str) -> LoweringResult<LocalId> {
         self.locals.get(name).copied().ok_or_else(|| LoweringError::MissingSymbolInfo {
-            node_id: NodeID::placeholder(),
+            node_id: NodeId::placeholder(),
             span: Span::default(),
         })
     }
@@ -351,7 +351,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     ///
     /// ## Type Information
     ///
-    /// Returns [`MIRType::Object`] with `type_id: None` as the default type.
+    /// Returns [`MirType::Object`] with `type_id: None` as the default type.
     /// This is appropriate for the MIR lowering phase as a fallback when type
     /// information is unavailable.
     ///
@@ -371,16 +371,16 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         clippy::unused_self,
         reason = "Node IDs belong to this context; node type lookup currently returns only the fallback."
     )]
-    pub const fn get_type(&self, _node_id: NodeID) -> MIRType {
+    pub const fn get_type(&self, _node_id: NodeId) -> MirType {
         // Use Object type as safe default - actual type determined at runtime
-        MIRType::Object { type_id: None }
+        MirType::Object { type_id: None }
     }
 
     /// Gets the type for a local variable by ID
     ///
     /// ## Local Type Tracking
     ///
-    /// Currently returns [`MIRType::Object`] as the default type for all local variables.
+    /// Currently returns [`MirType::Object`] as the default type for all local variables.
     /// Local types could be tracked more precisely by:
     /// - Storing type information in the local variable registry
     /// - Querying the function builder's local metadata
@@ -392,21 +392,21 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         clippy::unused_self,
         reason = "Local IDs belong to this function; local type lookup currently returns only the fallback."
     )]
-    pub const fn get_type_for_local(&self, _local_id: LocalID) -> MIRType {
+    pub const fn get_type_for_local(&self, _local_id: LocalId) -> MirType {
         // Use Object type as safe default - actual type determined at runtime
-        MIRType::Object { type_id: None }
+        MirType::Object { type_id: None }
     }
 
     /// Gets the type for a variable by name
     #[must_use]
-    pub fn get_type_for_name(&self, name: &str) -> MIRType {
+    pub fn get_type_for_name(&self, name: &str) -> MirType {
         // Check if it's a captured variable first
         if let Some(capture) = self.get_capture_info(name) {
             return capture.ty.clone();
         }
 
         // Otherwise use default object type
-        MIRType::Object { type_id: None }
+        MirType::Object { type_id: None }
     }
 
     /// Gets a value ID for a node
@@ -414,7 +414,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// ## Errors
     ///
     /// Returns an error if no value has been registered for the given node.
-    pub fn get_value(&self, node_id: NodeID) -> LoweringResult<ValueID> {
+    pub fn get_value(&self, node_id: NodeId) -> LoweringResult<ValueId> {
         self.values
             .get(&node_id)
             .copied()
@@ -441,12 +441,12 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Gets a reference to the MIR module
     #[must_use]
-    pub const fn module(&self) -> &MIRModule {
+    pub const fn module(&self) -> &MirModule {
         &self.module
     }
 
     /// Gets a mutable reference to the MIR module
-    pub const fn module_mut(&mut self) -> &mut MIRModule {
+    pub const fn module_mut(&mut self) -> &mut MirModule {
         &mut self.module
     }
 
@@ -455,7 +455,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// ## Panics
     ///
     /// Panics if no current function is set.
-    pub fn new_block(&mut self) -> BasicBlockID {
+    pub fn new_block(&mut self) -> BasicBlockId {
         self.current_function
             .as_mut()
             .map_or_else(|| panic!("No current function set"), FunctionBuilder::create_block)
@@ -466,7 +466,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// ## Panics
     ///
     /// Panics if no current function is set.
-    pub fn new_local(&mut self, name: Option<String>, ty: MIRType, mutable: bool) -> LocalID {
+    pub fn new_local(&mut self, name: Option<String>, ty: MirType, mutable: bool) -> LocalId {
         self.current_function.as_mut().map_or_else(
             || panic!("No current function set"),
             |builder| builder.allocate_local(name, ty, mutable),
@@ -506,7 +506,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     /// Queries the type of an expression from the semantic context
     ///
     /// Returns None if semantic context unavailable or type not found
-    pub fn query_expr_type(&mut self, node_id: NodeID) -> Option<MIRType> {
+    pub fn query_expr_type(&mut self, node_id: NodeId) -> Option<MirType> {
         // Check cache first
         let cache_key = node_id.index() as usize;
 
@@ -528,28 +528,28 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Queries type or returns default if unavailable
-    pub fn query_expr_type_or_default(&mut self, node_id: NodeID) -> MIRType {
-        self.query_expr_type(node_id).unwrap_or(MIRType::Object { type_id: None })
+    pub fn query_expr_type_or_default(&mut self, node_id: NodeId) -> MirType {
+        self.query_expr_type(node_id).unwrap_or(MirType::Object { type_id: None })
     }
 
     /// Queries type of a variable/name from symbol table
     #[must_use]
-    pub fn query_name_type(&self, name: &str) -> Option<MIRType> {
+    pub fn query_name_type(&self, name: &str) -> Option<MirType> {
         let ctx = self.analysis_context?;
         let symbol = ctx.symbol_table.lookup_symbol(name)?;
         let type_id = symbol.type_id?;
-        let ty = ctx.type_env.get_type(AnalyzerTypeID::new(type_id))?;
+        let ty = ctx.type_env.get_type(AnalyzerTypeId::new(type_id))?;
 
         Some(ty.to_mir_type())
     }
 
     /// Registers a local variable mapping
-    pub fn register_local(&mut self, name: String, local_id: LocalID) {
+    pub fn register_local(&mut self, name: String, local_id: LocalId) {
         self.locals.insert(name, local_id);
     }
 
     /// Registers a value mapping
-    pub fn register_value(&mut self, node_id: NodeID, value_id: ValueID) {
+    pub fn register_value(&mut self, node_id: NodeId, value_id: ValueId) {
         self.values.insert(node_id, value_id);
     }
 
@@ -580,7 +580,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     }
 
     /// Sets the current class being lowered
-    pub fn set_current_class(&mut self, class_name: String, type_id: TypeID) {
+    pub fn set_current_class(&mut self, class_name: String, type_id: TypeId) {
         self.current_class = Some((class_name, type_id));
     }
 

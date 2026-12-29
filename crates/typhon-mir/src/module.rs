@@ -5,9 +5,9 @@
 
 use rustc_hash::FxHashMap;
 
-use crate::function::MIRFunction;
-use crate::instr::{MIRConst, ValueID};
-use crate::types::{MIRType, TypeID};
+use crate::function::MirFunction;
+use crate::instr::{MirConst, ValueId};
+use crate::types::{MirType, TypeId};
 
 /// Method information for classes
 #[derive(Debug, Clone)]
@@ -28,60 +28,60 @@ pub struct MethodInfo {
 
 /// Type field
 #[derive(Debug, Clone)]
-pub struct MIRField {
+pub struct MirField {
     pub name: String,
     pub offset: usize,
-    pub ty: MIRType,
+    pub ty: MirType,
 }
 
 /// Global variable
 #[derive(Debug, Clone)]
-pub struct MIRGlobal {
-    pub initializer: Option<MIRConst>,
+pub struct MirGlobal {
+    pub initializer: Option<MirConst>,
     pub mutable: bool,
     pub name: String,
-    pub ty: MIRType,
+    pub ty: MirType,
 }
 
 /// MIR module (compilation unit)
 #[derive(Debug, Clone)]
-pub struct MIRModule {
+pub struct MirModule {
     /// Functions
-    pub functions: Vec<MIRFunction>,
+    pub functions: Vec<MirFunction>,
     /// Global variables
-    pub globals: Vec<MIRGlobal>,
+    pub globals: Vec<MirGlobal>,
     /// Module name
     pub name: String,
     /// Type definitions
-    pub types: Vec<MIRTypeDef>,
+    pub types: Vec<MirTypeDef>,
     /// Value-to-name mapping for function resolution during optimization
-    pub value_names: FxHashMap<ValueID, String>,
+    pub value_names: FxHashMap<ValueId, String>,
 }
 
-impl MIRModule {
+impl MirModule {
     /// Get the name associated with a value ID, if any
     #[must_use]
-    pub fn get_value_name(&self, value_id: ValueID) -> Option<&str> {
+    pub fn get_value_name(&self, value_id: ValueId) -> Option<&str> {
         self.value_names.get(&value_id).map(String::as_str)
     }
 
     /// Set the name for a value ID
-    pub fn set_value_name(&mut self, value_id: ValueID, name: String) {
+    pub fn set_value_name(&mut self, value_id: ValueId, name: String) {
         self.value_names.insert(value_id, name);
     }
 }
 
 /// Type definition (class)
 #[derive(Debug, Clone)]
-pub struct MIRTypeDef {
+pub struct MirTypeDef {
     /// Base classes (in MRO order)
-    pub base_classes: Vec<TypeID>,
+    pub base_classes: Vec<TypeId>,
     /// Constructor method name (`__new__`)
     pub constructor: Option<String>,
     /// Destructor method name (`__del__`)
     pub destructor: Option<String>,
     /// Instance fields
-    pub fields: Vec<MIRField>,
+    pub fields: Vec<MirField>,
     /// Initializer method name (`__init__`)
     pub initializer: Option<String>,
     /// Whether this is an abstract class
@@ -91,5 +91,5 @@ pub struct MIRTypeDef {
     /// Class name
     pub name: String,
     /// Unique type identifier
-    pub type_id: TypeID,
+    pub type_id: TypeId,
 }

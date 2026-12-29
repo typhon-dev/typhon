@@ -7,16 +7,16 @@ use std::any::type_name;
 
 use typhon_source::types::Span;
 
-use crate::node::{ASTNode, AnyNode, Node, NodeID, NodeKind};
-use crate::symbols::{Interner, SymbolID};
+use crate::node::{AnyNode, AstNode, Node, NodeId, NodeKind};
+use crate::symbols::{Interner, SymbolId};
 use crate::visitor::{VisitorError, VisitorResult};
 
 /// An arena for allocating AST nodes.
 ///
-/// The `AST` stores nodes in reusable slots and provides methods for allocating
+/// The `Ast` stores nodes in reusable slots and provides methods for allocating
 /// and accessing nodes with generation-based safety to prevent use-after-free bugs.
 #[derive(Debug)]
-pub struct AST {
+pub struct Ast {
     /// Free list for O(1) slot reuse (indices of freed slots).
     free_list: Vec<u32>,
     /// Interned strings used by AST nodes.
@@ -26,10 +26,10 @@ pub struct AST {
     /// Storage for nodes with associated metadata.
     nodes: Vec<Option<Node>>,
     /// The root node of the AST, if any.
-    root: Option<NodeID>,
+    root: Option<NodeId>,
 }
 
-impl AST {
+impl Ast {
     /// Creates a new empty AST arena.
     #[must_use]
     pub const fn new() -> Self {
@@ -61,8 +61,8 @@ impl AST {
     ///
     /// ## Panics
     ///
-    /// Panics if the arena already contains more nodes than can be addressed by a [`NodeID`].
-    pub fn alloc_node(&mut self, kind: NodeKind, data: AnyNode, span: Span) -> NodeID {
+    /// Panics if the arena already contains more nodes than can be addressed by a [`NodeId`].
+    pub fn alloc_node(&mut self, kind: NodeKind, data: AnyNode, span: Span) -> NodeId {
         let (index, generation) = if let Some(free_index) = self.free_list.pop() {
             // Reuse a freed slot - use its current generation
             let metadata = &self.metadata[free_index as usize];
@@ -85,7 +85,7 @@ impl AST {
         self.nodes[index as usize] = Some(node);
         self.metadata[index as usize].occupied = true;
 
-        NodeID::new(index, generation)
+        NodeId::new(index, generation)
     }
 
     /// Collects all nodes in post-order traversal.
@@ -96,9 +96,9 @@ impl AST {
     ///
     /// ## Returns
     ///
-    /// A vector of `NodeID`s for all nodes in post-order traversal.
+    /// A vector of `NodeId`s for all nodes in post-order traversal.
     #[must_use]
-    pub fn collect_nodes_post_order(&self, start_node: NodeID) -> Vec<NodeID> {
+    pub fn collect_nodes_post_order(&self, start_node: NodeId) -> Vec<NodeId> {
         let mut result = vec![];
         let _ = self.traverse_post_order(start_node, &mut |node_id| {
             result.push(node_id);
@@ -117,9 +117,9 @@ impl AST {
     ///
     /// ## Returns
     ///
-    /// A vector of `NodeID`s for all nodes in pre-order traversal.
+    /// A vector of `NodeId`s for all nodes in pre-order traversal.
     #[must_use]
-    pub fn collect_nodes_pre_order(&self, start_node: NodeID) -> Vec<NodeID> {
+    pub fn collect_nodes_pre_order(&self, start_node: NodeId) -> Vec<NodeId> {
         let mut result = vec![];
         let _ = self.traverse_pre_order(start_node, &mut |node_id| {
             result.push(node_id);
@@ -133,9 +133,9 @@ impl AST {
     /// Filters nodes that match a predicate in a pre-order traversal.
     ///
     /// This method visits all nodes in a pre-order traversal and returns a vector of
-    /// `NodeID`s for those nodes that satisfy the provided predicate function.
-    pub fn filter_nodes<F>(&self, start_node: NodeID, mut pred: F) -> Vec<NodeID>
-    where F: FnMut(NodeID) -> bool {
+    /// `NodeId`s for those nodes that satisfy the provided predicate function.
+    pub fn filter_nodes<F>(&self, start_node: NodeId, mut pred: F) -> Vec<NodeId>
+    where F: FnMut(NodeId) -> bool {
         let mut results = vec![];
         let _ = self.traverse_pre_order(start_node, &mut |node_id| {
             if pred(node_id) {
@@ -150,10 +150,10 @@ impl AST {
 
     /// Finds the first node that matches a predicate in a pre-order traversal.
     ///
-    /// This method visits nodes in a pre-order traversal and returns the first `NodeID`
+    /// This method visits nodes in a pre-order traversal and returns the first `NodeId`
     /// that satisfies the provided predicate function.
-    pub fn find_node<F>(&self, start_node: NodeID, mut pred: F) -> Option<NodeID>
-    where F: FnMut(NodeID) -> bool {
+    pub fn find_node<F>(&self, start_node: NodeId, mut pred: F) -> Option<NodeId>
+    where F: FnMut(NodeId) -> bool {
         let mut result = None;
         let _ = self.traverse_pre_order(start_node, &mut |node_id| {
             if pred(node_id) {
@@ -177,9 +177,9 @@ impl AST {
     ///
     /// ## Returns
     ///
-    /// A vector of `NodeID`s for all nodes of the specified kind.
+    /// A vector of `NodeId`s for all nodes of the specified kind.
     #[must_use]
-    pub fn find_nodes_of_kind(&self, start_node: NodeID, node_kind: NodeKind) -> Vec<NodeID> {
+    pub fn find_nodes_of_kind(&self, start_node: NodeId, node_kind: NodeKind) -> Vec<NodeId> {
         let mut result = vec![];
         let _ = self.traverse_pre_order(start_node, &mut |node_id| {
             if let Some(node) = self.get_node(node_id)
@@ -223,18 +223,18 @@ impl AST {
     /// ## Example
     ///
     /// ```
-    /// # use typhon_ast::ast::AST;
-    /// # use typhon_ast::node::NodeID;
+    /// # use typhon_ast::ast::Ast;
+    /// # use typhon_ast::node::NodeId;
     /// # use typhon_ast::expressions::BinaryOpExpr;
-    /// # let mut ast = AST::new();
-    /// # let node_id = NodeID::new(0, 0);
+    /// # let mut ast = Ast::new();
+    /// # let node_id = NodeId::new(0, 0);
     /// let binary_op = ast.get_as::<BinaryOpExpr>(node_id);
     /// ```
     ///
     /// ## Errors
     ///
     /// Returns an error if the node doesn't exist or the type doesn't match.
-    pub fn get_as<T: 'static>(&self, node_id: NodeID) -> VisitorResult<&T> {
+    pub fn get_as<T: 'static>(&self, node_id: NodeId) -> VisitorResult<&T> {
         let node = self.get_node(node_id).ok_or(VisitorError::NodeNotFound(node_id))?;
 
         node.data.get_as::<T>().map_err(|_msg| {
@@ -250,7 +250,7 @@ impl AST {
     /// Returns None if the node doesn't exist or the generation doesn't match,
     /// preventing access to stale nodes that have been removed and reused.
     #[must_use]
-    pub fn get_node(&self, id: NodeID) -> Option<&Node> {
+    pub fn get_node(&self, id: NodeId) -> Option<&Node> {
         // Check bounds
         let index = id.index as usize;
 
@@ -271,7 +271,7 @@ impl AST {
     ///
     /// Returns None if the node doesn't exist or the generation doesn't match,
     /// preventing access to stale nodes that have been removed and reused.
-    pub fn get_node_mut(&mut self, id: NodeID) -> Option<&mut Node> {
+    pub fn get_node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         // Check bounds
         let index = id.index as usize;
 
@@ -290,7 +290,7 @@ impl AST {
 
     /// Gets the parent of a node, if any.
     #[must_use]
-    pub fn get_parent(&self, id: NodeID) -> Option<NodeID> {
+    pub fn get_parent(&self, id: NodeId) -> Option<NodeId> {
         self.nodes.get(id.index as usize)?.as_ref()?.parent
     }
 
@@ -299,8 +299,8 @@ impl AST {
     /// ## Panics
     ///
     /// Panics if the interner already contains more strings than can be addressed by a
-    /// [`SymbolID`].
-    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolID {
+    /// [`SymbolId`].
+    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolId {
         self.interner.intern(value)
     }
 
@@ -309,8 +309,8 @@ impl AST {
     /// This method visits all nodes in a post-order traversal and applies the provided function
     /// to each node. It returns a vector containing the results of applying the function to each
     /// node.
-    pub fn map_post_order<F, T>(&self, start_node: NodeID, f: F) -> Vec<T>
-    where F: FnMut(NodeID) -> T {
+    pub fn map_post_order<F, T>(&self, start_node: NodeId, f: F) -> Vec<T>
+    where F: FnMut(NodeId) -> T {
         let mut results = vec![];
         let mut func = f;
         let _ = self.traverse_post_order(start_node, &mut |node_id| {
@@ -327,8 +327,8 @@ impl AST {
     /// This method visits all nodes in a pre-order traversal and applies the provided function
     /// to each node. It returns a vector containing the results of applying the function to each
     /// node.
-    pub fn map_pre_order<F, T>(&self, start_node: NodeID, f: F) -> Vec<T>
-    where F: FnMut(NodeID) -> T {
+    pub fn map_pre_order<F, T>(&self, start_node: NodeId, f: F) -> Vec<T>
+    where F: FnMut(NodeId) -> T {
         let mut results = vec![];
         let mut func = f;
         let _ = self.traverse_pre_order(start_node, &mut |node_id| {
@@ -348,7 +348,7 @@ impl AST {
 
     /// Checks if a node exists in the arena.
     #[must_use]
-    pub fn node_exists(&self, id: NodeID) -> bool {
+    pub fn node_exists(&self, id: NodeId) -> bool {
         if id.index as usize >= self.nodes.len() {
             return false;
         }
@@ -359,8 +359,8 @@ impl AST {
     /// Removes a node from the arena with proper generation handling.
     ///
     /// Increments the generation counter and adds the slot to the free list,
-    /// preventing old `NodeID`s from accessing the reused slot.
-    pub fn remove(&mut self, id: NodeID) -> bool {
+    /// preventing old `NodeId`s from accessing the reused slot.
+    pub fn remove(&mut self, id: NodeId) -> bool {
         let index = id.index as usize;
 
         // Check bounds
@@ -388,18 +388,18 @@ impl AST {
 
     /// Resolves a symbol identifier to its interned string.
     #[must_use]
-    pub fn resolve(&self, symbol: SymbolID) -> Option<&str> {
+    pub fn resolve(&self, symbol: SymbolId) -> Option<&str> {
         self.interner.get(symbol)
     }
 
     /// Returns the root node of the AST, if any.
     #[must_use]
-    pub const fn root(&self) -> Option<NodeID> {
+    pub const fn root(&self) -> Option<NodeId> {
         self.root
     }
 
     /// Sets the parent of a node.
-    pub fn set_parent(&mut self, child: NodeID, parent: NodeID) -> bool {
+    pub fn set_parent(&mut self, child: NodeId, parent: NodeId) -> bool {
         if let Some(Some(node)) = self.nodes.get_mut(child.index as usize) {
             node.parent = Some(parent);
 
@@ -410,7 +410,7 @@ impl AST {
     }
 
     /// Sets the root node of the AST.
-    pub const fn set_root(&mut self, root: NodeID) {
+    pub const fn set_root(&mut self, root: NodeId) {
         self.root = Some(root);
     }
 
@@ -425,8 +425,8 @@ impl AST {
     /// ## Returns
     ///
     /// Returns true if the traversal completed successfully, false if it was aborted.
-    pub fn traverse_post_order<F>(&self, node_id: NodeID, visit_fn: &mut F) -> bool
-    where F: FnMut(NodeID) -> bool {
+    pub fn traverse_post_order<F>(&self, node_id: NodeId, visit_fn: &mut F) -> bool
+    where F: FnMut(NodeId) -> bool {
         // Get the node's children
         let Some(node) = self.get_node(node_id) else {
             return false;
@@ -454,8 +454,8 @@ impl AST {
     /// ## Returns
     ///
     /// Returns true if the traversal completed successfully, false if it was aborted.
-    pub fn traverse_pre_order<F>(&self, node_id: NodeID, visit_fn: &mut F) -> bool
-    where F: FnMut(NodeID) -> bool {
+    pub fn traverse_pre_order<F>(&self, node_id: NodeId, visit_fn: &mut F) -> bool
+    where F: FnMut(NodeId) -> bool {
         // Visit the current node first
         if !visit_fn(node_id) {
             return false; // Abort traversal if visitor returns false
@@ -480,7 +480,7 @@ impl AST {
     ///
     /// This method applies the visitor function to the node and all its children
     /// in a pre-order traversal. It stops when the visitor function returns false.
-    pub fn visit_with<F>(&self, node_id: NodeID, mut visitor: F) -> bool
+    pub fn visit_with<F>(&self, node_id: NodeId, mut visitor: F) -> bool
     where F: FnMut(&Node) -> bool {
         // Get the node
         let Some(node) = self.get_node(node_id) else {
@@ -503,13 +503,13 @@ impl AST {
     }
 }
 
-impl Default for AST {
+impl Default for Ast {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Drop for AST {
+impl Drop for Ast {
     fn drop(&mut self) {
         // Clear all node references to avoid any potential issues
         self.nodes.fill(None);
@@ -520,7 +520,7 @@ impl Drop for AST {
 ///
 /// Tracks the generation counter and occupancy status for each slot.
 /// The generation counter is incremented each time a slot is reused,
-/// preventing use-after-free bugs when old `NodeID`s reference removed nodes.
+/// preventing use-after-free bugs when old `NodeId`s reference removed nodes.
 #[derive(Debug, Clone, Copy)]
 struct SlotMetadata {
     /// Generation counter for this slot (incremented on removal)

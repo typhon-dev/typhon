@@ -6,11 +6,11 @@
 use std::mem;
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{AssignmentExpr, VariableExpr};
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{ASTNode, NodeID, NodeKind};
+use typhon_ast::node::{AstNode, NodeId, NodeKind};
 use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentStmt, ForStmt, IfStmt, WhileStmt};
 
 use super::{BasicBlock, ControlFlowGraph};
@@ -52,7 +52,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     /// ## Errors
     ///
     /// Returns collected errors if any variables are used before assignment.
-    pub fn analyze(&mut self, ast: &AST, func_id: NodeID) -> Result<(), Vec<SemanticError>> {
+    pub fn analyze(&mut self, ast: &Ast, func_id: NodeId) -> Result<(), Vec<SemanticError>> {
         // Initialize entry block with function parameters
         self.initialize_parameters(ast, func_id);
 
@@ -102,7 +102,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Checks a for-loop iterable, body and else clause with their original assignment sets.
-    fn check_loop_uses(&mut self, for_stmt: &ForStmt, ast: &AST, assigned: &FxHashSet<String>) {
+    fn check_loop_uses(&mut self, for_stmt: &ForStmt, ast: &Ast, assigned: &FxHashSet<String>) {
         // The target is assigned by the loop, not read by its iterable.
         self.check_uses_in_statement_impl(for_stmt.iter, ast, assigned, Some(for_stmt.target));
 
@@ -125,8 +125,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     /// Checks for uses of variables in a statement, ensuring they're assigned.
     fn check_uses_in_statement(
         &mut self,
-        node_id: NodeID,
-        ast: &AST,
+        node_id: NodeId,
+        ast: &Ast,
         assigned: &FxHashSet<String>,
     ) {
         self.check_uses_in_statement_impl(node_id, ast, assigned, None);
@@ -137,10 +137,10 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     /// The `skip_node` parameter allows skipping a specific node (used for for-loop targets).
     fn check_uses_in_statement_impl(
         &mut self,
-        node_id: NodeID,
-        ast: &AST,
+        node_id: NodeId,
+        ast: &Ast,
         assigned: &FxHashSet<String>,
-        skip_node: Option<NodeID>,
+        skip_node: Option<NodeId>,
     ) {
         if skip_node == Some(node_id) {
             return;
@@ -190,7 +190,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
     /// Collects for-loop targets and adds them to the GEN sets of loop condition blocks.
     /// This is called before `compute_gen_set` to ensure loop variables are treated as assigned.
-    fn collect_loop_targets(&mut self, ast: &AST, func_id: NodeID) {
+    fn collect_loop_targets(&mut self, ast: &Ast, func_id: NodeId) {
         if let Ok(func) = ast.get_as::<FunctionDecl>(func_id) {
             for stmt_id in &func.body {
                 self.collect_loop_targets_from_stmt(*stmt_id, ast);
@@ -199,7 +199,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Recursively collects for-loop targets from a statement tree.
-    fn collect_loop_targets_from_stmt(&mut self, stmt_id: NodeID, ast: &AST) {
+    fn collect_loop_targets_from_stmt(&mut self, stmt_id: NodeId, ast: &Ast) {
         let Ok(for_stmt) = ast.get_as::<ForStmt>(stmt_id) else {
             let Some(node) = ast.get_node(stmt_id) else {
                 return;
@@ -254,7 +254,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Computes the GEN set for a block (variables assigned in the block).
-    fn compute_gen_set(&mut self, block_id: usize, ast: &AST) {
+    fn compute_gen_set(&mut self, block_id: usize, ast: &Ast) {
         let mut gen_set = self.block_gen.get(&block_id).cloned().unwrap_or_default();
 
         if let Some(block) = self.cfg.get_block(block_id) {
@@ -273,7 +273,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Initializes the entry block with function parameters and builtins as definitely assigned.
-    fn initialize_parameters(&mut self, ast: &AST, func_id: NodeID) {
+    fn initialize_parameters(&mut self, ast: &Ast, func_id: NodeId) {
         let Ok(func) = ast.get_as::<FunctionDecl>(func_id) else {
             return;
         };
@@ -342,7 +342,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Validates that all variable uses have prior assignments.
-    fn validate_uses(&mut self, ast: &AST) {
+    fn validate_uses(&mut self, ast: &Ast) {
         for block in self.cfg.blocks() {
             let mut assigned = self.block_in.get(&block.id).cloned().unwrap_or_default();
 
@@ -358,8 +358,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
 
     /// Collects variable names from an assignment target.
     fn collect_assignment_target(
-        target_id: NodeID,
-        ast: &AST,
+        target_id: NodeId,
+        ast: &Ast,
         assignments: &mut FxHashSet<String>,
     ) {
         let Some(node) = ast.get_node(target_id) else {
@@ -390,7 +390,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Recursively collects all assignments in a statement and its children.
-    fn collect_assignments(node_id: NodeID, ast: &AST, assignments: &mut FxHashSet<String>) {
+    fn collect_assignments(node_id: NodeId, ast: &Ast, assignments: &mut FxHashSet<String>) {
         let Some(node) = ast.get_node(node_id) else {
             return;
         };

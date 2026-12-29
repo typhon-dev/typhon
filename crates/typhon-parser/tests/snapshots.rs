@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 
 use fixtures::{ParserSource, parser, source};
 use insta::assert_snapshot;
-use typhon_ast::ast::AST;
-use typhon_ast::node::{ASTNode, NodeID};
+use typhon_ast::ast::Ast;
+use typhon_ast::node::{AstNode, NodeId};
 use typhon_lexer::token::TokenKind;
 use typhon_parser::diagnostics::ParseError;
 use typhon_parser::parser::Parser;
@@ -20,7 +20,7 @@ fn node_variant_name(node: &dyn fmt::Debug) -> String {
     debug.split([' ', '(']).next().unwrap_or("UnknownNode").to_string()
 }
 
-fn render_ast_node(ast: &AST, node_id: NodeID, depth: usize, rendered: &mut String) {
+fn render_ast_node(ast: &Ast, node_id: NodeId, depth: usize, rendered: &mut String) {
     let node =
         ast.get_node(node_id).expect("snapshot traversal should only visit allocated AST nodes");
     let indent = "  ".repeat(depth);
@@ -37,7 +37,7 @@ fn render_ast_node(ast: &AST, node_id: NodeID, depth: usize, rendered: &mut Stri
     }
 }
 
-fn render_ast_shape(ast: &AST, root_id: NodeID) -> String {
+fn render_ast_shape(ast: &Ast, root_id: NodeId) -> String {
     let mut rendered = String::new();
 
     render_ast_node(ast, root_id, 0, &mut rendered);

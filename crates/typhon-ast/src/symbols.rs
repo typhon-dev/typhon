@@ -23,7 +23,7 @@ impl Interner {
 
     /// Resolves a symbol identifier to its interned string.
     #[must_use]
-    pub fn get(&self, symbol: SymbolID) -> Option<&str> {
+    pub fn get(&self, symbol: SymbolId) -> Option<&str> {
         self.strings.get(symbol.index() as usize).map(String::as_str)
     }
 
@@ -32,12 +32,12 @@ impl Interner {
     /// ## Panics
     ///
     /// Panics if the interner already contains more strings than can be addressed by a
-    /// [`SymbolID`].
-    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolID {
+    /// [`SymbolId`].
+    pub fn intern(&mut self, value: impl AsRef<str>) -> SymbolId {
         let value = value.as_ref();
 
         if let Some(index) = self.strings.iter().position(|string| string == value) {
-            return SymbolID::new(
+            return SymbolId::new(
                 u32::try_from(index)
                     .expect("string interner cannot address more than u32::MAX strings"),
             );
@@ -48,7 +48,7 @@ impl Interner {
 
         self.strings.push(value.to_string());
 
-        SymbolID::new(index)
+        SymbolId::new(index)
     }
 
     /// Returns true if no strings have been interned.
@@ -66,9 +66,9 @@ impl Interner {
 
 /// A compact identifier for an interned string.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SymbolID(u32);
+pub struct SymbolId(u32);
 
-impl SymbolID {
+impl SymbolId {
     /// Creates a symbol identifier from its raw index.
     #[must_use]
     pub const fn new(index: u32) -> Self {
@@ -82,7 +82,7 @@ impl SymbolID {
     }
 }
 
-impl fmt::Display for SymbolID {
+impl fmt::Display for SymbolId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "SymbolID({})", self.0)
     }

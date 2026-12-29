@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Represents the value of a literal in the AST
 #[derive(Debug, Clone)]
@@ -21,7 +21,7 @@ pub enum LiteralValue {
     /// None literal
     None,
     /// Interned string literal
-    String(SymbolID),
+    String(SymbolId),
 }
 
 /// Represents a literal value in the AST (e.g. `42`, `"hello"`, `True`).
@@ -30,20 +30,20 @@ pub struct LiteralExpr {
     /// The literal kind
     pub kind: LiteralValue,
     /// The ID of the interned raw literal text
-    pub raw_value: SymbolID,
+    pub raw_value: SymbolId,
 }
 
 impl LiteralExpr {
     /// Creates a new literal
     #[must_use]
-    pub const fn new(kind: LiteralValue, raw_value: SymbolID) -> Self {
+    pub const fn new(kind: LiteralValue, raw_value: SymbolId) -> Self {
         Self { kind, raw_value }
     }
 }
 
-impl ASTNode for LiteralExpr {
+impl AstNode for LiteralExpr {
     // Literals have no children
-    fn children(&self) -> Vec<NodeID> {
+    fn children(&self) -> Vec<NodeId> {
         vec![]
     }
 

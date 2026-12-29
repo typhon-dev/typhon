@@ -3,7 +3,7 @@
 //! This module defines error types that can occur during AST to MIR lowering.
 
 use thiserror::Error;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_source::types::Span;
 
 /// Errors that can occur during AST to MIR lowering
@@ -23,10 +23,10 @@ pub enum LoweringError {
     InvalidAssignmentTarget { span: Span },
     /// Missing symbol information from semantic analysis
     #[error("missing symbol information for node {node_id:?}")]
-    MissingSymbolInfo { node_id: NodeID, span: Span },
+    MissingSymbolInfo { node_id: NodeId, span: Span },
     /// Missing type information from semantic analysis
     #[error("missing type information for node {node_id:?}")]
-    MissingTypeInfo { node_id: NodeID, span: Span },
+    MissingTypeInfo { node_id: NodeId, span: Span },
     /// Return statement with value in void function
     #[error("return statement with value in void function")]
     ReturnWithValueInVoidFunction { span: Span },
@@ -55,14 +55,14 @@ pub type LoweringResult<T> = Result<T, LoweringError>;
 
 #[cfg(test)]
 mod tests {
-    use typhon_ast::node::NodeID;
+    use typhon_ast::node::NodeId;
     use typhon_source::types::Span;
 
     use super::LoweringError;
 
     #[test]
     fn preserves_node_generation_and_index() {
-        let node_id = NodeID::new(9, 2);
+        let node_id = NodeId::new(9, 2);
         let span = Span::default();
         let symbol = LoweringError::MissingSymbolInfo { node_id, span };
         let ty = LoweringError::MissingTypeInfo { node_id, span };

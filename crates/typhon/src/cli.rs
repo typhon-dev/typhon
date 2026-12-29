@@ -133,7 +133,7 @@ enum Command {
     about = "The Typhon programming language compiler and toolchain",
     long_about = None
 )]
-struct CLI {
+struct Cli {
     /// Subcommand to execute (defaults to REPL if none provided)
     #[clap(subcommand)]
     command: Option<Command>,
@@ -212,7 +212,7 @@ pub(crate) fn main() -> Result<()> {
     env_logger::init();
 
     // Parse command-line arguments
-    let cli = CLI::parse();
+    let cli = Cli::parse();
 
     // Determine what action to take
     match (cli.command, cli.file) {

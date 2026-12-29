@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use typhon_source::types::{FileID, Position, SourceManager, SourceSpan};
+use typhon_source::types::{FileId, Position, SourceManager, SourceSpan};
 
 use super::{Diagnostic, DiagnosticReporter};
 
 #[test]
 fn renders_missing_source_fallbacks() {
     let mut reporter = DiagnosticReporter::new(Arc::new(SourceManager::new()));
-    let span = SourceSpan::new(Position::new(1, 1, 0), Position::new(1, 2, 1), FileID::new(99));
+    let span = SourceSpan::new(Position::new(1, 1, 0), Position::new(1, 2, 1), FileId::new(99));
 
     reporter.add_diagnostic(Diagnostic::error("message".to_string(), span));
 

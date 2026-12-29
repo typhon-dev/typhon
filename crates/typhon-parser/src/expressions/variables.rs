@@ -1,14 +1,14 @@
 //! Variable expression parsing.
 
 use typhon_ast::expressions::VariableExpr;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for VariableExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         if parser.current_token().kind() != &TokenKind::Identifier {
             let span = parser.current_token().span().clone();
 

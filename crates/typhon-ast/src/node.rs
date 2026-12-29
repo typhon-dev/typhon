@@ -227,27 +227,27 @@ pub enum AnyNode {
 
 /// A type-safe identifier for nodes in the AST arena.
 ///
-/// `NodeID` is a handle that uniquely identifies a node in the arena. It includes
+/// `NodeId` is a handle that uniquely identifies a node in the arena. It includes
 /// a generation counter to prevent use-after-free bugs.
 #[derive(Clone, Copy, Eq, PartialEq, Hash)]
-pub struct NodeID {
+pub struct NodeId {
     /// The generation counter for this node.
     pub(crate) generation: u32,
     /// The index of the node in the arena.
     pub(crate) index: u32,
 }
 
-impl NodeID {
-    /// Creates a new `NodeID` with the given index and generation.
+impl NodeId {
+    /// Creates a new `NodeId` with the given index and generation.
     #[must_use]
     pub const fn new(index: u32, generation: u32) -> Self {
         Self { generation, index }
     }
 
-    /// Creates a placeholder `NodeID` for struct initialization.
+    /// Creates a placeholder `NodeId` for struct initialization.
     ///
     /// This is used when creating AST node structs that need an ID field
-    /// before being allocated. The actual `NodeID` returned by `alloc_node()`
+    /// before being allocated. The actual `NodeId` returned by `alloc_node()`
     /// should be used for references.
     #[must_use]
     pub const fn placeholder() -> Self {
@@ -268,7 +268,7 @@ impl NodeID {
 }
 
 // Lowering diagnostics include this label and both fields, including in nested errors.
-impl fmt::Debug for NodeID {
+impl fmt::Debug for NodeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("NodeID")
@@ -278,13 +278,13 @@ impl fmt::Debug for NodeID {
     }
 }
 
-impl fmt::Display for NodeID {
+impl fmt::Display for NodeId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "NodeID({}, {})", self.index, self.generation)
     }
 }
 
-impl process::Termination for NodeID {
+impl process::Termination for NodeId {
     fn report(self) -> process::ExitCode {
         process::ExitCode::SUCCESS
     }
@@ -294,9 +294,9 @@ impl process::Termination for NodeID {
 for_each_node_variant!(impl_get_as_for_anynode);
 
 /// A trait for AST nodes that can be stored in the arena.
-pub trait ASTNode: fmt::Display {
+pub trait AstNode: fmt::Display {
     /// Returns the children of this node.
-    fn children(&self) -> Vec<NodeID> {
+    fn children(&self) -> Vec<NodeId> {
         vec![]
     }
 
@@ -304,7 +304,7 @@ pub trait ASTNode: fmt::Display {
     fn kind(&self) -> NodeKind;
 }
 
-// Generate ASTNode trait implementation using macro
+// Generate AstNode trait implementation using macro
 for_each_node_variant!(impl_astnode_for_anynode);
 
 // Generate Display trait implementation using macro
@@ -330,7 +330,7 @@ pub struct Node {
     /// The kind of node
     pub kind: NodeKind,
     /// Parent node reference
-    pub parent: Option<NodeID>,
+    pub parent: Option<NodeId>,
     /// Source code span
     pub span: Span,
 }

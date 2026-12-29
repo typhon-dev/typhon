@@ -1,6 +1,6 @@
 //! Assignment statement parsing (assignment, augmented assignment, annotated assignment).
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentOp, AugmentedAssignmentStmt};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for AssignmentStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         if parser.is_annotated_assignment() {
@@ -76,7 +76,7 @@ impl Parse for AssignmentStmt {
 }
 
 impl Parse for AugmentedAssignmentStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let target = parser.parse_expression()?;
         let op_token = parser.current_token().clone();
@@ -127,7 +127,7 @@ impl Parse for AugmentedAssignmentStmt {
 
 impl Parser<'_> {
     /// Parse comma-separated assignment targets after the first expression.
-    fn parse_assignment_targets(&mut self, first: NodeID) -> ParseResult<NodeID> {
+    fn parse_assignment_targets(&mut self, first: NodeId) -> ParseResult<NodeId> {
         let mut targets = vec![first];
 
         while self.check(TokenKind::Comma) {
@@ -146,7 +146,7 @@ impl Parser<'_> {
     }
 
     /// Parse comma-separated assignment values after the first expression.
-    fn parse_assignment_values(&mut self, first: NodeID) -> ParseResult<NodeID> {
+    fn parse_assignment_values(&mut self, first: NodeId) -> ParseResult<NodeId> {
         let mut elements = vec![first];
 
         while self.check(TokenKind::Comma) {

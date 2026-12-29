@@ -7,10 +7,10 @@ use std::{error, fmt, result};
 pub enum RuntimeError {
     /// Generic runtime error.
     Generic { message: String },
-    /// Error during I/O operations.
-    IOError { message: String },
     /// Error when accessing an invalid index.
     IndexError { message: String },
+    /// Error during I/O operations.
+    IoError { message: String },
     /// Error when accessing a non-existent key.
     KeyError { message: String },
     /// Error when a name is not found in scope.
@@ -34,7 +34,7 @@ impl RuntimeError {
 
     /// Create a new I/O error.
     pub fn io_error(message: impl Into<String>) -> Self {
-        Self::IOError { message: message.into() }
+        Self::IoError { message: message.into() }
     }
 
     /// Create a new key error.
@@ -70,7 +70,7 @@ impl fmt::Display for RuntimeError {
             }
             Self::IndexError { message } => write!(formatter, "IndexError: {message}"),
             Self::KeyError { message } => write!(formatter, "KeyError: {message}"),
-            Self::IOError { message } => write!(formatter, "IOError: {message}"),
+            Self::IoError { message } => write!(formatter, "IOError: {message}"),
             Self::ValueError { message } => write!(formatter, "ValueError: {message}"),
             Self::NameError { name } => {
                 write!(formatter, "NameError: name '{name}' is not defined")

@@ -4,10 +4,10 @@
 //! and other code quality issues. These are reported as warnings rather than errors.
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::VariableDecl;
 use typhon_ast::expressions::VariableExpr;
-use typhon_ast::node::{ASTNode, NodeID, NodeKind};
+use typhon_ast::node::{AstNode, NodeId, NodeKind};
 use typhon_source::types::Span;
 
 use super::ControlFlowGraph;
@@ -41,7 +41,7 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     }
 
     /// Performs dead code analysis.
-    pub fn analyze(&mut self, ast: &AST) {
+    pub fn analyze(&mut self, ast: &Ast) {
         // Compute reachability first
         let reachable = self.cfg.compute_reachable().clone();
 
@@ -50,7 +50,7 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     }
 
     /// Detects unreachable basic blocks in the CFG.
-    fn detect_unreachable_blocks(&mut self, ast: &AST, reachable: &FxHashSet<usize>) {
+    fn detect_unreachable_blocks(&mut self, ast: &Ast, reachable: &FxHashSet<usize>) {
         for block in self.cfg.blocks() {
             if reachable.contains(&block.id) || block.statements.is_empty() {
                 continue;
@@ -73,7 +73,7 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     }
 
     /// Detects unused variables.
-    fn detect_unused_variables(&mut self, ast: &AST) {
+    fn detect_unused_variables(&mut self, ast: &Ast) {
         let mut declared_vars: FxHashMap<String, Span> = FxHashMap::default();
         let mut used_vars: FxHashSet<String> = FxHashSet::default();
 
@@ -110,7 +110,7 @@ impl<'ctx> DeadCodeDetector<'ctx> {
     }
 
     /// Collects all variable uses in a node and its children.
-    fn collect_variable_uses(node_id: NodeID, ast: &AST, uses: &mut FxHashSet<String>) {
+    fn collect_variable_uses(node_id: NodeId, ast: &Ast, uses: &mut FxHashSet<String>) {
         let Some(node) = ast.get_node(node_id) else {
             return;
         };
@@ -131,8 +131,8 @@ impl<'ctx> DeadCodeDetector<'ctx> {
 
     /// Recursively finds variable declarations in a node and its children.
     fn find_variable_declarations(
-        node_id: NodeID,
-        ast: &AST,
+        node_id: NodeId,
+        ast: &Ast,
         declarations: &mut FxHashMap<String, Span>,
     ) {
         let Some(node) = ast.get_node(node_id) else {

@@ -1,9 +1,9 @@
 //! Type environment for tracking type information during analysis.
 
 use rustc_hash::FxHashMap;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 
-use super::r#type::{Type, TypeID};
+use super::r#type::{Type, TypeId};
 
 /// Type environment tracking type information during analysis.
 ///
@@ -12,11 +12,11 @@ use super::r#type::{Type, TypeID};
 #[derive(Debug, Clone)]
 pub struct TypeEnvironment {
     /// Map from AST node ID to type ID.
-    node_types: FxHashMap<NodeID, TypeID>,
+    node_types: FxHashMap<NodeId, TypeId>,
     /// Map from type variables to their substituted types.
     #[expect(dead_code, reason = "TODO: Reserved for future type inference implementation")]
-    substitutions: FxHashMap<String, TypeID>,
-    /// Storage for all types, indexed by `TypeID`.
+    substitutions: FxHashMap<String, TypeId>,
+    /// Storage for all types, indexed by `TypeId`.
     types: Vec<Type>,
 }
 
@@ -32,8 +32,8 @@ impl TypeEnvironment {
     }
 
     /// Adds a type to the environment and returns its ID.
-    pub fn add_type(&mut self, ty: Type) -> TypeID {
-        let id = TypeID::new(self.types.len());
+    pub fn add_type(&mut self, ty: Type) -> TypeId {
+        let id = TypeId::new(self.types.len());
 
         self.types.push(ty);
 
@@ -42,18 +42,18 @@ impl TypeEnvironment {
 
     /// Gets the type ID for an AST node.
     #[must_use]
-    pub fn get_node_type(&self, node_id: NodeID) -> Option<TypeID> {
+    pub fn get_node_type(&self, node_id: NodeId) -> Option<TypeId> {
         self.node_types.get(&node_id).copied()
     }
 
     /// Gets a type by its ID.
     #[must_use]
-    pub fn get_type(&self, type_id: TypeID) -> Option<&Type> {
+    pub fn get_type(&self, type_id: TypeId) -> Option<&Type> {
         self.types.get(type_id.value())
     }
 
     /// Sets the type for an AST node.
-    pub fn set_node_type(&mut self, node_id: NodeID, type_id: TypeID) {
+    pub fn set_node_type(&mut self, node_id: NodeId, type_id: TypeId) {
         let _ = self.node_types.insert(node_id, type_id);
     }
 }

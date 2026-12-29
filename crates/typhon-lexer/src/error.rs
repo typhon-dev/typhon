@@ -148,7 +148,7 @@ pub enum LexErrorKind {
     /// Tab character found in indentation
     TabInIndentation,
     /// Unexpected end of file
-    UnexpectedEOF,
+    UnexpectedEof,
 }
 
 /// Non-fatal lexer diagnostic (warning level).
@@ -220,7 +220,7 @@ impl LexErrorBuilder {
             Some(LexErrorKind::InvalidToken(character)) => {
                 LexError::InvalidToken { character, column, line }
             }
-            Some(LexErrorKind::UnexpectedEOF) => LexError::UnexpectedEof,
+            Some(LexErrorKind::UnexpectedEof) => LexError::UnexpectedEof,
             Some(LexErrorKind::InvalidStringEnding) => {
                 LexError::Other("Invalid string ending".to_string())
             }

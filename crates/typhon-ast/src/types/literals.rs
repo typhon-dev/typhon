@@ -2,25 +2,25 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Literal type (e.g. `Literal["red", "green", "blue"]`)
 #[derive(Debug, Clone)]
 pub struct LiteralType {
     /// The IDs of the literal values
-    pub value_ids: Vec<NodeID>,
+    pub value_ids: Vec<NodeId>,
 }
 
 impl LiteralType {
     /// Creates a new literal type
     #[must_use]
-    pub const fn new(value_ids: Vec<NodeID>) -> Self {
+    pub const fn new(value_ids: Vec<NodeId>) -> Self {
         Self { value_ids }
     }
 }
 
-impl ASTNode for LiteralType {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for LiteralType {
+    fn children(&self) -> Vec<NodeId> {
         self.value_ids.clone()
     }
 

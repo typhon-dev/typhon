@@ -2,40 +2,40 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Class definition in the AST (e.g. `class Name[(bases])]: body`).
 #[derive(Debug, Clone)]
 pub struct ClassDecl {
     /// The base classes (if any)
-    pub bases: Vec<NodeID>,
+    pub bases: Vec<NodeId>,
     /// The class body statements (methods, class variables, etc.)
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// Optional class decorators
-    pub decorators: Vec<NodeID>,
+    pub decorators: Vec<NodeId>,
     /// The ID of the interned class name
-    pub name: SymbolID,
+    pub name: SymbolId,
 }
 
 impl ClassDecl {
     /// Creates a new class definition
     #[must_use]
-    pub const fn new(name: SymbolID, bases: Vec<NodeID>, body: Vec<NodeID>) -> Self {
+    pub const fn new(name: SymbolId, bases: Vec<NodeId>, body: Vec<NodeId>) -> Self {
         Self { bases, body, decorators: vec![], name }
     }
 
     /// Adds decorators to this class
     #[must_use]
-    pub fn with_decorators(mut self, decorators: Vec<NodeID>) -> Self {
+    pub fn with_decorators(mut self, decorators: Vec<NodeId>) -> Self {
         self.decorators = decorators;
 
         self
     }
 }
 
-impl ASTNode for ClassDecl {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ClassDecl {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         children.extend(&self.decorators);

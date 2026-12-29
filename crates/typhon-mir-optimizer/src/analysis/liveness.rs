@@ -35,8 +35,8 @@ use std::collections::VecDeque;
 
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRInstr, Terminator, ValueID};
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirInstr, Terminator, ValueId};
 
 use crate::error::{OptimizerError, OptimizerResult};
 
@@ -47,27 +47,27 @@ use crate::error::{OptimizerError, OptimizerResult};
 #[derive(Debug, Clone)]
 pub struct LivenessAnalysis {
     /// Values that are live at the entry of each block.
-    live_in: IndexMap<BasicBlockID, IndexSet<ValueID>>,
+    live_in: IndexMap<BasicBlockId, IndexSet<ValueId>>,
     /// Values that are live at the exit of each block.
-    live_out: IndexMap<BasicBlockID, IndexSet<ValueID>>,
+    live_out: IndexMap<BasicBlockId, IndexSet<ValueId>>,
 }
 
 impl LivenessAnalysis {
     /// Get all values that are live at the exit of a block.
     #[must_use]
-    pub fn get_live_out(&self, block: BasicBlockID) -> Option<&IndexSet<ValueID>> {
+    pub fn get_live_out(&self, block: BasicBlockId) -> Option<&IndexSet<ValueId>> {
         self.live_out.get(&block)
     }
 
     /// Get all values that are live at the entry of a block.
     #[must_use]
-    pub fn get_live_values(&self, block: BasicBlockID) -> Option<&IndexSet<ValueID>> {
+    pub fn get_live_values(&self, block: BasicBlockId) -> Option<&IndexSet<ValueId>> {
         self.live_in.get(&block)
     }
 
     /// Check if a value is live at the entry of a block.
     #[must_use]
-    pub fn is_live_at(&self, value: ValueID, block: BasicBlockID) -> bool {
+    pub fn is_live_at(&self, value: ValueId, block: BasicBlockId) -> bool {
         self.live_in.get(&block).is_some_and(|set| set.contains(&value))
     }
 
@@ -75,9 +75,9 @@ impl LivenessAnalysis {
     fn update_block(
         &mut self,
         block: &BasicBlock,
-        use_set: IndexSet<ValueID>,
-        def_set: &IndexSet<ValueID>,
-        worklist: &mut VecDeque<BasicBlockID>,
+        use_set: IndexSet<ValueId>,
+        def_set: &IndexSet<ValueId>,
+        worklist: &mut VecDeque<BasicBlockId>,
     ) -> bool {
         // Compute live_out[B] = union of live_in[S] for all successors S
         let mut new_live_out = IndexSet::new();
@@ -131,9 +131,9 @@ impl LivenessAnalysis {
     /// ## Errors
     ///
     /// Returns an error if the function has an invalid CFG structure.
-    pub fn analyze(func: &MIRFunction) -> OptimizerResult<Self> {
+    pub fn analyze(func: &MirFunction) -> OptimizerResult<Self> {
         if func.blocks.is_empty() {
-            return Err(OptimizerError::CFGMalformed("Function has no basic blocks".to_string()));
+            return Err(OptimizerError::CfgMalformed("Function has no basic blocks".to_string()));
         }
 
         let mut analysis = Self { live_in: IndexMap::new(), live_out: IndexMap::new() };
@@ -149,7 +149,7 @@ impl LivenessAnalysis {
         let def_sets = compute_def_sets(func);
 
         // Fixed-point iteration using worklist algorithm
-        let mut worklist: VecDeque<BasicBlockID> = func.blocks.iter().map(|b| b.id).collect();
+        let mut worklist: VecDeque<BasicBlockId> = func.blocks.iter().map(|b| b.id).collect();
         let mut changed = true;
 
         while changed {
@@ -176,39 +176,39 @@ impl LivenessAnalysis {
 /// Compute def sets for all blocks.
 ///
 /// A value is in def[B] if it is defined (assigned) in block B.
-/// We reconstruct the `ValueID` assignment by traversing instructions sequentially,
-/// matching how the `FunctionBuilder` assigns `ValueID`s.
-fn compute_def_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
+/// We reconstruct the `ValueId` assignment by traversing instructions sequentially,
+/// matching how the `FunctionBuilder` assigns `ValueId`s.
+fn compute_def_sets(func: &MirFunction) -> IndexMap<BasicBlockId, IndexSet<ValueId>> {
     let mut def_sets = IndexMap::new();
     let mut next_value_id = 0u32;
 
     for block in &func.blocks {
         let mut def_set = IndexSet::new();
 
-        // Process instructions - each value-producing instruction gets the next ValueID
+        // Process instructions - each value-producing instruction gets the next ValueId
         for instr in &block.instrs {
             let produces_value = matches!(
                 instr,
-                MIRInstr::AllocObject { .. }
-                    | MIRInstr::BinOp { .. }
-                    | MIRInstr::Call { .. }
-                    | MIRInstr::Cast { .. }
-                    | MIRInstr::Const(_)
-                    | MIRInstr::CreateClosure { .. }
-                    | MIRInstr::GetAttr { .. }
-                    | MIRInstr::GetCapture { .. }
-                    | MIRInstr::GetClassAttr { .. }
-                    | MIRInstr::GetItem { .. }
-                    | MIRInstr::InstanceOf { .. }
-                    | MIRInstr::Load { .. }
-                    | MIRInstr::LoadGlobal { .. }
-                    | MIRInstr::MethodCall { .. }
-                    | MIRInstr::Phi { .. }
-                    | MIRInstr::UnOp { .. }
+                MirInstr::AllocObject { .. }
+                    | MirInstr::BinOp { .. }
+                    | MirInstr::Call { .. }
+                    | MirInstr::Cast { .. }
+                    | MirInstr::Const(_)
+                    | MirInstr::CreateClosure { .. }
+                    | MirInstr::GetAttr { .. }
+                    | MirInstr::GetCapture { .. }
+                    | MirInstr::GetClassAttr { .. }
+                    | MirInstr::GetItem { .. }
+                    | MirInstr::InstanceOf { .. }
+                    | MirInstr::Load { .. }
+                    | MirInstr::LoadGlobal { .. }
+                    | MirInstr::MethodCall { .. }
+                    | MirInstr::Phi { .. }
+                    | MirInstr::UnOp { .. }
             );
 
             if produces_value {
-                def_set.insert(ValueID(next_value_id));
+                def_set.insert(ValueId(next_value_id));
                 next_value_id += 1;
             }
         }
@@ -222,8 +222,8 @@ fn compute_def_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<Value
 /// Compute use sets for all blocks.
 ///
 /// A value is in use[B] if it is used in block B before being defined.
-/// We reconstruct the `ValueID` assignment by traversing instructions sequentially.
-fn compute_use_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<ValueID>> {
+/// We reconstruct the `ValueId` assignment by traversing instructions sequentially.
+fn compute_use_sets(func: &MirFunction) -> IndexMap<BasicBlockId, IndexSet<ValueId>> {
     let mut use_sets = IndexMap::new();
     let mut next_value_id = 0u32;
 
@@ -238,29 +238,29 @@ fn compute_use_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<Value
 
             use_set.extend(used_values.into_iter().filter(|used| !local_defs.contains(used)));
 
-            // Track definitions - each value-producing instruction gets the next ValueID
+            // Track definitions - each value-producing instruction gets the next ValueId
             let produces_value = matches!(
                 instr,
-                MIRInstr::AllocObject { .. }
-                    | MIRInstr::BinOp { .. }
-                    | MIRInstr::Call { .. }
-                    | MIRInstr::Cast { .. }
-                    | MIRInstr::Const(_)
-                    | MIRInstr::CreateClosure { .. }
-                    | MIRInstr::GetAttr { .. }
-                    | MIRInstr::GetCapture { .. }
-                    | MIRInstr::GetClassAttr { .. }
-                    | MIRInstr::GetItem { .. }
-                    | MIRInstr::InstanceOf { .. }
-                    | MIRInstr::Load { .. }
-                    | MIRInstr::LoadGlobal { .. }
-                    | MIRInstr::MethodCall { .. }
-                    | MIRInstr::Phi { .. }
-                    | MIRInstr::UnOp { .. }
+                MirInstr::AllocObject { .. }
+                    | MirInstr::BinOp { .. }
+                    | MirInstr::Call { .. }
+                    | MirInstr::Cast { .. }
+                    | MirInstr::Const(_)
+                    | MirInstr::CreateClosure { .. }
+                    | MirInstr::GetAttr { .. }
+                    | MirInstr::GetCapture { .. }
+                    | MirInstr::GetClassAttr { .. }
+                    | MirInstr::GetItem { .. }
+                    | MirInstr::InstanceOf { .. }
+                    | MirInstr::Load { .. }
+                    | MirInstr::LoadGlobal { .. }
+                    | MirInstr::MethodCall { .. }
+                    | MirInstr::Phi { .. }
+                    | MirInstr::UnOp { .. }
             );
 
             if produces_value {
-                local_defs.insert(ValueID(next_value_id));
+                local_defs.insert(ValueId(next_value_id));
                 next_value_id += 1;
             }
         }
@@ -277,7 +277,7 @@ fn compute_use_sets(func: &MIRFunction) -> IndexMap<BasicBlockID, IndexSet<Value
 }
 
 /// Extract all values used by a terminator instruction.
-fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueID> {
+fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueId> {
     match terminator {
         Terminator::CondBranch { condition, .. } => vec![*condition],
         Terminator::Invoke { callee, args, .. } => {
@@ -293,60 +293,60 @@ fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueID> {
 }
 
 /// Extract all values used by an instruction.
-fn get_used_values(instr: &MIRInstr) -> Vec<ValueID> {
+fn get_used_values(instr: &MirInstr) -> Vec<ValueId> {
     match instr {
-        MIRInstr::BinOp { lhs, rhs, .. } => vec![*lhs, *rhs],
-        MIRInstr::Call { callee, args, .. } => {
+        MirInstr::BinOp { lhs, rhs, .. } => vec![*lhs, *rhs],
+        MirInstr::Call { callee, args, .. } => {
             let mut values = vec![*callee];
 
             values.extend(args.iter().copied());
 
             values
         }
-        MIRInstr::Cast { value, .. } | MIRInstr::DecRef(value) | MIRInstr::IncRef(value) => {
+        MirInstr::Cast { value, .. } | MirInstr::DecRef(value) | MirInstr::IncRef(value) => {
             vec![*value]
         }
-        MIRInstr::CreateClosure { captures, .. } => captures.clone(),
-        MIRInstr::GetAttr { object, .. }
-        | MIRInstr::GetCapture { closure: object, .. }
-        | MIRInstr::InstanceOf { object, .. }
-        | MIRInstr::UnOp { operand: object, .. } => vec![*object],
-        MIRInstr::GetItem { object, key, .. } => vec![*object, *key],
-        MIRInstr::MethodCall { object, args, .. } => {
+        MirInstr::CreateClosure { captures, .. } => captures.clone(),
+        MirInstr::GetAttr { object, .. }
+        | MirInstr::GetCapture { closure: object, .. }
+        | MirInstr::InstanceOf { object, .. }
+        | MirInstr::UnOp { operand: object, .. } => vec![*object],
+        MirInstr::GetItem { object, key, .. } => vec![*object, *key],
+        MirInstr::MethodCall { object, args, .. } => {
             let mut values = vec![*object];
 
             values.extend(args.iter().copied());
 
             values
         }
-        MIRInstr::Phi { incoming, .. } => incoming.iter().map(|(_, v)| *v).collect(),
-        MIRInstr::SetAttr { object, value, .. }
-        | MIRInstr::SetCapture { closure: object, value, .. } => vec![*object, *value],
-        MIRInstr::SetItem { object, key, value, .. } => vec![*object, *key, *value],
-        MIRInstr::Store { value, .. } | MIRInstr::StoreGlobal { value, .. } => vec![*value],
+        MirInstr::Phi { incoming, .. } => incoming.iter().map(|(_, v)| *v).collect(),
+        MirInstr::SetAttr { object, value, .. }
+        | MirInstr::SetCapture { closure: object, value, .. } => vec![*object, *value],
+        MirInstr::SetItem { object, key, value, .. } => vec![*object, *key, *value],
+        MirInstr::Store { value, .. } | MirInstr::StoreGlobal { value, .. } => vec![*value],
         // Instructions that don't use values
-        MIRInstr::AllocObject { .. }
-        | MIRInstr::Const(_)
-        | MIRInstr::GetClassAttr { .. }
-        | MIRInstr::Load { .. }
-        | MIRInstr::LoadGlobal { .. } => vec![],
+        MirInstr::AllocObject { .. }
+        | MirInstr::Const(_)
+        | MirInstr::GetClassAttr { .. }
+        | MirInstr::Load { .. }
+        | MirInstr::LoadGlobal { .. } => vec![],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::instr::{BinOpKind, MIRConst};
-    use typhon_mir::types::MIRType;
+    use typhon_mir::instr::{BinOpKind, MirConst};
+    use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
     use super::*;
 
-    fn create_test_function(blocks: Vec<BasicBlock>) -> MIRFunction {
-        MIRFunction {
+    fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
+        MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Int,
+            return_type: MirType::Int,
             locals: vec![],
             blocks,
             captures: vec![],
@@ -359,9 +359,9 @@ mod tests {
         // Block 0: %0 = const 1; %1 = const 2; return %0
         // %1 is never used, so it should not be live
         let block = BasicBlock {
-            id: BasicBlockID(0),
-            instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2))],
-            terminator: Terminator::Return(Some(ValueID(0))),
+            id: BasicBlockId(0),
+            instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2))],
+            terminator: Terminator::Return(Some(ValueId(0))),
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
@@ -372,11 +372,11 @@ mod tests {
         // Both values are defined in the block
         // %0 is used, %1 is not, but both are local to the block
         // Neither should be live at entry or exit (no successors)
-        let live_in = analysis.get_live_values(BasicBlockID(0)).unwrap();
+        let live_in = analysis.get_live_values(BasicBlockId(0)).unwrap();
 
         assert!(live_in.is_empty());
 
-        let live_out = analysis.get_live_out(BasicBlockID(0)).unwrap();
+        let live_out = analysis.get_live_out(BasicBlockId(0)).unwrap();
 
         assert!(live_out.is_empty());
     }
@@ -389,45 +389,45 @@ mod tests {
         // Block 3: %3 = phi [block1: %1], [block2: %2]; return %3
         let blocks = vec![
             BasicBlock {
-                id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(1))],
+                id: BasicBlockId(0),
+                instrs: vec![MirInstr::Const(MirConst::Int(1))],
                 terminator: Terminator::CondBranch {
-                    condition: ValueID(0),
-                    then_block: BasicBlockID(1),
-                    else_block: BasicBlockID(2),
+                    condition: ValueId(0),
+                    then_block: BasicBlockId(1),
+                    else_block: BasicBlockId(2),
                 },
                 landing_pad: None,
                 predecessors: vec![],
-                successors: vec![BasicBlockID(1), BasicBlockID(2)],
+                successors: vec![BasicBlockId(1), BasicBlockId(2)],
             },
             BasicBlock {
-                id: BasicBlockID(1),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(2))],
-                terminator: Terminator::Branch(BasicBlockID(3)),
+                id: BasicBlockId(1),
+                instrs: vec![MirInstr::Const(MirConst::Int(2))],
+                terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(0)],
-                successors: vec![BasicBlockID(3)],
+                predecessors: vec![BasicBlockId(0)],
+                successors: vec![BasicBlockId(3)],
             },
             BasicBlock {
-                id: BasicBlockID(2),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(3))],
-                terminator: Terminator::Branch(BasicBlockID(3)),
+                id: BasicBlockId(2),
+                instrs: vec![MirInstr::Const(MirConst::Int(3))],
+                terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(0)],
-                successors: vec![BasicBlockID(3)],
+                predecessors: vec![BasicBlockId(0)],
+                successors: vec![BasicBlockId(3)],
             },
             BasicBlock {
-                id: BasicBlockID(3),
-                instrs: vec![MIRInstr::Phi {
+                id: BasicBlockId(3),
+                instrs: vec![MirInstr::Phi {
                     incoming: vec![
-                        (BasicBlockID(1), ValueID(10001)),
-                        (BasicBlockID(2), ValueID(20002)),
+                        (BasicBlockId(1), ValueId(10001)),
+                        (BasicBlockId(2), ValueId(20002)),
                     ],
-                    ty: MIRType::Int,
+                    ty: MirType::Int,
                 }],
-                terminator: Terminator::Return(Some(ValueID(30003))),
+                terminator: Terminator::Return(Some(ValueId(30003))),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(1), BasicBlockID(2)],
+                predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
                 successors: vec![],
             },
         ];
@@ -435,13 +435,13 @@ mod tests {
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Values from block 1 and 2 should be live at their exits (used in phi)
-        let live_out_1 = analysis.get_live_out(BasicBlockID(1)).unwrap();
+        let live_out_1 = analysis.get_live_out(BasicBlockId(1)).unwrap();
 
-        assert!(live_out_1.contains(&ValueID(10001)));
+        assert!(live_out_1.contains(&ValueId(10001)));
 
-        let live_out_2 = analysis.get_live_out(BasicBlockID(2)).unwrap();
+        let live_out_2 = analysis.get_live_out(BasicBlockId(2)).unwrap();
 
-        assert!(live_out_2.contains(&ValueID(20002)));
+        assert!(live_out_2.contains(&ValueId(20002)));
     }
 
     #[test]
@@ -450,41 +450,41 @@ mod tests {
         // Block 1: %1 = phi [block0: %0], [block1: %2]; %2 = add %1, 1; branch block1
         let blocks = vec![
             BasicBlock {
-                id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(0))],
-                terminator: Terminator::Branch(BasicBlockID(1)),
+                id: BasicBlockId(0),
+                instrs: vec![MirInstr::Const(MirConst::Int(0))],
+                terminator: Terminator::Branch(BasicBlockId(1)),
                 landing_pad: None,
                 predecessors: vec![],
-                successors: vec![BasicBlockID(1)],
+                successors: vec![BasicBlockId(1)],
             },
             BasicBlock {
-                id: BasicBlockID(1),
+                id: BasicBlockId(1),
                 instrs: vec![
-                    MIRInstr::Phi {
+                    MirInstr::Phi {
                         incoming: vec![
-                            (BasicBlockID(0), ValueID(0)),
-                            (BasicBlockID(1), ValueID(10001)),
+                            (BasicBlockId(0), ValueId(0)),
+                            (BasicBlockId(1), ValueId(10001)),
                         ],
-                        ty: MIRType::Int,
+                        ty: MirType::Int,
                     },
-                    MIRInstr::BinOp {
+                    MirInstr::BinOp {
                         op: BinOpKind::Add,
-                        lhs: ValueID(10000),
-                        rhs: ValueID(1),
-                        ty: MIRType::Int,
+                        lhs: ValueId(10000),
+                        rhs: ValueId(1),
+                        ty: MirType::Int,
                     },
                 ],
-                terminator: Terminator::Branch(BasicBlockID(1)),
+                terminator: Terminator::Branch(BasicBlockId(1)),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(0), BasicBlockID(1)],
-                successors: vec![BasicBlockID(1)],
+                predecessors: vec![BasicBlockId(0), BasicBlockId(1)],
+                successors: vec![BasicBlockId(1)],
             },
         ];
         let func = create_test_function(blocks);
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // The phi result should be live at block 1 entry
-        assert!(analysis.is_live_at(ValueID(10000), BasicBlockID(1)));
+        assert!(analysis.is_live_at(ValueId(10000), BasicBlockId(1)));
     }
 
     #[test]
@@ -495,42 +495,42 @@ mod tests {
         // Block 3: %2 = phi [block1: %0], [block2: %1]; return %2
         let blocks = vec![
             BasicBlock {
-                id: BasicBlockID(0),
-                instrs: vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2))],
+                id: BasicBlockId(0),
+                instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2))],
                 terminator: Terminator::CondBranch {
-                    condition: ValueID(0),
-                    then_block: BasicBlockID(1),
-                    else_block: BasicBlockID(2),
+                    condition: ValueId(0),
+                    then_block: BasicBlockId(1),
+                    else_block: BasicBlockId(2),
                 },
                 landing_pad: None,
                 predecessors: vec![],
-                successors: vec![BasicBlockID(1), BasicBlockID(2)],
+                successors: vec![BasicBlockId(1), BasicBlockId(2)],
             },
             BasicBlock {
-                id: BasicBlockID(1),
+                id: BasicBlockId(1),
                 instrs: vec![],
-                terminator: Terminator::Branch(BasicBlockID(3)),
+                terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(0)],
-                successors: vec![BasicBlockID(3)],
+                predecessors: vec![BasicBlockId(0)],
+                successors: vec![BasicBlockId(3)],
             },
             BasicBlock {
-                id: BasicBlockID(2),
+                id: BasicBlockId(2),
                 instrs: vec![],
-                terminator: Terminator::Branch(BasicBlockID(3)),
+                terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(0)],
-                successors: vec![BasicBlockID(3)],
+                predecessors: vec![BasicBlockId(0)],
+                successors: vec![BasicBlockId(3)],
             },
             BasicBlock {
-                id: BasicBlockID(3),
-                instrs: vec![MIRInstr::Phi {
-                    incoming: vec![(BasicBlockID(1), ValueID(0)), (BasicBlockID(2), ValueID(1))],
-                    ty: MIRType::Int,
+                id: BasicBlockId(3),
+                instrs: vec![MirInstr::Phi {
+                    incoming: vec![(BasicBlockId(1), ValueId(0)), (BasicBlockId(2), ValueId(1))],
+                    ty: MirType::Int,
                 }],
-                terminator: Terminator::Return(Some(ValueID(30000))),
+                terminator: Terminator::Return(Some(ValueId(30000))),
                 landing_pad: None,
-                predecessors: vec![BasicBlockID(1), BasicBlockID(2)],
+                predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
                 successors: vec![],
             },
         ];
@@ -538,13 +538,13 @@ mod tests {
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Both phi inputs should be live at their respective block exits
-        let live_out_1 = analysis.get_live_out(BasicBlockID(1)).unwrap();
+        let live_out_1 = analysis.get_live_out(BasicBlockId(1)).unwrap();
 
-        assert!(live_out_1.contains(&ValueID(0)));
+        assert!(live_out_1.contains(&ValueId(0)));
 
-        let live_out_2 = analysis.get_live_out(BasicBlockID(2)).unwrap();
+        let live_out_2 = analysis.get_live_out(BasicBlockId(2)).unwrap();
 
-        assert!(live_out_2.contains(&ValueID(1)));
+        assert!(live_out_2.contains(&ValueId(1)));
     }
 
     #[test]
@@ -555,18 +555,18 @@ mod tests {
         // %2 = add %0, %1
         // return %2
         let block = BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![
-                MIRInstr::Const(MIRConst::Int(1)),
-                MIRInstr::Const(MIRConst::Int(2)),
-                MIRInstr::BinOp {
+                MirInstr::Const(MirConst::Int(1)),
+                MirInstr::Const(MirConst::Int(2)),
+                MirInstr::BinOp {
                     op: BinOpKind::Add,
-                    lhs: ValueID(0),
-                    rhs: ValueID(1),
-                    ty: MIRType::Int,
+                    lhs: ValueId(0),
+                    rhs: ValueId(1),
+                    ty: MirType::Int,
                 },
             ],
-            terminator: Terminator::Return(Some(ValueID(2))),
+            terminator: Terminator::Return(Some(ValueId(2))),
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
@@ -575,12 +575,12 @@ mod tests {
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // All values are defined and used within the block, so nothing is live at entry
-        let live_in = analysis.get_live_values(BasicBlockID(0)).unwrap();
+        let live_in = analysis.get_live_values(BasicBlockId(0)).unwrap();
 
         assert!(live_in.is_empty());
 
         // No successors, so nothing is live at exit
-        let live_out = analysis.get_live_out(BasicBlockID(0)).unwrap();
+        let live_out = analysis.get_live_out(BasicBlockId(0)).unwrap();
 
         assert!(live_out.is_empty());
     }

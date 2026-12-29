@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// A function or method parameter
 ///
@@ -16,15 +16,15 @@ use crate::symbols::SymbolID;
 )]
 pub struct ParameterIdent {
     /// The default value expression node ID (if any)
-    pub default_value: Option<NodeID>,
+    pub default_value: Option<NodeId>,
     /// Whether this parameter appears after a keyword-only `*` separator.
     pub keyword_only: bool,
     /// The ID of the interned parameter name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// Whether this parameter appears before a positional-only `/` separator.
     pub positional_only: bool,
     /// The type annotation node ID (if any)
-    pub type_annotation: Option<NodeID>,
+    pub type_annotation: Option<NodeId>,
     /// Whether this parameter captures remaining keyword arguments with `**name`.
     pub var_keyword: bool,
     /// Whether this parameter captures remaining positional arguments with `*name`.
@@ -34,7 +34,7 @@ pub struct ParameterIdent {
 impl ParameterIdent {
     /// Creates a new parameter.
     #[must_use]
-    pub const fn new(name: SymbolID) -> Self {
+    pub const fn new(name: SymbolId) -> Self {
         Self {
             default_value: None,
             keyword_only: false,
@@ -66,7 +66,7 @@ impl ParameterIdent {
 
     /// Sets the default value of this parameter
     #[must_use]
-    pub const fn with_default(mut self, default_value: NodeID) -> Self {
+    pub const fn with_default(mut self, default_value: NodeId) -> Self {
         self.default_value = Some(default_value);
 
         self
@@ -74,15 +74,15 @@ impl ParameterIdent {
 
     /// Sets the type annotation of this parameter
     #[must_use]
-    pub const fn with_type(mut self, type_annotation: NodeID) -> Self {
+    pub const fn with_type(mut self, type_annotation: NodeId) -> Self {
         self.type_annotation = Some(type_annotation);
 
         self
     }
 }
 
-impl ASTNode for ParameterIdent {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ParameterIdent {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         // Add type annotation and default value if present

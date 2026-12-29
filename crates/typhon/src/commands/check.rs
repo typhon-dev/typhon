@@ -14,7 +14,7 @@ use log::{info, warn};
 use typhon_analyzer::analysis::{self, DeadCodeWarning, WarningSeverity};
 use typhon_analyzer::error::SemanticError;
 use typhon_parser::parser::Parser;
-use typhon_source::types::{FileID, Position, SourceManager};
+use typhon_source::types::{FileId, Position, SourceManager};
 use walkdir::WalkDir;
 
 /// Checks files in a directory for semantic errors
@@ -184,7 +184,7 @@ fn format_semantic_error(error: &SemanticError, source_manager: &Arc<SourceManag
     // For now, we'll use a simplified approach with the existing Span type
 
     // Assume we're working with the first file
-    let file_id = source_manager.get_file(FileID::new(1));
+    let file_id = source_manager.get_file(FileId::new(1));
     let Some(file) = file_id else {
         return output;
     };

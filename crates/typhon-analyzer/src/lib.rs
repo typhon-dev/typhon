@@ -20,11 +20,11 @@
 //!
 //! ```rust,ignore
 //! use typhon_analyzer::context::SemanticContext;
-//! use typhon_ast::ast::AST;
+//! use typhon_ast::ast::Ast;
 //! use std::sync::Arc;
 //!
 //! // Create AST from parsing...
-//! let ast = AST::new();
+//! let ast = Ast::new();
 //! let mut context = SemanticContext::new(Arc::new(ast));
 //!
 //! // Perform semantic analysis

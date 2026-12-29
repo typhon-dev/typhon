@@ -2,34 +2,34 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 use crate::patterns::{Pattern, PatternKind};
 
 /// A class pattern node for pattern matching (e.g. `case Point(x=0, y=0):`)
 #[derive(Debug, Clone)]
 pub struct ClassPattern {
     /// The class name to match against
-    pub class_name: NodeID,
+    pub class_name: NodeId,
     /// Keyword patterns
     pub keywords: Vec<ClassPatternKeyword>,
     /// Positional patterns
-    pub patterns: Vec<NodeID>,
+    pub patterns: Vec<NodeId>,
 }
 
 impl ClassPattern {
     /// Creates a new class pattern
     #[must_use]
     pub const fn new(
-        class_name: NodeID,
-        patterns: Vec<NodeID>,
+        class_name: NodeId,
+        patterns: Vec<NodeId>,
         keywords: Vec<ClassPatternKeyword>,
     ) -> Self {
         Self { class_name, keywords, patterns }
     }
 }
 
-impl ASTNode for ClassPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ClassPattern {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = Vec::with_capacity(1 + self.patterns.len() + self.keywords.len() * 2);
 
         children.push(self.class_name);
@@ -70,15 +70,15 @@ impl Pattern for ClassPattern {
 #[derive(Clone, Copy, Debug)]
 pub struct ClassPatternKeyword {
     /// The keyword name
-    pub name: NodeID,
+    pub name: NodeId,
     /// The pattern to match the keyword argument against
-    pub pattern: NodeID,
+    pub pattern: NodeId,
 }
 
 impl ClassPatternKeyword {
     /// Creates a new class pattern keyword
     #[must_use]
-    pub const fn new(name: NodeID, pattern: NodeID) -> Self {
+    pub const fn new(name: NodeId, pattern: NodeId) -> Self {
         Self { name, pattern }
     }
 }

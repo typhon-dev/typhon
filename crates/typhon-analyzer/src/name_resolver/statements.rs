@@ -1,7 +1,7 @@
 //! Statement name resolution.
 
 use typhon_ast::identifiers::BasicIdent;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{
     AssignmentStmt,
     ForStmt,
@@ -15,7 +15,7 @@ use typhon_ast::visitor::{VisitNode, VisitorResult};
 use super::NameResolver;
 
 impl VisitNode<AssignmentStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, assignment: &AssignmentStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {
         // Visit the value expression
         let _ = self.visit(assignment.value);
 
@@ -27,7 +27,7 @@ impl VisitNode<AssignmentStmt> for NameResolver<'_> {
 }
 
 impl VisitNode<ForStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &ForStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, for_stmt: &ForStmt) -> VisitorResult<()> {
         // Visit the iterable expression
         let _ = self.visit(for_stmt.iter);
 
@@ -51,7 +51,7 @@ impl VisitNode<ForStmt> for NameResolver<'_> {
 }
 
 impl VisitNode<GlobalStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, global: &GlobalStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, global: &GlobalStmt) -> VisitorResult<()> {
         // Mark each name as global in the symbol table
         for &name_id in &global.names {
             // Get the name string from the identifier node
@@ -72,7 +72,7 @@ impl VisitNode<GlobalStmt> for NameResolver<'_> {
 }
 
 impl VisitNode<NonlocalStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, nonlocal: &NonlocalStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, nonlocal: &NonlocalStmt) -> VisitorResult<()> {
         // Mark each name as nonlocal in the symbol table
         for &name_id in &nonlocal.names {
             // Get the name string from the identifier node
@@ -93,7 +93,7 @@ impl VisitNode<NonlocalStmt> for NameResolver<'_> {
 }
 
 impl VisitNode<ReturnStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, return_stmt: &ReturnStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, return_stmt: &ReturnStmt) -> VisitorResult<()> {
         // Visit return value if present
         if let Some(value_id) = return_stmt.value {
             let _ = self.visit(value_id);
@@ -104,7 +104,7 @@ impl VisitNode<ReturnStmt> for NameResolver<'_> {
 }
 
 impl VisitNode<WithStmt> for NameResolver<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, with_stmt: &WithStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, with_stmt: &WithStmt) -> VisitorResult<()> {
         // Visit context manager expressions
         for (context_expr, _opt_var) in &with_stmt.items {
             let _ = self.visit(*context_expr);

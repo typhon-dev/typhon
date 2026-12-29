@@ -2,25 +2,25 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Represents an await expression in the AST (e.g. `await coroutine()`).
 #[derive(Debug, Clone, Copy)]
 pub struct AwaitExpr {
     /// The expression being awaited
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl AwaitExpr {
     /// Creates a new await expression
     #[must_use]
-    pub const fn new(value: NodeID) -> Self {
+    pub const fn new(value: NodeId) -> Self {
         Self { value }
     }
 }
 
-impl ASTNode for AwaitExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AwaitExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.value]
     }
 
@@ -42,19 +42,19 @@ impl fmt::Display for AwaitExpr {
 #[derive(Debug, Clone, Copy)]
 pub struct GroupingExpr {
     /// The expression inside the parentheses
-    pub expression: NodeID,
+    pub expression: NodeId,
 }
 
 impl GroupingExpr {
     /// Creates a new grouping expression
     #[must_use]
-    pub const fn new(expression: NodeID) -> Self {
+    pub const fn new(expression: NodeId) -> Self {
         Self { expression }
     }
 }
 
-impl ASTNode for GroupingExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for GroupingExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.expression]
     }
 
@@ -73,21 +73,21 @@ impl fmt::Display for GroupingExpr {
 #[derive(Debug, Clone)]
 pub struct LambdaExpr {
     /// The body expression of the lambda
-    pub body: NodeID,
+    pub body: NodeId,
     /// The parameters of the lambda
-    pub parameters: Vec<NodeID>,
+    pub parameters: Vec<NodeId>,
 }
 
 impl LambdaExpr {
     /// Creates a new lambda expression
     #[must_use]
-    pub const fn new(parameters: Vec<NodeID>, body: NodeID) -> Self {
+    pub const fn new(parameters: Vec<NodeId>, body: NodeId) -> Self {
         Self { body, parameters }
     }
 }
 
-impl ASTNode for LambdaExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for LambdaExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = self.parameters.clone();
 
         children.push(self.body);
@@ -115,19 +115,19 @@ impl fmt::Display for LambdaExpr {
 #[derive(Debug, Clone, Copy)]
 pub struct StarredExpr {
     /// The expression being starred
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl StarredExpr {
     /// Creates a new starred expression
     #[must_use]
-    pub const fn new(value: NodeID) -> Self {
+    pub const fn new(value: NodeId) -> Self {
         Self { value }
     }
 }
 
-impl ASTNode for StarredExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for StarredExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.value]
     }
 

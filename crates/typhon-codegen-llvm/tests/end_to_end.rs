@@ -11,29 +11,29 @@ use mir::{block, constant_function, empty_function, module};
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::target::Target;
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, BinOpKind, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 
 /// Tests compilation of module with arithmetic operations.
 #[rstest::rstest]
 fn test_arithmetic_function_compilation(
-    #[with("arithmetic_test")] mut module: MIRModule,
+    #[with("arithmetic_test")] mut module: MirModule,
     mut block: BasicBlock,
 ) {
     // Create function: def add_nums() -> Int: return 10 + 20
-    block.instrs.push(MIRInstr::Const(MIRConst::Int(10)));
-    block.instrs.push(MIRInstr::Const(MIRConst::Int(20)));
-    block.instrs.push(MIRInstr::BinOp {
+    block.instrs.push(MirInstr::Const(MirConst::Int(10)));
+    block.instrs.push(MirInstr::Const(MirConst::Int(20)));
+    block.instrs.push(MirInstr::BinOp {
         op: BinOpKind::Add,
-        lhs: ValueID(0),
-        rhs: ValueID(1),
-        ty: MIRType::Int,
+        lhs: ValueId(0),
+        rhs: ValueId(1),
+        ty: MirType::Int,
     });
-    block.terminator = Terminator::Return(Some(ValueID(2)));
+    block.terminator = Terminator::Return(Some(ValueId(2)));
 
-    let func = mir::function("add_nums", MIRType::Int, vec![block]);
+    let func = mir::function("add_nums", MirType::Int, vec![block]);
 
     module.functions.push(func);
 
@@ -47,9 +47,9 @@ fn test_arithmetic_function_compilation(
 /// Tests complete compilation from MIR to LLVM IR.
 #[rstest::rstest]
 fn test_complete_compilation_pipeline(
-    #[with("test_program")] mut module: MIRModule,
-    #[with("get_answer")] constant_function: MIRFunction,
-    #[with("do_nothing")] empty_function: MIRFunction,
+    #[with("test_program")] mut module: MirModule,
+    #[with("get_answer")] constant_function: MirFunction,
+    #[with("do_nothing")] empty_function: MirFunction,
 ) {
     module.functions = vec![constant_function, empty_function];
 
@@ -67,7 +67,7 @@ fn test_complete_compilation_pipeline(
 /// Tests compilation of module with control flow.
 #[rstest::rstest]
 fn test_control_flow_compilation(
-    #[with("control_flow_test")] mut module: MIRModule,
+    #[with("control_flow_test")] mut module: MirModule,
     #[from(block)] mut entry: BasicBlock,
     #[from(block)]
     #[with(1)]
@@ -77,29 +77,29 @@ fn test_control_flow_compilation(
     mut else_block: BasicBlock,
 ) {
     // Entry block with condition
-    entry.instrs.push(MIRInstr::Const(MIRConst::Int(5)));
-    entry.instrs.push(MIRInstr::Const(MIRConst::Int(3)));
-    entry.instrs.push(MIRInstr::BinOp {
+    entry.instrs.push(MirInstr::Const(MirConst::Int(5)));
+    entry.instrs.push(MirInstr::Const(MirConst::Int(3)));
+    entry.instrs.push(MirInstr::BinOp {
         op: BinOpKind::Gt,
-        lhs: ValueID(0),
-        rhs: ValueID(1),
-        ty: MIRType::Bool,
+        lhs: ValueId(0),
+        rhs: ValueId(1),
+        ty: MirType::Bool,
     });
     entry.terminator = Terminator::CondBranch {
-        condition: ValueID(2),
-        then_block: BasicBlockID(1),
-        else_block: BasicBlockID(2),
+        condition: ValueId(2),
+        then_block: BasicBlockId(1),
+        else_block: BasicBlockId(2),
     };
 
     // Then block
-    then_block.instrs.push(MIRInstr::Const(MIRConst::Int(1)));
-    then_block.terminator = Terminator::Return(Some(ValueID(3)));
+    then_block.instrs.push(MirInstr::Const(MirConst::Int(1)));
+    then_block.terminator = Terminator::Return(Some(ValueId(3)));
 
     // Else block
-    else_block.instrs.push(MIRInstr::Const(MIRConst::Int(0)));
-    else_block.terminator = Terminator::Return(Some(ValueID(4)));
+    else_block.instrs.push(MirInstr::Const(MirConst::Int(0)));
+    else_block.terminator = Terminator::Return(Some(ValueId(4)));
 
-    let func = mir::function("conditional", MIRType::Int, vec![entry, then_block, else_block]);
+    let func = mir::function("conditional", MirType::Int, vec![entry, then_block, else_block]);
 
     module.functions.push(func);
 
@@ -112,8 +112,8 @@ fn test_control_flow_compilation(
 /// Tests object file generation from complete module.
 #[rstest::rstest]
 fn test_object_file_generation_end_to_end(
-    #[with("test_obj")] mut module: MIRModule,
-    #[with("simple_func", 100)] constant_function: MIRFunction,
+    #[with("test_obj")] mut module: MirModule,
+    #[with("simple_func", 100)] constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
 
@@ -136,8 +136,8 @@ fn test_object_file_generation_end_to_end(
 /// Tests compilation with different optimization levels.
 #[rstest::rstest]
 fn test_optimization_levels(
-    #[with("opt_module")] mut module: MIRModule,
-    #[with("opt_test", 5)] constant_function: MIRFunction,
+    #[with("opt_module")] mut module: MirModule,
+    #[with("opt_test", 5)] constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
 

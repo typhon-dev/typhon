@@ -2,27 +2,27 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Generic type (e.g. `List[int]`)
 #[derive(Debug, Clone)]
 pub struct GenericType {
     /// The IDs of the type arguments
-    pub arg_ids: Vec<NodeID>,
+    pub arg_ids: Vec<NodeId>,
     /// The ID of the base type
-    pub base_id: NodeID,
+    pub base_id: NodeId,
 }
 
 impl GenericType {
     /// Creates a new generic type
     #[must_use]
-    pub const fn new(base_id: NodeID, arg_ids: Vec<NodeID>) -> Self {
+    pub const fn new(base_id: NodeId, arg_ids: Vec<NodeId>) -> Self {
         Self { arg_ids, base_id }
     }
 }
 
-impl ASTNode for GenericType {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for GenericType {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         children.push(self.base_id);

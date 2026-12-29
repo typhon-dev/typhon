@@ -4,21 +4,18 @@ use std::io;
 
 use inkwell::support::LLVMString;
 use thiserror::Error;
-use typhon_mir::instr::{BasicBlockID, LocalID, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{BasicBlockId, LocalId, ValueId};
+use typhon_mir::types::MirType;
 
 /// Errors that can occur during LLVM code generation.
 #[derive(Debug, Error)]
 pub enum CodegenError {
     /// Basic block not found.
     #[error("Block not found: {0:?}")]
-    BlockNotFound(BasicBlockID),
+    BlockNotFound(BasicBlockId),
     /// Function not found.
     #[error("Function not found: {0}")]
     FunctionNotFound(String),
-    /// I/O error.
-    #[error("IO error: {0}")]
-    IOError(#[from] io::Error),
     /// Inkwell error.
     #[error("LLVM error: {0}")]
     InkwellError(String),
@@ -31,9 +28,9 @@ pub enum CodegenError {
     /// Invalid module.
     #[error("Invalid module: {0}")]
     InvalidModule(String),
-    /// LLVM initialization failed.
-    #[error("LLVM initialization failed: {0}")]
-    LLVMInitError(String),
+    /// I/O error.
+    #[error("IO error: {0}")]
+    IoError(#[from] io::Error),
     /// Link error with details.
     #[error("Link error: {0}")]
     LinkError(String),
@@ -43,9 +40,12 @@ pub enum CodegenError {
     /// Linking error with details.
     #[error("Linking error: {0}")]
     LinkingError(String),
+    /// LLVM initialization failed.
+    #[error("LLVM initialization failed: {0}")]
+    LlvmInitError(String),
     /// Local variable not found.
     #[error("Local not found: {0:?}")]
-    LocalNotFound(LocalID),
+    LocalNotFound(LocalId),
     /// Module initialization function not found.
     #[error("Module initialization function '__module_init__' not found")]
     ModuleInitNotFound,
@@ -77,7 +77,7 @@ pub enum CodegenError {
     #[error("Type translation failed for {ty:?}: {reason}")]
     TypeTranslationError {
         /// The MIR type that failed to translate.
-        ty: MIRType,
+        ty: MirType,
         /// The reason for the failure.
         reason: String,
     },
@@ -86,7 +86,7 @@ pub enum CodegenError {
     UnsupportedType,
     /// Value not found.
     #[error("Value not found: {0:?}")]
-    ValueNotFound(ValueID),
+    ValueNotFound(ValueId),
     /// Void type cannot be used as a value type.
     #[error("Void type cannot be used as a value type")]
     VoidTypeNotAllowed,

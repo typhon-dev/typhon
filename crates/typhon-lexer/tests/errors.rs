@@ -23,7 +23,7 @@ mod fixtures;
 
 use fixtures::lex_with_diagnostics;
 use typhon_lexer::error::{LexError, LexErrorBuilder, LexErrorKind};
-use typhon_source::types::{FileID, Position, SourceSpan};
+use typhon_source::types::{FileId, Position, SourceSpan};
 
 #[test]
 fn builder_kind_invalid_character_maps_to_invalid_character() {
@@ -59,7 +59,7 @@ fn builder_kind_invalid_token_maps_to_invalid_token() {
 
 #[test]
 fn builder_kind_unexpected_eof_maps_to_unexpected_eof() {
-    let err = LexErrorBuilder::new().line(1).column(1).kind(LexErrorKind::UnexpectedEOF).build();
+    let err = LexErrorBuilder::new().line(1).column(1).kind(LexErrorKind::UnexpectedEof).build();
 
     assert!(matches!(err, LexError::UnexpectedEof));
 }
@@ -106,7 +106,7 @@ fn invalid_indentation_constructor_populates_fields() {
 
 #[test]
 fn invalid_syntax_constructor_uses_provided_message() {
-    let span = SourceSpan::new(Position::new(1, 1, 0), Position::new(1, 1, 0), FileID::new(1));
+    let span = SourceSpan::new(Position::new(1, 1, 0), Position::new(1, 1, 0), FileId::new(1));
     let err = LexError::invalid_syntax("nope", span);
 
     assert!(matches!(err, LexError::InvalidSyntax { ref message, .. } if message == "nope"));

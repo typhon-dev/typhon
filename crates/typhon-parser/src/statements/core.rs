@@ -3,7 +3,7 @@
 
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, TypeDecl, VariableDecl};
 use typhon_ast::modules::{FromImportStmt, ImportStmt};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::MatchStmt;
 use typhon_ast::statements::{
     AssertStmt,
@@ -78,7 +78,7 @@ impl Parser<'_> {
     /// - The newline after the colon is missing
     /// - The indent token is missing (block must be indented)
     /// - Any statement in the block fails to parse
-    pub fn parse_block(&mut self) -> ParseResult<Vec<NodeID>> {
+    pub fn parse_block(&mut self) -> ParseResult<Vec<NodeId>> {
         // Expect a colon to start the block
         self.expect(TokenKind::Colon)?;
 
@@ -144,7 +144,7 @@ impl Parser<'_> {
     /// - An unexpected token is encountered
     /// - Required tokens (like `:`, `=`, keywords) are missing
     /// - Indentation is incorrect
-    pub fn parse_statement(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_statement(&mut self) -> ParseResult<NodeId> {
         // Check for indentation changes
         self.handle_indentation();
 
@@ -199,7 +199,7 @@ impl Parser<'_> {
                 self.parse::<AsyncWithStmt>()
             }
             TokenKind::Async if self.peek_token().kind == TokenKind::Def => {
-                // Parse async function declaration - it returns a NodeID
+                // Parse async function declaration - it returns a NodeId
                 let decl = self.parse::<FunctionDecl>()?;
 
                 // After parsing a declaration as a statement, consume any dedent tokens
@@ -264,7 +264,7 @@ impl Parser<'_> {
     /// - Any statement in the list fails to parse
     /// - Indentation is inconsistent or incorrect
     /// - An unexpected token prevents parsing a statement
-    pub fn parse_statement_list(&mut self) -> ParseResult<Vec<NodeID>> {
+    pub fn parse_statement_list(&mut self) -> ParseResult<Vec<NodeId>> {
         let mut statements = vec![];
 
         // Track the indentation level when we start
@@ -321,7 +321,7 @@ impl Parser<'_> {
 }
 
 impl Parse for VariableDecl {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let name = if parser.check(TokenKind::Identifier) {
             parser.ast.intern(parser.current_token().lexeme)

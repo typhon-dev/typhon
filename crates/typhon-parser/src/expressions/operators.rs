@@ -7,7 +7,7 @@
 //! - Unary operator parsing
 
 use typhon_ast::expressions::{TernaryExpr, UnaryOpExpr, UnaryOpKind};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -17,7 +17,7 @@ use crate::parser::Parser;
 impl Parser<'_> {
     /// Parse a binary operator expression
     #[inline]
-    pub(super) fn parse_binary_expr(&mut self, lhs: NodeID, right_bp: u8) -> ParseResult<NodeID> {
+    pub(super) fn parse_binary_expr(&mut self, lhs: NodeId, right_bp: u8) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(lhs)
@@ -40,9 +40,9 @@ impl Parser<'_> {
     /// excluded throughout the entire expression tree.
     pub(super) fn parse_comprehension_binary_expr(
         &mut self,
-        lhs: NodeID,
+        lhs: NodeId,
         right_bp: u8,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(lhs)
@@ -63,9 +63,9 @@ impl Parser<'_> {
     #[inline]
     pub(super) fn parse_ternary_expr(
         &mut self,
-        value: NodeID,
+        value: NodeId,
         right_bp: u8,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(value)
@@ -116,7 +116,7 @@ impl Parser<'_> {
     /// Parse unary arithmetic operators: `+expr`, `-expr`, `~expr`
     ///
     /// These operators have high binding power (23).
-    pub(super) fn parse_unary_arithmetic(&mut self) -> ParseResult<NodeID> {
+    pub(super) fn parse_unary_arithmetic(&mut self) -> ParseResult<NodeId> {
         let start = self.current_token().span().start;
         let op = match self.current_token().kind() {
             TokenKind::Plus => UnaryOpKind::Pos,
@@ -148,7 +148,7 @@ impl Parser<'_> {
     /// Parse `not` operator: `not expr`
     ///
     /// The `not` operator has lower binding power (8) than arithmetic unary operators.
-    pub(super) fn parse_unary_not(&mut self) -> ParseResult<NodeID> {
+    pub(super) fn parse_unary_not(&mut self) -> ParseResult<NodeId> {
         // Check if this is "not in" (handled in infix)
         if self.peek_token().kind == TokenKind::In {
             return Err(ParseErrorBuilder::new()

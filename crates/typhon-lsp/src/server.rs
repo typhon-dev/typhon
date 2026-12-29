@@ -72,7 +72,7 @@ impl TyphonLanguageServer {
     /// Currently this only runs the parser and forwards parser-level diagnostics
     /// (syntax errors and lexer-bridged errors) to the client. Semantic
     /// (type-checker) diagnostics will be re-enabled once the LSP wires up an
-    /// `AST` + `SymbolTable` + `TypeEnvironment` pipeline matching the current
+    /// `Ast` + `SymbolTable` + `TypeEnvironment` pipeline matching the current
     /// `typhon_analyzer::visitors::TypeCheckerVisitor::new(ast, type_env, symbol_table)`
     /// API; see Subtask 2A notes.
     async fn run_diagnostics(&self, uri: &Url) -> JsonRpcResult<()> {

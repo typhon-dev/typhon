@@ -1,7 +1,7 @@
 //! Semantic analysis pipeline orchestration.
 
-use typhon_ast::ast::AST;
-use typhon_ast::node::NodeID;
+use typhon_ast::ast::Ast;
+use typhon_ast::node::NodeId;
 
 use crate::context::AnalysisContext;
 use crate::error::SemanticError;
@@ -19,7 +19,7 @@ use crate::error::SemanticError;
 /// ## Errors
 ///
 /// Returns semantic errors if any were encountered during analysis.
-pub fn analyze_module(ast: &AST, module_id: NodeID) -> Result<AnalysisContext, Vec<SemanticError>> {
+pub fn analyze_module(ast: &Ast, module_id: NodeId) -> Result<AnalysisContext, Vec<SemanticError>> {
     let mut context = AnalysisContext::new();
 
     context.collect_symbols(ast, module_id)?;

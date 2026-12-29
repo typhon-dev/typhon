@@ -8,7 +8,7 @@
 //! - Detecting undefined name errors
 //! - Marking symbols as used when referenced
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{
     AttributeExpr,
@@ -19,7 +19,7 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::BasicIdent;
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
-use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{
     AssignmentStmt,
     ForStmt,
@@ -29,11 +29,11 @@ use typhon_ast::statements::{
     WithStmt,
 };
 use typhon_ast::types::{CallableType, GenericType, UnionType};
-use typhon_ast::visitor::ASTVisitor;
+use typhon_ast::visitor::AstVisitor;
 use typhon_source::types::Span;
 
 use crate::error::SemanticError;
-use crate::symbol::{ScopeID, Symbol, SymbolTable};
+use crate::symbol::{ScopeId, Symbol, SymbolTable};
 use crate::types::{Type, TypeEnvironment};
 
 /// Visitor that resolves name references and performs closure analysis.
@@ -46,9 +46,9 @@ use crate::types::{Type, TypeEnvironment};
 #[derive(Debug)]
 pub struct NameResolver<'ast> {
     /// Reference to the AST being analyzed
-    pub(super) ast: &'ast AST,
+    pub(super) ast: &'ast Ast,
     /// Current function scope (for closure analysis)
-    pub(super) current_function: Option<ScopeID>,
+    pub(super) current_function: Option<ScopeId>,
     /// Collected errors during traversal
     pub(super) errors: Vec<SemanticError>,
     /// The symbol table
@@ -60,7 +60,7 @@ pub struct NameResolver<'ast> {
 impl<'ast> NameResolver<'ast> {
     /// Creates a new name resolver visitor.
     pub const fn new(
-        ast: &'ast AST,
+        ast: &'ast Ast,
         symbol_table: &'ast mut SymbolTable,
         type_env: &'ast mut TypeEnvironment,
     ) -> Self {
@@ -112,7 +112,7 @@ impl<'ast> NameResolver<'ast> {
     /// ## Errors
     ///
     /// Returns collected semantic errors if any were found during resolution.
-    pub fn resolve(mut self, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
+    pub fn resolve(mut self, module_id: NodeId) -> Result<(), Vec<SemanticError>> {
         // Visit the module to resolve all names
         self.visit_any(module_id);
 
@@ -125,7 +125,7 @@ impl<'ast> NameResolver<'ast> {
     }
 
     /// Resolves type annotations represented by expression nodes.
-    fn resolve_expression_type(&mut self, node_id: NodeID) -> Result<Type, SemanticError> {
+    fn resolve_expression_type(&mut self, node_id: NodeId) -> Result<Type, SemanticError> {
         if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(node_id)
             && let Some(name) = self.ast.resolve(var_expr.name)
         {
@@ -188,7 +188,7 @@ impl<'ast> NameResolver<'ast> {
     }
 
     /// Resolves dedicated union, generic and callable type syntax.
-    fn resolve_syntax_type(&mut self, node_id: NodeID) -> Result<Type, SemanticError> {
+    fn resolve_syntax_type(&mut self, node_id: NodeId) -> Result<Type, SemanticError> {
         if let Ok(union) = self.ast.get_as::<UnionType>(node_id) {
             let mut types = vec![];
 
@@ -225,7 +225,7 @@ impl<'ast> NameResolver<'ast> {
     /// This converts AST type nodes to internal Type enum values.
     pub(super) fn resolve_type_annotation(
         &mut self,
-        type_node_id: NodeID,
+        type_node_id: NodeId,
     ) -> Result<Type, SemanticError> {
         let node = self.ast.get_node(type_node_id).ok_or_else(|| SemanticError::InvalidScope {
             message: format!("Type node {type_node_id} not found"),
@@ -251,7 +251,7 @@ impl<'ast> NameResolver<'ast> {
     }
 
     /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+    pub(super) fn visit(&mut self, node_id: NodeId) -> Option<()> {
         self.visit_any(node_id)
     }
 
@@ -271,14 +271,14 @@ impl<'ast> NameResolver<'ast> {
     }
 }
 
-impl ASTVisitor for NameResolver<'_> {
+impl AstVisitor for NameResolver<'_> {
     type Output = ();
 
-    fn ast(&self) -> &AST {
+    fn ast(&self) -> &Ast {
         self.ast
     }
 
-    fn visit_any(&mut self, node_id: NodeID) -> Option<Self::Output> {
+    fn visit_any(&mut self, node_id: NodeId) -> Option<Self::Output> {
         // Get node and dispatch based on kind
         let node = self.ast.get_node(node_id)?;
 

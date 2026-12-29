@@ -1,7 +1,8 @@
 # Clippy tunables for Typhon; lint levels remain in Cargo.toml under workspace.lints.
 
 # Workspace crates are internal, so check exported APIs alongside private ones.
-avoid-breaking-exported-api = false
+avoid-breaking-exported-api    = false
+upper-case-acronyms-aggressive = true
 
 # Named groupings of different source item kinds within modules
 module-item-order-groupings = [

@@ -1,8 +1,8 @@
 //! Operator expression lowering.
 
 use typhon_ast::expressions::{BinaryOpExpr, BinaryOpKind, UnaryOpExpr, UnaryOpKind};
-use typhon_ast::node::NodeID;
-use typhon_mir::instr::{BinOpKind, MIRInstr, UnOpKind, ValueID};
+use typhon_ast::node::NodeId;
+use typhon_mir::instr::{BinOpKind, MirInstr, UnOpKind, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -10,27 +10,27 @@ use crate::error::{LoweringError, LoweringResult};
 use crate::lower::Lower;
 
 impl Lower<BinaryOpExpr> for LoweringContext<'_, '_> {
-    type Output = ValueID;
+    type Output = ValueId;
 
-    fn lower(&mut self, node_id: NodeID, binary: &BinaryOpExpr) -> LoweringResult<ValueID> {
+    fn lower(&mut self, node_id: NodeId, binary: &BinaryOpExpr) -> LoweringResult<ValueId> {
         let lhs = self.lower_expr(binary.left)?;
         let rhs = self.lower_expr(binary.right)?;
         let op = map_binary_op(binary.op)?;
         let ty = self.query_expr_type_or_default(node_id);
 
-        Ok(self.emit(MIRInstr::BinOp { op, lhs, rhs, ty }))
+        Ok(self.emit(MirInstr::BinOp { op, lhs, rhs, ty }))
     }
 }
 
 impl Lower<UnaryOpExpr> for LoweringContext<'_, '_> {
-    type Output = ValueID;
+    type Output = ValueId;
 
-    fn lower(&mut self, node_id: NodeID, unary: &UnaryOpExpr) -> LoweringResult<ValueID> {
+    fn lower(&mut self, node_id: NodeId, unary: &UnaryOpExpr) -> LoweringResult<ValueId> {
         let operand = self.lower_expr(unary.operand)?;
         let op = map_unary_op(unary.op);
         let ty = self.query_expr_type_or_default(node_id);
 
-        Ok(self.emit(MIRInstr::UnOp { op, operand, ty }))
+        Ok(self.emit(MirInstr::UnOp { op, operand, ty }))
     }
 }
 

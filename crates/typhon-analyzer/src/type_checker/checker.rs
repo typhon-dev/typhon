@@ -7,7 +7,7 @@
 //! - Validating operators, function calls, and assignments
 //! - Detecting type errors
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{
     ArgumentExpr,
@@ -24,14 +24,14 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::modules::Module;
-use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
-use typhon_ast::visitor::ASTVisitor;
+use typhon_ast::visitor::AstVisitor;
 use typhon_source::types::Span;
 
 use crate::error::SemanticError;
 use crate::symbol::SymbolTable;
-use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeID};
+use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeId};
 
 /// Visitor that performs type checking and inference.
 ///
@@ -43,11 +43,11 @@ use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeID};
 #[derive(Debug)]
 pub struct TypeChecker<'ast> {
     /// Reference to the AST being analyzed
-    pub(super) ast: &'ast AST,
+    pub(super) ast: &'ast Ast,
     /// Constraint solver for type inference
     constraint_solver: ConstraintSolver,
     /// Current function return type (for checking return statements)
-    pub(super) current_function_return_type: Option<TypeID>,
+    pub(super) current_function_return_type: Option<TypeId>,
     /// Collected errors during traversal
     pub(super) errors: Vec<SemanticError>,
     /// The symbol table for looking up variable declarations
@@ -60,7 +60,7 @@ impl<'ast> TypeChecker<'ast> {
     /// Creates a new type checker visitor.
     #[must_use]
     pub fn new(
-        ast: &'ast AST,
+        ast: &'ast Ast,
         type_env: &'ast mut TypeEnvironment,
         symbol_table: &'ast mut SymbolTable,
     ) -> Self {
@@ -79,7 +79,7 @@ impl<'ast> TypeChecker<'ast> {
     /// ## Errors
     ///
     /// Returns collected semantic errors if any were found during type checking.
-    pub fn check(mut self, module_id: NodeID) -> Result<(), Vec<SemanticError>> {
+    pub fn check(mut self, module_id: NodeId) -> Result<(), Vec<SemanticError>> {
         // Visit the module to check all types
         self.visit_any(module_id);
 
@@ -99,8 +99,8 @@ impl<'ast> TypeChecker<'ast> {
     /// Checks that an assignment is type-correct.
     pub(super) fn check_assignment(
         &mut self,
-        target_id: NodeID,
-        value_id: NodeID,
+        target_id: NodeId,
+        value_id: NodeId,
     ) -> Result<(), SemanticError> {
         // Infer value type
         let value_type_id = self.infer_expr_type(value_id)?;
@@ -132,7 +132,7 @@ impl<'ast> TypeChecker<'ast> {
     fn check_keyword_argument_modes(
         &self,
         call: &CallExpr,
-        parameters: &[NodeID],
+        parameters: &[NodeId],
     ) -> Result<(), SemanticError> {
         let captures_keywords = parameters
             .iter()
@@ -174,7 +174,7 @@ impl<'ast> TypeChecker<'ast> {
     fn check_positional_argument_modes(
         &self,
         call: &CallExpr,
-        parameters: &[NodeID],
+        parameters: &[NodeId],
     ) -> Result<(), SemanticError> {
         for (index, &arg_id) in call.args.iter().enumerate() {
             // An expansion is not one positional value. Its cardinality is unknown here,
@@ -231,9 +231,9 @@ impl<'ast> TypeChecker<'ast> {
     /// Infers the type of an attribute access.
     fn infer_attribute_type(
         &mut self,
-        attr_id: NodeID,
+        attr_id: NodeId,
         attr: &AttributeExpr,
-    ) -> Result<TypeID, SemanticError> {
+    ) -> Result<TypeId, SemanticError> {
         // Infer base type
         let base_type_id = self.infer_expr_type(attr.value)?;
         let base_type = self.type_env.get_type(base_type_id).cloned().unwrap_or(Type::Any);
@@ -257,7 +257,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a binary operation.
-    fn infer_binary_op_type(&mut self, binary_op: &BinaryOpExpr) -> Result<TypeID, SemanticError> {
+    fn infer_binary_op_type(&mut self, binary_op: &BinaryOpExpr) -> Result<TypeId, SemanticError> {
         // Infer operand types
         let left_type_id = self.infer_expr_type(binary_op.left)?;
         let right_type_id = self.infer_expr_type(binary_op.right)?;
@@ -320,7 +320,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a function call.
-    fn infer_call_type(&mut self, call: &CallExpr) -> Result<TypeID, SemanticError> {
+    fn infer_call_type(&mut self, call: &CallExpr) -> Result<TypeId, SemanticError> {
         self.check_user_function_call_modes(call)?;
 
         // Check if this is a method call (AttributeExpr)
@@ -380,7 +380,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of an expression, returning its type ID.
-    pub(super) fn infer_expr_type(&mut self, expr_id: NodeID) -> Result<TypeID, SemanticError> {
+    pub(super) fn infer_expr_type(&mut self, expr_id: NodeId) -> Result<TypeId, SemanticError> {
         // Check if type is already inferred
         if let Some(type_id) = self.type_env.get_node_type(expr_id) {
             return Ok(type_id);
@@ -426,7 +426,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a literal expression.
-    fn infer_literal_type(&mut self, literal: &LiteralExpr) -> TypeID {
+    fn infer_literal_type(&mut self, literal: &LiteralExpr) -> TypeId {
         let ty = match &literal.kind {
             LiteralValue::Bool(_) => Type::Bool,
             LiteralValue::Bytes(_) => Type::Bytes,
@@ -441,7 +441,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a unary operation.
-    fn infer_unary_op_type(&mut self, unary_op: &UnaryOpExpr) -> Result<TypeID, SemanticError> {
+    fn infer_unary_op_type(&mut self, unary_op: &UnaryOpExpr) -> Result<TypeId, SemanticError> {
         // Infer operand type
         let operand_type_id = self.infer_expr_type(unary_op.operand)?;
         let operand_type = self.type_env.get_type(operand_type_id).cloned().unwrap_or(Type::Any);
@@ -467,7 +467,7 @@ impl<'ast> TypeChecker<'ast> {
 
     /// Infers the type of a variable expression by looking it up in the symbol table and type
     /// environment.
-    fn infer_variable_type(&mut self, var_expr: VariableExpr) -> TypeID {
+    fn infer_variable_type(&mut self, var_expr: VariableExpr) -> TypeId {
         let name = self.ast.resolve(var_expr.name).unwrap_or("<unknown>");
 
         // Look up the variable's symbol in the symbol table
@@ -486,7 +486,7 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+    pub(super) fn visit(&mut self, node_id: NodeId) -> Option<()> {
         self.visit_any(node_id)
     }
 
@@ -553,14 +553,14 @@ impl<'ast> TypeChecker<'ast> {
     }
 }
 
-impl ASTVisitor for TypeChecker<'_> {
+impl AstVisitor for TypeChecker<'_> {
     type Output = ();
 
-    fn ast(&self) -> &AST {
+    fn ast(&self) -> &Ast {
         self.ast
     }
 
-    fn visit_any(&mut self, node_id: NodeID) -> Option<Self::Output> {
+    fn visit_any(&mut self, node_id: NodeId) -> Option<Self::Output> {
         let node = self.ast.get_node(node_id)?;
 
         match node.kind {

@@ -29,11 +29,11 @@ presets for levels 0 through 3; level 2 is the default. `optimize_module` uses t
 `optimize_module_with_config` accepts an explicit configuration:
 
 ```rust
-use typhon_mir::module::MIRModule;
+use typhon_mir::module::MirModule;
 use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::error::OptimizerResult;
 
-fn optimize(module: &mut MIRModule) -> OptimizerResult<()> {
+fn optimize(module: &mut MirModule) -> OptimizerResult<()> {
     let config = OptimizerConfig::level3();
 
     typhon_mir_optimizer::optimization::optimize_module_with_config(module, &config)

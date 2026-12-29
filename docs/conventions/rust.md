@@ -95,6 +95,17 @@ Existing policy and graph debt are separate remediation work, not evidence of in
 or a reason to suppress diagnostics. See the
 [stage dependency report](../architecture/compiler-testing.md#stage-dependency-report).
 
+## Acronym Casing
+
+Treat acronyms as words in project-owned Rust types, traits, variants, and aliases, including import
+aliases: `Ast`, `AstNode`, `NodeId`, `MirFunction`, `LlvmTarget`, and `IoError`. Keep upstream
+identifiers as defined by their owners. Use conventional uppercase acronyms in prose, constants, and
+environment variables. Rust identifier changes must not alter diagnostic labels, serialized names,
+or external symbols.
+
+Clippy checks exported declarations with aggressive acronym detection. Review import aliases
+manually; the lint does not cover them.
+
 ## Module Export and Import Conventions
 
 - Library roots expose owning modules rather than directly re-exporting their members. Use

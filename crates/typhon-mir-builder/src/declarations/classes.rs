@@ -3,12 +3,12 @@
 use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{AttributeExpr, VariableExpr};
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator};
-use typhon_mir::module::{MIRField, MIRTypeDef, MethodInfo};
-use typhon_mir::types::{MIRType, TypeID};
+use typhon_mir::instr::{LocalId, MirConst, MirInstr, Terminator};
+use typhon_mir::module::{MethodInfo, MirField, MirTypeDef};
+use typhon_mir::types::{MirType, TypeId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -18,7 +18,7 @@ use crate::lower::Lower;
 struct ClassBodyAnalysis {
     constructor: Option<String>,
     destructor: Option<String>,
-    fields: Vec<MIRField>,
+    fields: Vec<MirField>,
     initializer: Option<String>,
     methods: Vec<MethodInfo>,
 }
@@ -26,8 +26,8 @@ struct ClassBodyAnalysis {
 impl LoweringContext<'_, '_> {
     fn analyze_class_body(
         &mut self,
-        body: &[NodeID],
-        type_id: TypeID,
+        body: &[NodeId],
+        type_id: TypeId,
     ) -> LoweringResult<ClassBodyAnalysis> {
         let mut fields = vec![];
         let mut methods = vec![];
@@ -125,7 +125,7 @@ impl LoweringContext<'_, '_> {
         })
     }
 
-    fn extract_fields_from_init(&self, init_func: &FunctionDecl) -> LoweringResult<Vec<MIRField>> {
+    fn extract_fields_from_init(&self, init_func: &FunctionDecl) -> LoweringResult<Vec<MirField>> {
         let mut fields = vec![];
         let mut field_offset = 0;
 
@@ -143,15 +143,15 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the class node is not found or if lowering fails.
-    pub fn lower_class(&mut self, class_id: NodeID) -> LoweringResult<TypeID> {
+    pub fn lower_class(&mut self, class_id: NodeId) -> LoweringResult<TypeId> {
         self.lower_as::<ClassDecl>(class_id)
     }
 
     fn lower_method(
         &mut self,
-        method_id: NodeID,
+        method_id: NodeId,
         class_name: &str,
-        type_id: TypeID,
+        type_id: TypeId,
     ) -> LoweringResult<()> {
         let node = self.ast().get_node(method_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Method node {method_id:?} not found"),
@@ -167,7 +167,7 @@ impl LoweringContext<'_, '_> {
                 span: node.span,
             })?;
         let mangled_name = format!("{class_name}__{method_name}");
-        let mut params = vec![("self".to_string(), MIRType::Object { type_id: Some(type_id) })];
+        let mut params = vec![("self".to_string(), MirType::Object { type_id: Some(type_id) })];
 
         for param_id in &func.parameters {
             if let Some(param_node) = self.ast().get_node(*param_id)
@@ -182,14 +182,14 @@ impl LoweringContext<'_, '_> {
         }
 
         let return_type =
-            func.return_type.map_or(MIRType::None, |return_type| self.get_type(return_type));
+            func.return_type.map_or(MirType::None, |return_type| self.get_type(return_type));
         let mut builder = FunctionBuilder::new(mangled_name, params.clone(), return_type);
         let entry_block = builder.create_block();
 
         builder.switch_to_block(entry_block);
 
         self.set_current_function(Some(builder));
-        self.register_local("self".to_string(), LocalID(0));
+        self.register_local("self".to_string(), LocalId(0));
 
         for (idx, param_id) in func.parameters.iter().enumerate() {
             if let Some(param_node) = self.ast().get_node(*param_id)
@@ -201,7 +201,7 @@ impl LoweringContext<'_, '_> {
                     clippy::cast_possible_truncation,
                     reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
                 )]
-                let local_id = LocalID((idx + 1) as u32);
+                let local_id = LocalId((idx + 1) as u32);
 
                 self.register_local(name.to_string(), local_id);
             }
@@ -213,7 +213,7 @@ impl LoweringContext<'_, '_> {
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
-            let none_val = builder.add_instruction(MIRInstr::Const(MIRConst::None));
+            let none_val = builder.add_instruction(MirInstr::Const(MirConst::None));
 
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
@@ -226,7 +226,7 @@ impl LoweringContext<'_, '_> {
         Ok(())
     }
 
-    fn resolve_base_classes(&self, bases: &[NodeID]) -> Vec<TypeID> {
+    fn resolve_base_classes(&self, bases: &[NodeId]) -> Vec<TypeId> {
         let mut base_type_ids = vec![];
 
         for &base_id in bases {
@@ -244,9 +244,9 @@ impl LoweringContext<'_, '_> {
 
     fn try_extract_field_assignment(
         &self,
-        stmt_id: NodeID,
+        stmt_id: NodeId,
         offset: &mut usize,
-    ) -> LoweringResult<Option<MIRField>> {
+    ) -> LoweringResult<Option<MirField>> {
         let node = self.ast().get_node(stmt_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Statement node {stmt_id:?} not found"),
             span: Span::default(),
@@ -274,7 +274,7 @@ impl LoweringContext<'_, '_> {
             && let Some(attr_name) = self.ast().resolve(attr.name)
         {
             let field_ty = self.get_type(assign.value);
-            let field = MIRField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
+            let field = MirField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
 
             *offset += 1;
 
@@ -286,9 +286,9 @@ impl LoweringContext<'_, '_> {
 }
 
 impl Lower<ClassDecl> for LoweringContext<'_, '_> {
-    type Output = TypeID;
+    type Output = TypeId;
 
-    fn lower(&mut self, node_id: NodeID, class_decl: &ClassDecl) -> LoweringResult<TypeID> {
+    fn lower(&mut self, node_id: NodeId, class_decl: &ClassDecl) -> LoweringResult<TypeId> {
         let class_node =
             self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
                 message: format!("Class node {node_id:?} not found"),
@@ -305,7 +305,7 @@ impl Lower<ClassDecl> for LoweringContext<'_, '_> {
         self.set_current_class(class_name.to_string(), type_id);
 
         let body = self.analyze_class_body(&class_decl.body, type_id)?;
-        let type_def = MIRTypeDef {
+        let type_def = MirTypeDef {
             name: class_name.to_string(),
             type_id,
             fields: body.fields,

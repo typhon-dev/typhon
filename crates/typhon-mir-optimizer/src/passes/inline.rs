@@ -6,10 +6,10 @@ use indexmap::IndexSet;
 use petgraph::algo::tarjan_scc;
 use petgraph::graph::{DiGraph, NodeIndex};
 use rustc_hash::FxHashMap;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRInstr, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirInstr, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 
 use crate::config::OptimizerConfig;
 
@@ -98,17 +98,17 @@ impl Default for CallGraph {
 )]
 struct CallSite {
     /// Call arguments.
-    args: Vec<ValueID>,
+    args: Vec<ValueId>,
     /// Block containing the call.
-    block_id: BasicBlockID,
+    block_id: BasicBlockId,
     /// Index of block in function.
     block_idx: usize,
     /// Callee value.
-    callee: ValueID,
+    callee: ValueId,
     /// Index of instruction in block.
     instr_idx: usize,
     /// Return type.
-    return_ty: MIRType,
+    return_ty: MirType,
 }
 
 /// Function inliner pass.
@@ -146,16 +146,16 @@ impl FunctionInliner {
     /// Inline a call site by replacing it with the callee's body.
     fn inline_call_site(
         &mut self,
-        _caller: &mut MIRFunction,
+        _caller: &mut MirFunction,
         site: &CallSite,
-        function_map: &FxHashMap<String, MIRFunction>,
+        function_map: &FxHashMap<String, MirFunction>,
     ) {
-        // Resolve callee ValueID to function name
+        // Resolve callee ValueId to function name
         // Note: This requires the module reference, which we don't have here.
         // This method signature needs to be updated to accept module reference.
         // For now, we document the implementation steps:
         //
-        // 1. Resolve site.callee ValueID to function name using module.get_value_name()
+        // 1. Resolve site.callee ValueId to function name using module.get_value_name()
         // 2. Look up function in function_map using the resolved name
         // 3. Clone the callee function from function_map
         // 4. Rename all values in cloned function to avoid conflicts
@@ -176,7 +176,7 @@ impl FunctionInliner {
     }
 
     /// Inline functions in the module.
-    pub fn inline_functions(&mut self, module: &mut MIRModule, config: &OptimizerConfig) -> usize {
+    pub fn inline_functions(&mut self, module: &mut MirModule, config: &OptimizerConfig) -> usize {
         // Build call graph to detect recursion
         let call_graph = build_call_graph(module);
         let recursive_functions = call_graph.find_scc();
@@ -185,7 +185,7 @@ impl FunctionInliner {
         let call_counts = count_call_sites(module);
 
         // Build function index for quick lookup
-        let mut function_map: FxHashMap<String, MIRFunction> = FxHashMap::default();
+        let mut function_map: FxHashMap<String, MirFunction> = FxHashMap::default();
 
         for func in &module.functions {
             function_map.insert(func.name.clone(), func.clone());
@@ -217,8 +217,8 @@ impl FunctionInliner {
     /// Inline eligible function calls in a single function.
     fn inline_in_function(
         &mut self,
-        func: &mut MIRFunction,
-        function_map: &FxHashMap<String, MIRFunction>,
+        func: &mut MirFunction,
+        function_map: &FxHashMap<String, MirFunction>,
         recursive_functions: &IndexSet<String>,
         call_counts: &FxHashMap<String, usize>,
         config: &OptimizerConfig,
@@ -254,12 +254,12 @@ impl Default for FunctionInliner {
 }
 
 /// Build call graph for the module.
-fn build_call_graph(module: &MIRModule) -> CallGraph {
+fn build_call_graph(module: &MirModule) -> CallGraph {
     let mut graph = CallGraph::new();
 
     for func in &module.functions {
         for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
-            if let MIRInstr::Call { callee, .. } = instr
+            if let MirInstr::Call { callee, .. } = instr
                 && let Some(name) = module.get_value_name(*callee)
             {
                 graph.add_edge(&func.name, name);
@@ -275,17 +275,17 @@ fn build_call_graph(module: &MIRModule) -> CallGraph {
     dead_code,
     reason = "Retain function-size calculation for the unfinished inlining heuristics rather than deleting optimization bookkeeping for lint cleanup."
 )]
-fn calculate_function_size(func: &MIRFunction) -> usize {
+fn calculate_function_size(func: &MirFunction) -> usize {
     func.blocks.iter().map(|block| block.instrs.len()).sum()
 }
 
 /// Count call sites for each function.
-fn count_call_sites(module: &MIRModule) -> FxHashMap<String, usize> {
+fn count_call_sites(module: &MirModule) -> FxHashMap<String, usize> {
     let mut counts: FxHashMap<String, usize> = FxHashMap::default();
 
     for func in &module.functions {
         for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
-            if let MIRInstr::Call { callee, .. } = instr
+            if let MirInstr::Call { callee, .. } = instr
                 && let Some(name) = module.get_value_name(*callee)
             {
                 *counts.entry(name.to_string()).or_insert(0) += 1;
@@ -297,12 +297,12 @@ fn count_call_sites(module: &MIRModule) -> FxHashMap<String, usize> {
 }
 
 /// Find all call sites in a function.
-fn find_call_sites(func: &MIRFunction) -> Vec<CallSite> {
+fn find_call_sites(func: &MirFunction) -> Vec<CallSite> {
     let mut sites = vec![];
 
     for (block_idx, block) in func.blocks.iter().enumerate() {
         for (instr_idx, instr) in block.instrs.iter().enumerate() {
-            if let MIRInstr::Call { callee, args, ty } = instr {
+            if let MirInstr::Call { callee, args, ty } = instr {
                 sites.push(CallSite {
                     block_id: block.id,
                     block_idx,
@@ -321,12 +321,12 @@ fn find_call_sites(func: &MIRFunction) -> Vec<CallSite> {
 /// Determine if a call site should be inlined.
 const fn should_inline(
     site: &CallSite,
-    function_map: &FxHashMap<String, MIRFunction>,
+    function_map: &FxHashMap<String, MirFunction>,
     recursive_functions: &IndexSet<String>,
     call_counts: &FxHashMap<String, usize>,
     config: &OptimizerConfig,
 ) -> bool {
-    // TODO: Function name resolution from site.callee ValueID requires module reference.
+    // TODO: Function name resolution from site.callee ValueId requires module reference.
     // This method signature needs to be updated to accept module reference.
     // For now, we implement the heuristics framework:
     //

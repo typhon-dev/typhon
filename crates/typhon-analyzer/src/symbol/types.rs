@@ -1,10 +1,10 @@
 //! Symbol definitions and metadata.
 
 use bitflags::bitflags;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_source::types::Span;
 
-use super::scope::ScopeID;
+use super::scope::ScopeId;
 
 /// The kind of symbol.
 ///
@@ -55,9 +55,9 @@ bitflags! {
 #[derive(Debug, Clone)]
 pub struct Symbol {
     /// Scopes that capture this variable (for closure analysis).
-    pub captured_by: Vec<ScopeID>,
+    pub captured_by: Vec<ScopeId>,
     /// The AST node that defines this symbol.
-    pub definition_node: NodeID,
+    pub definition_node: NodeId,
     /// Flags indicating symbol properties.
     pub flags: SymbolFlags,
     /// The kind of symbol.
@@ -65,9 +65,9 @@ pub struct Symbol {
     /// The symbol's name.
     pub name: String,
     /// All AST nodes that reference this symbol.
-    pub references: Vec<NodeID>,
+    pub references: Vec<NodeId>,
     /// The scope where this symbol was declared.
-    pub scope_id: ScopeID,
+    pub scope_id: ScopeId,
     /// The span of the symbol's definition.
     pub span: Span,
     /// The type ID of this symbol (if known).
@@ -80,9 +80,9 @@ impl Symbol {
     pub const fn new(
         name: String,
         kind: SymbolKind,
-        definition_node: NodeID,
+        definition_node: NodeId,
         span: Span,
-        scope_id: ScopeID,
+        scope_id: ScopeId,
     ) -> Self {
         Self {
             captured_by: vec![],
@@ -98,14 +98,14 @@ impl Symbol {
     }
 
     /// Adds a scope that captures this variable.
-    pub fn add_capture(&mut self, scope_id: ScopeID) {
+    pub fn add_capture(&mut self, scope_id: ScopeId) {
         if !self.captured_by.contains(&scope_id) {
             self.captured_by.push(scope_id);
         }
     }
 
     /// Adds a reference to this symbol.
-    pub fn add_reference(&mut self, node_id: NodeID) {
+    pub fn add_reference(&mut self, node_id: NodeId) {
         self.references.push(node_id);
     }
 

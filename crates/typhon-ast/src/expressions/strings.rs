@@ -2,14 +2,14 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// A part of a formatted string (f-string), which can be either a literal text segment
 /// or an expression to be evaluated and formatted.
 #[derive(Debug, Clone)]
 pub enum FmtStringPart {
     /// An expression to be evaluated and formatted
-    Expression(NodeID),
+    Expression(NodeId),
     /// A literal text segment
     Literal(String),
 }
@@ -19,7 +19,7 @@ pub enum FmtStringPart {
 #[derive(Debug, Clone)]
 pub enum TemplateStringPart {
     /// An expression to be evaluated
-    Expression(NodeID),
+    Expression(NodeId),
     /// A literal text segment
     Literal(String),
 }
@@ -41,8 +41,8 @@ impl FmtStringExpr {
     }
 }
 
-impl ASTNode for FmtStringExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for FmtStringExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         for part in &self.parts {
@@ -84,8 +84,8 @@ impl TemplateStringExpr {
     }
 }
 
-impl ASTNode for TemplateStringExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for TemplateStringExpr {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         for part in &self.parts {
