@@ -63,7 +63,7 @@ pub fn compile_module(mir_module: &MIRModule) -> CodegenResult<String> {
     let mut ctx = CodegenContext::new(&context, module, builder);
 
     // Declare object types
-    object_layout::declare_object_types(&mut ctx)?;
+    object_layout::declare_object_types(&mut ctx);
 
     // Declare runtime functions
     runtime::declare_runtime_functions(&mut ctx)?;
@@ -210,7 +210,7 @@ pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> Codege
     let mut ctx = CodegenContext::new(&context, module, builder);
 
     // Declare object types and runtime
-    object_layout::declare_object_types(&mut ctx)?;
+    object_layout::declare_object_types(&mut ctx);
     runtime::declare_runtime_functions(&mut ctx)?;
 
     // Compile functions
@@ -248,7 +248,7 @@ pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> Codege
     // Emit object file to memory buffer and return as Vec<u8>
     let buffer = target_machine
         .write_to_memory_buffer(&ctx.module, FileType::Object)
-        .map_err(|e| CodegenError::CodegenError(e.to_string()))?;
+        .map_err(|e| CodegenError::ObjectEmission(e.to_string()))?;
 
     Ok(buffer.as_slice().to_vec())
 }

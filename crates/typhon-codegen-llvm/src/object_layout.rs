@@ -6,7 +6,6 @@
 use inkwell::AddressSpace;
 
 use crate::context::CodegenContext;
-use crate::error::CodegenResult;
 
 /// Declare all Typhon object types in the LLVM module.
 ///
@@ -29,16 +28,7 @@ use crate::error::CodegenResult;
 /// ## Arguments
 ///
 /// - `ctx` - Code generation context
-///
-/// ## Returns
-///
-/// `Ok(())` if all types were declared successfully, or an error.
-///
-/// ## Errors
-///
-/// This function currently does not return errors, but the signature allows
-/// for future error handling if struct declaration fails.
-pub fn declare_object_types(ctx: &mut CodegenContext<'_>) -> CodegenResult<()> {
+pub fn declare_object_types(ctx: &mut CodegenContext<'_>) {
     let context = ctx.context;
     let i64_type = context.i64_type();
     let i1_type = context.bool_type();
@@ -204,8 +194,6 @@ pub fn declare_object_types(ctx: &mut CodegenContext<'_>) -> CodegenResult<()> {
     );
 
     ctx.struct_types.insert("TyphonClosure".to_string(), typhon_closure);
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -221,9 +209,10 @@ mod tests {
         let module = context.create_module("test");
         let builder = context.create_builder();
         let mut ctx = CodegenContext::new(&context, module, builder);
-        let result = declare_object_types(&mut ctx);
 
-        assert!(result.is_ok());
+        declare_object_types(&mut ctx);
+
+        assert_eq!(ctx.struct_types.len(), 11);
 
         // Verify all struct types were declared
         assert!(ctx.get_struct_type("TyphonObject").is_ok());

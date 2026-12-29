@@ -131,7 +131,7 @@ pub fn generate_function<'ctx>(
     ctx.current_function = Some(llvm_func);
 
     // 2. Create basic blocks FIRST so we can position in them
-    blocks::create_basic_blocks(ctx, &mir_func.blocks, llvm_func)?;
+    blocks::create_basic_blocks(ctx, &mir_func.blocks, llvm_func);
 
     // 3. Setup parameters with stack allocations at start of first block
     setup_parameters(ctx, mir_func, llvm_func)?;

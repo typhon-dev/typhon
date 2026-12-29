@@ -40,9 +40,8 @@ impl VisitNode<FunctionDecl> for SemanticValidator<'_> {
         // Run dead code detection
         let mut detector = DeadCodeDetector::new(&mut cfg, self.symbol_table);
 
-        if detector.analyze(self.ast) == Ok(()) {
-            self.warnings.extend(detector.warnings().to_vec());
-        }
+        detector.analyze(self.ast);
+        self.warnings.extend_from_slice(detector.warnings());
 
         self.context.enter_function();
 

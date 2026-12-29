@@ -50,7 +50,7 @@ impl TestContext for Context {
     fn with_types(&self) -> CodegenContext<'_> {
         let mut ctx = CodegenContext::new(self, self.create_module("test"), self.create_builder());
 
-        object_layout::declare_object_types(&mut ctx).expect("Failed to declare object types");
+        object_layout::declare_object_types(&mut ctx);
 
         ctx
     }

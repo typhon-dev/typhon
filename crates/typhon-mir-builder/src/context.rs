@@ -269,7 +269,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         let symbol = ctx.symbol_table.lookup_in_scope_chain(name)?;
         let is_local = self.locals.contains_key(name);
 
-        classify_name(symbol, self.in_closure(), is_local)
+        Some(classify_name(symbol, self.in_closure(), is_local))
     }
 
     /// Clears the current class

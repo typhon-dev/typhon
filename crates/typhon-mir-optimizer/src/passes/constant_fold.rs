@@ -9,8 +9,6 @@ use indexmap::IndexMap;
 use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BinOpKind, MIRConst, MIRInstr, UnOpKind, ValueID};
 
-use crate::error::OptimizerResult;
-
 /// Result of attempting to fold a constant expression.
 #[derive(Debug)]
 enum FoldResult {
@@ -48,11 +46,7 @@ impl ConstantFolder {
     /// Fold all constant expressions in the function.
     ///
     /// Returns the number of constants folded.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if constant folding fails due to invalid operations.
-    pub fn fold_constants(&mut self, func: &mut MIRFunction) -> OptimizerResult<usize> {
+    pub fn fold_constants(&mut self, func: &mut MIRFunction) -> usize {
         self.constants.clear();
         self.fold_count = 0;
 
@@ -72,7 +66,7 @@ impl ConstantFolder {
             }
         }
 
-        Ok(self.fold_count)
+        self.fold_count
     }
 
     /// Get the number of constants folded in the last run.

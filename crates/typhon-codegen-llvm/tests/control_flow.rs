@@ -92,9 +92,10 @@ fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
             successors: vec![],
         },
     ];
-    let result = blocks::create_basic_blocks(&mut ctx, &blocks, func);
 
-    assert!(result.is_ok());
+    blocks::create_basic_blocks(&mut ctx, &blocks, func);
+
+    assert_eq!(func.get_basic_blocks().len(), blocks.len());
 
     let result = blocks::translate_blocks(&mut ctx, &blocks);
 
@@ -143,9 +144,10 @@ fn test_complete_loop_cfg(#[by_ref] context: &Context) {
             successors: vec![],
         },
     ];
-    let result = blocks::create_basic_blocks(&mut ctx, &blocks, func);
 
-    assert!(result.is_ok());
+    blocks::create_basic_blocks(&mut ctx, &blocks, func);
+
+    assert_eq!(func.get_basic_blocks().len(), blocks.len());
 
     let result = blocks::translate_blocks(&mut ctx, &blocks);
 
@@ -237,9 +239,10 @@ fn test_create_basic_blocks_multiple(#[by_ref] context: &Context) {
             successors: vec![],
         },
     ];
-    let result = blocks::create_basic_blocks(&mut ctx, &blocks, func);
 
-    assert!(result.is_ok());
+    blocks::create_basic_blocks(&mut ctx, &blocks, func);
+
+    assert_eq!(func.get_basic_blocks().len(), blocks.len());
 
     // Verify all blocks were created
     assert!(ctx.get_block(BasicBlockID(0)).is_ok());
@@ -258,9 +261,10 @@ fn test_create_basic_blocks_single(#[by_ref] context: &Context) {
         predecessors: vec![],
         successors: vec![],
     };
-    let result = blocks::create_basic_blocks(&mut ctx, &[block], func);
 
-    assert!(result.is_ok());
+    blocks::create_basic_blocks(&mut ctx, &[block], func);
+
+    assert_eq!(func.get_basic_blocks().len(), 1);
 
     // Verify block was created
     let bb = ctx.get_block(BasicBlockID(0));

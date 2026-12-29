@@ -222,7 +222,7 @@ fn test_tuple_type_mapping() {
 
 #[test]
 fn test_typevar_type_mapping() {
-    let typevar = Type::TypeVar("T".to_string());
+    let typevar = Type::Variable("T".to_string());
     let mir_type = typevar.to_mir_type();
 
     assert_eq!(mir_type, MIRType::Object { type_id: None });

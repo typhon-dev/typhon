@@ -24,7 +24,7 @@ impl ToMIRType for Type {
             Self::Str => MIRType::Str,
             Self::None => MIRType::None,
 
-            Self::Bytes | Self::Any | Self::Never | Self::TypeVar(_) => {
+            Self::Bytes | Self::Any | Self::Never | Self::Variable(_) => {
                 MIRType::Object { type_id: None }
             }
 

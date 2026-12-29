@@ -269,14 +269,11 @@ pub fn construct_ssa(func: &mut MIRFunction) -> OptimizerResult<()> {
     let frontiers = DominanceFrontiers::compute(func, &dom_tree);
 
     // Phase 2: Insert phi nodes at dominance frontiers
-    let phi_count = insert_phi_nodes(func, &frontiers)?;
+    insert_phi_nodes(func, &frontiers);
 
     // Phase 3: Rename variables to enforce SSA property
     let mut renamer = VariableRenamer::new();
     let _value_count = renamer.rename_variables(func, &dom_tree)?;
-
-    // SSA construction complete (inserted {phi_count} phi nodes)
-    let _ = phi_count; // Suppress unused variable warning
 
     Ok(())
 }
@@ -327,14 +324,7 @@ fn fill_phi_operands(
 ///
 /// This implements the algorithm from Cytron et al., placing phi nodes
 /// at join points where multiple definitions of a variable converge.
-///
-/// ## Errors
-///
-/// Returns an error if the function structure is invalid.
-pub fn insert_phi_nodes(
-    func: &mut MIRFunction,
-    frontiers: &DominanceFrontiers,
-) -> OptimizerResult<usize> {
+pub fn insert_phi_nodes(func: &mut MIRFunction, frontiers: &DominanceFrontiers) -> usize {
     let mut phi_count = 0;
 
     // Compute which variables are defined in which blocks
@@ -381,7 +371,7 @@ pub fn insert_phi_nodes(
         }
     }
 
-    Ok(phi_count)
+    phi_count
 }
 
 #[cfg(test)]

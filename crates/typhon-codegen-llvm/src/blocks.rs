@@ -25,34 +25,24 @@ use crate::instructions;
 /// - `mir_blocks` - Slice of MIR basic blocks to create
 /// - `llvm_func` - LLVM function to append blocks to
 ///
-/// ## Returns
-///
-/// `Ok(())` if all blocks were created successfully.
-///
-/// ## Errors
-///
-/// Returns an error if LLVM block creation fails.
-///
 /// ## Example
 ///
 /// ```rust,ignore
 /// let mir_blocks = vec![block0, block1, block2];
-/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func)?;
+/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func);
 /// // Now all blocks are available for branch targets
 /// ```
 pub fn create_basic_blocks<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
     mir_blocks: &[MIRBasicBlock],
     llvm_func: FunctionValue<'ctx>,
-) -> CodegenResult<()> {
+) {
     for block in mir_blocks {
         let bb_name = format!("bb{}", block.id.0);
         let llvm_bb = ctx.context.append_basic_block(llvm_func, &bb_name);
 
         ctx.set_block(block.id, llvm_bb);
     }
-
-    Ok(())
 }
 
 /// Translates all MIR basic blocks to LLVM IR.
@@ -89,7 +79,7 @@ pub fn create_basic_blocks<'ctx>(
 /// ## Example
 ///
 /// ```rust,ignore
-/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func)?;
+/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func);
 /// translate_blocks(&mut ctx, &mir_blocks)?;
 /// ```
 pub fn translate_blocks(

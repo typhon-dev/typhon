@@ -97,7 +97,7 @@ impl FunctionDecl {
 
     /// Marks this function as async
     #[must_use]
-    pub const fn as_async(mut self) -> Self {
+    pub const fn with_async(mut self) -> Self {
         self.is_async = true;
 
         self

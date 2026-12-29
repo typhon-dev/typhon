@@ -24,7 +24,7 @@ impl Parse for Module {
                 break;
             }
 
-            parser.handle_indentation()?;
+            parser.handle_indentation();
 
             if parser.check(TokenKind::At)
                 || parser.check(TokenKind::Def)

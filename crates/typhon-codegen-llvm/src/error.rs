@@ -13,9 +13,6 @@ pub enum CodegenError {
     /// Basic block not found.
     #[error("Block not found: {0:?}")]
     BlockNotFound(BasicBlockID),
-    /// Code generation failed.
-    #[error("Code generation failed: {0}")]
-    CodegenError(String),
     /// Function not found.
     #[error("Function not found: {0}")]
     FunctionNotFound(String),
@@ -52,6 +49,9 @@ pub enum CodegenError {
     /// Module initialization function not found.
     #[error("Module initialization function '__module_init__' not found")]
     ModuleInitNotFound,
+    /// LLVM could not emit the module to an object buffer.
+    #[error("Code generation failed: {0}")]
+    ObjectEmission(String),
     /// Object file generation failed.
     #[error("Object file generation failed: {0}")]
     ObjectFileError(String),

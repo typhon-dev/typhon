@@ -163,7 +163,7 @@ fn test_no_inline_large_function() {
     let result = inliner.inline_functions(&mut module, &config);
 
     // Should succeed but not inline due to size (no calls to inline anyway)
-    assert!(result.is_ok());
+    assert_eq!(result, 0);
     assert_eq!(inliner.call_sites_inlined(), 0);
     assert_eq!(inliner.functions_inlined(), 0);
 }
@@ -203,7 +203,7 @@ fn test_no_inline_recursive() {
     let result = inliner.inline_functions(&mut module, &config);
 
     // Should succeed but not inline anything (no calls to inline)
-    assert!(result.is_ok());
+    assert_eq!(result, 0);
     assert_eq!(inliner.call_sites_inlined(), 0);
     assert_eq!(inliner.functions_inlined(), 0);
 }

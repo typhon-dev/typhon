@@ -9,8 +9,6 @@ use indexmap::IndexSet;
 use typhon_mir::function::MIRFunction;
 use typhon_mir::instr::{BasicBlockID, MIRInstr, Terminator, ValueID};
 
-use crate::error::OptimizerResult;
-
 /// Dead code elimination optimization pass.
 ///
 /// This pass removes:
@@ -42,14 +40,7 @@ impl DeadCodeEliminator {
     /// Eliminate dead code from the function.
     ///
     /// Returns `(blocks_removed, instrs_removed)`.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if DCE analysis fails.
-    pub fn eliminate_dead_code(
-        &mut self,
-        func: &mut MIRFunction,
-    ) -> OptimizerResult<(usize, usize)> {
+    pub fn eliminate_dead_code(&mut self, func: &mut MIRFunction) -> (usize, usize) {
         self.removed_blocks = 0;
         self.removed_instrs = 0;
 
@@ -62,7 +53,7 @@ impl DeadCodeEliminator {
         // Phase 3: Remove dead instructions and blocks
         self.remove_dead_code(func, &reachable, &live_values);
 
-        Ok((self.removed_blocks, self.removed_instrs))
+        (self.removed_blocks, self.removed_instrs)
     }
 
     /// Remove dead instructions and blocks.

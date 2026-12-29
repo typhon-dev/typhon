@@ -64,14 +64,14 @@ pub enum StringType {
 /// A parsing context tracks state for a specific construct being parsed
 #[derive(Debug, Clone)]
 pub struct Context {
-    /// The type of construct being parsed
-    pub context_type: ContextType,
     /// Pending decorators to be applied to the next declaration
     pub decorator_stack: Vec<NodeID>,
     /// Additional flags for specific parsing conditions
     pub flags: ContextFlags,
     /// Starting indentation level
     pub indent_level: usize,
+    /// The type of construct being parsed
+    pub kind: ContextType,
     /// Optional parent node ID
     pub parent: Option<NodeID>,
 }
@@ -79,21 +79,15 @@ pub struct Context {
 impl Context {
     /// Create a new context
     #[must_use]
-    pub fn new(context_type: ContextType, parent: Option<NodeID>, indent_level: usize) -> Self {
-        Self {
-            context_type,
-            decorator_stack: vec![],
-            flags: ContextFlags::default(),
-            indent_level,
-            parent,
-        }
+    pub fn new(kind: ContextType, parent: Option<NodeID>, indent_level: usize) -> Self {
+        Self { decorator_stack: vec![], flags: ContextFlags::default(), indent_level, kind, parent }
     }
 
     /// Check if this is a class context
     #[inline]
     #[must_use]
     pub fn is_class(&self) -> bool {
-        self.context_type == ContextType::Class
+        self.kind == ContextType::Class
     }
 
     /// Check if this is a format string context
@@ -107,7 +101,7 @@ impl Context {
     #[inline]
     #[must_use]
     pub fn is_function(&self) -> bool {
-        self.context_type == ContextType::Function
+        self.kind == ContextType::Function
     }
 
     /// Check if this is a private context
@@ -194,14 +188,14 @@ impl ContextStack {
     /// Find the nearest parent context of the given type
     #[must_use]
     pub fn find_parent_context(&self, context_type: ContextType) -> Option<&Context> {
-        self.stack.iter().rev().find(|ctx| ctx.context_type == context_type)
+        self.stack.iter().rev().find(|ctx| ctx.kind == context_type)
     }
 
     /// Check if we are in any of the given contexts
     #[inline]
     #[must_use]
     pub fn in_any_context(&self, context_types: &[ContextType]) -> bool {
-        context_types.contains(&self.current().context_type)
+        context_types.contains(&self.current().kind)
     }
 
     /// Check if we're currently in a class context
@@ -222,7 +216,7 @@ impl ContextStack {
     #[inline]
     #[must_use]
     pub fn in_context(&self, context_type: ContextType) -> bool {
-        self.current().context_type == context_type
+        self.current().kind == context_type
     }
 
     /// Check if we're currently in a for-loop target context

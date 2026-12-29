@@ -372,7 +372,7 @@ impl<'ast> TypeChecker<'ast> {
             | Type::Set(_)
             | Type::Str
             | Type::Tuple(_)
-            | Type::TypeVar(_)
+            | Type::Variable(_)
             | Type::Union(_) => Type::Any,
         };
 
@@ -505,7 +505,7 @@ impl<'ast> TypeChecker<'ast> {
             // List + List -> List (only for Add)
             (Type::List(left_elem), Type::List(right_elem)) if matches!(op, BinaryOpKind::Add) => {
                 // Unify element types
-                let unified = left_elem.unify(right_elem).unwrap_or(Type::Any);
+                let unified = left_elem.unify(right_elem);
 
                 Type::List(Box::new(unified))
             }
@@ -529,7 +529,7 @@ impl<'ast> TypeChecker<'ast> {
                 | Type::Set(_)
                 | Type::Str
                 | Type::Tuple(_)
-                | Type::TypeVar(_)
+                | Type::Variable(_)
                 | Type::Union(_),
                 Type::Any
                 | Type::Bool
@@ -546,7 +546,7 @@ impl<'ast> TypeChecker<'ast> {
                 | Type::Set(_)
                 | Type::Str
                 | Type::Tuple(_)
-                | Type::TypeVar(_)
+                | Type::Variable(_)
                 | Type::Union(_),
             ) => Type::Any,
         }

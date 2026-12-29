@@ -156,10 +156,10 @@ fn preserves_function_type_signature(
 #[rstest::rstest]
 #[case::type_variable_preserves_name("T")]
 fn preserves_type_variable_name(#[case] name: &'static str) {
-    let type_variable = Type::TypeVar(name.to_string());
+    let type_variable = Type::Variable(name.to_string());
 
     match type_variable {
-        Type::TypeVar(actual) => assert_eq!(actual, name),
+        Type::Variable(actual) => assert_eq!(actual, name),
         other => panic!("expected type variable, got {other:?}"),
     }
 }

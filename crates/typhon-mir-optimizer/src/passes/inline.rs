@@ -12,7 +12,6 @@ use typhon_mir::module::MIRModule;
 use typhon_mir::types::MIRType;
 
 use crate::config::OptimizerConfig;
-use crate::error::OptimizerResult;
 
 /// Call graph for detecting recursion using petgraph.
 #[derive(Debug)]
@@ -177,15 +176,7 @@ impl FunctionInliner {
     }
 
     /// Inline functions in the module.
-    ///
-    /// ## Errors
-    ///
-    /// Returns an error if inlining fails.
-    pub fn inline_functions(
-        &mut self,
-        module: &mut MIRModule,
-        config: &OptimizerConfig,
-    ) -> OptimizerResult<usize> {
+    pub fn inline_functions(&mut self, module: &mut MIRModule, config: &OptimizerConfig) -> usize {
         // Build call graph to detect recursion
         let call_graph = build_call_graph(module);
         let recursive_functions = call_graph.find_scc();
@@ -220,7 +211,7 @@ impl FunctionInliner {
 
         self.functions_inlined = inlined_functions.len();
 
-        Ok(self.call_sites_inlined)
+        self.call_sites_inlined
     }
 
     /// Inline eligible function calls in a single function.

@@ -53,7 +53,7 @@ fn test_coalesce_adjacent_ops() {
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let escape = EscapeAnalysis::new();
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
-    let removed = optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    let removed = optimizer.optimize_refcounts(&mut func);
 
     assert_eq!(removed, 2, "should remove both incref and decref");
     assert_eq!(optimizer.pairs_eliminated(), 1, "should eliminate 1 pair");
@@ -84,7 +84,7 @@ fn test_eliminate_noescape_refcounts() {
     escape.analyze_module(&module).expect("escape analysis should succeed");
 
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
-    let removed = optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    let removed = optimizer.optimize_refcounts(&mut func);
 
     // Non-escaping allocation should have both refcounts removed
     assert!(removed >= 2, "should remove at least 2 refcount operations");
@@ -145,7 +145,7 @@ fn test_handle_control_flow() {
     escape.analyze_module(&module).expect("escape analysis should succeed");
 
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
-    let removed = optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    let removed = optimizer.optimize_refcounts(&mut func);
 
     // Should remove some refcount operations (exact count depends on escape analysis)
     assert!(removed >= 2, "should remove refcount ops from branches");
@@ -178,7 +178,7 @@ fn test_multiple_values() {
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let escape = EscapeAnalysis::new();
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
-    let removed = optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    let removed = optimizer.optimize_refcounts(&mut func);
 
     // Should remove both pairs
     assert_eq!(removed, 4, "should remove all 4 refcount operations");
@@ -204,7 +204,7 @@ fn test_preserve_escaped_refcounts() {
     let initial_instrs = func.blocks[0].instrs.len();
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
 
-    optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    optimizer.optimize_refcounts(&mut func);
 
     // Escaping object should keep refcounts (or at least not be fully eliminated)
     // The exact behavior depends on escape analysis results
@@ -235,7 +235,7 @@ fn test_preserve_non_adjacent() {
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
     let initial_refcounts = 2;
 
-    optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    optimizer.optimize_refcounts(&mut func);
 
     // Non-adjacent operations should not be eliminated as pairs
     // (though other optimizations might still apply)
@@ -264,7 +264,7 @@ fn test_remove_redundant_pairs() {
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let escape = EscapeAnalysis::new();
     let mut optimizer = RefCountOptimizer::new(liveness, escape);
-    let removed = optimizer.optimize_refcounts(&mut func).expect("optimization should succeed");
+    let removed = optimizer.optimize_refcounts(&mut func);
 
     assert_eq!(removed, 2, "should remove redundant pair");
     assert_eq!(optimizer.pairs_eliminated(), 1, "should count pair elimination");
