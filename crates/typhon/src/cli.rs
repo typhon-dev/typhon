@@ -41,6 +41,7 @@ enum Command {
     },
 
     /// Generate documentation
+    #[clap(hide = true)]
     Doc {
         /// Open documentation in browser after building
         #[clap(long)]
@@ -51,6 +52,7 @@ enum Command {
     },
 
     /// Format Typhon source files
+    #[clap(hide = true)]
     Fmt {
         /// Files or directories to format
         #[clap(value_parser)]
@@ -61,6 +63,7 @@ enum Command {
     },
 
     /// Initialize a new Typhon project in the current directory
+    #[clap(hide = true)]
     Init {
         /// Name of the project (defaults to directory name)
         #[clap(value_parser)]
@@ -68,6 +71,7 @@ enum Command {
     },
 
     /// Lint Typhon source files
+    #[clap(hide = true)]
     Lint {
         /// Files or directories to lint
         #[clap(value_parser)]
@@ -78,6 +82,7 @@ enum Command {
     },
 
     /// Create a new Typhon project
+    #[clap(hide = true)]
     New {
         /// Name of the project
         #[clap(value_parser)]
@@ -88,6 +93,7 @@ enum Command {
     },
 
     /// Run a Typhon file
+    #[clap(hide = true)]
     Run {
         /// Input file to run
         #[clap(value_parser)]
@@ -98,6 +104,7 @@ enum Command {
     },
 
     /// Run tests
+    #[clap(hide = true)]
     Test {
         /// Test name or pattern to run
         #[clap(value_parser)]
@@ -118,6 +125,7 @@ enum Command {
     },
 
     /// Watch for changes and rebuild
+    #[clap(hide = true)]
     Watch {
         /// Command to run on changes (build, test, check)
         #[clap(value_parser, default_value = "build")]
@@ -138,7 +146,7 @@ struct Cli {
     #[clap(subcommand)]
     command: Option<Command>,
     /// Input file to run (alternative to using 'run' subcommand)
-    #[clap(value_parser)]
+    #[clap(value_parser, hide = true)]
     file: Option<PathBuf>,
     /// Module path in dotted syntax (e.g., path.to.module)
     #[clap(short, long, global = true)]
@@ -154,47 +162,21 @@ fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Res
             commands::build(input, output, emit_llvm, opt_level, release, verbose, module)
         }
         Command::Check { input, all } => commands::check(input, all, verbose),
-        Command::Doc { open, no_deps } => {
-            commands::doc(open, no_deps, verbose);
-
-            Ok(())
-        }
-        Command::Fmt { paths, check } => {
-            commands::fmt(paths, check, verbose);
-
-            Ok(())
-        }
-        Command::Init { name } => {
-            commands::init(name, verbose);
-
-            Ok(())
-        }
-        Command::Lint { paths, fix } => {
-            commands::lint(paths, fix, verbose);
-
-            Ok(())
-        }
-        Command::New { name, template } => {
-            commands::new(&name, template.as_deref(), verbose);
-
-            Ok(())
-        }
+        Command::Doc { open, no_deps } => commands::doc(open, no_deps, verbose),
+        Command::Fmt { paths, check } => commands::fmt(paths, check, verbose),
+        Command::Init { name } => commands::init(name, verbose),
+        Command::Lint { paths, fix } => commands::lint(paths, fix, verbose),
+        Command::New { name, template } => commands::new(&name, template.as_deref(), verbose),
         Command::Run { file, args } => commands::run(&file, &args, verbose),
         Command::Test { pattern, release, ignored } => {
-            commands::test(pattern.as_deref(), release, ignored, verbose);
-
-            Ok(())
+            commands::test(pattern.as_deref(), release, ignored, verbose)
         }
         Command::Version { detailed } => {
             commands::version(detailed);
 
             Ok(())
         }
-        Command::Watch { command } => {
-            commands::watch(&command, verbose);
-
-            Ok(())
-        }
+        Command::Watch { command } => commands::watch(&command, verbose),
     }
 }
 

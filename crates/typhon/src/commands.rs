@@ -2,6 +2,7 @@
 
 mod build;
 mod check;
+mod diagnostics;
 mod doc;
 mod fmt;
 mod init;

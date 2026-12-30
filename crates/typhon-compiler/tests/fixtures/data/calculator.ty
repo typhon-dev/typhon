@@ -1,0 +1,11 @@
+class Calculator:
+    def __init__(self: Calculator, initial: int) -> None:
+        self.value = initial
+
+    def add(self: Calculator, x: int) -> int:
+        self.value = self.value + x
+        return self.value
+
+    def multiply(self: Calculator, x: int) -> int:
+        self.value = self.value * x
+        return self.value

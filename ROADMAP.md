@@ -95,13 +95,12 @@ ownership, lifetime, and safety contracts remain incomplete. This design status 
 | [Frontend](#frontend)                                | 🟡 In Progress |
 | [Middle-end](#middle-end)                            | 🟡 In Progress |
 | [Backend](#backend)                                  | 🟡 In Progress |
-| Reusable compilation coordinator (`typhon-compiler`) | ⚪ Not Started |
+| Reusable compilation coordinator (`typhon-compiler`) | 🟡 In Progress |
 
-The planned `typhon-compiler` library owns compilation requests and outcomes, session lifecycle,
-stage configuration and sequencing, supported stopping/output modes, and structured diagnostic
-propagation. It coordinates existing stages rather than implementing their language rules or
-algorithms. The `typhon` CLI retains command-line and project concerns; `check` and `build` would
-share the coordinator's semantic compilation path. No coordinator crate is implemented yet.
+The [compiler library](crates/typhon-compiler/README.md) coordinates single-module requests through
+semantic analysis, MIR or LLVM IR. `typhon check` and `typhon build` share the same frontend. The
+CLI owns input discovery, diagnostic presentation and file output. The library does not yet request
+native artifacts or linking.
 
 ## Frontend
 
@@ -296,7 +295,7 @@ Core functionality implemented in [`typhon-mir-builder`](crates/typhon-mir-build
 | Class lowering                | 🟡 In Progress | Method mangling and field-discovery routines exist; complete class execution is not established.               |
 | Closure lowering              | 🟡 In Progress | Capture/environment lowering routines exist; complete native closure support is not established.               |
 | Field extraction              | 🟢 Complete    | Analyze `__init__` for `self.x` patterns                                                                       |
-| Semantic analysis integration | 🟡 In Progress | Analyzer-backed context is available, but the CLI build path uses fallback lowering.                           |
+| Semantic analysis integration | 🟡 In Progress | CLI builds supply semantic results; some type queries still default to `Object`.                               |
 | Name classification           | 🟢 Complete    | Local/captured/global/builtin resolution                                                                       |
 | Type queries                  | 🟢 Complete    | Query expression and variable types from type environment                                                      |
 
@@ -310,10 +309,9 @@ Core functionality implemented in [`typhon-mir-builder`](crates/typhon-mir-build
 
 The [expression dispatcher](crates/typhon-mir-builder/src/expressions/lowerer.rs) and
 [statement dispatcher](crates/typhon-mir-builder/src/statements/lowerer.rs) define the supported
-subset. The [lowering context](crates/typhon-mir-builder/src/context.rs) supports semantic inputs,
-but [CLI builds](crates/typhon/src/commands/build.rs) do not use the analyzer-backed path used by
-`check`. The aggregate status is therefore partial even where individual construction routines
-exist.
+subset. [Module lowering](crates/typhon-mir-builder/src/modules.rs) rejects top-level forms other
+than function declarations. Individual lowering routines can support forms that module builds do
+not.
 
 ### LLVM integration
 
@@ -518,16 +516,16 @@ establish working language-level collection support.
 | Compiler invocation           | 🟡 In Progress |
 | Project management            | ⚪ Not Started |
 | Build configuration           | ⚪ Not Started |
-| Semantic validation in builds | ⚪ Not Started |
+| Semantic validation in builds | 🟢 Complete    |
 | Native executable output      | ⚪ Not Started |
 | Program execution             | ⚪ Not Started |
 
-The [build command](crates/typhon/src/commands/build.rs) lowers top-level functions and emits LLVM
-IR, but does not invoke the semantic-analysis path or produce a linked executable.
-[Check](crates/typhon/src/commands/check.rs) invokes the analyzer;
-[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success. The
-[CLI README](crates/typhon/README.md) describes the available commands. The
-[CLI specification](docs/cli/SPEC.md) describes the proposed interface, not implementation status.
+The [build command](crates/typhon/src/commands/build.rs) runs the same validation as
+[check](crates/typhon/src/commands/check.rs) before lowering and emitting IR, not a linked
+executable. The command [run](crates/typhon/src/commands/run.rs) reports unimplemented execution and
+returns a nonzero status. The [CLI README](crates/typhon/README.md) describes the available
+commands. The [CLI specification](docs/cli/SPEC.md) describes the proposed interface, not
+implementation status.
 
 ## Language server protocol implementation
 
@@ -655,9 +653,11 @@ native applications while executable output and execution remain incomplete.
 
 Tracked suites cover [frontend behavior](crates/typhon-parser/tests/),
 [lowering](crates/typhon-mir-builder/tests/), [optimization](crates/typhon-mir-optimizer/tests/),
-and [LLVM IR/object generation](crates/typhon-codegen-llvm/tests/). Tests named end-to-end or
-pipeline can stop at IR or use fallback lowering; they do not establish linked executable behavior.
-Authored assertions are not a current passing result or complete language-conformance suite.
+and [LLVM IR/object generation](crates/typhon-codegen-llvm/tests/).
+[Cross-stage tests](crates/typhon-compiler/tests/pipeline.rs) compile source through semantic
+analysis to MIR or verified LLVM IR and check which stage rejects unsupported programs. They do not
+establish linked executable behavior. Authored assertions are not a current passing result or
+complete language-conformance suite.
 
 ## Runtime test suite
 
@@ -728,5 +728,5 @@ replace review of test intent, coverage, or compiler semantics.
 
 Tydi rejects missing and generic `rstest` case descriptions. The
 [stage dependency report](docs/architecture/compiler-testing.md#stage-dependency-report) warns about
-stage-boundary violations. A dedicated cross-stage test crate and automated snapshot review gates
-are not in place.
+stage-boundary violations. Cross-stage tests have a dedicated package. Automated snapshot review
+gates are not in place.

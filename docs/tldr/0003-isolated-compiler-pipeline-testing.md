@@ -4,7 +4,8 @@ Date: 2026-08-15
 
 ## Status
 
-Accepted
+Accepted. [TLDR 0005](0005-compiler-integration-test-ownership.md) supersedes only the requirement
+for a dedicated tests-only crate. The original decision is preserved below.
 
 ## Context
 

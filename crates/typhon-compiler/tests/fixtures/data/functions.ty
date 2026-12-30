@@ -1,0 +1,8 @@
+def func1() -> int:
+    return 1
+
+def func2() -> int:
+    return 2
+
+def func3() -> int:
+    return 3

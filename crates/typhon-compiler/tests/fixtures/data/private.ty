@@ -1,0 +1,9 @@
+class SecretKeeper:
+    def __init__(self: SecretKeeper, secret: str) -> None:
+        self.secret = secret
+
+    def _get_secret(self: SecretKeeper) -> str:
+        return self.secret
+
+    def reveal(self: SecretKeeper) -> str:
+        return self._get_secret()

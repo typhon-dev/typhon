@@ -3,6 +3,10 @@
 use std::path::PathBuf;
 
 /// Lint Typhon source files
+///
+/// ## Errors
+///
+/// Returns an error because `typhon lint` is not implemented.
 #[expect(
     clippy::print_stdout,
     reason = "This function implements the user-facing terminal output contract."
@@ -11,7 +15,7 @@ use std::path::PathBuf;
     clippy::redundant_pub_crate,
     reason = "The private command facade re-exports this handler only within the binary crate."
 )]
-pub(crate) fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) {
+pub(crate) fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) -> anyhow::Result<()> {
     let paths_to_lint = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths };
 
     if verbose {
@@ -22,6 +26,5 @@ pub(crate) fn execute(paths: Vec<PathBuf>, fix: bool, verbose: bool) {
         }
     }
 
-    // TODO: Implement actual linting
-    println!("Lint functionality not yet implemented");
+    anyhow::bail!("`typhon lint` is not implemented")
 }

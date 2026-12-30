@@ -9,22 +9,19 @@ It defines stage isolation, fixture organization, diagnostic contracts, and vali
 Compiler-stage tests must isolate the stage they are testing. A stage-local test must not execute an
 earlier compiler stage unless that execution is part of the stage's own public API boundary.
 
-Full-pipeline behavior belongs only in a dedicated end-to-end tests-only crate.
+Source-driven pipeline tests belong to the compiler library, not individual stage crates. See
+[TLDR 0005](../tldr/0005-compiler-integration-test-ownership.md).
 
 ## Current Coverage and Required Ownership
 
-The current workspace has no dedicated end-to-end tests-only crate. Cross-stage suites remain in the
-[MIR-builder tests](../../crates/typhon-mir-builder/tests/end_to_end.rs) and
-[LLVM pipeline tests](../../crates/typhon-codegen-llvm/tests/pipeline_integration.rs). They stop at
-MIR or LLVM IR rather than establishing linked native execution. A filename containing `end_to_end`
-alone does not make a test full-pipeline: the
-[LLVM backend suite](../../crates/typhon-codegen-llvm/tests/end_to_end.rs) starts with MIR fixtures.
+The [compiler suite](../../crates/typhon-compiler/tests/pipeline.rs) uses `Request::compile` to
+exercise semantic analysis, MIR lowering, diagnostic propagation and LLVM IR generation. Do not
+recreate stage sequencing in a test fixture. CLI tests own project discovery, file handling and
+command behavior. Neither verified IR nor a standalone link probe proves that a Typhon program runs.
 
-Existing cross-stage suites are test-ownership debt, not a model for new stage-local tests. Preserve
-and run their regression coverage during focused work; do not delete, disable, or weaken tests to
-make isolation appear satisfied. Creating the dedicated crate and relocating coverage require
-separately scoped, tested work and approval for the crate-boundary change. The ownership rule above
-remains the required target.
+The [MIR builder](../../crates/typhon-mir-builder/tests/) tests class and closure lowering from
+constructed ASTs. The [LLVM backend suite](../../crates/typhon-codegen-llvm/tests/end_to_end.rs)
+starts with MIR fixtures and stays in the backend despite its filename.
 
 ## Stage Isolation
 
@@ -37,7 +34,7 @@ Examples:
 - MIR-builder tests should prefer typed AST or semantic inputs rather than parsing source text
 - Optimizer tests should operate on MIR fixtures, builders, or canonical MIR inputs
 - Codegen tests should operate on MIR and target configuration rather than parser inputs;
-  cross-stage coverage follows the dedicated end-to-end ownership rule above
+  cross-stage coverage follows the compiler ownership rule above
 
 ## Fixtures
 
@@ -139,18 +136,19 @@ configuration.
 `just deps::check` and `just deps::check bans` use `--warn banned`. Matched stage-boundary bans are
 warnings, not a waiver of unrelated dependency policies. The
 [unpublished workspace](../conventions/toml.md#cargo-workspace-manifests) uses internal path
-dependencies without registry versions. The outstanding findings concern cross-stage dependencies
-and wrapper allowances that do not match the graph.
+dependencies without registry versions. The runtime is the only permitted consumer of
+`typhon-stdlib`. That edge does not exist yet, so the report can flag its unused wrapper. Removing
+the wrapper would ban the workspace member itself.
 
 The configuration models stage boundaries as denied internal crates with allowed wrapper crates. For
-example, parser execution is allowed through parser-owned APIs and tooling composition, but a parser
-dependency reported through analyzer, MIR-builder, optimizer, codegen, or runtime paths is a
+example, parser execution is allowed through parser-owned APIs, tooling and the compiler, but a
+parser dependency reported through analyzer, MIR-builder, optimizer, codegen, or runtime paths is a
 stage-isolation warning.
 
 `cargo-deny` is practical for dependency graph advisories, but it does not classify a matched edge
-as a Cargo normal dependency, dev-dependency, or fixture-crate dependency in the report output.
-Treat that distinction as a limitation of the tool. Future enforcement can add a manifest classifier
-if maintainers decide the extra dependency-kind annotation is required.
+as a Cargo normal dependency, dev-dependency, or build dependency in the report output. Treat that
+distinction as a limitation of the tool. Future enforcement can add a manifest classifier if
+maintainers decide the extra dependency-kind annotation is required.
 
 ## CI Rollout
 

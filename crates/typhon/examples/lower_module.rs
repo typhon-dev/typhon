@@ -9,7 +9,19 @@ use typhon_mir_builder::context::LoweringContext;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
 
-unused_deps![rustc_hash, thiserror, typhon_analyzer, typhon_mir];
+unused_deps![
+    anyhow,
+    clap,
+    colored,
+    env_logger,
+    log,
+    typhon_analyzer,
+    typhon_compiler,
+    typhon_repl,
+    typhon_runtime,
+    walkdir,
+];
+
 const SOURCE: &str = r"class Example:
     def public(self: Example, value: int) -> int:
         return value + 1

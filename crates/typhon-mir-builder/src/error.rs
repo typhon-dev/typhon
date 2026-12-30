@@ -50,6 +50,28 @@ pub enum LoweringError {
     UnsupportedNode { node_kind: String, span: Span },
 }
 
+impl LoweringError {
+    /// Returns the source span associated with this failure.
+    #[must_use]
+    pub const fn span(&self) -> Span {
+        match self {
+            Self::BreakOutsideLoop { span }
+            | Self::ContinueOutsideLoop { span }
+            | Self::InternalError { span, .. }
+            | Self::InvalidAssignmentTarget { span }
+            | Self::MissingSymbolInfo { span, .. }
+            | Self::MissingTypeInfo { span, .. }
+            | Self::ReturnWithValueInVoidFunction { span }
+            | Self::ReturnWithoutValueInNonVoidFunction { span }
+            | Self::TypeConversionError { span, .. }
+            | Self::TypeInformationUnavailable { span, .. }
+            | Self::TypeLookupFailed { span, .. }
+            | Self::TypeMismatch { span, .. }
+            | Self::UnsupportedNode { span, .. } => *span,
+        }
+    }
+}
+
 /// Result type for lowering operations
 pub type LoweringResult<T> = Result<T, LoweringError>;
 

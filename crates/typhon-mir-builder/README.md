@@ -3,9 +3,10 @@
 AST to MIR lowering for the Typhon compiler.
 
 This crate lowers supported abstract syntax tree (AST) nodes into Typhon's mid-level intermediate
-representation (MIR). Callers can supply semantic analysis results, but the
-[CLI build command](../typhon/src/commands/build.rs) lowers functions without them. The builder does
-not convert mutable locals to [SSA form](../typhon-mir/README.md).
+representation (MIR). The [compiler](../typhon-compiler/README.md) supplies semantic analysis
+results and [lowers modules](src/modules.rs) in source order, rejecting top-level statements other
+than function declarations. The builder does not convert mutable locals to
+[SSA form](../typhon-mir/README.md).
 
 ## Architecture
 
@@ -109,12 +110,18 @@ class Point:
         self.y = y
 ```
 
-The `lower_module` example demonstrates fallback lowering of a complete typed declaration sample; it
-does not silently skip unsupported function bodies. Run it from the workspace root:
+The [CLI package’s `lower_module` example](../typhon/examples/lower_module.rs) demonstrates fallback
+lowering of a complete typed declaration sample; it does not silently skip unsupported function
+bodies. Run it from the workspace root:
 
 ```shell
-cargo +stable run --package typhon-mir-builder --example lower_module
+cargo run --locked --package typhon --example lower_module
 ```
+
+The [class](tests/class_lowering.rs) and [closure](tests/closure_lowering.rs) tests construct ASTs
+and inspect MIR directly. They do not establish that the frontend accepts those programs. See the
+[compiler integration tests](../typhon-compiler/README.md#integration-tests) for source-level
+coverage.
 
 ## Lowering Strategy
 

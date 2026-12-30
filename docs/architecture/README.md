@@ -9,6 +9,8 @@ This directory describes Typhon compiler architecture and cross-crate design rul
   [coordination rules](compiler-stage-boundaries.md#coordination-rules) across crates.
 - Crate ownership and dependency direction: check the
   [boundary rules](compiler-stage-boundaries.md#boundary-rules).
+- Backend design rationale: see the
+  [proposed MIR and LLVM decision](../tldr/0004-custom-mir-and-llvm-backend.md).
 - Runtime ABI or generated code: check the
   [runtime and codegen boundary](compiler-stage-boundaries.md#runtime-and-codegen-boundary).
 - Compiler tests, fixtures, diagnostics, and snapshots: follow

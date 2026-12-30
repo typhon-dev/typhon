@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 ///
 /// ## Errors
 ///
-/// Returns an error if the input file cannot be read as UTF-8.
+/// Reports input errors first, then returns an error because execution is not implemented.
 #[expect(
     clippy::print_stdout,
     reason = "This function implements the user-facing terminal output contract."
@@ -35,10 +35,5 @@ pub(crate) fn execute(file: &Path, args: &[String], verbose: bool) -> Result<()>
         println!("File size: {} bytes", source.len());
     }
 
-    // TODO: Implement actual execution
-    // For now, just parse and report success
-    println!("File execution not yet implemented");
-    println!("Would execute: {}", file.display());
-
-    Ok(())
+    anyhow::bail!("`typhon run` is not implemented")
 }
