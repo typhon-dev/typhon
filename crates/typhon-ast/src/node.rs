@@ -229,7 +229,7 @@ pub enum AnyNode {
 ///
 /// `NodeID` is a handle that uniquely identifies a node in the arena. It includes
 /// a generation counter to prevent use-after-free bugs.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
 pub struct NodeID {
     /// The generation counter for this node.
     pub(crate) generation: u32,
@@ -267,7 +267,17 @@ impl NodeID {
     }
 }
 
-// Display implementation for NodeID
+// Lowering diagnostics include this label and both fields, including in nested errors.
+impl fmt::Debug for NodeID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("NodeID")
+            .field("generation", &self.generation)
+            .field("index", &self.index)
+            .finish()
+    }
+}
+
 impl fmt::Display for NodeID {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "NodeID({}, {})", self.index, self.generation)

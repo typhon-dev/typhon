@@ -3,6 +3,8 @@
 //! This module defines the instruction set for Typhon's Mid-level Intermediate Representation.
 //! Instructions operate on SSA values and represent all operations in the MIR.
 
+use std::fmt;
+
 use crate::types::{MIRType, TypeID};
 
 /// Binary operation kinds
@@ -159,14 +161,33 @@ pub enum UnOpKind {
     Not,
 }
 
+// Diagnostics include these labels both directly and inside instructions and block lists.
 /// Unique identifier for a basic block
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BasicBlockID(pub u32);
 
+impl fmt::Debug for BasicBlockID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("BasicBlockID").field(&self.0).finish()
+    }
+}
+
 /// Unique identifier for a local variable
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LocalID(pub u32);
 
+impl fmt::Debug for LocalID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("LocalID").field(&self.0).finish()
+    }
+}
+
 /// Unique identifier for a value in SSA form
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ValueID(pub u32);
+
+impl fmt::Debug for ValueID {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("ValueID").field(&self.0).finish()
+    }
+}

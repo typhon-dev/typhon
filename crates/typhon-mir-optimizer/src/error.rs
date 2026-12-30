@@ -24,3 +24,20 @@ pub enum OptimizerError {
 
 /// Result type for optimizer operations.
 pub type OptimizerResult<T> = Result<T, OptimizerError>;
+
+#[cfg(test)]
+mod tests {
+    use typhon_mir::instr::{BasicBlockID, ValueID};
+
+    use super::OptimizerError;
+
+    #[rstest::rstest]
+    #[case::block(
+        OptimizerError::InvalidBlock(BasicBlockID(7)),
+        "Invalid block reference: BasicBlockID(7)"
+    )]
+    #[case::value(OptimizerError::InvalidValue(ValueID(8)), "Invalid value reference: ValueID(8)")]
+    fn preserves_reference_labels(#[case] error: OptimizerError, #[case] expected: &str) {
+        assert_eq!(error.to_string(), expected);
+    }
+}
