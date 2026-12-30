@@ -13,6 +13,7 @@ use typhon_macros::unused_deps;
 unused_deps![
     annotate_snippets,
     cargo_metadata,
+    heck,
     ra_ap_syntax,
     rayon,
     serde,

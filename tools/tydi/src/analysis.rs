@@ -1,5 +1,6 @@
 //! Route workspace analysis while keeping rule implementations private.
 
+mod contracts;
 mod declarations;
 mod edits;
 mod engine;

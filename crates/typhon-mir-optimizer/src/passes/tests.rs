@@ -2,52 +2,43 @@
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MirFunction, MirLocal};
 use typhon_mir::instr::{MirConst, Terminator, ValueId};
-use typhon_mir::types::MirType;
-use typhon_source::types::Span;
 
 use super::*;
-use crate::fixtures::variable_renamer;
+use crate::fixtures::{mir_function, mir_local, variable_renamer};
 
 const FIRST_LOCAL: LocalId = LocalId(0);
 
-fn create_test_local(name: &str, ty: MirType) -> MirLocal {
-    MirLocal { name: Some(name.to_string()), ty, mutable: true }
-}
+#[rstest::rstest]
+fn test_compute_definitions_multiple_blocks(
+    #[from(mir_function)] mut func: MirFunction,
+    mir_local: MirLocal,
+) {
+    func.locals.push(mir_local);
+    func.blocks = vec![
+        BasicBlock {
+            id: BasicBlockId(0),
+            instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
+                local: FIRST_LOCAL,
+                value: ValueId(0),
+            }],
+            terminator: Terminator::Branch(BasicBlockId(1)),
+            landing_pad: None,
+            predecessors: vec![],
+            successors: vec![BasicBlockId(1)],
+        },
+        BasicBlock {
+            id: BasicBlockId(1),
+            instrs: vec![MirInstr::Const(MirConst::Int(2)), MirInstr::Store {
+                local: FIRST_LOCAL,
+                value: ValueId(1),
+            }],
+            terminator: Terminator::Return(None),
+            landing_pad: None,
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![],
+        },
+    ];
 
-#[test]
-fn test_compute_definitions_multiple_blocks() {
-    let func = MirFunction {
-        name: "test".to_string(),
-        params: vec![],
-        return_type: MirType::Int,
-        locals: vec![create_test_local("x", MirType::Int)],
-        blocks: vec![
-            BasicBlock {
-                id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
-                    local: FIRST_LOCAL,
-                    value: ValueId(0),
-                }],
-                terminator: Terminator::Branch(BasicBlockId(1)),
-                landing_pad: None,
-                predecessors: vec![],
-                successors: vec![BasicBlockId(1)],
-            },
-            BasicBlock {
-                id: BasicBlockId(1),
-                instrs: vec![MirInstr::Const(MirConst::Int(2)), MirInstr::Store {
-                    local: FIRST_LOCAL,
-                    value: ValueId(1),
-                }],
-                terminator: Terminator::Return(None),
-                landing_pad: None,
-                predecessors: vec![BasicBlockId(0)],
-                successors: vec![],
-            },
-        ],
-        captures: vec![],
-        span: Span::default(),
-    };
     let defs = compute_definitions(&func);
 
     assert_eq!(defs.len(), 1);
@@ -57,27 +48,24 @@ fn test_compute_definitions_multiple_blocks() {
     assert!(defs[&FIRST_LOCAL].contains(&BasicBlockId(1)));
 }
 
-#[test]
-fn test_compute_definitions_simple() {
-    let func = MirFunction {
-        name: "test".to_string(),
-        params: vec![],
-        return_type: MirType::Int,
-        locals: vec![create_test_local("x", MirType::Int)],
-        blocks: vec![BasicBlock {
-            id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
-                local: FIRST_LOCAL,
-                value: ValueId(0),
-            }],
-            terminator: Terminator::Return(None),
-            landing_pad: None,
-            predecessors: vec![],
-            successors: vec![],
+#[rstest::rstest]
+fn test_compute_definitions_simple(
+    #[from(mir_function)] mut func: MirFunction,
+    mir_local: MirLocal,
+) {
+    func.locals.push(mir_local);
+    func.blocks = vec![BasicBlock {
+        id: BasicBlockId(0),
+        instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
+            local: FIRST_LOCAL,
+            value: ValueId(0),
         }],
-        captures: vec![],
-        span: Span::default(),
-    };
+        terminator: Terminator::Return(None),
+        landing_pad: None,
+        predecessors: vec![],
+        successors: vec![],
+    }];
+
     let defs = compute_definitions(&func);
 
     assert_eq!(defs.len(), 1);

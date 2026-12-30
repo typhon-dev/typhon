@@ -111,65 +111,44 @@ pub fn resolve_name<'sym>(symbol_table: &'sym SymbolTable, name: &str) -> Option
 
 #[cfg(test)]
 mod tests {
-    use typhon_analyzer::symbol::ScopeId;
-    use typhon_ast::node::NodeId;
-    use typhon_source::types::Span;
-
     use super::*;
-    fn create_test_symbol(name: &str, kind: SymbolKind) -> Symbol {
-        Symbol::new(name.to_string(), kind, NodeId::placeholder(), Span::default(), ScopeId::new(0))
+    use crate::fixtures::symbol;
+
+    #[rstest::rstest]
+    fn test_classify_builtin(#[with("len", SymbolKind::Builtin)] symbol: Symbol) {
+        assert_eq!(classify_name(&symbol, false, false), NameClassification::Builtin);
     }
 
-    #[test]
-    fn test_classify_builtin() {
-        let symbol = create_test_symbol("len", SymbolKind::Builtin);
-        let classification = classify_name(&symbol, false, false);
-
-        assert_eq!(classification, NameClassification::Builtin);
+    #[rstest::rstest]
+    fn test_classify_captured(symbol: Symbol) {
+        assert_eq!(classify_name(&symbol, true, false), NameClassification::Captured);
     }
 
-    #[test]
-    fn test_classify_captured() {
-        let symbol = create_test_symbol("x", SymbolKind::Variable);
-        let classification = classify_name(&symbol, true, false);
-
-        assert_eq!(classification, NameClassification::Captured);
-    }
-
-    #[test]
-    fn test_classify_global() {
-        let mut symbol = create_test_symbol("x", SymbolKind::Variable);
-
+    #[rstest::rstest]
+    fn test_classify_global(mut symbol: Symbol) {
         symbol.set_global(true);
 
-        let classification = classify_name(&symbol, false, false);
-
-        assert_eq!(classification, NameClassification::Global);
+        assert_eq!(classify_name(&symbol, false, false), NameClassification::Global);
     }
 
-    #[test]
-    fn test_classify_local() {
-        let symbol = create_test_symbol("x", SymbolKind::Variable);
-        let classification = classify_name(&symbol, false, true);
-
-        assert_eq!(classification, NameClassification::Local);
+    #[rstest::rstest]
+    fn test_classify_local(symbol: Symbol) {
+        assert_eq!(classify_name(&symbol, false, true), NameClassification::Local);
     }
 
-    #[test]
-    fn test_is_builtin() {
-        let symbol = create_test_symbol("len", SymbolKind::Builtin);
-
-        assert!(is_builtin(&symbol));
-
-        let symbol = create_test_symbol("x", SymbolKind::Variable);
-
-        assert!(!is_builtin(&symbol));
+    #[rstest::rstest]
+    fn test_is_builtin(
+        #[from(symbol)]
+        #[with("len", SymbolKind::Builtin)]
+        builtin: Symbol,
+        #[from(symbol)] variable: Symbol,
+    ) {
+        assert!(is_builtin(&builtin));
+        assert!(!is_builtin(&variable));
     }
 
-    #[test]
-    fn test_is_global() {
-        let mut symbol = create_test_symbol("x", SymbolKind::Variable);
-
+    #[rstest::rstest]
+    fn test_is_global(mut symbol: Symbol) {
         assert!(!is_global(&symbol));
 
         symbol.set_global(true);

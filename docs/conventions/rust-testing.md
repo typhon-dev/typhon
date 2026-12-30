@@ -50,7 +50,7 @@ isolation. Fixture-provider definitions still follow the
 
 ## Fixture Location
 
-A fixture is an annotated provider, not every helper function or static input file.
+An `#[rstest::fixture]` function provides a test input. Static input files are not providers.
 
 Unit-test fixture definitions belong in package-root `src/fixtures.rs` or files under
 `src/fixtures/`.
@@ -69,8 +69,8 @@ mod fixtures;
 ```
 
 Keep that shared entry module routing-only: module declarations, imports/re-exports, attributes, and
-documentation. Put fixture functions, supporting types, and helper implementations in leaf files
-alongside it. Use explicit child paths relative to the entry file where needed, for example
+documentation. Put fixture functions, supporting types, and their methods in leaf files alongside
+it. Use explicit child paths relative to the entry file where needed, for example
 `#[path = "parsers.rs"] mod parsers;`. Tests may continue to import members through `fixtures::...`.
 
 The parser, lexer, analyzer, and MIR optimizer keep shared fixture infrastructure under
@@ -84,13 +84,31 @@ organizational preference.
 
 ## Fixture Injection and Names
 
-- Obtain values from annotated fixture providers through fixture injection, not authored direct
-  calls that resolve to those functions. This also applies when composing fixtures or preparing
-  parameterized inputs.
-- Fixture-function names and injected parameter bindings must not contain `fixture`, ignoring case.
-  Backing type names and data-only case/value parameters are exempt.
-- Distinguish fixture providers from ordinary builders and helper functions before applying these
-  rules. Do not infer a violation solely from a matching identifier spelling.
+Use one provider per underlying type in each package's unit-test scope and one in its
+integration-test scope. All integration targets in a package share that scope. Parameterize variants
+with `#[with]` and typed scenarios. Use `#[from]` for a descriptive local binding rather than
+another provider. Inject providers even when composing fixtures; do not call them directly.
+
+- Derive the provider's snake case name from its return type. Ignore references and recursively
+  unwrap `Box`, `Arc`, `Rc`, `Cell`, `RefCell`, `Mutex` and `RwLock`. For example, both `AstNode`
+  and `Arc<AstNode>` use `ast_node` and cannot have separate providers in one scope.
+- End dedicated fixture struct names in `Fixture`. Drop that suffix when naming providers:
+  `TokensFixture` becomes `tokens`. Wrap tuples and collections in named structs; a type alias
+  neither creates a distinct type nor replaces a wrapper.
+- Do not add `Fixture` to production types, scenario enums or builders merely because tests use
+  them. A builder that constructs a fixture is not itself the injected fixture.
+- Neither provider names nor injected bindings may contain `fixture`, ignoring case. Data-only case
+  and value parameters are exempt.
+
+## Test Operations
+
+Do not define standalone helper functions in test or fixture code, including named functions inside
+other functions. Inject setup, express input variations as data, and keep repeated operations on the
+fixture, builder or other type they operate on. Trait implementations and local closures are
+appropriate for protocol behavior and local operations. Do not create a utility type just to house
+unrelated functions. Keep methods adjacent to the type in a single inherent implementation.
+
+See [tydi's fixture checks](../../tools/tydi/README.md#fixture-contracts) for resolution limits.
 
 ## Shared Setup and Cases
 

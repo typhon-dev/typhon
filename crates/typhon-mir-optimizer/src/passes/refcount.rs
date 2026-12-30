@@ -253,27 +253,14 @@ mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::instr::{MirConst, Terminator};
     use typhon_mir::module::MirModule;
-    use typhon_mir::types::MirType;
-    use typhon_source::types::Span;
 
     use super::*;
+    use crate::fixtures::mir_function;
 
-    fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
-        MirFunction {
-            name: "test".to_string(),
-            params: vec![],
-            return_type: MirType::Int,
-            locals: vec![],
-            blocks,
-            captures: vec![],
-            span: Span::default(),
-        }
-    }
-
-    #[test]
-    fn test_eliminate_adjacent_pairs() {
+    #[rstest::rstest]
+    fn test_eliminate_adjacent_pairs(#[from(mir_function)] mut func: MirFunction) {
         // Create: incref %0; decref %0 (should be removed)
-        let mut func = create_test_function(vec![BasicBlock {
+        func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
                 MirInstr::Const(MirConst::Int(42)),
@@ -284,7 +271,8 @@ mod tests {
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
-        }]);
+        }];
+
         let liveness = LivenessAnalysis::analyze(&func).unwrap();
         let escape = EscapeAnalysis::new();
         let mut optimizer = RefCountOptimizer::new(liveness, escape);
@@ -295,10 +283,10 @@ mod tests {
         assert_eq!(func.blocks[0].instrs.len(), 1, "should have only const remaining");
     }
 
-    #[test]
-    fn test_eliminate_noescape() {
+    #[rstest::rstest]
+    fn test_eliminate_noescape(#[from(mir_function)] mut func: MirFunction) {
         // Create function with allocation and refcount operations
-        let mut func = create_test_function(vec![BasicBlock {
+        func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
                 MirInstr::AllocObject { type_id: 0, size: 16 },
@@ -309,7 +297,8 @@ mod tests {
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
-        }]);
+        }];
+
         let liveness = LivenessAnalysis::analyze(&func).unwrap();
         let mut escape = EscapeAnalysis::new();
 
@@ -331,10 +320,10 @@ mod tests {
         assert!(removed >= 2, "should remove refcount operations on non-escaping value");
     }
 
-    #[test]
-    fn test_preserve_non_adjacent() {
+    #[rstest::rstest]
+    fn test_preserve_non_adjacent(#[from(mir_function)] mut func: MirFunction) {
         // Create: incref %0; const 1; decref %0 (should NOT be removed)
-        let mut func = create_test_function(vec![BasicBlock {
+        func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
                 MirInstr::Const(MirConst::Int(42)),
@@ -346,7 +335,8 @@ mod tests {
             landing_pad: None,
             predecessors: vec![],
             successors: vec![],
-        }]);
+        }];
+
         let liveness = LivenessAnalysis::analyze(&func).unwrap();
         let escape = EscapeAnalysis::new();
         let mut optimizer = RefCountOptimizer::new(liveness, escape);

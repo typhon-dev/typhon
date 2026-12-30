@@ -8,6 +8,8 @@ mod inputs;
 mod manifests;
 #[path = "cli/modules.rs"]
 mod modules;
+#[path = "cli/providers.rs"]
+mod providers;
 #[path = "cli/regression.rs"]
 mod regression;
 #[path = "cli/saving.rs"]
@@ -35,6 +37,7 @@ unused_deps![
     cargo_metadata,
     clap,
     criterion,
+    heck,
     rayon,
     serde,
     similar,

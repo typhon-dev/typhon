@@ -1885,6 +1885,7 @@ dependencies = [
  "cargo_metadata",
  "clap",
  "criterion",
+ "heck",
  "insta",
  "proptest",
  "ra_ap_syntax",

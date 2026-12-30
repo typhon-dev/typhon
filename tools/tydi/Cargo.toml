@@ -6,6 +6,7 @@ lints.workspace = true
 
 [dependencies]
   cargo_metadata.workspace = true
+  heck.workspace           = true
   ra_ap_syntax.workspace   = true
   rayon.workspace          = true
   tempfile.workspace       = true
