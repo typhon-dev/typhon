@@ -1,11 +1,11 @@
 //! Tests for the typed [`AstVisitor`] and [`VisitNode`] traits.
 
 #[path = "fixtures/visitors.rs"]
-mod fixtures;
+pub mod fixtures;
 
 use std::{any, ptr};
 
-use fixtures::{arena, module_arena};
+use fixtures::{ArenaFixture, ModuleArenaFixture, arena, module_arena};
 use typhon_ast::ast::Ast;
 use typhon_ast::expressions::{
     BinaryOpExpr,
@@ -19,7 +19,6 @@ use typhon_ast::modules::Module;
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::symbols::SymbolId;
 use typhon_ast::visitor::{AstVisitor, VisitNode, VisitorResult};
-use typhon_source::types::Span;
 
 struct RecordingVisitor<'ast> {
     ast: &'ast Ast,
@@ -103,8 +102,8 @@ fn get_as_rejects_a_different_payload_type() {
 }
 
 #[rstest::rstest]
-fn visit_any_dispatches_to_module_handler(module_arena: (Ast, NodeId)) {
-    let (ast, module_id) = module_arena;
+fn visit_any_dispatches_to_module_handler(module_arena: ModuleArenaFixture) {
+    let ModuleArenaFixture { ast, module_id } = module_arena;
     let mut visitor = RecordingVisitor::new(&ast);
 
     visitor.visit_any(module_id);
@@ -113,8 +112,8 @@ fn visit_any_dispatches_to_module_handler(module_arena: (Ast, NodeId)) {
 }
 
 #[rstest::rstest]
-fn visit_any_dispatches_to_typed_handlers_by_node_type(arena: (Ast, Span)) {
-    let (mut ast, span) = arena;
+fn visit_any_dispatches_to_typed_handlers_by_node_type(arena: ArenaFixture) {
+    let ArenaFixture { mut ast, span } = arena;
     let left = NodeId::new(0, 0);
     let right = NodeId::new(1, 0);
     let symbol = SymbolId::new(0);
@@ -134,8 +133,8 @@ fn visit_any_dispatches_to_typed_handlers_by_node_type(arena: (Ast, Span)) {
 }
 
 #[rstest::rstest]
-fn visit_as_returns_type_mismatch_for_wrong_type(module_arena: (Ast, NodeId)) {
-    let (ast, module_id) = module_arena;
+fn visit_as_returns_type_mismatch_for_wrong_type(module_arena: ModuleArenaFixture) {
+    let ModuleArenaFixture { ast, module_id } = module_arena;
     let mut visitor = RecordingVisitor::new(&ast);
 
     // Attempting to visit the Module as a BinaryOpExpr should fail with a type mismatch.

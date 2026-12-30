@@ -30,6 +30,10 @@ recursively owned child objects; each handle contains a slot index and generatio
 `Module`, for example, refers to its statements by ID, while a `FunctionDecl` refers to its
 parameters, decorators, optional return annotation, and body statements in the same way.
 
+A removed handle cannot access the next occupant of its slot. Removal clears the root if needed. Use
+`Ast::get_parent` to follow a parent link: it validates both generations, while a node's stored
+parent ID can refer to a removed node. `set_parent` rejects stale handles without changing the link.
+
 Each stored `Node` combines a concrete payload with common metadata:
 
 - `AnyNode` identifies the concrete node type and holds its data.
