@@ -5,6 +5,7 @@
 !/.commitlint.yaml
 !/.editorconfig
 !/.gitattributes
+!/.git-blame-ignore-revs
 !/.markdownlint-cli2.yaml
 !/.markdownlintignore
 !/.pre-commit-config.yaml

@@ -6,16 +6,26 @@ use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::symbols::SymbolId;
 use typhon_source::types::Span;
 
-#[rstest::fixture]
-pub(super) fn arena() -> (Ast, Span) {
-    (Ast::new(), Span::new(0, 5))
+pub(crate) struct ArenaFixture {
+    pub(crate) ast: Ast,
+    pub(crate) span: Span,
+}
+
+pub(crate) struct ModuleArenaFixture {
+    pub(crate) ast: Ast,
+    pub(crate) module_id: NodeId,
 }
 
 #[rstest::fixture]
-pub(super) fn module_arena(arena: (Ast, Span)) -> (Ast, NodeId) {
-    let (mut ast, span) = arena;
+pub(super) fn arena() -> ArenaFixture {
+    ArenaFixture { ast: Ast::new(), span: Span::new(0, 5) }
+}
+
+#[rstest::fixture]
+pub(super) fn module_arena(arena: ArenaFixture) -> ModuleArenaFixture {
+    let ArenaFixture { mut ast, span } = arena;
     let module = Module::new(SymbolId::new(0), vec![]);
     let module_id = ast.alloc_node(NodeKind::Module, AnyNode::Module(module), span);
 
-    (ast, module_id)
+    ModuleArenaFixture { ast, module_id }
 }

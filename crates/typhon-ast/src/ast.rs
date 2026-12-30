@@ -251,20 +251,11 @@ impl Ast {
     /// preventing access to stale nodes that have been removed and reused.
     #[must_use]
     pub fn get_node(&self, id: NodeId) -> Option<&Node> {
-        // Check bounds
-        let index = id.index as usize;
-
-        if index >= self.nodes.len() {
+        if !self.node_exists(id) {
             return None;
         }
 
-        // Validate generation counter
-        if self.metadata[index].generation != id.generation {
-            return None;
-        }
-
-        // Return the node if it exists
-        self.nodes[index].as_ref()
+        self.nodes[id.index as usize].as_ref()
     }
 
     /// Gets a mutable reference to a node by its ID with generation validation.
@@ -272,26 +263,17 @@ impl Ast {
     /// Returns None if the node doesn't exist or the generation doesn't match,
     /// preventing access to stale nodes that have been removed and reused.
     pub fn get_node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        // Check bounds
-        let index = id.index as usize;
-
-        if index >= self.nodes.len() {
+        if !self.node_exists(id) {
             return None;
         }
 
-        // Validate generation counter
-        if self.metadata[index].generation != id.generation {
-            return None;
-        }
-
-        // Return the node if it exists
-        self.nodes[index].as_mut()
+        self.nodes[id.index as usize].as_mut()
     }
 
-    /// Gets the parent of a node, if any.
+    /// Returns the parent only if both node IDs are still live.
     #[must_use]
     pub fn get_parent(&self, id: NodeId) -> Option<NodeId> {
-        self.nodes.get(id.index as usize)?.as_ref()?.parent
+        self.get_node(id)?.parent.filter(|&parent| self.node_exists(parent))
     }
 
     /// Interns a string and returns its symbol identifier.
@@ -346,42 +328,45 @@ impl Ast {
         self.nodes.iter().filter(|node| node.is_some()).count()
     }
 
-    /// Checks if a node exists in the arena.
+    /// Checks whether the slot is occupied by this generation of the node.
     #[must_use]
-    pub fn node_exists(&self, id: NodeId) -> bool {
-        if id.index as usize >= self.nodes.len() {
-            return false;
-        }
-
-        self.nodes[id.index as usize].is_some()
-    }
-
-    /// Removes a node from the arena with proper generation handling.
-    ///
-    /// Increments the generation counter and adds the slot to the free list,
-    /// preventing old `NodeId`s from accessing the reused slot.
-    pub fn remove(&mut self, id: NodeId) -> bool {
+    pub const fn node_exists(&self, id: NodeId) -> bool {
         let index = id.index as usize;
 
-        // Check bounds
-        if index >= self.nodes.len() {
+        if index >= self.metadata.len() {
             return false;
         }
 
-        // Validate generation and check if node exists
-        if self.metadata[index].generation != id.generation || self.nodes[index].is_none() {
+        let slot = &self.metadata.as_slice()[index];
+
+        slot.occupied && slot.generation == id.generation
+    }
+
+    /// Removes a live node, clearing the root if it refers to this node.
+    ///
+    /// Advances the generation before reusing a slot. Exhausted slots are retired
+    /// rather than wrapping to a previously issued ID.
+    pub fn remove(&mut self, id: NodeId) -> bool {
+        if !self.node_exists(id) {
             return false;
         }
 
-        // Remove the node
+        let index = id.index as usize;
+
         self.nodes[index] = None;
 
-        // Increment generation counter to invalidate old NodeIDs
-        self.metadata[index].increment_generation();
-        self.metadata[index].occupied = false;
+        if self.root == Some(id) {
+            self.root = None;
+        }
 
-        // Add to free list for reuse
-        self.free_list.push(id.index);
+        let slot = &mut self.metadata[index];
+
+        slot.occupied = false;
+
+        if let Some(next) = slot.generation.checked_add(1) {
+            slot.generation = next;
+            self.free_list.push(id.index);
+        }
 
         true
     }
@@ -398,20 +383,27 @@ impl Ast {
         self.root
     }
 
-    /// Sets the parent of a node.
+    /// Sets the parent of a node, returning `false` without changing the link if either ID
+    /// is missing or stale.
     pub fn set_parent(&mut self, child: NodeId, parent: NodeId) -> bool {
-        if let Some(Some(node)) = self.nodes.get_mut(child.index as usize) {
-            node.parent = Some(parent);
-
-            return true;
+        if !self.node_exists(parent) {
+            return false;
         }
 
-        false
+        let Some(node) = self.get_node_mut(child) else {
+            return false;
+        };
+
+        node.parent = Some(parent);
+
+        true
     }
 
-    /// Sets the root node of the AST.
+    /// Sets the root node of the AST, ignoring missing or stale IDs.
     pub const fn set_root(&mut self, root: NodeId) {
-        self.root = Some(root);
+        if self.node_exists(root) {
+            self.root = Some(root);
+        }
     }
 
     /// Performs a post-order traversal of the AST starting from the given node.
@@ -456,15 +448,13 @@ impl Ast {
     /// Returns true if the traversal completed successfully, false if it was aborted.
     pub fn traverse_pre_order<F>(&self, node_id: NodeId, visit_fn: &mut F) -> bool
     where F: FnMut(NodeId) -> bool {
-        // Visit the current node first
-        if !visit_fn(node_id) {
-            return false; // Abort traversal if visitor returns false
-        }
-
-        // Get the node's children
         let Some(node) = self.get_node(node_id) else {
             return false;
         };
+
+        if !visit_fn(node_id) {
+            return false;
+        }
 
         // Visit each child in pre-order
         for child_id in node.data.children() {
@@ -534,9 +524,33 @@ impl SlotMetadata {
     const fn new(occupied: bool) -> Self {
         Self { generation: 1, occupied }
     }
+}
 
-    /// Increments the generation counter (called when slot is freed)
-    const fn increment_generation(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
+#[cfg(test)]
+mod tests {
+    use typhon_source::types::Span;
+
+    use super::Ast;
+    use crate::node::{AnyNode, NodeId, NodeKind};
+    use crate::statements::PassStmt;
+
+    #[test]
+    fn exhausted_slot_never_wraps_to_the_placeholder_generation() {
+        let mut ast = Ast::new();
+        let span = Span::new(0, 4);
+        let first = ast.alloc_node(NodeKind::Statement, AnyNode::PassStmt(PassStmt), span);
+        let last = NodeId::new(first.index(), u32::MAX);
+
+        // Reach the final generation without billions of remove/allocate cycles.
+        ast.metadata[first.index() as usize].generation = last.generation();
+
+        assert!(ast.remove(last));
+
+        let next = ast.alloc_node(NodeKind::Statement, AnyNode::PassStmt(PassStmt), span);
+
+        assert!(!ast.node_exists(NodeId::placeholder()));
+        assert!(!ast.node_exists(last));
+        assert_ne!(next.index(), first.index());
+        assert!(ast.node_exists(next));
     }
 }

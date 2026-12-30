@@ -35,6 +35,15 @@ use typhon_source::types::Span;
 
 use super::AnalyzerAst;
 
+/// Control-flow inputs for the validator's reachability checks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum LoopScenario {
+    AssignmentAfterContinue,
+    EarlyReturn { with_fallback: bool },
+    ElseReturn { exits_with_break: bool },
+    ReadAfterContinue,
+}
+
 /// Local vocabulary avoids changing the shared AST builder's private arena.
 #[derive(Debug)]
 struct SemanticBuilder {
@@ -335,26 +344,6 @@ pub(crate) fn dict_keys() -> SemanticFixture {
     member_access(Type::Dict(Box::new(Type::Str), Box::new(Type::Int)), "keys", Some(vec![]))
 }
 
-pub(crate) fn early_return_in_loop() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let value = builder.variable("item");
-    let result = builder.return_node(value);
-    let branch = builder.branch(vec![result], None);
-    let range = builder.variable("range");
-    let limit = builder.int(10);
-    let iterable = builder
-        .alloc(NodeKind::Expression, AnyNode::CallExpr(CallExpr::new(range, vec![limit], vec![])));
-    let target = builder.variable("item");
-
-    builder.bindings.push(("item".to_string(), target, SymbolKind::Variable));
-
-    let loop_node = builder
-        .alloc(NodeKind::Statement, AnyNode::ForStmt(ForStmt::new(target, iterable, vec![branch])));
-    let fallback = builder.return_int(-1);
-
-    builder.finish(&[], true, vec![loop_node, fallback], fallback)
-}
-
 pub(crate) fn invalid_attribute() -> SemanticFixture {
     member_access(Type::List(Box::new(Type::Int)), "nonexistent_attr", None)
 }
@@ -620,4 +609,73 @@ pub(crate) fn used_variable() -> SemanticFixture {
     let result = builder.return_node(value);
 
     builder.finish(&[], false, vec![declaration, result], declaration)
+}
+
+#[rstest::fixture]
+pub(crate) fn semantic(
+    #[default(LoopScenario::EarlyReturn { with_fallback: true })] scenario: LoopScenario,
+) -> SemanticFixture {
+    let mut builder = SemanticBuilder::new();
+
+    match scenario {
+        LoopScenario::AssignmentAfterContinue => {
+            let skip = builder.continue_statement();
+            let unreachable = builder.assign_int("value", 5);
+            let loop_node = builder.for_loop("item", "items", vec![skip, unreachable]);
+            let value = builder.variable("value");
+            let result = builder.return_node(value);
+
+            builder.finish(&["items"], true, vec![loop_node, result], value)
+        }
+        LoopScenario::EarlyReturn { with_fallback } => {
+            let value = builder.variable("item");
+            let result = builder.return_node(value);
+            let branch = builder.branch(vec![result], None);
+            let range = builder.variable("range");
+            let limit = builder.int(10);
+            let iterable = builder.alloc(
+                NodeKind::Expression,
+                AnyNode::CallExpr(CallExpr::new(range, vec![limit], vec![])),
+            );
+            let target = builder.variable("item");
+
+            builder.bindings.push(("item".to_string(), target, SymbolKind::Variable));
+
+            let loop_node = builder.alloc(
+                NodeKind::Statement,
+                AnyNode::ForStmt(ForStmt::new(target, iterable, vec![branch])),
+            );
+
+            if !with_fallback {
+                return builder.finish(&[], true, vec![loop_node], result);
+            }
+
+            let fallback = builder.return_int(-1);
+
+            builder.finish(&[], true, vec![loop_node, fallback], fallback)
+        }
+        LoopScenario::ElseReturn { exits_with_break } => {
+            let transfer = if exits_with_break {
+                builder.break_statement()
+            } else {
+                builder.continue_statement()
+            };
+            let result = builder.return_int(1);
+            let target = builder.variable("item");
+            let iterable = builder.variable("items");
+            let statement =
+                ForStmt::new(target, iterable, vec![transfer]).with_else_body(vec![result]);
+            let loop_node = builder.alloc(NodeKind::Statement, AnyNode::ForStmt(statement));
+
+            builder.finish(&["items"], true, vec![loop_node], result)
+        }
+        LoopScenario::ReadAfterContinue => {
+            let skip = builder.continue_statement();
+            let item = builder.variable("item");
+            let unreachable = builder.expression_statement(item);
+            let loop_node = builder.for_loop("item", "items", vec![skip, unreachable]);
+
+            builder.finish(&["items"], false, vec![loop_node], unreachable)
+        }
+    }
 }

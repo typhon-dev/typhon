@@ -27,7 +27,12 @@ impl Lower<UnaryOpExpr> for LoweringContext<'_, '_> {
 
     fn lower(&mut self, node_id: NodeId, unary: &UnaryOpExpr) -> LoweringResult<ValueId> {
         let operand = self.lower_expr(unary.operand)?;
-        let op = map_unary_op(unary.op);
+        let op = match unary.op {
+            UnaryOpKind::Pos => return Ok(operand),
+            UnaryOpKind::Neg => UnOpKind::Neg,
+            UnaryOpKind::Not => UnOpKind::Not,
+            UnaryOpKind::BitNot => UnOpKind::BitNot,
+        };
         let ty = self.query_expr_type_or_default(node_id);
 
         Ok(self.emit(MirInstr::UnOp { op, operand, ty }))
@@ -64,13 +69,5 @@ fn map_binary_op(op: BinaryOpKind) -> Result<BinOpKind, LoweringError> {
             node_kind: format!("Binary operator: {op:?}"),
             span: Span::default(),
         }),
-    }
-}
-
-const fn map_unary_op(op: UnaryOpKind) -> UnOpKind {
-    match op {
-        UnaryOpKind::Not => UnOpKind::Not,
-        UnaryOpKind::BitNot => UnOpKind::BitNot,
-        UnaryOpKind::Neg | UnaryOpKind::Pos => UnOpKind::Neg,
     }
 }

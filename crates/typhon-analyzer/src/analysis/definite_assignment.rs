@@ -15,7 +15,7 @@ use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentStmt, ForStmt, I
 
 use super::{BasicBlock, ControlFlowGraph};
 use crate::error::SemanticError;
-use crate::symbol::BUILTINS;
+use crate::symbol::{BUILTINS, Scope, ScopeKind, SymbolKind, SymbolTable};
 
 /// Tracks definitely-assigned variables through control flow.
 #[derive(Debug)]
@@ -32,6 +32,8 @@ pub struct DefiniteAssignmentAnalyzer<'ctx> {
     cfg: &'ctx ControlFlowGraph,
     /// Collected errors
     errors: Vec<SemanticError>,
+    /// The function and its enclosing module, only for direct module members.
+    scopes: Option<(&'ctx Scope, &'ctx Scope)>,
 }
 
 impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
@@ -44,7 +46,23 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             block_out: FxHashMap::default(),
             block_gen: FxHashMap::default(),
             errors: vec![],
+            scopes: None,
         }
+    }
+
+    /// Use the scopes already resolved by symbol collection without making all globals locals.
+    pub(crate) fn new_with_symbols(
+        cfg: &'ctx ControlFlowGraph,
+        symbols: &'ctx SymbolTable,
+        function: NodeId,
+    ) -> Self {
+        let scopes = symbols
+            .get_node_scope(function)
+            .and_then(|id| symbols.get_scope(id))
+            .and_then(|local| Some((local, symbols.get_scope(local.parent?)?)))
+            .filter(|(_, parent)| parent.kind == ScopeKind::Module);
+
+        Self { scopes, ..Self::new(cfg) }
     }
 
     /// Analyzes the CFG and returns any definite assignment errors.
@@ -59,16 +77,19 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
         // Collect for-loop targets and add them to appropriate blocks
         self.collect_loop_targets(ast, func_id);
 
-        // Compute GEN sets for all blocks
-        for block in self.cfg.blocks() {
+        // Dead blocks can still have outgoing edges, e.g. a backedge after `continue`.
+        // Never give them an OUT set to intersect with live predecessors. Keep CFG order
+        // for stable diagnostics and leave the dead blocks in place for warning generation.
+        let reachable = self.cfg.find_reachable();
+        let blocks: Vec<_> =
+            self.cfg.blocks().iter().filter(|block| reachable.contains(&block.id)).collect();
+
+        for block in &blocks {
             self.compute_gen_set(block.id, ast);
         }
 
-        // Perform forward dataflow analysis
-        self.compute_dataflow();
-
-        // Validate all variable uses
-        self.validate_uses(ast);
+        self.compute_dataflow(&blocks);
+        self.validate_uses(ast, &blocks);
 
         // Return errors if any were collected
         if !self.errors.is_empty() {
@@ -154,6 +175,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             && let Ok(var_expr) = ast.get_as::<VariableExpr>(node_id)
             && let Some(name) = ast.resolve(var_expr.name)
             && !assigned.contains(name)
+            && !self.is_module_function(name)
         {
             self.errors.push(SemanticError::UseBeforeAssignment {
                 name: name.to_string(),
@@ -239,7 +261,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Performs forward dataflow analysis to compute IN/OUT sets.
-    fn compute_dataflow(&mut self) {
+    fn compute_dataflow(&mut self, blocks: &[&BasicBlock]) {
         // Preserve the initialized entry IN set while iterating to convergence.
         let entry_id = self.cfg.entry_block().id;
         let mut changed = true;
@@ -247,7 +269,7 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
         while changed {
             changed = false;
 
-            for block in self.cfg.blocks() {
+            for block in blocks {
                 changed |= self.update_block_dataflow(block, entry_id);
             }
         }
@@ -303,6 +325,17 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
         self.block_in.get(&block_id).is_some_and(|vars| vars.contains(var_name))
     }
 
+    /// Hoisted functions are available on entry unless a local declaration or write shadows them.
+    fn is_module_function(&self, name: &str) -> bool {
+        let Some((local, module)) = self.scopes else {
+            return false;
+        };
+
+        module.get_symbol(name).is_some_and(|symbol| symbol.kind == SymbolKind::Function)
+            && local.get_symbol(name).is_none()
+            && !self.block_gen.values().any(|writes| writes.contains(name))
+    }
+
     /// Updates one block in the in-place forward dataflow iteration.
     fn update_block_dataflow(&mut self, block: &BasicBlock, entry_id: usize) -> bool {
         let mut changed = false;
@@ -342,8 +375,8 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
     }
 
     /// Validates that all variable uses have prior assignments.
-    fn validate_uses(&mut self, ast: &Ast) {
-        for block in self.cfg.blocks() {
+    fn validate_uses(&mut self, ast: &Ast, blocks: &[&BasicBlock]) {
+        for block in blocks {
             let mut assigned = self.block_in.get(&block.id).cloned().unwrap_or_default();
 
             for &stmt_id in &block.statements {
