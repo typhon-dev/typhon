@@ -2,12 +2,12 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{create_empty_function, create_test_function};
+use fixtures::{OptimizationFixture, optimization};
 use typhon_mir_optimizer::passes::construct_ssa;
 
-#[test]
-fn test_ssa_construction_empty() {
-    let mut func = create_empty_function("empty");
+#[rstest::rstest]
+fn test_ssa_construction_empty(optimization: OptimizationFixture) {
+    let mut func = optimization.create_empty_function("empty");
 
     // SSA construction should succeed on an empty function
     let result = construct_ssa(&mut func);
@@ -15,9 +15,9 @@ fn test_ssa_construction_empty() {
     assert!(result.is_ok(), "SSA construction should succeed on empty function: {result:?}");
 }
 
-#[test]
-fn test_ssa_construction_simple() {
-    let mut func = create_test_function("simple");
+#[rstest::rstest]
+fn test_ssa_construction_simple(optimization: OptimizationFixture) {
+    let mut func = optimization.create_test_function("simple");
 
     // SSA construction should succeed on a simple function
     let result = construct_ssa(&mut func);

@@ -21,15 +21,14 @@ mod structure;
 #[path = "cli/testing.rs"]
 mod testing;
 #[path = "fixtures/workspaces.rs"]
-mod workspaces;
+pub mod workspaces;
 
 use std::{fs, process};
 
 use ra_ap_syntax::{Edition, SourceFile};
-use serde_json::Value;
 use typhon_macros::unused_deps;
 
-use self::workspaces::project;
+use self::workspaces::{Layout, ProjectFixture, project};
 
 unused_deps![
     annotate_snippets,
@@ -45,92 +44,8 @@ unused_deps![
 
 const INACTIVE: &str = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[target.'cfg(windows)'.build-dependencies]\nalias={package='provider',path='../provider',version='0.1'}\n";
 const LIBRARY: &str = "//! Library\n";
-
-enum Layout {
-    Demo,
-    Features,
-    InactiveAlias,
-    Workspace,
-}
-
-struct ProjectFixture(tempfile::TempDir);
-
-impl ProjectFixture {
-    fn new(source: &str) -> Self {
-        let root = tempfile::tempdir().unwrap();
-        let project = Self(root);
-
-        project.write("Cargo.toml", "[workspace]\nmembers = ['demo']\nresolver = '3'\n[workspace.package]\nedition='2024'\n");
-        fs::create_dir_all(project.0.path().join("demo/src")).unwrap();
-        project.write(
-            "demo/Cargo.toml",
-            "[package]\nname='demo'\nversion='0.1.0'\nedition.workspace=true\n",
-        );
-        project.write("demo/src/lib.rs", source);
-
-        project
-    }
-
-    fn json(&self, args: &[&str], code: i32) -> Value {
-        let mut flags = args.to_vec();
-
-        flags.extend(["--message-format", "json"]);
-
-        let output = self.run(&flags, code);
-        let report: Value = serde_json::from_str(&output).unwrap();
-
-        assert_eq!(report["exit_code"], code);
-
-        if args[0] == "lint" || args.contains(&"--check") {
-            assert_eq!(report["applied"], serde_json::json!([]));
-
-            for finding in report["findings"].as_array().unwrap() {
-                let file = self.0.path().join(finding["path"].as_str().unwrap());
-                let text = fs::read_to_string(file).unwrap();
-                let start = usize::try_from(finding["start"].as_u64().unwrap()).unwrap();
-                let end = usize::try_from(finding["end"].as_u64().unwrap()).unwrap();
-                let prefix = &text[..start];
-
-                assert!(text.get(start..end).is_some(), "{finding}");
-                assert_eq!(finding["line"], prefix.split('\n').count());
-                assert_eq!(
-                    finding["column"],
-                    prefix.rsplit('\n').next().unwrap().chars().count() + 1
-                );
-            }
-        }
-
-        report
-    }
-
-    fn rule(&self, id: &str, source: &str, count: usize) {
-        self.write("demo/src/lib.rs", source);
-
-        let report = self.json(&["lint", "--rule", id, "demo/src/lib.rs"], i32::from(count != 0));
-        let findings = report["findings"].as_array().unwrap();
-
-        assert_eq!(findings.len(), count, "{source}: {report}");
-        assert!(findings.iter().all(|item| item["id"] == id && item["severity"] == "error"));
-        assert_eq!(report["edits"], serde_json::json!([]));
-        assert_eq!(fs::read_to_string(self.0.path().join("demo/src/lib.rs")).unwrap(), source);
-    }
-
-    fn run(&self, args: &[&str], code: i32) -> String {
-        let result = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
-            .current_dir(self.0.path())
-            .args(args)
-            .output()
-            .unwrap();
-
-        assert_eq!(result.status.code(), Some(code), "{args:?}: {result:?}");
-
-        String::from_utf8(result.stdout).unwrap()
-    }
-
-    fn write(&self, file: &str, text: &str) {
-        fs::write(self.0.path().join(file), text).unwrap();
-    }
-}
+const POLICY: &str = "lint.dependencies.binary_dependency_in_library.settings.packages=['anyhow']
+lint.dependencies.tool_boundary_violation.settings.packages=['provider']\n";
 
 #[test]
 fn format_check_shows_context_without_modifying_source() {

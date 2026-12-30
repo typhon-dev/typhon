@@ -8,69 +8,7 @@ use tydi::analysis::{self, Request};
 use tydi::rules::Domain;
 
 use super::workspaces::project;
-use super::{LIBRARY, Layout, ProjectFixture};
-
-const POLICY: &str = "lint.dependencies.binary_dependency_in_library.settings.packages=['anyhow']
-lint.dependencies.tool_boundary_violation.settings.packages=['provider']\n";
-
-fn exercise_rule(
-    p: &ProjectFixture,
-    command: &str,
-    category: &str,
-    name: &str,
-    rule: &toml::Value,
-) {
-    assert_eq!(rule["enabled"].as_bool(), Some(true), "{category}.{name}");
-
-    let id = format!("{category}.{name}");
-    let manifest = matches!(category, "dependencies" | "workspace");
-    let file = if manifest { "demo/Cargo.toml" } else { "demo/src/lib.rs" };
-    let clean = fs::read_to_string(p.0.path().join(file)).unwrap();
-    let args = if command == "fmt" {
-        vec!["fmt", "--check", "--rule", &id, file]
-    } else {
-        vec!["lint", "--rule", &id, file]
-    };
-
-    p.write("tydi.toml", POLICY);
-
-    let report = p.json(&args, 0);
-
-    assert_eq!(report["findings"], serde_json::json!([]), "{id}");
-
-    if command == "fmt" {
-        p.json(&["lint", "--rule", &id, "demo/src/lib.rs"], 2);
-    } else {
-        p.json(&["fmt", "--check", "--rule", &id, "demo/src/lib.rs"], 2);
-    }
-
-    assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), clean);
-
-    let broken = if manifest { "[package" } else { "//! Demo\nfn broken( {\n" };
-
-    p.write(file, broken);
-
-    let report = p.json(&args, if manifest { 2 } else { 1 });
-
-    assert_eq!(report["edits"], serde_json::json!([]));
-    assert_eq!(report["applied"], serde_json::json!([]));
-    assert_eq!(fs::read_to_string(p.0.path().join(file)).unwrap(), broken);
-    assert!(
-        report["findings"].as_array().unwrap().iter().all(|f| f["id"] == "source.invalid_syntax")
-    );
-
-    p.write(file, &clean);
-    p.write("tydi.toml", &format!("{POLICY}{command}.{id}.enabled=false\n"));
-    p.json(&args, 2);
-    p.write("tydi.toml", &format!("{POLICY}{command}.{id}.fix=true\n"));
-
-    let correctable = args[0] == "fmt";
-
-    assert_eq!(rule.get("fix"), correctable.then_some(&toml::Value::Boolean(true)), "{id}");
-    assert_eq!(rule.get("severity").is_some(), !correctable, "{id}");
-
-    p.json(&args, if correctable { 0 } else { 2 });
-}
+use super::{LIBRARY, Layout, POLICY, ProjectFixture};
 
 #[rstest::rstest]
 fn all_registered_rules_check_fix_permissions_and_preserve_malformed_inputs(
@@ -88,7 +26,7 @@ fn all_registered_rules_check_fix_permissions_and_preserve_malformed_inputs(
     for (command, categories) in &groups {
         for (category, group) in categories.as_table().unwrap() {
             for (name, rule) in group.as_table().unwrap() {
-                exercise_rule(&p, command, category, name, rule);
+                p.exercise_rule(command, category, name, rule);
             }
         }
     }

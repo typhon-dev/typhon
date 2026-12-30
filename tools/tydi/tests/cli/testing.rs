@@ -6,51 +6,6 @@ use std::fs;
 use super::ProjectFixture;
 use super::workspaces::project;
 
-fn advice(id: &str, source: &str, count: usize) {
-    let p = ProjectFixture::new(source);
-    let args = ["lint", "--rule", id, "demo/src/lib.rs"];
-    let report = p.json(&args, 0);
-    let findings = report["findings"].as_array().unwrap();
-
-    assert_eq!(findings.len(), count, "{report}");
-    assert!(findings.iter().all(|f| f["severity"] == "warning" && f["id"] == id));
-
-    if count != 0 {
-        p.run(&["lint", "--deny-warnings", "--rule", id, "demo/src/lib.rs"], 1);
-    }
-}
-
-#[test]
-fn parameterization_needs_real_variation_or_a_named_assertion_loop() {
-    let id = "tests.unparameterized_cases";
-
-    advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(1);} #[test] fn c(){run(2);}", 1);
-    advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(1);} #[test] fn c(){run(1);}", 0);
-    advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(2);} #[test] fn c(){run(\"2\");}", 0);
-    advice(id, "#[test] fn t() { for _ in 0..10 { for a in inputs { assert!(a); } } }", 1);
-    advice(id, "#[test] fn t() { for _ in 0..10 { assert!(ready()); } }", 0);
-    advice(id, "#[test] fn t() { for a in inputs { consume(a); } }", 0);
-}
-
-#[test]
-fn setup_reports_longest_prefix_per_distinct_sibling_set() {
-    let id = "tests.repeated_setup";
-    let mut tests = String::new();
-
-    for name in ["a", "b", "c"] {
-        write!(tests, "#[test] fn {name}() {{let x=load(1); let y=x.read();}}").unwrap();
-    }
-
-    advice(id, &tests, 1);
-    tests.push_str("#[test] fn d(){let x=load(1);}");
-    advice(id, &tests, 2);
-    advice(
-        id,
-        "#[test] fn a(){let x=load(1);} #[test] fn b(){let x=load(2);} #[test] fn c(){let x=load(1);}",
-        0,
-    );
-}
-
 #[rstest::rstest]
 fn attribute_aliases_cases_and_parameter_markers(#[from(project)] p: ProjectFixture) {
     let id = "tests.unqualified_attribute";
@@ -89,12 +44,12 @@ fn calls_distinguish_injection_opaque_tokens_and_shadowing(#[from(project)] p: P
         0,
     );
     p.rule(id, "#[cfg(test)] #[rstest::fixture] fn input() {} fn f() {input();}", 0);
-    advice(
+    p.advice(
         "fixtures.ambiguous_call",
         "#[cfg(test)] #[rstest::fixture] fn input() {} fn f() {input();}",
         1,
     );
-    advice("fixtures.ambiguous_call", "#[rstest::fixture] fn input() {} fn f() {input();}", 0);
+    p.advice("fixtures.ambiguous_call", "#[rstest::fixture] fn input() {} fn f() {input();}", 0);
 }
 
 #[rstest::rstest]
@@ -116,10 +71,18 @@ fn fixture_aliases_cross_an_explicit_routing_file(
 
 #[rstest::rstest]
 fn fixture_scope_names_and_editorial_advice_are_separate(#[from(project)] p: ProjectFixture) {
-    advice("tests.test_double_binding_name", "#[test] fn t() { let mock_service = create(); }", 1);
-    advice("tests.test_double_binding_name", "#[test] fn t() { external::mock_service(); }", 0);
-    advice("tests.test_double_documentation", "/// Build a mock service.\n#[test] fn user() {}", 1);
-    advice(
+    p.advice(
+        "tests.test_double_binding_name",
+        "#[test] fn t() { let mock_service = create(); }",
+        1,
+    );
+    p.advice("tests.test_double_binding_name", "#[test] fn t() { external::mock_service(); }", 0);
+    p.advice(
+        "tests.test_double_documentation",
+        "/// Build a mock service.\n#[test] fn user() {}",
+        1,
+    );
+    p.advice(
         "fixtures.ambiguous_call",
         "#[rstest::fixture] fn input() {} fn f() {let mut load=input; load=other; load();}",
         1,
@@ -132,8 +95,8 @@ fn fixture_scope_names_and_editorial_advice_are_separate(#[from(project)] p: Pro
         1,
     );
     p.rule("fixtures.redundant_fixture_term", "struct Fixture; fn fixture_setup() {}", 0);
-    advice("tests.test_double_function_name", "#[test] fn mock_service() { log(\"dummy\"); }", 1);
-    advice("tests.test_double_function_name", "#[test] fn user() { log(\"mock service\"); }", 0);
+    p.advice("tests.test_double_function_name", "#[test] fn mock_service() { log(\"dummy\"); }", 1);
+    p.advice("tests.test_double_function_name", "#[test] fn user() { log(\"mock service\"); }", 0);
 }
 
 #[rstest::rstest]
@@ -160,6 +123,39 @@ fn generic_case_descriptions_require_an_rstest_attribute(project: ProjectFixture
         #[case::success(7)] #[case::test_12(8)] #[case::valid_(9)]
         fn t(#[case] input: u8) {}",
         9,
+    );
+}
+
+#[rstest::rstest]
+fn parameterization_needs_real_variation_or_a_named_assertion_loop(
+    #[from(project)] p: ProjectFixture,
+) {
+    let id = "tests.unparameterized_cases";
+
+    p.advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(1);} #[test] fn c(){run(2);}", 1);
+    p.advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(1);} #[test] fn c(){run(1);}", 0);
+    p.advice(id, "#[test] fn a(){run(1);} #[test] fn b(){run(2);} #[test] fn c(){run(\"2\");}", 0);
+    p.advice(id, "#[test] fn t() { for _ in 0..10 { for a in inputs { assert!(a); } } }", 1);
+    p.advice(id, "#[test] fn t() { for _ in 0..10 { assert!(ready()); } }", 0);
+    p.advice(id, "#[test] fn t() { for a in inputs { consume(a); } }", 0);
+}
+
+#[rstest::rstest]
+fn setup_reports_longest_prefix_per_distinct_sibling_set(#[from(project)] p: ProjectFixture) {
+    let id = "tests.repeated_setup";
+    let mut tests = String::new();
+
+    for name in ["a", "b", "c"] {
+        write!(tests, "#[test] fn {name}() {{let x=load(1); let y=x.read();}}").unwrap();
+    }
+
+    p.advice(id, &tests, 1);
+    tests.push_str("#[test] fn d(){let x=load(1);}");
+    p.advice(id, &tests, 2);
+    p.advice(
+        id,
+        "#[test] fn a(){let x=load(1);} #[test] fn b(){let x=load(2);} #[test] fn c(){let x=load(1);}",
+        0,
     );
 }
 

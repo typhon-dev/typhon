@@ -3,9 +3,10 @@
 #[path = "fixtures/formatting.rs"]
 pub mod fixtures;
 
-use std::{cell, collections, fmt, rc};
+use std::fmt;
 
-use fixtures::{ElementFixture, element};
+use fixtures::Collection::{Dict, List};
+use fixtures::{Collection, ElementFixture, element, value};
 use typhon_runtime::object::Value;
 
 struct BoundedSink {
@@ -38,51 +39,14 @@ impl fmt::Write for BoundedSink {
     }
 }
 
-fn dict<const N: usize>(entries: [(&str, Value); N]) -> Value {
-    Value::Dict(rc::Rc::new(cell::RefCell::new(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
-            .collect::<collections::HashMap<_, _>>(),
-    )))
-}
-
-fn list(values: Vec<Value>) -> Value {
-    Value::List(rc::Rc::new(cell::RefCell::new(values)))
-}
-
-#[test]
-fn test_display_dict_multiple_entries_separated() {
-    let value = dict([("a", Value::Int(1)), ("b", Value::Int(2))]);
-    let output = value.to_string();
-
-    // HashMap iteration order is intentionally unspecified.
-    assert!(matches!(output.as_str(), "{a: 1, b: 2}" | "{b: 2, a: 1}"));
-}
-
-#[test]
-fn test_display_dict_streams_bounded_chunks() {
-    let value =
-        dict([("a", Value::String("one".to_owned())), ("b", Value::String("two".to_owned()))]);
-    let mut sink = BoundedSink::new(3, usize::MAX);
-
-    assert_eq!(fmt::write(&mut sink, format_args!("{value}")), Ok(()));
-    assert!(matches!(sink.output.as_str(), "{a: one, b: two}" | "{b: two, a: one}"));
-}
-
-#[test]
-fn test_display_list_streams_bounded_chunks() {
-    let value = list(vec![Value::String("one".to_owned()), Value::String("two".to_owned())]);
-    let mut sink = BoundedSink::new(3, usize::MAX);
-
-    assert_eq!(fmt::write(&mut sink, format_args!("{value}")), Ok(()));
-    assert_eq!(sink.output, "[one, two]");
-}
-
 #[rstest::rstest]
-#[case::list(list(vec![Value::String("one".to_owned())]), "[one")]
-#[case::dict(dict([("key", Value::String("one".to_owned()))]), "{key: one")]
-fn test_display_closing_delimiter_failure_propagates(#[case] value: Value, #[case] prefix: &str) {
+#[case::list(List(vec![Value::String("one".to_owned())]), "[one")]
+#[case::dict(Dict(vec![("key", Value::String("one".to_owned()))]), "{key: one")]
+fn test_display_closing_delimiter_failure_propagates(
+    #[case] collection: Collection,
+    #[case] prefix: &str,
+) {
+    let value = collection.into_value();
     let mut sink = BoundedSink::new(usize::MAX, prefix.len());
 
     assert_eq!(fmt::write(&mut sink, format_args!("{value}")), Err(fmt::Error));
@@ -90,14 +54,31 @@ fn test_display_closing_delimiter_failure_propagates(#[case] value: Value, #[cas
 }
 
 #[rstest::rstest]
-#[case::empty(dict([]), "{}")]
-#[case::single(dict([("answer", Value::Int(42))]), "{answer: 42}")]
+#[case::empty(Dict(vec![]), "{}")]
+#[case::single(Dict(vec![("answer", Value::Int(42))]), "{answer: 42}")]
 #[case::nested(
-    dict([("outer", list(vec![dict([("inner", Value::None)]), list(vec![])]))]),
+    Dict(vec![(
+        "outer",
+        List(vec![Dict(vec![("inner", Value::None)]).into_value(), List(vec![]).into_value()])
+            .into_value(),
+    )]),
     "{outer: [{inner: None}, []]}",
 )]
-fn test_display_dict_empty_single_nested_output(#[case] value: Value, #[case] expected: &str) {
-    assert_eq!(value.to_string(), expected);
+fn test_display_dict_empty_single_nested_output(
+    #[case] collection: Collection,
+    #[case] expected: &str,
+) {
+    assert_eq!(collection.into_value().to_string(), expected);
+}
+
+#[rstest::rstest]
+fn test_display_dict_multiple_entries_separated(
+    #[with(Dict(vec![("a", Value::Int(1)), ("b", Value::Int(2))]))] value: Value,
+) {
+    let output = value.to_string();
+
+    // HashMap iteration order is intentionally unspecified.
+    assert!(matches!(output.as_str(), "{a: 1, b: 2}" | "{b: 2, a: 1}"));
 }
 
 #[rstest::rstest]
@@ -109,7 +90,7 @@ fn test_display_dict_sink_failure_skips_value(
     #[case] limit: usize,
     #[case] prefix: &str,
 ) {
-    let value = dict([("key", element.value())]);
+    let value = Dict(vec![("key", element.value())]).into_value();
 
     // Traversing the value before propagating a sink error would panic.
     let _borrow = element.borrow_mut();
@@ -120,26 +101,40 @@ fn test_display_dict_sink_failure_skips_value(
 }
 
 #[rstest::rstest]
-#[case::empty(list(vec![]), "[]")]
-#[case::single(list(vec![Value::Int(42)]), "[42]")]
+fn test_display_dict_streams_bounded_chunks(
+    #[with(Dict(vec![("a", Value::String("one".to_owned())), ("b", Value::String("two".to_owned()))]))]
+    value: Value,
+) {
+    let mut sink = BoundedSink::new(3, usize::MAX);
+
+    assert_eq!(fmt::write(&mut sink, format_args!("{value}")), Ok(()));
+    assert!(matches!(sink.output.as_str(), "{a: one, b: two}" | "{b: two, a: one}"));
+}
+
+#[rstest::rstest]
+#[case::empty(List(vec![]), "[]")]
+#[case::single(List(vec![Value::Int(42)]), "[42]")]
 #[case::nested(
-    list(vec![
+    List(vec![
         Value::String("word".to_owned()),
         Value::Bool(true),
         Value::Float(1.5),
         Value::None,
-        list(vec![Value::Int(2), Value::Int(3)]),
-        dict([("key", dict([]))]),
+        List(vec![Value::Int(2), Value::Int(3)]).into_value(),
+        Dict(vec![("key", Dict(vec![]).into_value())]).into_value(),
     ]),
     "[word, true, 1.5, None, [2, 3], {key: {}}]",
 )]
-fn test_display_list_empty_single_nested_output(#[case] value: Value, #[case] expected: &str) {
-    assert_eq!(value.to_string(), expected);
+fn test_display_list_empty_single_nested_output(
+    #[case] collection: Collection,
+    #[case] expected: &str,
+) {
+    assert_eq!(collection.into_value().to_string(), expected);
 }
 
 #[rstest::rstest]
 fn test_display_list_immediate_sink_failure_skips_element(element: ElementFixture) {
-    let value = list(vec![element.value()]);
+    let value = List(vec![element.value()]).into_value();
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 0);
 
@@ -149,7 +144,7 @@ fn test_display_list_immediate_sink_failure_skips_element(element: ElementFixtur
 
 #[rstest::rstest]
 fn test_display_list_separator_failure_skips_next_element(element: ElementFixture) {
-    let value = list(vec![Value::String("one".to_owned()), element.value()]);
+    let value = List(vec![Value::String("one".to_owned()), element.value()]).into_value();
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 4);
 
@@ -158,8 +153,23 @@ fn test_display_list_separator_failure_skips_next_element(element: ElementFixtur
 }
 
 #[rstest::rstest]
+fn test_display_list_streams_bounded_chunks(
+    #[with(List(vec![Value::String("one".to_owned()), Value::String("two".to_owned())]))]
+    value: Value,
+) {
+    let mut sink = BoundedSink::new(3, usize::MAX);
+
+    assert_eq!(fmt::write(&mut sink, format_args!("{value}")), Ok(()));
+    assert_eq!(sink.output, "[one, two]");
+}
+
+#[rstest::rstest]
 fn test_display_nested_sink_failure_propagates_without_traversal(element: ElementFixture) {
-    let value = dict([("key", list(vec![Value::String("one".to_owned()), element.value()]))]);
+    let value = Dict(vec![(
+        "key",
+        List(vec![Value::String("one".to_owned()), element.value()]).into_value(),
+    )])
+    .into_value();
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 10);
 

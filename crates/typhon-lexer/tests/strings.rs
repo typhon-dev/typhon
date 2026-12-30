@@ -23,7 +23,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{IMPLICIT_STRING_CONCAT, KindsFixture, collect_tokens, kinds, token};
+use fixtures::{IMPLICIT_STRING_CONCAT, KindsFixture, TokensFixture, kinds, token, tokens};
 use typhon_lexer::rules;
 use typhon_lexer::token::{Token, TokenKind};
 
@@ -51,8 +51,12 @@ fn adjacent_string_literals_emit_first_then_combined(
 #[rstest::rstest]
 #[case::original_first_literal(0, 3)]
 #[case::joined_literal_covers_both_originals(1, 7)]
-fn concatenated_string_token_spans(#[case] index: usize, #[case] expected_end: usize) {
-    let toks = collect_tokens("\"a\" \"b\"");
+fn concatenated_string_token_spans(
+    #[case] index: usize,
+    #[case] expected_end: usize,
+    #[with("\"a\" \"b\"")] tokens: TokensFixture<'_>,
+) {
+    let toks = tokens.tokens;
 
     assert_eq!(toks.len(), 2, "expected two tokens, got {toks:?}");
     assert_eq!(toks[index].kind, TokenKind::StringLiteral);

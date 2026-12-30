@@ -16,7 +16,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::lex_with_diagnostics;
+use fixtures::{DiagnosticsFixture, diagnostics};
 use typhon_lexer::error::LexWarning;
 use typhon_source::types::{FileId, Position, SourceSpan};
 
@@ -33,12 +33,13 @@ fn message_constructor_preserves_message_and_span() {
     }
 }
 
-#[test]
-fn multiple_tab_characters_accumulate_separate_warnings() {
+#[rstest::rstest]
+fn multiple_tab_characters_accumulate_separate_warnings(
+    #[with("if True:\n\tpass\n\tx = 1")] diagnostics: DiagnosticsFixture,
+) {
     // Two indented lines, each starting with a tab, should produce two
     // distinct warnings (one per offending tab).
-    let source = "if True:\n\tpass\n\tx = 1";
-    let (_kinds, _errors, warnings) = lex_with_diagnostics(source);
+    let DiagnosticsFixture { warnings, .. } = diagnostics;
 
     assert_eq!(
         warnings.len(),
@@ -47,18 +48,20 @@ fn multiple_tab_characters_accumulate_separate_warnings() {
     );
 }
 
-#[test]
-fn pure_space_indentation_produces_no_warning() {
-    let (_kinds, _errors, warnings) = lex_with_diagnostics("if True:\n    pass");
+#[rstest::rstest]
+fn pure_space_indentation_produces_no_warning(
+    #[with("if True:\n    pass")] diagnostics: DiagnosticsFixture,
+) {
+    let DiagnosticsFixture { warnings, .. } = diagnostics;
 
     assert!(warnings.is_empty(), "pure-space indent should not warn, got {warnings:?}");
 }
 
-#[test]
-fn tab_between_tokens_is_not_warned_about() {
+#[rstest::rstest]
+fn tab_between_tokens_is_not_warned_about(#[with("x\t=\t1")] diagnostics: DiagnosticsFixture) {
     // A tab between non-indent positions is treated as ordinary whitespace
     // by logos and should not produce a warning.
-    let (_kinds, _errors, warnings) = lex_with_diagnostics("x\t=\t1");
+    let DiagnosticsFixture { warnings, .. } = diagnostics;
 
     assert!(
         warnings.is_empty(),
@@ -66,11 +69,12 @@ fn tab_between_tokens_is_not_warned_about() {
     );
 }
 
-#[test]
-fn tab_in_indentation_produces_message_warning() {
+#[rstest::rstest]
+fn tab_in_indentation_produces_message_warning(
+    #[with("if True:\n\tpass")] diagnostics: DiagnosticsFixture,
+) {
     // Tab character in indentation triggers the mixed-indent warning.
-    let source = "if True:\n\tpass";
-    let (_kinds, _errors, warnings) = lex_with_diagnostics(source);
+    let DiagnosticsFixture { warnings, .. } = diagnostics;
 
     assert!(
         warnings.iter().any(|w| matches!(w, LexWarning::Message { message, .. } if message.contains("mixing tabs and spaces"))),

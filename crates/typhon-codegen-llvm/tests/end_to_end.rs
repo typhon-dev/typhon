@@ -7,7 +7,7 @@ use std::fs;
 use std::process::Command;
 
 use inkwell::OptimizationLevel;
-use mir::{basic_block, mir_function, mir_module};
+use mir::{MirInputFixture, basic_block, mir_function, mir_input, mir_module};
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::target::Target;
@@ -83,6 +83,7 @@ fn links_and_runs_runtime_independent_object(
 /// Tests compilation of module with arithmetic operations.
 #[rstest::rstest]
 fn test_arithmetic_function_compilation(
+    mir_input: MirInputFixture,
     #[with("arithmetic_test")]
     #[from(mir_module)]
     mut module: MirModule,
@@ -99,7 +100,7 @@ fn test_arithmetic_function_compilation(
     });
     block.terminator = Terminator::Return(Some(ValueId(2)));
 
-    let func = mir::function("add_nums", MirType::Int, vec![block]);
+    let func = mir_input.function("add_nums", MirType::Int, vec![block]);
 
     module.functions.push(func);
 
@@ -139,6 +140,7 @@ fn test_complete_compilation_pipeline(
 /// Tests compilation of module with control flow.
 #[rstest::rstest]
 fn test_control_flow_compilation(
+    mir_input: MirInputFixture,
     #[with("control_flow_test")]
     #[from(mir_module)]
     mut module: MirModule,
@@ -173,7 +175,7 @@ fn test_control_flow_compilation(
     else_block.instrs.push(MirInstr::Const(MirConst::Int(0)));
     else_block.terminator = Terminator::Return(Some(ValueId(4)));
 
-    let func = mir::function("conditional", MirType::Int, vec![entry, then_block, else_block]);
+    let func = mir_input.function("conditional", MirType::Int, vec![entry, then_block, else_block]);
 
     module.functions.push(func);
 

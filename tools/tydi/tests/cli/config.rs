@@ -3,29 +3,6 @@
 use super::ProjectFixture;
 use super::workspaces::project;
 
-fn assert_explanation(
-    project: &ProjectFixture,
-    command: &str,
-    category: &str,
-    name: &str,
-    rule: &toml::Value,
-) {
-    let id = format!("{category}.{name}");
-    let output = project.run(&["explain", &id], 0);
-
-    for label in ["Command:", "Why:", "Example:", "Scope:", "Default severity:"] {
-        assert!(output.contains(label), "{id} is missing {label}");
-    }
-
-    let (_, example) = output.split_once("Effective configuration:\n\n").unwrap();
-    let table = toml::from_str::<toml::Table>(example).unwrap();
-
-    assert_eq!(&table[command][category][name], rule, "{id}");
-
-    project.write("tydi.toml", example);
-    project.run(&["config", "validate"], 0);
-}
-
 #[rstest::rstest]
 fn configuration_round_trip(project: ProjectFixture) {
     let defaults = project.run(&["config", "show"], 0);
@@ -112,7 +89,7 @@ fn explanations_include_context_and_reloadable_effective_settings(project: Proje
     for (command, groups) in &categories {
         for (category, group) in groups.as_table().unwrap() {
             for (name, rule) in group.as_table().unwrap() {
-                assert_explanation(&project, command, category, name, rule);
+                project.assert_explanation(command, category, name, rule);
                 project.write("tydi.toml", policy);
             }
         }

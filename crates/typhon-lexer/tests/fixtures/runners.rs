@@ -1,23 +1,23 @@
-//! Helpers that drive a [`Lexer`] to completion and return the collected
-//! tokens, kinds, spans, and accumulated diagnostics.
-//!
-//! Tests should prefer these helpers over hand-rolled loops so that the
-//! `take_errors` / `take_warnings` drain pattern is exercised consistently.
-
-use std::ops::Range;
+//! Lexer output fixtures drain diagnostics after consuming the stream.
 
 use typhon_lexer::error::{LexError, LexWarning};
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::{Token, TokenKind};
-use typhon_source::types::FileId;
 
-use super::lexers::{TEST_FILE_ID, lexer};
+use super::lexers::lexer;
 use super::sources::IF_TRUE_PASS;
 
 #[derive(Clone, Copy, Debug)]
 pub enum TokenSelection {
     All,
     SourceOnly,
+}
+
+#[derive(Debug)]
+pub struct DiagnosticsFixture {
+    pub errors: Vec<LexError>,
+    pub kinds: Vec<TokenKind>,
+    pub warnings: Vec<LexWarning>,
 }
 
 #[derive(Debug)]
@@ -30,57 +30,25 @@ pub struct TokensFixture<'src> {
     pub tokens: Vec<Token<'src>>,
 }
 
-/// Run a fresh lexer over `source` and collect the resulting tokens.
-///
-/// Diagnostics accumulated during lexing are silently discarded; use
-/// [`lex_with_diagnostics`] when error/warning coverage matters.
-pub fn collect_tokens(source: &str) -> Vec<Token<'_>> {
-    let mut lexer = Lexer::new(source, TEST_FILE_ID);
-    let collected: Vec<Token<'_>> = (&mut lexer).collect();
+#[rstest::fixture]
+pub fn diagnostics(
+    #[default("")] source: &str,
+    #[with(source)] mut lexer: Lexer<'_>,
+) -> DiagnosticsFixture {
+    let _ = source;
+    let kinds = lexer.by_ref().map(|token| token.kind).collect();
 
-    drop(lexer.take_errors());
-    drop(lexer.take_warnings());
-
-    collected
-}
-
-/// Run a fresh lexer over `source` and return its tokens together with every
-/// accumulated [`LexError`] and [`LexWarning`].
-///
-/// This exercises the new internal-accumulator pattern: the lexer no longer
-/// takes a `DiagnosticReporter`; instead it pushes errors and warnings into
-/// `Vec`s drained via [`Lexer::take_errors`] / [`Lexer::take_warnings`].
-pub fn lex_with_diagnostics(source: &str) -> (Vec<TokenKind>, Vec<LexError>, Vec<LexWarning>) {
-    let mut lexer = Lexer::new(source, TEST_FILE_ID);
-    let kinds: Vec<TokenKind> = (&mut lexer).map(|t| t.kind).collect();
-    let errors = lexer.take_errors();
-    let warnings = lexer.take_warnings();
-
-    (kinds, errors, warnings)
-}
-
-/// Run a fresh lexer over `source` and project the resulting tokens to their
-/// byte spans.
-pub fn spans(source: &str) -> Vec<Range<usize>> {
-    collect_tokens(source).into_iter().map(|tok| tok.span).collect()
-}
-
-/// Convenience wrapper that lets tests override the [`FileId`] when the
-/// stable default would mask a bug. Currently unused by the suite but kept
-/// alongside [`collect_tokens`] so future span tests have a single insertion point.
-pub fn tokens_with_file_id(source: &str, file_id: FileId) -> Vec<Token<'_>> {
-    let mut lexer = Lexer::new(source, file_id);
-    let collected: Vec<Token<'_>> = (&mut lexer).collect();
-
-    drop(lexer.take_errors());
-    drop(lexer.take_warnings());
-
-    collected
+    DiagnosticsFixture { kinds, errors: lexer.take_errors(), warnings: lexer.take_warnings() }
 }
 
 #[rstest::fixture]
-pub fn kinds(#[default(IF_TRUE_PASS)] source: &str) -> KindsFixture {
-    KindsFixture { kinds: collect_tokens(source).into_iter().map(|tok| tok.kind).collect() }
+pub fn kinds(
+    #[default(IF_TRUE_PASS)] source: &str,
+    #[with(source)] diagnostics: DiagnosticsFixture,
+) -> KindsFixture {
+    let _ = source;
+
+    KindsFixture { kinds: diagnostics.kinds }
 }
 
 /// First token of a nonempty token stream, after driving the lexer to completion.
@@ -102,8 +70,13 @@ pub fn token<'src>(
 pub fn tokens<'src>(
     #[default(IF_TRUE_PASS)] source: &'src str,
     #[default(TokenSelection::All)] selection: TokenSelection,
+    #[with(source)] mut lexer: Lexer<'src>,
 ) -> TokensFixture<'src> {
-    let mut tokens = collect_tokens(source);
+    let _ = source;
+    let mut tokens: Vec<_> = lexer.by_ref().collect();
+
+    drop(lexer.take_errors());
+    drop(lexer.take_warnings());
 
     if matches!(selection, TokenSelection::SourceOnly) {
         tokens.retain(|token| {

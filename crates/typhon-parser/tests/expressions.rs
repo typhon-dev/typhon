@@ -16,18 +16,21 @@ use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_parser::parser::Parser;
-fn assert_expression_matches(
-    source: &'static str,
-    parser: &mut Parser<'static>,
-    expected: fn(&AnyNode) -> bool,
-) {
-    let expr_id = parser
-        .parse_expression()
-        .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
-    let node = parser.ast().get_node(expr_id).expect("expression node should exist");
 
-    assert_eq!(node.kind, NodeKind::Expression);
-    assert!(expected(&node.data), "unexpected expression node for {source:?}");
+trait ExpressionAssertions {
+    fn assert_expression_matches(&mut self, source: &'static str, expected: fn(&AnyNode) -> bool);
+}
+
+impl ExpressionAssertions for Parser<'static> {
+    fn assert_expression_matches(&mut self, source: &'static str, expected: fn(&AnyNode) -> bool) {
+        let expr_id = self
+            .parse_expression()
+            .unwrap_or_else(|error| panic!("expression should parse for {source:?}: {error}"));
+        let node = self.ast().get_node(expr_id).expect("expression node should exist");
+
+        assert_eq!(node.kind, NodeKind::Expression);
+        assert!(expected(&node.data), "unexpected expression node for {source:?}");
+    }
 }
 
 // Grammar: expression precedence productions from comparison through power.
@@ -50,7 +53,7 @@ fn parses_binary_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
 ) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::BinaryOpExpr(_)));
+    parser.assert_expression_matches(source, |data| matches!(data, AnyNode::BinaryOpExpr(_)));
 }
 
 // Defaults belong to parameters; the following colon still starts the lambda body.
@@ -151,7 +154,7 @@ fn parses_literal_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
 ) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::LiteralExpr(_)));
+    parser.assert_expression_matches(source, |data| matches!(data, AnyNode::LiteralExpr(_)));
 }
 
 // Grammar: `attributeref`, `subscription`, and `call` primary expressions.
@@ -164,7 +167,7 @@ fn parses_postfix_expressions(
     #[case] expected: fn(&AnyNode) -> bool,
     #[with(source)] mut parser: Parser<'static>,
 ) {
-    assert_expression_matches(source, &mut parser, expected);
+    parser.assert_expression_matches(source, expected);
 }
 
 // Grammar: `factor` unary operator alternatives.
@@ -177,7 +180,7 @@ fn parses_unary_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
 ) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::UnaryOpExpr(_)));
+    parser.assert_expression_matches(source, |data| matches!(data, AnyNode::UnaryOpExpr(_)));
 }
 
 // Grammar: identifier atoms through `variable_expression` parser behavior.
@@ -194,7 +197,7 @@ fn parses_variable_expressions(
     #[case] source: &'static str,
     #[with(source)] mut parser: Parser<'static>,
 ) {
-    assert_expression_matches(source, &mut parser, |data| matches!(data, AnyNode::VariableExpr(_)));
+    parser.assert_expression_matches(source, |data| matches!(data, AnyNode::VariableExpr(_)));
 }
 
 // A call ends at its own closing delimiter, not at the next token's end.

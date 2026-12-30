@@ -6,7 +6,7 @@
 #[path = "fixtures/compilation.rs"]
 pub mod mir;
 
-use mir::{basic_block, mir_function, mir_module};
+use mir::{MirInputFixture, basic_block, mir_function, mir_input, mir_module};
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::target::Target;
 use typhon_mir::block::BasicBlock;
@@ -140,6 +140,7 @@ fn test_module_verification_success(
 /// Tests module with control flow (branching).
 #[rstest::rstest]
 fn test_module_with_branching(
+    mir_input: MirInputFixture,
     #[with("branch_module")]
     #[from(mir_module)]
     mut module: MirModule,
@@ -174,7 +175,7 @@ fn test_module_with_branching(
     else_block.instrs.push(MirInstr::Const(MirConst::Int(0)));
     else_block.terminator = Terminator::Return(Some(ValueId(4)));
 
-    let func = mir::function("branch_func", MirType::Int, vec![entry, then_block, else_block]);
+    let func = mir_input.function("branch_func", MirType::Int, vec![entry, then_block, else_block]);
 
     module.functions.push(func);
 
@@ -204,6 +205,7 @@ fn test_module_with_function_calls(
 /// Tests module with loop-like control flow.
 #[rstest::rstest]
 fn test_module_with_loop(
+    mir_input: MirInputFixture,
     #[with("loop_module")]
     #[from(mir_module)]
     mut module: MirModule,
@@ -236,7 +238,7 @@ fn test_module_with_loop(
     // Exit block
     exit.terminator = Terminator::Return(None);
 
-    let func = mir::function("loop_func", MirType::Void, vec![entry, loop_header, exit]);
+    let func = mir_input.function("loop_func", MirType::Void, vec![entry, loop_header, exit]);
 
     module.functions.push(func);
 

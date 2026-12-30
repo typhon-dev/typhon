@@ -2,41 +2,14 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::create_function_with_instrs_and_terminator;
-use rustc_hash::FxHashMap;
+use fixtures::{OptimizationFixture, optimization};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MirFunction;
 use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, Terminator, ValueId};
-use typhon_mir::module::MirModule;
-use typhon_mir::types::MirType;
 use typhon_mir_optimizer::analysis::LivenessAnalysis;
 use typhon_mir_optimizer::passes::{EscapeAnalysis, RefCountOptimizer};
-use typhon_source::types::Span;
 
-fn create_module_with_function(func: MirFunction) -> MirModule {
-    MirModule {
-        name: "test_module".to_string(),
-        functions: vec![func],
-        globals: vec![],
-        types: vec![],
-        value_names: FxHashMap::default(),
-    }
-}
-
-fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
-    MirFunction {
-        name: "test".to_string(),
-        params: vec![],
-        return_type: MirType::Int,
-        locals: vec![],
-        blocks,
-        captures: vec![],
-        span: Span::default(),
-    }
-}
-
-#[test]
-fn test_coalesce_adjacent_ops() {
+#[rstest::rstest]
+fn test_coalesce_adjacent_ops(optimization: OptimizationFixture) {
     // Test: Combine adjacent incref/decref operations on same value
     // Create: incref %0; decref %0 (should be removed as a pair)
     let instrs = vec![
@@ -45,7 +18,7 @@ fn test_coalesce_adjacent_ops() {
         MirInstr::DecRef(ValueId(0)),
         MirInstr::Const(MirConst::Int(1)),
     ];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_adjacent",
         instrs,
         Terminator::Return(None),
@@ -62,8 +35,8 @@ fn test_coalesce_adjacent_ops() {
     assert_eq!(func.blocks[0].instrs.len(), 2, "should have 2 const instructions");
 }
 
-#[test]
-fn test_eliminate_noescape_refcounts() {
+#[rstest::rstest]
+fn test_eliminate_noescape_refcounts(optimization: OptimizationFixture) {
     // Test: Remove refcounts for non-escaping objects
     // Create: alloc, incref, decref on local object that doesn't escape
     let instrs = vec![
@@ -72,12 +45,12 @@ fn test_eliminate_noescape_refcounts() {
         MirInstr::Store { local: LocalId(0), value: ValueId(0) },
         MirInstr::DecRef(ValueId(0)),
     ];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_noescape",
         instrs,
         Terminator::Return(None),
     );
-    let module = create_module_with_function(func.clone());
+    let module = optimization.create_module_with_function(func.clone());
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let mut escape = EscapeAnalysis::new();
 
@@ -92,8 +65,8 @@ fn test_eliminate_noescape_refcounts() {
     assert_eq!(optimizer.decref_removed(), 1, "should remove 1 decref operation");
 }
 
-#[test]
-fn test_handle_control_flow() {
+#[rstest::rstest]
+fn test_handle_control_flow(optimization: OptimizationFixture) {
     // Test: Maintain correctness across branches
     // Create: if-then-else with refcount ops in different branches
     let blocks = vec![
@@ -137,8 +110,8 @@ fn test_handle_control_flow() {
             successors: vec![],
         },
     ];
-    let mut func = create_test_function(blocks);
-    let module = create_module_with_function(func.clone());
+    let mut func = optimization.integer_function(blocks);
+    let module = optimization.create_module_with_function(func.clone());
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let mut escape = EscapeAnalysis::new();
 
@@ -158,8 +131,8 @@ fn test_handle_control_flow() {
     );
 }
 
-#[test]
-fn test_multiple_values() {
+#[rstest::rstest]
+fn test_multiple_values(optimization: OptimizationFixture) {
     // Test: Handle multiple different values correctly
     // Create: operations on different values should be independent
     let instrs = vec![
@@ -170,7 +143,7 @@ fn test_multiple_values() {
         MirInstr::IncRef(ValueId(1)),
         MirInstr::DecRef(ValueId(1)), // Pair on value 1
     ];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_multiple",
         instrs,
         Terminator::Return(None),
@@ -185,17 +158,17 @@ fn test_multiple_values() {
     assert_eq!(optimizer.pairs_eliminated(), 2, "should eliminate 2 pairs");
 }
 
-#[test]
-fn test_preserve_escaped_refcounts() {
+#[rstest::rstest]
+fn test_preserve_escaped_refcounts(optimization: OptimizationFixture) {
     // Test: Keep refcounts for escaping objects (returned values)
     // Create: alloc, incref, return - object escapes via return
     let instrs = vec![MirInstr::AllocObject { type_id: 0, size: 16 }, MirInstr::IncRef(ValueId(0))];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_escaped",
         instrs,
         Terminator::Return(Some(ValueId(0))),
     );
-    let module = create_module_with_function(func.clone());
+    let module = optimization.create_module_with_function(func.clone());
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let mut escape = EscapeAnalysis::new();
 
@@ -215,8 +188,8 @@ fn test_preserve_escaped_refcounts() {
     assert!(final_instrs <= initial_instrs, "should not add instructions");
 }
 
-#[test]
-fn test_preserve_non_adjacent() {
+#[rstest::rstest]
+fn test_preserve_non_adjacent(optimization: OptimizationFixture) {
     // Test: Don't remove non-adjacent refcount operations
     // Create: incref, other instruction, decref - not adjacent, keep both
     let instrs = vec![
@@ -225,7 +198,7 @@ fn test_preserve_non_adjacent() {
         MirInstr::Const(MirConst::Int(2)), // Separates incref/decref
         MirInstr::DecRef(ValueId(0)),
     ];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_non_adjacent",
         instrs,
         Terminator::Return(None),
@@ -247,8 +220,8 @@ fn test_preserve_non_adjacent() {
     );
 }
 
-#[test]
-fn test_remove_redundant_pairs() {
+#[rstest::rstest]
+fn test_remove_redundant_pairs(optimization: OptimizationFixture) {
     // Test: Eliminate incref followed immediately by decref
     // Create: const, incref, decref - the refcount pair is redundant
     let instrs = vec![
@@ -256,7 +229,7 @@ fn test_remove_redundant_pairs() {
         MirInstr::IncRef(ValueId(0)),
         MirInstr::DecRef(ValueId(0)),
     ];
-    let mut func = create_function_with_instrs_and_terminator(
+    let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_redundant",
         instrs,
         Terminator::Return(Some(ValueId(0))),

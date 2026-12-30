@@ -12,7 +12,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{KindsFixture, kinds};
+use fixtures::{DiagnosticsFixture, KindsFixture, diagnostics, kinds};
 use typhon_lexer::error::LexError;
 use typhon_lexer::rules;
 use typhon_lexer::token::TokenKind;
@@ -42,22 +42,6 @@ fn is_line_continuation_returns_true_for_newline_followed_by_backslash() {
 // This test pins the iterator-level outcome so a future "treat backslash
 // as a continuation" implementation has to update the contract here too.
 
-#[test]
-fn lone_backslash_in_arithmetic_records_invalid_token_error() {
-    use fixtures::lex_with_diagnostics;
-
-    let (kinds, errors, _warnings) = lex_with_diagnostics("1 + \\\n2");
-
-    assert!(
-        kinds.starts_with(&[TokenKind::IntLiteral, TokenKind::Plus]),
-        "expected stream to start with `IntLiteral, Plus`: {kinds:?}"
-    );
-    assert!(
-        errors.iter().any(|e| matches!(e, LexError::InvalidToken { character: '\\', .. })),
-        "expected an InvalidToken('\\\\') error from the stray backslash, got {errors:?}"
-    );
-}
-
 #[rstest::rstest]
 fn closing_bracket_resumes_indentation_tracking(
     #[with("f(\n    1,\n)\nx = 1")] kinds: KindsFixture,
@@ -83,6 +67,22 @@ fn is_line_continuation_returns_true_inside_brackets(
     #[case] expected: bool,
 ) {
     assert_eq!(rules::is_line_continuation(kind, in_brackets, next_char), expected);
+}
+
+#[rstest::rstest]
+fn lone_backslash_in_arithmetic_records_invalid_token_error(
+    #[with("1 + \\\n2")] diagnostics: DiagnosticsFixture,
+) {
+    let DiagnosticsFixture { kinds, errors, .. } = diagnostics;
+
+    assert!(
+        kinds.starts_with(&[TokenKind::IntLiteral, TokenKind::Plus]),
+        "expected stream to start with `IntLiteral, Plus`: {kinds:?}"
+    );
+    assert!(
+        errors.iter().any(|e| matches!(e, LexError::InvalidToken { character: '\\', .. })),
+        "expected an InvalidToken('\\\\') error from the stray backslash, got {errors:?}"
+    );
 }
 
 #[rstest::rstest]

@@ -21,7 +21,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::lex_with_diagnostics;
+use fixtures::{DiagnosticsFixture, diagnostics};
 use typhon_lexer::error::{LexError, LexErrorBuilder, LexErrorKind};
 use typhon_source::types::{FileId, Position, SourceSpan};
 
@@ -72,20 +72,6 @@ fn builder_with_no_kind_falls_back_to_other() {
 }
 
 #[test]
-fn dedent_to_unknown_level_records_indentation_error() {
-    // Outer level 0, inner level 4, attempt to dedent to level 2 (which is
-    // not on the stack).
-    let source = "if True:\n    if True:\n        pass\n  x = 1";
-    let (_kinds, errors, _warnings) = lex_with_diagnostics(source);
-
-    assert!(
-        errors.iter().any(|err| matches!(err, LexError::IndentationError { .. })),
-        "dedent to a level not on the indent stack should record an \
-         IndentationError, got {errors:?}"
-    );
-}
-
-#[test]
 fn invalid_character_constructor_populates_fields() {
     let err = LexError::invalid_character(7, 3, '€');
 
@@ -113,17 +99,6 @@ fn invalid_syntax_constructor_uses_provided_message() {
 }
 
 #[test]
-fn invalid_token_error_carries_one_based_line_and_column() {
-    let (_kinds, errors, _warnings) = lex_with_diagnostics("$");
-    let err = errors.iter().find_map(|e| match e {
-        LexError::InvalidToken { line, column, character } => Some((*line, *column, *character)),
-        _ => None,
-    });
-
-    assert_eq!(err, Some((1, 1, '$')), "InvalidToken should carry 1-based source location");
-}
-
-#[test]
 fn other_constructor_wraps_message() {
     let err = LexError::other("free form");
 
@@ -135,15 +110,6 @@ fn unexpected_eof_constructor_returns_unit_variant() {
     let err = LexError::unexpected_eof();
 
     assert!(matches!(err, LexError::UnexpectedEof));
-}
-
-#[test]
-fn valid_program_produces_no_errors() {
-    let (kinds, errors, warnings) = lex_with_diagnostics("x = 42");
-
-    assert!(!kinds.is_empty(), "expected at least one token");
-    assert!(errors.is_empty(), "expected no lexer errors, got {errors:?}");
-    assert!(warnings.is_empty(), "expected no lexer warnings, got {warnings:?}");
 }
 
 #[rstest::rstest]
@@ -165,12 +131,42 @@ fn builder_kinds_collapse_to_other_or_indentation_variant(#[case] kind: LexError
 }
 
 #[rstest::rstest]
+fn dedent_to_unknown_level_records_indentation_error(
+    #[with("if True:\n    if True:\n        pass\n  x = 1")] diagnostics: DiagnosticsFixture,
+) {
+    // Outer level 0, inner level 4, attempt to dedent to level 2 (which is
+    // not on the stack).
+    let DiagnosticsFixture { errors, .. } = diagnostics;
+
+    assert!(
+        errors.iter().any(|err| matches!(err, LexError::IndentationError { .. })),
+        "dedent to a level not on the indent stack should record an \
+         IndentationError, got {errors:?}"
+    );
+}
+
+#[rstest::rstest]
+fn invalid_token_error_carries_one_based_line_and_column(
+    #[with("$")] diagnostics: DiagnosticsFixture,
+) {
+    let DiagnosticsFixture { errors, .. } = diagnostics;
+    let err = errors.iter().find_map(|e| match e {
+        LexError::InvalidToken { line, column, character } => Some((*line, *column, *character)),
+        _ => None,
+    });
+
+    assert_eq!(err, Some((1, 1, '$')), "InvalidToken should carry 1-based source location");
+}
+
+#[rstest::rstest]
 #[case::dollar('$')]
 #[case::backtick('`')]
 #[case::question_mark('?')]
-fn lexing_unknown_punctuation_records_invalid_token_error(#[case] bad: char) {
-    let source = bad.to_string();
-    let (_kinds, errors, _warnings) = lex_with_diagnostics(&source);
+fn lexing_unknown_punctuation_records_invalid_token_error(
+    #[case] bad: char,
+    #[with(&bad.to_string())] diagnostics: DiagnosticsFixture,
+) {
+    let DiagnosticsFixture { errors, .. } = diagnostics;
 
     assert!(
         errors.iter().any(
@@ -178,4 +174,13 @@ fn lexing_unknown_punctuation_records_invalid_token_error(#[case] bad: char) {
         ),
         "expected at least one InvalidToken({bad:?}) error, got {errors:?}"
     );
+}
+
+#[rstest::rstest]
+fn valid_program_produces_no_errors(#[with("x = 42")] diagnostics: DiagnosticsFixture) {
+    let DiagnosticsFixture { kinds, errors, warnings } = diagnostics;
+
+    assert!(!kinds.is_empty(), "expected at least one token");
+    assert!(errors.is_empty(), "expected no lexer errors, got {errors:?}");
+    assert!(warnings.is_empty(), "expected no lexer warnings, got {warnings:?}");
 }

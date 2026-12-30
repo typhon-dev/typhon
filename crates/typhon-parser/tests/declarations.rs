@@ -8,36 +8,55 @@ use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
-fn assert_declaration_matches(
-    fixture_name: &'static str,
-    source_text: &'static str,
-    parser: &mut Parser<'static>,
-    expected: fn(&AnyNode) -> bool,
-) {
-    let decl_id = parser.parse_declaration().unwrap_or_else(|error| {
-        panic!("declaration fixture {fixture_name:?} should parse for {source_text:?}: {error}")
-    });
-    let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
 
-    assert_eq!(node.kind, NodeKind::Declaration);
-    assert!(expected(&node.data), "unexpected node for {fixture_name:?}");
+trait DeclarationAssertions {
+    fn assert_declaration_matches(
+        &mut self,
+        fixture_name: &'static str,
+        source_text: &'static str,
+        expected: fn(&AnyNode) -> bool,
+    );
+
+    fn assert_statement_declaration_matches(
+        &mut self,
+        fixture_name: &'static str,
+        source_text: &'static str,
+        expected: fn(&AnyNode) -> bool,
+    );
 }
 
-fn assert_statement_declaration_matches(
-    fixture_name: &'static str,
-    source_text: &'static str,
-    parser: &mut Parser<'static>,
-    expected: fn(&AnyNode) -> bool,
-) {
-    let decl_id = parser.parse_statement().unwrap_or_else(|error| {
+impl DeclarationAssertions for Parser<'static> {
+    fn assert_declaration_matches(
+        &mut self,
+        fixture_name: &'static str,
+        source_text: &'static str,
+        expected: fn(&AnyNode) -> bool,
+    ) {
+        let decl_id = self.parse_declaration().unwrap_or_else(|error| {
+            panic!("declaration fixture {fixture_name:?} should parse for {source_text:?}: {error}")
+        });
+        let node = self.ast().get_node(decl_id).expect("declaration node should exist");
+
+        assert_eq!(node.kind, NodeKind::Declaration);
+        assert!(expected(&node.data), "unexpected node for {fixture_name:?}");
+    }
+
+    fn assert_statement_declaration_matches(
+        &mut self,
+        fixture_name: &'static str,
+        source_text: &'static str,
+        expected: fn(&AnyNode) -> bool,
+    ) {
+        let decl_id = self.parse_statement().unwrap_or_else(|error| {
         panic!(
             "statement declaration fixture {fixture_name:?} should parse for {source_text:?}: {error}"
         )
     });
-    let node = parser.ast().get_node(decl_id).expect("declaration node should exist");
+        let node = self.ast().get_node(decl_id).expect("declaration node should exist");
 
-    assert_eq!(node.kind, NodeKind::Declaration);
-    assert!(expected(&node.data), "unexpected node for {fixture_name:?}");
+        assert_eq!(node.kind, NodeKind::Declaration);
+        assert!(expected(&node.data), "unexpected node for {fixture_name:?}");
+    }
 }
 
 // Grammar: optional `async` prefix in `function_declaration`.
@@ -51,7 +70,7 @@ fn parses_async_function_declarations(
     source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
-    assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
+    parser.assert_statement_declaration_matches(fixture_name, source.text, |data| {
         matches!(data, AnyNode::AsyncFunctionDecl(_))
     });
 }
@@ -71,7 +90,7 @@ fn parses_class_declarations(
     source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
-    assert_declaration_matches(fixture_name, source.text, &mut parser, |data| {
+    parser.assert_declaration_matches(fixture_name, source.text, |data| {
         matches!(data, AnyNode::ClassDecl(_))
     });
 }
@@ -94,7 +113,7 @@ fn parses_function_declarations(
     source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
-    assert_declaration_matches(fixture_name, source.text, &mut parser, |data| {
+    parser.assert_declaration_matches(fixture_name, source.text, |data| {
         matches!(data, AnyNode::FunctionDecl(_))
     });
 }
@@ -109,7 +128,7 @@ fn parses_type_declarations(
     source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
-    assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
+    parser.assert_statement_declaration_matches(fixture_name, source.text, |data| {
         matches!(data, AnyNode::TypeDecl(_))
     });
 }
@@ -125,7 +144,7 @@ fn parses_variable_declarations(
     source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
-    assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
+    parser.assert_statement_declaration_matches(fixture_name, source.text, |data| {
         matches!(data, AnyNode::VariableDecl(_))
     });
 }
