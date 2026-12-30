@@ -7,49 +7,39 @@
 //!
 //! ### Basic Usage Without Semantic Analysis
 //!
-//! ```rust,ignore
+//! ```rust
 //! use typhon_ast::ast::Ast;
 //! use typhon_mir_builder::context::LoweringContext;
 //!
-//! # fn example(ast: &Ast) {
-//! // Create context without semantic analysis
-//! let mut ctx = LoweringContext::new(ast, "my_module".to_string());
-//!
-//! // Lower functions and build module
-//! // ... (lowering operations)
-//!
-//! let module = ctx.build();
-//! # }
+//! let ast = Ast::new();
+//! let ctx = LoweringContext::new(&ast, "my_module".to_string());
+//! assert!(!ctx.has_semantic_context());
+//! assert_eq!(ctx.build().name, "my_module");
 //! ```
 //!
 //! ### With Semantic Analysis (Recommended)
 //!
-//! ```rust,ignore
+//! ```rust
 //! use typhon_analyzer::context::AnalysisContext;
 //! use typhon_ast::ast::Ast;
 //! use typhon_mir_builder::context::LoweringContext;
 //!
-//! # fn example(ast: &Ast, semantic_ctx: &AnalysisContext) {
-//! // Create context with semantic analysis for type information
+//! let ast = Ast::new();
+//! let semantic_ctx = AnalysisContext::new();
 //! let ctx = LoweringContext::new_with_semantics(
-//!     ast,
+//!     &ast,
 //!     "my_module".to_string(),
-//!     semantic_ctx,
+//!     &semantic_ctx,
 //! );
 //!
-//! // Query type information during lowering
-//! if let Some(ty) = ctx.query_name_type("my_variable") {
-//!     println!("Variable type: {:?}", ty);
-//! }
-//!
-//! let module = ctx.build();
-//! # }
+//! assert!(ctx.has_semantic_context());
+//! assert!(ctx.query_name_type("my_variable").is_none());
 //! ```
 //!
 //! ### Type Queries
 //!
-//! ```rust,ignore
-//! use typhon_ast::node::{NodeId};
+//! ```rust,no_run
+//! use typhon_ast::node::NodeId;
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::Ast;
 //! # use typhon_mir_builder::context::LoweringContext;
@@ -73,7 +63,7 @@
 //!
 //! ### Name Classification
 //!
-//! ```rust,ignore
+//! ```rust,no_run
 //! # use typhon_analyzer::context::AnalysisContext;
 //! # use typhon_ast::ast::Ast;
 //! # use typhon_mir_builder::context::LoweringContext;
@@ -101,7 +91,7 @@
 //!         println!("Builtin function - use LoadGlobal instruction");
 //!     }
 //!     None => {
-//!         println!("Name classification unavailable (no semantic context)");
+//!         println!("Name not resolved");
 //!     }
 //! }
 //! # }

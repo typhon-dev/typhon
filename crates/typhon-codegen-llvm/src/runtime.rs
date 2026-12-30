@@ -96,10 +96,15 @@ fn declare_noreturn_fn<'ctx>(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// let mut ctx = CodegenContext::new(&context, module, builder);
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// use typhon_codegen_llvm::runtime::declare_runtime_functions;
 /// declare_runtime_functions(&mut ctx)?;
-/// let add_fn = ctx.get_runtime_function("typhon_add")?;
+/// assert_eq!(ctx.get_runtime_function("typhon_add")?.count_params(), 2);
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn declare_runtime_functions(ctx: &mut CodegenContext<'_>) -> CodegenResult<()> {
     let _i8_type = ctx.context.i8_type();

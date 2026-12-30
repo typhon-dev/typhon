@@ -10,7 +10,7 @@ conventions, architecture rules, and validation commands used by contributors.
 - Rust 1.100.1 with Cargo and Rustup (selected by [`rust-toolchain.toml`](rust-toolchain.toml))
 - Pinned nightly rustfmt for the unstable options in `rustfmt.toml`
   (`rustup toolchain install nightly-2026-12-08 --profile minimal --component rustfmt`)
-- LLVM 18.1.8 or a compatible LLVM 18.1 release
+- LLVM 23.1 with shared libraries and a host C compiler (Clang on macOS, GCC on Linux)
 - Git
 
 The repository pins the stable compiler used for development, tests, and Clippy. Rustup selects it
@@ -34,17 +34,24 @@ options.
    cd typhon
    ```
 
-3. Install LLVM dependencies:
+3. Install LLVM 23.1 for your host. On Ubuntu 24.04, first configure the
+   [LLVM project’s Noble repository](https://apt.llvm.org/) for `llvm-toolchain-noble-23`. The
+   [CI setup script](.github/scripts/install-llvm.sh) shows the repository and key checks. On macOS,
+   use the Homebrew formula providing 23.1 and install the Xcode command-line tools.
 
    ```shell
-   # Ubuntu/Debian
-   sudo apt-get install llvm-18-dev libclang-18-dev
-   export LLVM_SYS_181_PREFIX=/usr/lib/llvm-18
+   # Ubuntu 24.04 with the LLVM repository enabled
+   sudo apt-get install build-essential clang-23 llvm-23-dev
+   export LLVM_SYS_231_PREFIX=/usr/lib/llvm-23
 
-   # macOS with Homebrew
-   brew install llvm@18
-   export LLVM_SYS_181_PREFIX="$(brew --prefix llvm@18)"
+   # macOS while Homebrew's llvm formula provides 23.1
+   brew install llvm
+   export LLVM_SYS_231_PREFIX="$(brew --prefix llvm)"
    ```
+
+   Run `just tools::llvm` or check `"$LLVM_SYS_231_PREFIX/bin/llvm-config" --version` and
+   `"$LLVM_SYS_231_PREFIX/bin/llvm-config" --link-shared --libs core`. Keep the matching shared
+   library installed and visible to the host loader when running the compiler or its tests.
 
 4. Build the workspace:
 
@@ -124,6 +131,16 @@ actionlint
 cargo deny --locked check --warn banned
 ```
 
+To reproduce CI's local link check, install Lychee 0.25.0 separately and run:
+
+```shell
+git ls-files -z -- '*.md' | xargs -0 lychee --offline --include-fragments --no-progress --
+```
+
+This check does not contact linked sites. Manual runs of the lint workflow on `main` also check
+public links. Run `RUSTDOCFLAGS="-D warnings" just build::doc` to reproduce the API documentation
+build. These checks are separate from `just verify`.
+
 The `git ls-files` commands cover tracked files only. Validate every changed or newly created file
 by explicit path as well, including untracked additions intended for the change. Choose the relevant
 checks, for example:
@@ -171,13 +188,17 @@ relative to the workspace root, including when you invoke Just inside a crate.
 | `just test::package typhon-parser` | `cargo test --package typhon-parser`                             |
 | `just run`                         | `cargo run --package typhon -- --help`                           |
 | `just repl`                        | `cargo run --package typhon`                                     |
-| `just deps`                        | `cargo tree --workspace`                                         |
+| `just deps`                        | `cargo tree --locked --workspace`                                |
 | `just deps::check`                 | `cargo-deny --locked check --warn banned --hide-inclusion-graph` |
 
 Repeat `-p` or `--package` to select several packages, for example
 `just check -p typhon-source -p typhon-lexer`. For `test::package`, list the names directly:
 `just test::package typhon-source typhon-lexer`. Without a selection, `just check` and `just test`
 target the full workspace.
+
+The [VS Code tasks](.vscode/tasks.json) for build, clean, test, lint, formatting and API docs run
+these Just recipes from the workspace root. Install Just on the editor's PATH. Coverage tasks use
+`cargo llvm-cov` separately.
 
 Run `just format::rust` to apply pinned nightly rustfmt followed by tydi. Add `--check` for a
 read-only check, or repeat `-p` to restrict both steps to the same packages. The first failure stops
@@ -209,7 +230,8 @@ linter.
 
 #### Focused workflows
 
-- `just deps::features -p typhon-parser` shows normal dependencies and enabled features.
+- `just deps::tree`, `just deps::duplicates` and `just deps::features` inspect the locked graph
+  without updating `Cargo.lock`. Use `just deps::features -p typhon-parser` for one package.
   `just deps::fetch` downloads the locked workspace dependencies.
 - `just deps::check` checks all policies. Specify `advisories`, `bans`, `licenses`, or `sources` for
   a focused check. Use `just deps::check bans` in place of the former bans shortcut. It now requires
@@ -242,7 +264,7 @@ without writing snapshot files. For intentional parser changes, run
 #### Checkout-local tools
 
 On macOS or Linux (ARM64 or x86-64), start with `just tools::setup`. Supply Just, Bash, Git, Rustup
-with its Cargo proxy, LLVM 18.1, curl, tar, npm, and Node.js 22 or newer. An LTS release is
+with its Cargo proxy, LLVM 23.1, curl, tar, npm, and Node.js 22 or newer. An LTS release is
 recommended but not required. Node runs Prettier and markdownlint-cli2. Only their installation
 needs npm. No Python or Go installation is needed.
 
@@ -271,21 +293,21 @@ packages, not their transitive dependencies. The generated `.tools/` directory i
 
 Continuous integration (CI) separates checks by category:
 
-- [Build](.github/workflows/build.yml): workspace typechecking and builds.
+- [Build](.github/workflows/build.yml): workspace typechecking, builds, and strict Rustdoc.
 - [Test](.github/workflows/test.yml): workspace tests, including doctests.
 - [Format](.github/workflows/format.yml): independent rustfmt, tydi formatting, Taplo, and Prettier
   jobs.
-- [Lint](.github/workflows/lint.yml): independent strict Clippy, tydi lint, markdownlint, yamllint,
-  and actionlint jobs.
+- [Lint](.github/workflows/lint.yml): independent strict Clippy, tydi lint, markdownlint, link
+  checking, yamllint, and actionlint jobs.
 - [Dependencies](.github/workflows/dependencies.yml): PR-only `actions/dependency-review-action` and
   the full cargo-deny policy on pull requests and pushes.
 
 Rust compilation, tests, and Clippy read the stable Rust pin from
-[`rust-toolchain.toml`](rust-toolchain.toml) and use the current LLVM 18.1 backend. The rustfmt,
-cargo-deny, Taplo, Prettier, markdownlint, and actionlint version pins live in `env` on their
-consuming jobs; only rustfmt uses nightly Rust. The Linux runner is `ubuntu-24.04`, and yamllint
-uses its distribution package rather than an explicit version pin. The macOS setup above is for
-local development, not a CI matrix.
+[`rust-toolchain.toml`](rust-toolchain.toml) and use the current LLVM 23.1 backend. The rustfmt,
+cargo-deny, Taplo, Prettier, markdownlint, Lychee, and actionlint version pins live in `env` on
+their consuming jobs; only rustfmt uses nightly Rust. The Linux runner is `ubuntu-24.04`, and
+yamllint uses its distribution package rather than an explicit version pin. The macOS setup above is
+for local development, not a CI matrix.
 
 Workflows and jobs report independently and reuse compatible Cargo caches where possible. Tests do
 not depend on build or Clippy success. The [development commands](#development-commands) remain

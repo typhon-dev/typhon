@@ -16,15 +16,16 @@
 //!
 //! ## Example
 //!
-//! ```rust,ignore
+//! ```rust
 //! use typhon_lexer::lexer::Lexer;
 //! use typhon_lexer::token::TokenKind;
 //! use typhon_source::types::FileId;
 //!
-//! let mut lexer = Lexer::new("def greet(): ...", FileId::new(1));
-//! let kinds: Vec<TokenKind> = (&mut lexer).map(|t| t.kind).collect();
-//! let errors = lexer.take_errors();
-//! let warnings = lexer.take_warnings();
+//! let mut lexer = Lexer::new("answer = 42\n", FileId::new(1));
+//! let kinds: Vec<_> = lexer.by_ref().map(|token| token.kind).collect();
+//! assert_eq!(kinds.first(), Some(&TokenKind::Identifier));
+//! assert!(lexer.take_errors().is_empty());
+//! assert!(lexer.take_warnings().is_empty());
 //! ```
 
 pub mod error;

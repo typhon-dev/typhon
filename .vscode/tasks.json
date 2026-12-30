@@ -3,8 +3,9 @@
   "tasks": [
     // Default build command
     {
-      "type": "cargo",
-      "command": "build",
+      "type": "process",
+      "command": "just",
+      "args": ["build::debug", "--locked"],
       "problemMatcher": ["$rustc"],
       "group": {
         "kind": "build",
@@ -15,40 +16,45 @@
 
     // Clean command
     {
-      "type": "cargo",
-      "command": "clean",
+      "type": "process",
+      "command": "just",
+      "args": ["build::clean"],
       "problemMatcher": ["$rustc"],
       "label": "Rust: Clean"
     },
 
     // Testing command
     {
-      "type": "cargo",
-      "command": "test",
+      "type": "process",
+      "command": "just",
+      "args": ["test::workspace", "--locked"],
       "problemMatcher": ["$rustc"],
       "label": "Rust: Test"
     },
 
     // Linting command
     {
-      "type": "cargo",
-      "command": "clippy",
+      "type": "process",
+      "command": "just",
+      "args": ["lint::rust", "--locked"],
       "problemMatcher": ["$rustc"],
       "label": "Rust: Lint"
     },
 
     // Formatting command
     {
-      "type": "cargo",
-      "command": "fmt",
+      "type": "process",
+      "command": "just",
+      "args": ["format::rust"],
       "problemMatcher": ["$rustc"],
       "label": "Rust: Format"
     },
 
     // Generate documentation
     {
-      "type": "cargo",
-      "command": "doc",
+      "type": "process",
+      "command": "just",
+      "args": ["build::doc"],
       "problemMatcher": ["$rustc"],
       "label": "Rust: Generate Documentation"
     },

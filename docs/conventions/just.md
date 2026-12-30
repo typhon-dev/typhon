@@ -71,7 +71,7 @@ module. Use kebab-case only when one word would be ambiguous or materially less 
 | ----------------------------------- | ---------------------------- | --------------------- |
 | Multiword recipes and parameters    | Lowercase kebab-case         | `no-fail-fast`        |
 | Variables and custom functions      | Lowercase snake case         | `cargo_scope_label`   |
-| Constants and environment variables | Uppercase snake case         | `LLVM_SYS_181_PREFIX` |
+| Constants and environment variables | Uppercase snake case         | `LLVM_SYS_231_PREFIX` |
 | Groups                              | Short lowercase domain names | `test`                |
 | Aliases                             | Short familiar commands      | `repl`                |
 | Default recipes                     | Single underscore            | `_`                   |

@@ -64,6 +64,18 @@ identity (`name`, then optional `run-name`) first, followed by `on`, `permission
 and execution conditions before runner/settings details and executable steps or commands. Group
 action inputs by purpose rather than sorting their names.
 
+Use lowercase kebab-case job IDs. For the check name, replace hyphens with spaces and capitalize
+only acronyms (`pgo` becomes `PGO`). Name the tool or task, not the command line. Omit words already
+supplied by the workflow (`Dependencies` uses `policy` and `review`), but keep tool names intact
+(`actionlint` in `Lint`).
+
+Job IDs are local to a workflow. If two workflows use the same ID, qualify only the check name to
+keep required checks distinct. For example, `Format` and `Lint` both use the job ID `tydi`, with
+check names `tydi fmt` and `tydi lint`, respectively.
+
+When renaming a required check, verify the new name on the open PR before replacing the old name in
+the branch ruleset. Confirm the new check is required before merging.
+
 Define environment variables at the narrowest useful scope. Keep a tool version in the consuming
 job's `env` when only that job uses it; use workflow scope only for values shared across jobs.
 

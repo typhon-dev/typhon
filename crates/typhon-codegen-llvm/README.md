@@ -142,10 +142,11 @@ fn emit_object(module: &MirModule) -> CodegenResult<Vec<u8>> {
 [Target configuration](src/target.rs) also supports an explicit triple, CPU, features, and
 optimization level.
 
-`compile_to_executable(module, target, output_path)` writes an intermediate `.o` file and invokes a
-platform-selected linker with `target.linker_args`. The caller must supply a suitable entry point
-and any required runtime libraries. The helper does not discover or link the Typhon runtime
-automatically.
+`compile_to_executable(module, target, output_path)` invokes a platform-selected linker with
+`target.linker_args`. It writes the object and executable in a private temporary directory beside
+the destination and replaces the destination only after successful linking. The caller must supply a
+suitable entry point and any required runtime libraries. The helper does not discover or link the
+Typhon runtime automatically.
 
 The [C runtime stubs](../typhon-runtime/README.md#native-runtime-compatibility) use integers where
 the backend expects object pointers. LLVM verifies calls against the declarations in the module, not
@@ -168,4 +169,11 @@ See [compiler stage boundaries](../../docs/architecture/compiler-stage-boundarie
 
 ## LLVM Version
 
-This crate requires LLVM 18.1. The Inkwell dependency is configured with the `llvm18-1` feature.
+This crate requires LLVM 23.1. The Inkwell dependency is configured with the
+`llvm23-1-force-dynamic` feature. Set `LLVM_SYS_231_PREFIX` to the installation prefix containing
+`bin/llvm-config`. See [development setup](../../CONTRIBUTING.md#development-setup) for host
+requirements.
+
+The [native link test](tests/end_to_end.rs) links a runtime-independent MIR function into a small C
+program on macOS and Linux. It tests the host toolchain, not the Typhon runtime or language entry
+point.

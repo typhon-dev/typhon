@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   review:
-    name: Dependency review
+    name: review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -46,7 +46,7 @@ jobs:
           comment-summary-in-pr: never
 
   policy:
-    name: Dependency policy
+    name: policy
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 

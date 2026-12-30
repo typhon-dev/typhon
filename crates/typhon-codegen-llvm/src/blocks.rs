@@ -27,10 +27,22 @@ use crate::instructions;
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// let mir_blocks = vec![block0, block1, block2];
-/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func);
-/// // Now all blocks are available for branch targets
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// # let function = ctx.module.add_function("demo", llvm.void_type().fn_type(&[], false), None);
+/// # use typhon_mir::block::BasicBlock;
+/// # use typhon_mir::instr::{BasicBlockId, Terminator};
+/// # let blocks = [BasicBlock {
+/// #     id: BasicBlockId(0), instrs: vec![], landing_pad: None,
+/// #     predecessors: vec![], successors: vec![], terminator: Terminator::Return(None),
+/// # }];
+/// use typhon_codegen_llvm::blocks::create_basic_blocks;
+/// create_basic_blocks(&mut ctx, &blocks, function);
+/// assert_eq!(ctx.get_block(blocks[0].id)?.get_parent(), Some(function));
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn create_basic_blocks<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
@@ -78,9 +90,23 @@ pub fn create_basic_blocks<'ctx>(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// create_basic_blocks(&mut ctx, &mir_blocks, llvm_func);
-/// translate_blocks(&mut ctx, &mir_blocks)?;
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// # let function = ctx.module.add_function("demo", llvm.void_type().fn_type(&[], false), None);
+/// # use typhon_mir::block::BasicBlock;
+/// # use typhon_mir::instr::{BasicBlockId, Terminator};
+/// # let blocks = [BasicBlock {
+/// #     id: BasicBlockId(0), instrs: vec![], landing_pad: None,
+/// #     predecessors: vec![], successors: vec![], terminator: Terminator::Return(None),
+/// # }];
+/// use typhon_codegen_llvm::blocks::create_basic_blocks;
+/// create_basic_blocks(&mut ctx, &blocks, function);
+/// typhon_codegen_llvm::blocks::translate_blocks(&mut ctx, &blocks)?;
+/// assert!(function.verify(true));
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn translate_blocks(
     ctx: &mut CodegenContext<'_>,

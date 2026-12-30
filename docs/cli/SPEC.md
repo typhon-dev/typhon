@@ -745,7 +745,7 @@ analyzer: 0.1.0
 mir: 0.1.0
 codegen: 0.1.0
 runtime: 0.1.0
-llvm: 18.1.8
+llvm: 23.1.1
 rustc: 1.75.0
 platform: x86_64-unknown-linux-gnu
 commit: abc123def456
