@@ -3,19 +3,17 @@
 //! This module implements the type checking functionality without building:
 //! Source → Parser → AST → Analyzer (Symbol Collection, Name Resolution, Type Checking)
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use colored::Colorize;
 use log::{info, warn};
-use typhon_analyzer::analysis::{self, DeadCodeWarning, WarningSeverity};
-use typhon_analyzer::error::SemanticError;
-use typhon_parser::parser::Parser;
-use typhon_source::types::{FileId, Position, SourceManager};
+use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity};
+use typhon_compiler::pipeline::{Request, Target};
 use walkdir::WalkDir;
+
+use super::diagnostics;
 
 /// Checks files in a directory for semantic errors
 fn check_directory(dir_path: &Path, all: bool, verbose: bool) -> Result<(bool, usize, usize)> {
@@ -68,58 +66,24 @@ fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
         info!("Parsing file: {}", file_path.display());
     }
 
-    // Set up the parser
-    let mut source_manager = SourceManager::new();
-    let file_id = source_manager.add_file(file_path.to_string_lossy().to_string(), source.clone());
-    let source_mgr_arc = Arc::new(source_manager);
-    let mut parser = Parser::new(&source, file_id, source_mgr_arc.clone());
+    let request = Request { path: file_path, source: &source, target: Target::Check };
 
-    // Parse the file
-    let module_id = match parser.parse_module() {
-        Ok(id) => id,
-        Err(error) => {
-            // Handle parsing errors - ParseError is a single error, not a vec
-            warn!("Parsing error: {error}");
-
-            return Ok((false, 1));
-        }
-    };
-
-    if verbose {
-        info!("✓ Parsing completed successfully");
-        info!("Running semantic analysis...");
-    }
-
-    // Perform semantic analysis
-    let result = analysis::analyze_module(parser.ast(), module_id);
-
-    match result {
-        Ok(context) => {
+    match request.compile() {
+        Ok(compilation) => {
             if verbose {
                 info!("✓ Type checking completed successfully");
-            }
 
-            if verbose && !context.warnings().is_empty() {
-                warn!("Warnings:");
-
-                for warning in context.warnings() {
-                    let warning_msg = format_warning(warning);
-
-                    warn!("{warning_msg}");
+                for warning in &compilation.warnings {
+                    warn!("{}", format_warning(warning));
                 }
             }
 
             Ok((true, 0))
         }
-        Err(semantic_errors) => {
-            // Format and print semantic errors
-            warn!("Type checking errors:");
+        Err(errors) => {
+            diagnostics::report(file_path, &source, &errors)?;
 
-            for error in &semantic_errors {
-                warn!("{}", format_semantic_error(error, &source_mgr_arc));
-            }
-
-            Ok((false, semantic_errors.len()))
+            Ok((false, errors.len()))
         }
     }
 }
@@ -166,53 +130,6 @@ pub(crate) fn execute(input: Option<PathBuf>, all: bool, verbose: bool) -> Resul
     }
 
     Ok(())
-}
-
-/// Formats a semantic error with source context for display
-fn format_semantic_error(error: &SemanticError, source_manager: &Arc<SourceManager>) -> String {
-    let mut output = String::new();
-
-    // Format the error message
-    let _ = writeln!(output, "{}: {error}", "error".red().bold());
-
-    // Add source context if span is available
-    let Some(span) = error.span() else {
-        return output;
-    };
-
-    // TODO: Improve error location handling when the analyzer provides SourceSpan with file_id
-    // For now, we'll use a simplified approach with the existing Span type
-
-    // Assume we're working with the first file
-    let file_id = source_manager.get_file(FileId::new(1));
-    let Some(file) = file_id else {
-        return output;
-    };
-    let start_pos = Position::new(1, 1, span.start);
-    let end_pos = Position::new(1, 1, span.end);
-    let _ = writeln!(output, "  --> {}:{}:{}", file.name, start_pos.line, start_pos.column);
-
-    output.push_str("   |\n");
-
-    // Add the source line
-    if let Some(line_text) = source_manager.line_at_position(file.id, start_pos) {
-        let _ = writeln!(output, "{:>3} | {line_text}", start_pos.line);
-
-        // Add the error underline
-        let column = start_pos.column;
-        let underline_spaces = " ".repeat(column - 1);
-        let underline_length = if start_pos.line == end_pos.line {
-            (end_pos.column - start_pos.column).max(1)
-        } else {
-            line_text.len() - (column - 1)
-        };
-        let underline = "^".repeat(underline_length);
-        let _ = writeln!(output, "    | {underline_spaces}{} {error}", underline.red());
-    }
-
-    output.push_str("   |\n");
-
-    output
 }
 
 /// Format a dead code warning for display

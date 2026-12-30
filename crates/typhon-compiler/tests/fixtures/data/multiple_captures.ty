@@ -1,0 +1,4 @@
+def make_adder(x: int, y: int) -> Callable[[int], int]:
+    def add(z: int) -> int:
+        return x + y + z
+    return add

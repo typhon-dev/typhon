@@ -1,0 +1,4 @@
+def count_down(n: int) -> int:
+    while n > 0:
+        n = n - 1
+    return n

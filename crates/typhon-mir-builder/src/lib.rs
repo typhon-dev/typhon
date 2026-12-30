@@ -7,8 +7,8 @@
 //! ## Semantic analysis
 //!
 //! Use [`context::LoweringContext::new_with_semantics`] to provide an existing analysis context
-//! for type queries and symbol lookup. [`context::LoweringContext::new`] works without one and
-//! is the constructor used by `typhon build`. Neither constructor runs the analyzer.
+//! for type queries and symbol lookup. [`context::LoweringContext::new`] works without one for
+//! isolated lowering. The compiler runs the analyzer before constructing the semantic context.
 //!
 //! ## Example
 //!
@@ -48,3 +48,5 @@ pub mod lower;
 pub mod statements;
 pub mod symbol_resolution;
 pub mod type_mapping;
+
+mod modules;

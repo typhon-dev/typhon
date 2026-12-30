@@ -1,22 +1,15 @@
-//! Build command implementation
-//!
-//! Parse a source file, lower top-level functions, optionally optimize MIR, and write LLVM IR.
-//! This command does not run semantic analysis or invoke the linker.
+//! Resolve a source file and write the compiler's verified LLVM IR.
 
-use std::ffi::OsStr;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use log::{debug, info, warn};
-use typhon_ast::node::AnyNode;
-use typhon_codegen_llvm::compilation;
-use typhon_mir_builder::context::LoweringContext;
-use typhon_mir_optimizer::config::OptimizerConfig;
-use typhon_mir_optimizer::optimization;
-use typhon_parser::parser::Parser;
-use typhon_source::types::SourceManager;
+use tempfile::NamedTempFile;
+use typhon_compiler::pipeline::{Artifact, Request, Target};
+
+use super::diagnostics;
 
 /// Determine the output path based on input, explicit output, and `emit_llvm` flag
 fn determine_output_path(input: &Path, output: Option<PathBuf>, emit_llvm: bool) -> PathBuf {
@@ -75,105 +68,44 @@ pub(crate) fn execute(
     debug!("Release mode: {release}");
     debug!("Emit LLVM IR: {emit_llvm}");
 
-    // Step 1: Read source file
     let source = fs::read_to_string(&source_file)
         .with_context(|| format!("Failed to read input file: {}", source_file.display()))?;
+    let request =
+        Request { path: &source_file, source: &source, target: Target::LlvmIr { opt_level } };
+    let compilation = match request.compile() {
+        Ok(result) => result,
+        Err(errors) => {
+            diagnostics::report(&source_file, &source, &errors)?;
 
-    debug!("Source file read successfully ({} bytes)", source.len());
-
-    // Step 2: Parse source → AST
-    let mut source_manager = SourceManager::new();
-    let file_id =
-        source_manager.add_file(source_file.to_string_lossy().to_string(), source.clone());
-    let mut parser = Parser::new(&source, file_id, Arc::new(source_manager));
-
-    info!("Parsing source code...");
-
-    let module_id =
-        parser.parse_module().context("Failed to parse module - syntax errors detected")?;
-
-    info!("✓ Parsing completed successfully");
-
-    // Step 3: Lower AST → MIR
-    info!("Lowering AST to MIR...");
-
-    let module_name =
-        source_file.file_stem().and_then(OsStr::to_str).unwrap_or("module").to_string();
-    let mut lowering_context = LoweringContext::new(parser.ast(), module_name);
-
-    // Get the module node and lower all function declarations
-    if let Some(module_node) = parser.ast().get_node(module_id)
-        && let AnyNode::Module(module) = &module_node.data
-    {
-        for &stmt_id in &module.statements {
-            if let Some(stmt_node) = parser.ast().get_node(stmt_id)
-                && let AnyNode::FunctionDecl(_) = &stmt_node.data
-            {
-                lowering_context
-                    .lower_function(stmt_id)
-                    .context("Failed to lower function to MIR")?;
-            }
+            anyhow::bail!("Compilation failed with {} error(s)", errors.len());
         }
-    }
-
-    let mut mir_module = lowering_context.build();
-
-    info!("✓ MIR generation completed");
-    debug!("  Functions: {}", mir_module.functions.len());
-
-    // Step 3.5: Optimize MIR
-    if opt_level > 0 {
-        info!("Running MIR optimization passes (level {opt_level})...");
-
-        let optimizer_config = match opt_level {
-            1 => OptimizerConfig::level1(),
-            2 => OptimizerConfig::level2(),
-            3.. => OptimizerConfig::level3(),
-            _ => OptimizerConfig::level0(),
-        };
-
-        optimization::optimize_module_with_config(&mut mir_module, &optimizer_config)
-            .context("Failed to optimize MIR")?;
-
-        info!("✓ MIR optimization completed");
-    } else {
-        debug!("Optimization disabled (level 0)");
-    }
-
-    // Step 4: Compile MIR → LLVM IR
-    info!("Generating LLVM IR...");
-
-    let llvm_ir =
-        compilation::compile_module(&mir_module).context("Failed to compile MIR to LLVM IR")?;
-
-    info!("✓ LLVM IR generation completed");
-    debug!("  IR size: {} bytes", llvm_ir.len());
-
-    // Step 5: Write output
+    };
+    let Artifact::LlvmIr(ir) = compilation.artifact else {
+        anyhow::bail!("Compiler returned no LLVM IR");
+    };
     let output_path = determine_output_path(&source_file, output, emit_llvm);
 
-    if emit_llvm {
-        // Write LLVM IR
-        fs::write(&output_path, llvm_ir)
-            .with_context(|| format!("Failed to write output file: {}", output_path.display()))?;
-
-        info!("✓ LLVM IR written to: {}", output_path.display());
-    } else {
-        // For now, still write LLVM IR and inform user
-        // TODO: Implement full executable generation via LLVM
-        fs::write(&output_path, llvm_ir)
-            .with_context(|| format!("Failed to write output file: {}", output_path.display()))?;
-
-        warn!("Full executable generation not yet implemented");
-        info!("LLVM IR written to: {}", output_path.display());
-        info!(
-            "To compile to executable, use: clang {} -o {}",
-            output_path.display(),
-            source_file.file_stem().and_then(OsStr::to_str).unwrap_or("output")
-        );
+    if output_path.try_exists()? && source_file.canonicalize()? == output_path.canonicalize()? {
+        anyhow::bail!("Output would overwrite the input file: {}", source_file.display());
     }
 
-    info!("✓ Build completed successfully!");
+    // Publish only complete IR. A failed write must leave an earlier successful build intact.
+    let directory = output_path.parent().unwrap_or_else(|| Path::new("."));
+    let mut temporary = NamedTempFile::new_in(directory)
+        .with_context(|| format!("Failed to create output for {}", output_path.display()))?;
+
+    temporary.write_all(ir.as_bytes())?;
+    drop(
+        temporary
+            .persist(&output_path)
+            .with_context(|| format!("Failed to write output file: {}", output_path.display()))?,
+    );
+
+    if !emit_llvm {
+        warn!("Full executable generation not yet implemented; emitted LLVM IR instead");
+    }
+
+    info!("LLVM IR written to: {}", output_path.display());
 
     Ok(())
 }

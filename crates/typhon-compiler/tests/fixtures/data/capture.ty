@@ -1,0 +1,4 @@
+def outer(x: int) -> Callable[[], int]:
+    def inner() -> int:
+        return x
+    return inner

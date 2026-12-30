@@ -1,0 +1,6 @@
+def add(x: int, y: int) -> int:
+    return x + y
+
+def multiply(a: int, b: int) -> int:
+    result = a * b
+    return result

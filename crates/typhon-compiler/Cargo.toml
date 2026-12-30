@@ -1,0 +1,26 @@
+lints.workspace = true
+
+[dependencies]
+  typhon-analyzer.workspace      = true
+  typhon-ast.workspace           = true
+  typhon-codegen-llvm.workspace  = true
+  typhon-mir.workspace           = true
+  typhon-mir-builder.workspace   = true
+  typhon-mir-optimizer.workspace = true
+  typhon-parser.workspace        = true
+  typhon-source.workspace        = true
+
+[dev-dependencies]
+  rstest.workspace = true
+
+[package]
+  authors.workspace    = true
+  categories           = ["compilers"]
+  description          = "Single-module compiler coordination for Typhon"
+  edition.workspace    = true
+  license.workspace    = true
+  name                 = "typhon-compiler"
+  publish.workspace    = true
+  readme               = "README.md"
+  repository.workspace = true
+  version.workspace    = true

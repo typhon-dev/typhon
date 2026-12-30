@@ -1913,10 +1913,9 @@ dependencies = [
  "tempfile",
  "typhon-analyzer",
  "typhon-ast",
- "typhon-codegen-llvm",
- "typhon-mir",
+ "typhon-compiler",
+ "typhon-macros",
  "typhon-mir-builder",
- "typhon-mir-optimizer",
  "typhon-parser",
  "typhon-repl",
  "typhon-runtime",
@@ -1954,9 +1953,21 @@ dependencies = [
  "rustc-hash 2.1.3",
  "tempfile",
  "thiserror",
+ "typhon-mir",
+ "typhon-source",
+]
+
+[[package]]
+name = "typhon-compiler"
+version = "0.1.0"
+dependencies = [
+ "rstest",
+ "typhon-analyzer",
  "typhon-ast",
+ "typhon-codegen-llvm",
  "typhon-mir",
  "typhon-mir-builder",
+ "typhon-mir-optimizer",
  "typhon-parser",
  "typhon-source",
 ]
@@ -2010,9 +2021,7 @@ dependencies = [
  "thiserror",
  "typhon-analyzer",
  "typhon-ast",
- "typhon-macros",
  "typhon-mir",
- "typhon-parser",
  "typhon-source",
 ]
 

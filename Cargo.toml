@@ -18,6 +18,7 @@
     typhon-analyzer.path      = "crates/typhon-analyzer"
     typhon-ast.path           = "crates/typhon-ast"
     typhon-codegen-llvm.path  = "crates/typhon-codegen-llvm"
+    typhon-compiler.path      = "crates/typhon-compiler"
     typhon-lexer.path         = "crates/typhon-lexer"
     typhon-macros.path        = "crates/typhon-macros"
     typhon-mir.path           = "crates/typhon-mir"

@@ -1,0 +1,5 @@
+def calculate(x: int, y: int) -> int:
+    a = x + y
+    b = x - y
+    c = a * b
+    return c

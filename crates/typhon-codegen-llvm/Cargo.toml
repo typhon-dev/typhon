@@ -19,10 +19,7 @@ lints.workspace = true
     workspace = true
 
 [dev-dependencies]
-  rstest.workspace             = true
-  typhon-ast.workspace         = true
-  typhon-mir-builder.workspace = true
-  typhon-parser.workspace      = true
+  rstest.workspace = true
 
 [package]
   authors.workspace    = true

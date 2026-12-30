@@ -1,0 +1,6 @@
+def helper() -> int:
+    return 42
+
+def caller() -> int:
+    x = helper()
+    return x

@@ -11,6 +11,7 @@ compiler pipeline.
 | `typhon-ast`           | Abstract syntax tree data model and node-family organization.                                  |
 | `typhon`               | Command-line orchestration and toolchain user experience, not compiler semantics.              |
 | `typhon-codegen-llvm`  | LLVM code generation, `inkwell` integration, and target codegen concerns.                      |
+| `typhon-compiler`      | Single-module compilation requests, stage sequencing, stopping points, and diagnostics.        |
 | `typhon-lexer`         | Lexical analysis, token production, and lexer diagnostics.                                     |
 | `typhon-lsp`           | Language Server Protocol integration using parser and analyzer semantics.                      |
 | `typhon-mir`           | Mid-level intermediate representation data model and invariants.                               |
@@ -21,6 +22,10 @@ compiler pipeline.
 | `typhon-runtime`       | Runtime support and exported ABI contracts used by generated programs.                         |
 | `typhon-source`        | Source files, spans, positions, and source-manager infrastructure.                             |
 | `typhon-stdlib`        | Standard library surface and runtime-visible library behavior.                                 |
+
+The [compiler integration tests](../../crates/typhon-compiler/tests/pipeline.rs) exercise the
+compiler library through its public API. Keep individual stage tests isolated from earlier stages;
+see [test ownership](compiler-testing.md#current-coverage-and-required-ownership).
 
 ## Container Diagram
 
@@ -53,6 +58,7 @@ C4Container
   }
 
   Container_Boundary(tooling, "Tools") {
+    Container(compiler, "Compiler", "typhon-compiler", "Single-module compilation")
     Container(cli, "CLI", "typhon", "Toolchain orchestration")
     Container(repl, "REPL", "typhon-repl", "Interactive sessions")
     Container(lsp, "LSP", "typhon-lsp", "Editor integration")
@@ -68,14 +74,20 @@ C4Container
   Rel(optimization, llvm, "optimized MIR")
   Rel(runtime, llvm, "ABI")
   Rel(stdlib, runtime, "library behavior")
-  Rel(cli, syntax, "orchestrates")
+  Rel(cli, compiler, "requests validation or IR")
+  Rel(compiler, syntax, "parses source")
+  Rel(compiler, semantics, "validates the module")
+  Rel(compiler, lowering, "supplies analysis results")
+  Rel(compiler, optimization, "requests optional passes")
+  Rel(compiler, llvm, "requests verified IR")
   Rel(lsp, semantics, "reuses")
   Rel(repl, cli, "delegates")
 ```
 
-CLI, REPL, and LSP crates orchestrate compiler behavior through public crate APIs. They should not
-own language semantics that belong to parser, analyzer, MIR, optimizer, codegen, runtime, or
-standard library crates.
+The CLI selects inputs and writes artifacts. The
+[compiler library](../../crates/typhon-compiler/README.md) coordinates public stage APIs. Neither
+the coordinator nor tooling should own language semantics that belong to parser, analyzer, MIR,
+optimizer, codegen, runtime, or standard library crates.
 
 ## Boundary Rules
 

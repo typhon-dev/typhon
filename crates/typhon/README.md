@@ -23,10 +23,10 @@ accepted by the [argument parser](src/cli.rs).
 - **`typhon check [INPUT]`** parses source and runs semantic analysis without generating code. For a
   directory, `--all` searches recursively for `.ty` files. Otherwise the
   [checker](src/commands/check.rs) looks for `__main__.ty` or `__init__.ty`.
-- **`typhon build [INPUT]`** parses a file, lowers top-level function declarations to MIR,
-  optionally optimizes them, and writes LLVM IR. The [build handler](src/commands/build.rs) does not
-  run the same semantic checks as `check`. Run `check` separately. `-O` defaults to `0`; `--release`
-  alone does not change it.
+- **`typhon build [INPUT]`** uses the same [compiler library](../typhon-compiler/README.md) as
+  `check`, then lowers top-level functions to MIR and writes verified LLVM IR. Other top-level
+  statements are rejected. Nonzero `-O` levels opt into experimental MIR optimizations. The default
+  is `0`; `--release` alone does not change it.
 - **`typhon`** starts the [REPL](../typhon-repl/README.md). The shell supports history and exits on
   `exit` or `quit`, but it does not evaluate expressions.
 - **`typhon version`** prints version information. Add `--detailed` for the extended report.
@@ -51,8 +51,9 @@ def answer() -> int:
     return 42
 ```
 
-Run `check` and `build` separately. A parsed function can still fail during lowering. For example,
-the [statement lowerer](../typhon-mir-builder/src/statements/lowerer.rs) does not handle `pass`.
+`build` includes the frontend checks. Use `check` alone when no output is needed. A checked function
+can still fail during lowering. For example, the
+[statement lowerer](../typhon-mir-builder/src/statements/lowerer.rs) does not handle `pass`.
 
 ```shell
 typhon check example.ty
