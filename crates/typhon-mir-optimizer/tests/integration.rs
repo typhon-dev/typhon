@@ -13,6 +13,7 @@ use typhon_mir::instr::{
     LocalId,
     MirConst,
     MirInstr,
+    MirOp,
     Terminator,
     ValueId,
 };
@@ -20,7 +21,7 @@ use typhon_mir::types::MirType;
 use typhon_mir_optimizer::analysis::{ControlFlowGraph, DominatorTree};
 use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::pass_manager::PassManager;
-use typhon_mir_optimizer::passes::{ConstantFolder, DeadCodeEliminator};
+use typhon_mir_optimizer::passes::{ConstantFolder, DeadCodeEliminator, construct_ssa};
 use typhon_mir_optimizer::validation::{CfgValidator, SsaValidator};
 use typhon_source::types::Span;
 
@@ -38,15 +39,15 @@ fn test_constant_folding() {
         blocks: vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(2)),
-                MirInstr::Const(MirConst::Int(3)),
-                MirInstr::BinOp {
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(2))),
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(3))),
+                MirInstr::value(ValueId(2), MirOp::BinOp {
                     op: BinOpKind::Mul,
                     lhs: ValueId(0),
                     rhs: ValueId(1),
                     ty: MirType::Int,
-                },
-                MirInstr::Store { local: LocalId(0), value: ValueId(2) },
+                }),
+                MirInstr::effect(MirOp::Store { local: LocalId(0), value: ValueId(2) }),
             ],
             terminator: Terminator::Return(Some(ValueId(2))),
             landing_pad: None,
@@ -60,7 +61,7 @@ fn test_constant_folding() {
     let result = pass.fold_constants(&mut func);
 
     assert_eq!(result, 1);
-    assert!(matches!(func.blocks[0].instrs[2], MirInstr::Const(MirConst::Int(6))));
+    assert!(matches!(func.blocks[0].instrs[2].op(), MirOp::Const(MirConst::Int(6))));
 }
 
 #[test]
@@ -76,11 +77,12 @@ fn test_dead_code_elimination() {
         blocks: vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(42)),
-                MirInstr::Store { local: LocalId(0), value: ValueId(0) },
-                MirInstr::Const(MirConst::Int(99)), // Dead code
-                MirInstr::Store { local: LocalId(1), value: ValueId(1) }, // Dead code
-                MirInstr::Load { local: LocalId(0), ty: MirType::Int },
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                MirInstr::effect(MirOp::Store { local: LocalId(0), value: ValueId(0) }),
+                MirInstr::value(ValueId(99), MirOp::Const(MirConst::Int(0))), // Unused
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(99))),
+                MirInstr::effect(MirOp::Store { local: LocalId(1), value: ValueId(1) }),
+                MirInstr::value(ValueId(2), MirOp::Load { local: LocalId(0), ty: MirType::Int }),
             ],
             terminator: Terminator::Return(Some(ValueId(2))),
             landing_pad: None,
@@ -94,12 +96,13 @@ fn test_dead_code_elimination() {
     let result = pass.eliminate_dead_code(&mut func);
 
     assert_eq!(result, (0, 1));
-    assert_eq!(func.blocks[0].instrs.len(), 4);
+    assert_eq!(func.blocks[0].instrs.len(), 5);
+    assert_eq!(func.blocks[0].instrs.last().unwrap().result(), Some(ValueId(2)));
 }
 
 #[test]
 fn test_multi_block_cfg() {
-    let func = MirFunction {
+    let mut func = MirFunction {
         name: "multi_block".to_string(),
         params: vec![MirParam { name: "cond".to_string(), local: LocalId(0), ty: MirType::Bool }],
         return_type: MirType::Int,
@@ -110,9 +113,12 @@ fn test_multi_block_cfg() {
         blocks: vec![
             BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Load { local: LocalId(0), ty: MirType::Bool }],
+                instrs: vec![MirInstr::value(ValueId(u32::MAX), MirOp::Load {
+                    local: LocalId(0),
+                    ty: MirType::Bool,
+                })],
                 terminator: Terminator::CondBranch {
-                    condition: ValueId(0),
+                    condition: ValueId(u32::MAX),
                     then_block: BasicBlockId(1),
                     else_block: BasicBlockId(2),
                 },
@@ -122,10 +128,10 @@ fn test_multi_block_cfg() {
             },
             BasicBlock {
                 id: BasicBlockId(1),
-                instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
-                    local: LocalId(1),
-                    value: ValueId(1),
-                }],
+                instrs: vec![
+                    MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(1))),
+                    MirInstr::effect(MirOp::Store { local: LocalId(1), value: ValueId(1) }),
+                ],
                 terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(0)],
@@ -133,10 +139,10 @@ fn test_multi_block_cfg() {
             },
             BasicBlock {
                 id: BasicBlockId(2),
-                instrs: vec![MirInstr::Const(MirConst::Int(0)), MirInstr::Store {
-                    local: LocalId(1),
-                    value: ValueId(2),
-                }],
+                instrs: vec![
+                    MirInstr::value(ValueId(2), MirOp::Const(MirConst::Int(0))),
+                    MirInstr::effect(MirOp::Store { local: LocalId(1), value: ValueId(2) }),
+                ],
                 terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(0)],
@@ -144,8 +150,11 @@ fn test_multi_block_cfg() {
             },
             BasicBlock {
                 id: BasicBlockId(3),
-                instrs: vec![MirInstr::Load { local: LocalId(1), ty: MirType::Int }],
-                terminator: Terminator::Return(Some(ValueId(3))),
+                instrs: vec![MirInstr::value(ValueId(87), MirOp::Load {
+                    local: LocalId(1),
+                    ty: MirType::Int,
+                })],
+                terminator: Terminator::Return(Some(ValueId(87))),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
                 successors: vec![],
@@ -170,6 +179,14 @@ fn test_multi_block_cfg() {
 
     // Test validation
     assert!(CfgValidator::validate(&func).is_ok());
+
+    construct_ssa(&mut func).unwrap();
+
+    let join = &func.blocks[3].instrs;
+
+    assert_eq!(join[0].result(), Some(ValueId(0)));
+    assert!(matches!(join[0].op(), MirOp::Phi { incoming, .. } if incoming.is_empty()));
+    assert_eq!(join[1].result(), Some(ValueId(87)));
 }
 
 #[rstest::rstest]

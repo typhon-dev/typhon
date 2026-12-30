@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::VariableExpr;
 use typhon_ast::node::NodeId;
-use typhon_mir::instr::{MirInstr, ValueId};
+use typhon_mir::instr::{MirOp, ValueId};
 use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
@@ -27,18 +27,18 @@ impl Lower<VariableExpr> for LoweringContext<'_, '_> {
             Some(NameClassification::Local) => {
                 let local_id = self.get_local(name)?;
 
-                Ok(self.emit(MirInstr::Load { local: local_id, ty }))
+                Ok(self.emit_value(MirOp::Load { local: local_id, ty }))
             }
             Some(NameClassification::Global | NameClassification::Builtin) => {
-                Ok(self.emit(MirInstr::LoadGlobal { name: name.to_string(), ty }))
+                Ok(self.emit_value(MirOp::LoadGlobal { name: name.to_string(), ty }))
             }
             Some(NameClassification::Captured) | None => {
                 let instr = match self.get_local(name) {
-                    Ok(local) => MirInstr::Load { local, ty },
-                    Err(_) => MirInstr::LoadGlobal { name: name.to_string(), ty },
+                    Ok(local) => MirOp::Load { local, ty },
+                    Err(_) => MirOp::LoadGlobal { name: name.to_string(), ty },
                 };
 
-                Ok(self.emit(instr))
+                Ok(self.emit_value(instr))
             }
         }
     }

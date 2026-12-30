@@ -13,7 +13,7 @@ use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::target::Target;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, MirOp, Terminator, ValueId};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
 
@@ -90,14 +90,14 @@ fn test_arithmetic_function_compilation(
     #[from(basic_block)] mut block: BasicBlock,
 ) {
     // Create function: def add_nums() -> Int: return 10 + 20
-    block.instrs.push(MirInstr::Const(MirConst::Int(10)));
-    block.instrs.push(MirInstr::Const(MirConst::Int(20)));
-    block.instrs.push(MirInstr::BinOp {
+    block.instrs.push(MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(10))));
+    block.instrs.push(MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(20))));
+    block.instrs.push(MirInstr::value(ValueId(2), MirOp::BinOp {
         op: BinOpKind::Add,
         lhs: ValueId(0),
         rhs: ValueId(1),
         ty: MirType::Int,
-    });
+    }));
     block.terminator = Terminator::Return(Some(ValueId(2)));
 
     let func = mir_input.function("add_nums", MirType::Int, vec![block]);
@@ -153,14 +153,14 @@ fn test_control_flow_compilation(
     mut else_block: BasicBlock,
 ) {
     // Entry block with condition
-    entry.instrs.push(MirInstr::Const(MirConst::Int(5)));
-    entry.instrs.push(MirInstr::Const(MirConst::Int(3)));
-    entry.instrs.push(MirInstr::BinOp {
+    entry.instrs.push(MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(5))));
+    entry.instrs.push(MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(3))));
+    entry.instrs.push(MirInstr::value(ValueId(2), MirOp::BinOp {
         op: BinOpKind::Gt,
         lhs: ValueId(0),
         rhs: ValueId(1),
         ty: MirType::Bool,
-    });
+    }));
     entry.terminator = Terminator::CondBranch {
         condition: ValueId(2),
         then_block: BasicBlockId(1),
@@ -168,11 +168,11 @@ fn test_control_flow_compilation(
     };
 
     // Then block
-    then_block.instrs.push(MirInstr::Const(MirConst::Int(1)));
+    then_block.instrs.push(MirInstr::value(ValueId(3), MirOp::Const(MirConst::Int(1))));
     then_block.terminator = Terminator::Return(Some(ValueId(3)));
 
     // Else block
-    else_block.instrs.push(MirInstr::Const(MirConst::Int(0)));
+    else_block.instrs.push(MirInstr::value(ValueId(4), MirOp::Const(MirConst::Int(0))));
     else_block.terminator = Terminator::Return(Some(ValueId(4)));
 
     let func = mir_input.function("conditional", MirType::Int, vec![entry, then_block, else_block]);

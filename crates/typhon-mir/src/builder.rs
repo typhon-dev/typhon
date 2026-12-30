@@ -7,7 +7,7 @@ use typhon_source::types::Span;
 
 use crate::block::BasicBlock;
 use crate::function::{MirCapture, MirFunction, MirLocal, MirParam};
-use crate::instr::{BasicBlockId, LocalId, MirInstr, Terminator, ValueId};
+use crate::instr::{BasicBlockId, LocalId, MirInstr, MirOp, Terminator, ValueId};
 use crate::types::MirType;
 
 /// Builder for constructing MIR functions
@@ -54,25 +54,6 @@ impl FunctionBuilder {
         builder
     }
 
-    /// Add an instruction to the current block and return its value ID
-    ///
-    /// # Panics
-    ///
-    /// Panics if no current block is set via [`switch_to_block`](Self::switch_to_block).
-    pub fn add_instruction(&mut self, instr: MirInstr) -> ValueId {
-        let value_id = self.allocate_value();
-
-        if let Some(block_id) = self.current_block {
-            let block = self.get_block_mut(block_id);
-
-            block.instrs.push(instr);
-        } else {
-            panic!("No current block set");
-        }
-
-        value_id
-    }
-
     /// Allocate a new local variable
     pub fn allocate_local(&mut self, name: Option<String>, ty: MirType, mutable: bool) -> LocalId {
         let id = LocalId(self.next_local_id);
@@ -83,11 +64,15 @@ impl FunctionBuilder {
         id
     }
 
-    /// Allocate a new SSA value
+    /// Reserve an ID without defining a value. A reservation alone is not a valid operand.
+    ///
+    /// ## Panics
+    ///
+    /// Panics on ID exhaustion rather than reusing a previous definition.
     pub const fn allocate_value(&mut self) -> ValueId {
         let id = ValueId(self.next_value_id);
 
-        self.next_value_id += 1;
+        self.next_value_id = self.next_value_id.checked_add(1).expect("MIR value IDs exhausted");
 
         id
     }
@@ -126,6 +111,28 @@ impl FunctionBuilder {
         id
     }
 
+    /// Append an operation without reserving a value ID.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if no valid block is selected or the operation produces a value.
+    pub fn emit_effect(&mut self, op: MirOp) {
+        self.push_instruction(MirInstr::effect(op));
+    }
+
+    /// Append an operation and return its stable function-local result ID.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if no valid block is selected, the operation produces no value, or IDs are exhausted.
+    pub fn emit_value(&mut self, op: MirOp) -> ValueId {
+        let id = self.allocate_value();
+
+        self.push_instruction(MirInstr::value(id, op));
+
+        id
+    }
+
     fn get_block_mut(&mut self, id: BasicBlockId) -> &mut BasicBlock {
         self.blocks.get_mut(id.0 as usize).expect("Block not found")
     }
@@ -138,6 +145,12 @@ impl FunctionBuilder {
         self.current_block
             .and_then(|id| self.blocks.get(id.0 as usize))
             .is_some_and(|block| !matches!(block.terminator, Terminator::Unreachable))
+    }
+
+    fn push_instruction(&mut self, instr: MirInstr) {
+        let block = self.current_block.expect("No current block set");
+
+        self.get_block_mut(block).instrs.push(instr);
     }
 
     /// Set captured variables for this function (for closures)

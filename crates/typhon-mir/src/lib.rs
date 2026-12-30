@@ -15,9 +15,9 @@
 //!
 //! ## SSA Form
 //!
-//! [`builder::FunctionBuilder`] assigns each instruction a fresh [`instr::ValueId`].
+//! [`builder::FunctionBuilder`] assigns each value-producing operation a fresh [`instr::ValueId`].
 //! Multiple stores can still target the same [`instr::LocalId`]. A function can contain
-//! [`instr::MirInstr::Phi`] instructions without satisfying static single assignment (SSA).
+//! [`instr::MirOp::Phi`] instructions without satisfying static single assignment (SSA).
 //!
 //! ## Builder API
 //!
@@ -25,7 +25,7 @@
 //!
 //! ```rust
 //! use typhon_mir::builder::FunctionBuilder;
-//! use typhon_mir::instr::{MirConst, MirInstr, Terminator};
+//! use typhon_mir::instr::{MirConst, MirOp, Terminator};
 //! use typhon_mir::types::MirType;
 //!
 //! let mut builder = FunctionBuilder::new("answer".to_string(), vec![], MirType::Int);
@@ -33,7 +33,7 @@
 //!
 //! builder.switch_to_block(entry);
 //!
-//! let value = builder.add_instruction(MirInstr::Const(MirConst::Int(42)));
+//! let value = builder.emit_value(MirOp::Const(MirConst::Int(42)));
 //!
 //! builder.set_terminator(Terminator::Return(Some(value)));
 //!
@@ -50,3 +50,4 @@ pub mod instr;
 pub mod module;
 pub mod pretty;
 pub mod types;
+pub mod validation;

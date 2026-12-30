@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::{BinaryOpExpr, BinaryOpKind, UnaryOpExpr, UnaryOpKind};
 use typhon_ast::node::NodeId;
-use typhon_mir::instr::{BinOpKind, MirInstr, UnOpKind, ValueId};
+use typhon_mir::instr::{BinOpKind, MirOp, UnOpKind, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -18,7 +18,7 @@ impl Lower<BinaryOpExpr> for LoweringContext<'_, '_> {
         let op = map_binary_op(binary.op)?;
         let ty = self.query_expr_type_or_default(node_id);
 
-        Ok(self.emit(MirInstr::BinOp { op, lhs, rhs, ty }))
+        Ok(self.emit_value(MirOp::BinOp { op, lhs, rhs, ty }))
     }
 }
 
@@ -35,7 +35,7 @@ impl Lower<UnaryOpExpr> for LoweringContext<'_, '_> {
         };
         let ty = self.query_expr_type_or_default(node_id);
 
-        Ok(self.emit(MirInstr::UnOp { op, operand, ty }))
+        Ok(self.emit_value(MirOp::UnOp { op, operand, ty }))
     }
 }
 

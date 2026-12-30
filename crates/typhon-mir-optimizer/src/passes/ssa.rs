@@ -5,7 +5,7 @@
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, MirOp, ValueId};
 use typhon_mir::types::MirType;
 
 use crate::analysis::{DominanceFrontiers, DominatorTree};
@@ -30,10 +30,11 @@ struct PhiUpdate {
 
 /// Variable renamer for SSA construction.
 ///
-/// Maintains stacks of SSA values for each variable and renames all uses
-/// and definitions to enforce the SSA property.
+/// Tracks stored values in dominance order without rewriting uses or filling phi inputs.
 #[derive(Debug)]
 pub struct VariableRenamer {
+    /// Number of parameter, store and phi definitions visited.
+    definition_count: usize,
     /// Track which phi nodes need their incoming values filled.
     #[expect(
         dead_code,
@@ -43,24 +44,13 @@ pub struct VariableRenamer {
     /// Stacks of SSA values for each variable.
     /// When we see a use of a variable, we use the top value from its stack.
     stacks: FxHashMap<LocalId, Vec<ValueId>>,
-    /// Counter for generating fresh SSA value IDs.
-    value_counter: u32,
 }
 
 impl VariableRenamer {
     /// Create a new variable renamer.
     #[must_use]
     pub fn new() -> Self {
-        Self { phi_updates: vec![], stacks: FxHashMap::default(), value_counter: 0 }
-    }
-
-    /// Generate a fresh SSA value ID.
-    const fn new_value(&mut self) -> ValueId {
-        let id = self.value_counter;
-
-        self.value_counter += 1;
-
-        ValueId(id)
+        Self { phi_updates: vec![], stacks: FxHashMap::default(), definition_count: 0 }
     }
 
     /// Push a value onto a variable's stack.
@@ -121,17 +111,12 @@ impl VariableRenamer {
     fn rename_instruction(&mut self, func: &MirFunction, block_idx: usize, instr_idx: usize) {
         let instr = &func.blocks[block_idx].instrs[instr_idx];
 
-        match instr {
-            MirInstr::Store { local, value: _value } => {
-                // This is a definition - create new SSA value
-                let fresh_value = self.new_value();
-
-                self.push_value(*local, fresh_value);
-
-                // Rename the value being stored (if it references a variable)
-                // Note: Store instruction itself doesn't change, but we track the new value
+        match instr.op() {
+            MirOp::Store { local, value } => {
+                self.push_value(*local, *value);
+                self.definition_count += 1;
             }
-            MirInstr::Load { local, .. } => {
+            MirOp::Load { local, .. } => {
                 // This is a use - replace with top of stack for this variable
                 if let Some(&current_value) = self.top_value(*local) {
                     // In SSA form, loads should be replaced with direct value references
@@ -139,15 +124,9 @@ impl VariableRenamer {
                     let _ = current_value;
                 }
             }
-            MirInstr::Phi { .. } => {
-                // Phi nodes create definitions
-                // For now, assign a fresh value to represent the phi result
-                // The actual phi operands will be filled in fill_phi_operands
-                let _fresh_value = self.new_value();
-
-                // Note: We need to know which variable this phi is for
-                // This information should be tracked during phi insertion
-                // For now, we'll handle this during phi operand filling
+            MirOp::Phi { .. } => {
+                // The phi already owns its result; mapping it to a local remains separate.
+                self.definition_count += 1;
             }
             _ => {
                 // Other instructions don't define variables
@@ -172,12 +151,9 @@ impl VariableRenamer {
             return Ok(0);
         }
 
-        // Initialize stacks for parameters
-        for param in &func.params {
-            let fresh_value = self.new_value();
-
-            self.push_value(param.local, fresh_value);
-        }
+        // Parameters define locals, not instruction results.
+        self.stacks.clear();
+        self.definition_count = func.params.len();
 
         // Rename starting from entry block
         let entry_block_id = func.blocks[0].id;
@@ -187,7 +163,7 @@ impl VariableRenamer {
         // Apply all phi updates
         Self::apply_phi_updates(func);
 
-        Ok(self.value_counter as usize)
+        Ok(self.definition_count)
     }
 
     /// Restore stacks to a previous snapshot.
@@ -234,7 +210,7 @@ pub fn compute_definitions(func: &MirFunction) -> IndexMap<LocalId, IndexSet<Bas
     for block in &func.blocks {
         for instr in &block.instrs {
             // Check if this instruction defines a local variable
-            if let MirInstr::Store { local, .. } = instr {
+            if let MirOp::Store { local, .. } = instr.op() {
                 definitions.entry(*local).or_default().insert(block.id);
             }
         }
@@ -306,9 +282,8 @@ fn fill_phi_operands(
         reason = "Retain phi instruction indexes for the unfinished PhiUpdate bookkeeping; operand filling is outside this lint-only change."
     )]
     for (_phi_index, instr) in succ_block.instrs.iter().enumerate() {
-        if let MirInstr::Phi { incoming, .. } = instr {
+        if let MirOp::Phi { incoming, .. } = instr.op() {
             // For each phi node, we need to fill in the value from this predecessor
-            // The phi insertion phase should have created placeholders
             // We need to determine which variable this phi is for and use
             // the current value from our stack
 
@@ -323,12 +298,35 @@ fn fill_phi_operands(
     Ok(())
 }
 
+/// Yield unused result IDs without assuming dense numbering or incrementing the maximum ID.
+fn fresh_value_ids(func: &MirFunction) -> impl Iterator<Item = ValueId> + use<> {
+    let mut reserved = IndexSet::new();
+
+    // A new definition must not silently bind an existing unresolved operand.
+    for block in &func.blocks {
+        for instr in &block.instrs {
+            reserved.extend(instr.result());
+            instr.op().for_each_operand(|id| {
+                reserved.insert(id);
+            });
+        }
+
+        block.terminator.for_each_operand(|id| {
+            reserved.insert(id);
+        });
+    }
+
+    (0..=u32::MAX).map(ValueId).filter(move |id| !reserved.contains(id))
+}
+
 /// Insert phi nodes at dominance frontiers for all variables.
 ///
 /// This implements the algorithm from Cytron et al., placing phi nodes
-/// at join points where multiple definitions of a variable converge.
+/// at join points where multiple definitions of a variable converge. New phi nodes
+/// have fresh results but no incoming values; this pass does not complete SSA.
 pub fn insert_phi_nodes(func: &mut MirFunction, frontiers: &DominanceFrontiers) -> usize {
     let mut phi_count = 0;
+    let mut ids = fresh_value_ids(func);
 
     // Compute which variables are defined in which blocks
     let definitions = compute_definitions(func);
@@ -362,11 +360,12 @@ pub fn insert_phi_nodes(func: &mut MirFunction, frontiers: &DominanceFrontiers) 
                 continue;
             }
 
-            // Create phi node with placeholders for each predecessor
-            // The actual values will be filled in during variable renaming
-            let incoming =
-                block.predecessors.iter().map(|&pred_id| (pred_id, ValueId(0))).collect();
-            let phi_instr = MirInstr::Phi { incoming, ty: local_type.clone() };
+            // Incoming values are unknown until local-to-phi mapping is implemented.
+            let Some(id) = ids.next() else {
+                return phi_count;
+            };
+            let phi_instr =
+                MirInstr::value(id, MirOp::Phi { incoming: vec![], ty: local_type.clone() });
 
             // Insert phi at the beginning of the block
             block.instrs.insert(0, phi_instr);

@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::{LiteralExpr, LiteralValue};
 use typhon_ast::node::NodeId;
-use typhon_mir::instr::{MirConst, MirInstr, ValueId};
+use typhon_mir::instr::{MirConst, MirOp, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -29,6 +29,6 @@ impl Lower<LiteralExpr> for LoweringContext<'_, '_> {
             }
         };
 
-        Ok(self.emit(MirInstr::Const(mir_const)))
+        Ok(self.emit_value(MirOp::Const(mir_const)))
     }
 }

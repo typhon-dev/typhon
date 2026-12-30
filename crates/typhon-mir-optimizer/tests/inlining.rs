@@ -1,7 +1,7 @@
 //! Tests for function inlining optimization pass.
 use rustc_hash::FxHashMap;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{MirConst, MirOp, Terminator};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
 use typhon_mir_optimizer::config::OptimizerConfig;
@@ -142,10 +142,10 @@ fn test_no_inline_large_function() {
 
     // Add many IncRef instructions to make function large
     // (use a dummy value for the reference)
-    let val_id = ValueId(0);
+    let val_id = builder.emit_value(MirOp::Const(MirConst::Int(0)));
 
     for _ in 0..100 {
-        builder.add_instruction(MirInstr::IncRef(val_id));
+        builder.emit_effect(MirOp::IncRef(val_id));
     }
 
     builder.set_terminator(Terminator::Return(None));

@@ -25,7 +25,7 @@ pub fn mir_local() -> MirLocal {
     MirLocal { name: Some("x".to_string()), ty: MirType::Int, mutable: true }
 }
 
-/// Start each test with empty value stacks and a fresh value counter.
+/// Start each test with empty value stacks and no tracked definitions.
 #[rstest::fixture]
 pub fn variable_renamer() -> VariableRenamer {
     VariableRenamer::new()

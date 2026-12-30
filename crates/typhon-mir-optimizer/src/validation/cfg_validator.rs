@@ -139,7 +139,7 @@ fn check_reachability(func: &MirFunction) -> OptimizerResult<()> {
 mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::function::MirFunction;
-    use typhon_mir::instr::{MirConst, MirInstr};
+    use typhon_mir::instr::{MirConst, MirInstr, MirOp, ValueId};
     use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
@@ -155,7 +155,7 @@ mod tests {
             blocks: vec![
                 BasicBlock {
                     id: BasicBlockId(0),
-                    instrs: vec![MirInstr::Const(MirConst::Bool(true))],
+                    instrs: vec![MirInstr::value(ValueId(0), MirOp::Const(MirConst::Bool(true)))],
                     terminator: Terminator::Branch(BasicBlockId(1)),
                     landing_pad: None,
                     predecessors: vec![],

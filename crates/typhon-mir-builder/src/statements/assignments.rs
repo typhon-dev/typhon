@@ -2,7 +2,7 @@
 
 use typhon_ast::node::{AnyNode, NodeId};
 use typhon_ast::statements::AssignmentStmt;
-use typhon_mir::instr::MirInstr;
+use typhon_mir::instr::MirOp;
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -41,7 +41,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                     new_local
                 });
 
-                self.emit(MirInstr::Store { local, value });
+                self.emit_effect(MirOp::Store { local, value });
 
                 Ok(())
             }
@@ -55,7 +55,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                     }
                 })?;
 
-                self.emit(MirInstr::SetAttr { object, attr: name.to_string(), value });
+                self.emit_effect(MirOp::SetAttr { object, attr: name.to_string(), value });
 
                 Ok(())
             }
@@ -63,7 +63,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                 let object = self.lower_expr(subscription.value)?;
                 let key = self.lower_expr(subscription.index)?;
 
-                self.emit(MirInstr::SetItem { object, key, value });
+                self.emit_effect(MirOp::SetItem { object, key, value });
 
                 Ok(())
             }

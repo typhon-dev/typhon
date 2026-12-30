@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, ValueId};
 
 use crate::error::{OptimizerError, OptimizerResult};
 
@@ -137,8 +137,8 @@ impl LivenessAnalysis {
         }
 
         // Compute use and def sets for each block
-        let use_sets = compute_use_sets(func);
-        let def_sets = compute_def_sets(func);
+        let facts: IndexMap<_, _> =
+            func.blocks.iter().map(|block| (block.id, block_facts(block))).collect();
 
         // Fixed-point iteration using worklist algorithm
         let mut worklist: VecDeque<BasicBlockId> = func.blocks.iter().map(|b| b.id).collect();
@@ -154,10 +154,9 @@ impl LivenessAnalysis {
                     .iter()
                     .find(|b| b.id == block_id)
                     .ok_or(OptimizerError::InvalidBlock(block_id))?;
-                let use_set = use_sets.get(&block_id).cloned().unwrap_or_default();
-                let def_set = def_sets.get(&block_id).cloned().unwrap_or_default();
+                let (used, defined) = &facts[&block_id];
 
-                changed |= analysis.update_block(block, use_set, &def_set, &mut worklist);
+                changed |= analysis.update_block(block, used.clone(), defined, &mut worklist);
             }
         }
 
@@ -165,170 +164,30 @@ impl LivenessAnalysis {
     }
 }
 
-/// Compute def sets for all blocks.
-///
-/// A value is in def[B] if it is defined (assigned) in block B.
-/// We reconstruct the `ValueId` assignment by traversing instructions sequentially,
-/// matching how the `FunctionBuilder` assigns `ValueId`s.
-fn compute_def_sets(func: &MirFunction) -> IndexMap<BasicBlockId, IndexSet<ValueId>> {
-    let mut def_sets = IndexMap::new();
-    let mut next_value_id = 0u32;
-
-    for block in &func.blocks {
-        let mut def_set = IndexSet::new();
-
-        // Process instructions - each value-producing instruction gets the next ValueId
-        for instr in &block.instrs {
-            let produces_value = matches!(
-                instr,
-                MirInstr::AllocObject { .. }
-                    | MirInstr::BinOp { .. }
-                    | MirInstr::Call { .. }
-                    | MirInstr::Cast { .. }
-                    | MirInstr::Const(_)
-                    | MirInstr::CreateClosure { .. }
-                    | MirInstr::GetAttr { .. }
-                    | MirInstr::GetCapture { .. }
-                    | MirInstr::GetClassAttr { .. }
-                    | MirInstr::GetItem { .. }
-                    | MirInstr::InstanceOf { .. }
-                    | MirInstr::Load { .. }
-                    | MirInstr::LoadGlobal { .. }
-                    | MirInstr::MethodCall { .. }
-                    | MirInstr::Phi { .. }
-                    | MirInstr::UnOp { .. }
-            );
-
-            if produces_value {
-                def_set.insert(ValueId(next_value_id));
-                next_value_id += 1;
-            }
+/// Collect uses preceding their definitions and all explicit results in one pass.
+fn block_facts(block: &BasicBlock) -> (IndexSet<ValueId>, IndexSet<ValueId>) {
+    let mut used = IndexSet::new();
+    let mut defined = IndexSet::new();
+    let mut record = |id, definitions: &IndexSet<ValueId>| {
+        if !definitions.contains(&id) {
+            used.insert(id);
         }
+    };
 
-        def_sets.insert(block.id, def_set);
+    for instr in &block.instrs {
+        instr.op().for_each_operand(|id| record(id, &defined));
+        defined.extend(instr.result());
     }
 
-    def_sets
-}
+    block.terminator.for_each_operand(|id| record(id, &defined));
 
-/// Compute use sets for all blocks.
-///
-/// A value is in use[B] if it is used in block B before being defined.
-/// We reconstruct the `ValueId` assignment by traversing instructions sequentially.
-fn compute_use_sets(func: &MirFunction) -> IndexMap<BasicBlockId, IndexSet<ValueId>> {
-    let mut use_sets = IndexMap::new();
-    let mut next_value_id = 0u32;
-
-    for block in &func.blocks {
-        let mut use_set = IndexSet::new();
-        let mut local_defs = IndexSet::new();
-
-        // Process instructions in order
-        for instr in &block.instrs {
-            // Collect used values (that haven't been defined yet in this block)
-            let used_values = get_used_values(instr);
-
-            use_set.extend(used_values.into_iter().filter(|used| !local_defs.contains(used)));
-
-            // Track definitions - each value-producing instruction gets the next ValueId
-            let produces_value = matches!(
-                instr,
-                MirInstr::AllocObject { .. }
-                    | MirInstr::BinOp { .. }
-                    | MirInstr::Call { .. }
-                    | MirInstr::Cast { .. }
-                    | MirInstr::Const(_)
-                    | MirInstr::CreateClosure { .. }
-                    | MirInstr::GetAttr { .. }
-                    | MirInstr::GetCapture { .. }
-                    | MirInstr::GetClassAttr { .. }
-                    | MirInstr::GetItem { .. }
-                    | MirInstr::InstanceOf { .. }
-                    | MirInstr::Load { .. }
-                    | MirInstr::LoadGlobal { .. }
-                    | MirInstr::MethodCall { .. }
-                    | MirInstr::Phi { .. }
-                    | MirInstr::UnOp { .. }
-            );
-
-            if produces_value {
-                local_defs.insert(ValueId(next_value_id));
-                next_value_id += 1;
-            }
-        }
-
-        // Add values used in terminator (but not if already defined in this block)
-        let term_used = get_terminator_used_values(&block.terminator);
-
-        use_set.extend(term_used.into_iter().filter(|used| !local_defs.contains(used)));
-
-        use_sets.insert(block.id, use_set);
-    }
-
-    use_sets
-}
-
-/// Extract all values used by a terminator instruction.
-fn get_terminator_used_values(terminator: &Terminator) -> Vec<ValueId> {
-    match terminator {
-        Terminator::CondBranch { condition, .. } => vec![*condition],
-        Terminator::Invoke { callee, args, .. } => {
-            let mut values = vec![*callee];
-
-            values.extend(args.iter().copied());
-
-            values
-        }
-        Terminator::Raise(value) | Terminator::Return(Some(value)) => vec![*value],
-        Terminator::Branch(_) | Terminator::Unreachable | Terminator::Return(None) => vec![],
-    }
-}
-
-/// Extract all values used by an instruction.
-fn get_used_values(instr: &MirInstr) -> Vec<ValueId> {
-    match instr {
-        MirInstr::BinOp { lhs, rhs, .. } => vec![*lhs, *rhs],
-        MirInstr::Call { callee, args, .. } => {
-            let mut values = vec![*callee];
-
-            values.extend(args.iter().copied());
-
-            values
-        }
-        MirInstr::Cast { value, .. } | MirInstr::DecRef(value) | MirInstr::IncRef(value) => {
-            vec![*value]
-        }
-        MirInstr::CreateClosure { captures, .. } => captures.clone(),
-        MirInstr::GetAttr { object, .. }
-        | MirInstr::GetCapture { closure: object, .. }
-        | MirInstr::InstanceOf { object, .. }
-        | MirInstr::UnOp { operand: object, .. } => vec![*object],
-        MirInstr::GetItem { object, key, .. } => vec![*object, *key],
-        MirInstr::MethodCall { object, args, .. } => {
-            let mut values = vec![*object];
-
-            values.extend(args.iter().copied());
-
-            values
-        }
-        MirInstr::Phi { incoming, .. } => incoming.iter().map(|(_, v)| *v).collect(),
-        MirInstr::SetAttr { object, value, .. }
-        | MirInstr::SetCapture { closure: object, value, .. } => vec![*object, *value],
-        MirInstr::SetItem { object, key, value, .. } => vec![*object, *key, *value],
-        MirInstr::Store { value, .. } | MirInstr::StoreGlobal { value, .. } => vec![*value],
-        // Instructions that don't use values
-        MirInstr::AllocObject { .. }
-        | MirInstr::Const(_)
-        | MirInstr::GetClassAttr { .. }
-        | MirInstr::Load { .. }
-        | MirInstr::LoadGlobal { .. } => vec![],
-    }
+    (used, defined)
 }
 
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::instr::{BinOpKind, MirConst};
+    use typhon_mir::instr::{BinOpKind, MirConst, MirInstr, MirOp, Terminator};
     use typhon_mir::types::MirType;
 
     use super::*;
@@ -340,7 +199,10 @@ mod tests {
         // %1 is never used, so it should not be live
         let block = BasicBlock {
             id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2))],
+            instrs: vec![
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+            ],
             terminator: Terminator::Return(Some(ValueId(0))),
             landing_pad: None,
             predecessors: vec![],
@@ -365,14 +227,11 @@ mod tests {
 
     #[rstest::rstest]
     fn test_if_else_liveness(#[from(mir_function)] mut func: MirFunction) {
-        // Block 0: %0 = const 1; branch %1 ? block1 : block2
-        // Block 1: %1 = const 2; branch block3
-        // Block 2: %2 = const 3; branch block3
-        // Block 3: %3 = phi [block1: %1], [block2: %2]; return %3
+        // The join consumes sparse results defined on separate branches.
         let blocks = vec![
             BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(1))],
+                instrs: vec![MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1)))],
                 terminator: Terminator::CondBranch {
                     condition: ValueId(0),
                     then_block: BasicBlockId(1),
@@ -384,7 +243,7 @@ mod tests {
             },
             BasicBlock {
                 id: BasicBlockId(1),
-                instrs: vec![MirInstr::Const(MirConst::Int(2))],
+                instrs: vec![MirInstr::value(ValueId(10001), MirOp::Const(MirConst::Int(2)))],
                 terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(0)],
@@ -392,7 +251,7 @@ mod tests {
             },
             BasicBlock {
                 id: BasicBlockId(2),
-                instrs: vec![MirInstr::Const(MirConst::Int(3))],
+                instrs: vec![MirInstr::value(ValueId(20002), MirOp::Const(MirConst::Int(3)))],
                 terminator: Terminator::Branch(BasicBlockId(3)),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(0)],
@@ -400,13 +259,13 @@ mod tests {
             },
             BasicBlock {
                 id: BasicBlockId(3),
-                instrs: vec![MirInstr::Phi {
+                instrs: vec![MirInstr::value(ValueId(30003), MirOp::Phi {
                     incoming: vec![
                         (BasicBlockId(1), ValueId(10001)),
                         (BasicBlockId(2), ValueId(20002)),
                     ],
                     ty: MirType::Int,
-                }],
+                })],
                 terminator: Terminator::Return(Some(ValueId(30003))),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
@@ -426,16 +285,19 @@ mod tests {
         let live_out_2 = analysis.get_live_out(BasicBlockId(2)).unwrap();
 
         assert!(live_out_2.contains(&ValueId(20002)));
+        assert!(!analysis.is_live_at(ValueId(30003), BasicBlockId(3)));
     }
 
     #[rstest::rstest]
     fn test_loop_liveness(#[from(mir_function)] mut func: MirFunction) {
-        // Block 0: %0 = const 0; branch block1
-        // Block 1: %1 = phi [block0: %0], [block1: %2]; %2 = add %1, 1; branch block1
+        // The increment feeds the next iteration through the loop header phi.
         let blocks = vec![
             BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(0))],
+                instrs: vec![
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(0))),
+                    MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(1))),
+                ],
                 terminator: Terminator::Branch(BasicBlockId(1)),
                 landing_pad: None,
                 predecessors: vec![],
@@ -444,19 +306,19 @@ mod tests {
             BasicBlock {
                 id: BasicBlockId(1),
                 instrs: vec![
-                    MirInstr::Phi {
+                    MirInstr::value(ValueId(10000), MirOp::Phi {
                         incoming: vec![
                             (BasicBlockId(0), ValueId(0)),
                             (BasicBlockId(1), ValueId(10001)),
                         ],
                         ty: MirType::Int,
-                    },
-                    MirInstr::BinOp {
+                    }),
+                    MirInstr::value(ValueId(10001), MirOp::BinOp {
                         op: BinOpKind::Add,
                         lhs: ValueId(10000),
                         rhs: ValueId(1),
                         ty: MirType::Int,
-                    },
+                    }),
                 ],
                 terminator: Terminator::Branch(BasicBlockId(1)),
                 landing_pad: None,
@@ -469,20 +331,21 @@ mod tests {
 
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
-        // The phi result should be live at block 1 entry
-        assert!(analysis.is_live_at(ValueId(10000), BasicBlockId(1)));
+        // The phi defines its own result; only the increment escapes along the back edge.
+        assert!(!analysis.is_live_at(ValueId(10000), BasicBlockId(1)));
+        assert!(analysis.get_live_out(BasicBlockId(1)).unwrap().contains(&ValueId(10001)));
     }
 
     #[rstest::rstest]
     fn test_phi_liveness(#[from(mir_function)] mut func: MirFunction) {
-        // Block 0: %0 = const 1; %1 = const 2; branch %0 ? block1 : block2
-        // Block 1: branch block3
-        // Block 2: branch block3
-        // Block 3: %2 = phi [block1: %0], [block2: %1]; return %2
+        // Both inputs are defined before the branch and used at the join.
         let blocks = vec![
             BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2))],
+                instrs: vec![
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+                    MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+                ],
                 terminator: Terminator::CondBranch {
                     condition: ValueId(0),
                     then_block: BasicBlockId(1),
@@ -510,10 +373,10 @@ mod tests {
             },
             BasicBlock {
                 id: BasicBlockId(3),
-                instrs: vec![MirInstr::Phi {
+                instrs: vec![MirInstr::value(ValueId(30000), MirOp::Phi {
                     incoming: vec![(BasicBlockId(1), ValueId(0)), (BasicBlockId(2), ValueId(1))],
                     ty: MirType::Int,
-                }],
+                })],
                 terminator: Terminator::Return(Some(ValueId(30000))),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
@@ -545,14 +408,14 @@ mod tests {
         let block = BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(1)),
-                MirInstr::Const(MirConst::Int(2)),
-                MirInstr::BinOp {
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+                MirInstr::value(ValueId(2), MirOp::BinOp {
                     op: BinOpKind::Add,
                     lhs: ValueId(0),
                     rhs: ValueId(1),
                     ty: MirType::Int,
-                },
+                }),
             ],
             terminator: Terminator::Return(Some(ValueId(2))),
             landing_pad: None,

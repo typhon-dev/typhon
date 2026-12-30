@@ -112,9 +112,14 @@ The code generation process follows these steps:
    - Translate function signature
    - Create LLVM basic blocks
    - Allocate parameters and locals
-   - Translate MIR instructions to LLVM IR
-   - Translate MIR terminators to LLVM terminators
-4. **Verification**: Reject modules that fail LLVM verification.
+   - Validate MIR value definitions and operands before translating block contents
+   - Translate blocks in value dependency order, including unreachable blocks. LLVM blocks retain
+     their original layout even when a definition follows its use in storage order.
+   - Bind LLVM values to explicit, function-local `ValueId`s. IDs may be sparse or out of order.
+     Effects, including calls returning `Void`, have no result ID. A `None` result is still a value.
+   - Connect phi inputs after translating all blocks so backedges can reference later definitions.
+4. **Verification**: Reject modules that fail LLVM verification. MIR value validation checks for
+   duplicate definitions and missing operands, not dominance.
 5. **Output**: Print IR or emit an object using an LLVM target machine. The target's optimization
    level configures that machine; the IR path does not run an explicit LLVM optimization pipeline.
 

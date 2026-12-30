@@ -10,15 +10,31 @@ use fixtures::{TestContext, context};
 use inkwell::AddressSpace;
 use inkwell::context::Context;
 use typhon_codegen_llvm::instructions;
-use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirInstr, ValueId};
+use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, ValueId};
 use typhon_mir::types::MirType;
+
+#[rstest::rstest]
+#[case::void_effect(MirType::Void, false)]
+#[case::none_value(MirType::None, true)]
+fn test_call_result(#[by_ref] context: &Context, #[case] ty: MirType, #[case] has_result: bool) {
+    let mut ctx = context.for_instructions();
+    let callee = ValueId(12);
+    let instr = MirOp::Call { callee, args: vec![], ty };
+
+    ctx.set_value(callee, context.ptr_type(AddressSpace::default()).const_null().into());
+
+    let result = instructions::translate_instruction(&mut ctx, &instr).unwrap();
+
+    assert!(ctx.module.print_to_string().to_string().contains("call ptr @typhon_call("));
+    assert_eq!(result.is_some(), has_result);
+}
 
 #[rstest::rstest]
 fn test_missing_local_error(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
 
     // Try to load from a local that doesn't exist
-    let instr = MirInstr::Load { local: LocalId(999), ty: MirType::Int };
+    let instr = MirOp::Load { local: LocalId(999), ty: MirType::Int };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert_eq!(result.unwrap_err().to_string(), "Local not found: LocalID(999)");
@@ -29,7 +45,7 @@ fn test_missing_value_error(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
 
     // Try to use a value that doesn't exist
-    let instr = MirInstr::IncRef(ValueId(999));
+    let instr = MirOp::IncRef(ValueId(999));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert_eq!(result.unwrap_err().to_string(), "Value not found: ValueID(999)");
@@ -59,7 +75,7 @@ fn test_translate_binop(#[by_ref] context: &Context, #[case] op: BinOpKind, #[ca
     ctx.set_value(lhs_id, lhs_val.into());
     ctx.set_value(rhs_id, rhs_val.into());
 
-    let instr = MirInstr::BinOp { op, lhs: lhs_id, rhs: rhs_id, ty };
+    let instr = MirOp::BinOp { op, lhs: lhs_id, rhs: rhs_id, ty };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -72,7 +88,7 @@ fn test_translate_binop(#[by_ref] context: &Context, #[case] op: BinOpKind, #[ca
 #[rstest::rstest]
 fn test_translate_const_bool_false(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::Bool(false));
+    let instr = MirOp::Const(MirConst::Bool(false));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -89,7 +105,7 @@ fn test_translate_const_bool_false(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_translate_const_bool_true(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::Bool(true));
+    let instr = MirOp::Const(MirConst::Bool(true));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -106,7 +122,7 @@ fn test_translate_const_bool_true(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_translate_const_float(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::Float(f64::consts::PI));
+    let instr = MirOp::Const(MirConst::Float(f64::consts::PI));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -124,7 +140,7 @@ fn test_translate_const_float(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_translate_const_int(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::Int(42));
+    let instr = MirOp::Const(MirConst::Int(42));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     if let Err(e) = &result {
@@ -146,7 +162,7 @@ fn test_translate_const_int(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_translate_const_none(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::None);
+    let instr = MirOp::Const(MirConst::None);
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -164,7 +180,7 @@ fn test_translate_const_none(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_translate_const_string(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Const(MirConst::Str("hello".to_string()));
+    let instr = MirOp::Const(MirConst::Str("hello".to_string()));
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -191,7 +207,7 @@ fn test_translate_decref(#[by_ref] context: &Context) {
     ctx.set_value(value_id, val.into());
 
     // Translate decref instruction
-    let instr = MirInstr::DecRef(value_id);
+    let instr = MirOp::DecRef(value_id);
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -214,7 +230,7 @@ fn test_translate_incref(#[by_ref] context: &Context) {
     ctx.set_value(value_id, val.into());
 
     // Translate incref instruction
-    let instr = MirInstr::IncRef(value_id);
+    let instr = MirOp::IncRef(value_id);
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -242,7 +258,7 @@ fn test_translate_load(#[by_ref] context: &Context) {
     ctx.builder.build_store(alloca, int_val).unwrap();
 
     // Translate load instruction
-    let instr = MirInstr::Load { local: local_id, ty: MirType::Int };
+    let instr = MirOp::Load { local: local_id, ty: MirType::Int };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -270,7 +286,7 @@ fn test_translate_store(#[by_ref] context: &Context) {
     ctx.set_value(value_id, int_val.into());
 
     // Translate store instruction
-    let instr = MirInstr::Store { local: local_id, value: value_id };
+    let instr = MirOp::Store { local: local_id, value: value_id };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok());
@@ -284,7 +300,7 @@ fn test_translate_store(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_unresolved_callee(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::Call { callee: ValueId(0), args: vec![], ty: MirType::Void };
+    let instr = MirOp::Call { callee: ValueId(0), args: vec![], ty: MirType::Void };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_err());
@@ -293,7 +309,7 @@ fn test_unresolved_callee(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_unsupported_instruction(#[by_ref] context: &Context) {
     let mut ctx = context.for_instructions();
-    let instr = MirInstr::SetCapture { closure: ValueId(2), index: 3, value: ValueId(5) };
+    let instr = MirOp::SetCapture { closure: ValueId(2), index: 3, value: ValueId(5) };
     let error = instructions::translate_instruction(&mut ctx, &instr).unwrap_err();
 
     assert_eq!(

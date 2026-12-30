@@ -4,7 +4,7 @@
 use rustc_hash::FxHashSet;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirOp, ValueId};
 
 use crate::error::{OptimizerError, OptimizerResult};
 
@@ -67,15 +67,15 @@ fn check_block_phi_placement(block: &BasicBlock) -> OptimizerResult<()> {
     let mut seen_non_phi = false;
 
     for (idx, instr) in block.instrs.iter().enumerate() {
-        match instr {
-            MirInstr::Phi { .. } if seen_non_phi => {
+        match instr.op() {
+            MirOp::Phi { .. } if seen_non_phi => {
                 return Err(OptimizerError::SsaViolation(format!(
                     "Phi node at instruction {} in block {:?} appears after \
                                  non-phi instruction",
                     idx, block.id
                 )));
             }
-            MirInstr::Phi { .. } => {}
+            MirOp::Phi { .. } => {}
             _ => {
                 seen_non_phi = true;
             }
@@ -88,7 +88,7 @@ fn check_block_phi_placement(block: &BasicBlock) -> OptimizerResult<()> {
 /// Validate one block's phi constraints, preserving validation order.
 fn check_block_phi_predecessors(block: &BasicBlock) -> OptimizerResult<()> {
     for (idx, instr) in block.instrs.iter().enumerate() {
-        if let MirInstr::Phi { incoming, .. } = instr {
+        if let MirOp::Phi { incoming, .. } = instr.op() {
             if incoming.len() != block.predecessors.len() {
                 return Err(OptimizerError::SsaViolation(format!(
                     "Phi node at instruction {} in block {:?} has {} incoming edges but \
@@ -120,7 +120,7 @@ fn check_block_phi_predecessors(block: &BasicBlock) -> OptimizerResult<()> {
 
 /// Check an instruction against the existing local-definition set.
 fn check_instruction_assignment(
-    instr: &MirInstr,
+    instr: &MirOp,
     name: &str,
     defined_locals: &mut FxHashSet<LocalId>,
 ) -> OptimizerResult<()> {
@@ -129,14 +129,14 @@ fn check_instruction_assignment(
         reason = "Phi instructions intentionally define SSA values rather than locals; retain that explicit distinction from other ignored instructions."
     )]
     match instr {
-        MirInstr::Store { local, .. } => {
+        MirOp::Store { local, .. } => {
             if !defined_locals.insert(*local) {
                 return Err(OptimizerError::SsaViolation(format!(
                     "Local {local:?} defined multiple times in function {name}"
                 )));
             }
         }
-        MirInstr::Phi { .. } => {
+        MirOp::Phi { .. } => {
             // Phi nodes define a new SSA value, not a local
             // In proper SSA, each phi would assign to a unique SSA register
         }
@@ -179,7 +179,7 @@ fn check_single_assignment(func: &MirFunction) -> OptimizerResult<()> {
 
     for block in &func.blocks {
         for instr in &block.instrs {
-            check_instruction_assignment(instr, &func.name, &mut defined_locals)?;
+            check_instruction_assignment(instr.op(), &func.name, &mut defined_locals)?;
         }
     }
 
@@ -190,7 +190,7 @@ fn check_single_assignment(func: &MirFunction) -> OptimizerResult<()> {
 mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::function::{MirFunction, MirLocal, MirParam};
-    use typhon_mir::instr::{MirConst, Terminator};
+    use typhon_mir::instr::{MirConst, MirInstr, Terminator};
     use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
@@ -205,10 +205,13 @@ mod tests {
             locals: vec![],
             blocks: vec![BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(42)), MirInstr::Phi {
-                    incoming: vec![(BasicBlockId(1), ValueId(0))],
-                    ty: MirType::Int,
-                }],
+                instrs: vec![
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                    MirInstr::value(ValueId(1), MirOp::Phi {
+                        incoming: vec![(BasicBlockId(1), ValueId(0))],
+                        ty: MirType::Int,
+                    }),
+                ],
                 terminator: Terminator::Return(Some(ValueId(1))),
                 landing_pad: None,
                 predecessors: vec![BasicBlockId(1)],
@@ -235,10 +238,10 @@ mod tests {
             blocks: vec![BasicBlock {
                 id: BasicBlockId(0),
                 instrs: vec![
-                    MirInstr::Const(MirConst::Int(1)),
-                    MirInstr::Store { local: LocalId(0), value: ValueId(0) },
-                    MirInstr::Const(MirConst::Int(2)),
-                    MirInstr::Store { local: LocalId(0), value: ValueId(1) },
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+                    MirInstr::effect(MirOp::Store { local: LocalId(0), value: ValueId(0) }),
+                    MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+                    MirInstr::effect(MirOp::Store { local: LocalId(0), value: ValueId(1) }),
                 ],
                 terminator: Terminator::Return(None),
                 landing_pad: None,
@@ -264,11 +267,11 @@ mod tests {
             ],
             blocks: vec![BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Const(MirConst::Int(42)), MirInstr::Store {
-                    local: LocalId(1),
-                    value: ValueId(0),
-                }],
-                terminator: Terminator::Return(Some(ValueId(1))),
+                instrs: vec![
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                    MirInstr::effect(MirOp::Store { local: LocalId(1), value: ValueId(0) }),
+                ],
+                terminator: Terminator::Return(Some(ValueId(0))),
                 landing_pad: None,
                 predecessors: vec![],
                 successors: vec![],

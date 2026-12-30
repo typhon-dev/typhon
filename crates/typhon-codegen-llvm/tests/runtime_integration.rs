@@ -11,7 +11,7 @@ use inkwell::context::Context;
 use inkwell::values::BasicValue;
 use typhon_codegen_llvm::context::CodegenContext;
 use typhon_codegen_llvm::instructions;
-use typhon_mir::instr::{MirConst, MirInstr, ValueId};
+use typhon_mir::instr::{MirConst, MirOp, ValueId};
 use typhon_mir::types::{MirType, TypeId};
 
 trait RuntimeCalls {
@@ -26,7 +26,7 @@ trait RuntimeCalls {
 
 impl RuntimeCalls for CodegenContext<'_> {
     fn assert_getattr_translates(&mut self, object: ValueId, attr_name: &str) {
-        let instr = MirInstr::GetAttr {
+        let instr = MirOp::GetAttr {
             object,
             attr: attr_name.to_string(),
             ty: MirType::Object { type_id: None },
@@ -40,7 +40,7 @@ impl RuntimeCalls for CodegenContext<'_> {
     }
 
     fn assert_instanceof_translates(&mut self, object: ValueId, type_id: TypeId) {
-        let instr = MirInstr::InstanceOf { object, type_id };
+        let instr = MirOp::InstanceOf { object, type_id };
         let result = instructions::translate_instruction(self, &instr);
 
         assert!(result.is_ok(), "InstanceOf with type_id {type_id} should translate successfully");
@@ -139,7 +139,7 @@ fn test_cast_generates_runtime_call(#[by_ref] context: &Context) {
     ctx.register_null_object(obj_id);
 
     // Create Cast instruction
-    let instr = MirInstr::Cast { value: obj_id, target_ty: MirType::Int };
+    let instr = MirOp::Cast { value: obj_id, target_ty: MirType::Int };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -163,7 +163,7 @@ fn test_getattr_generates_runtime_call(#[by_ref] context: &Context) {
     ctx.register_null_object(obj_id);
 
     // Create GetAttr instruction
-    let instr = MirInstr::GetAttr {
+    let instr = MirOp::GetAttr {
         object: obj_id,
         attr: "test_attr".to_string(),
         ty: MirType::Object { type_id: None },
@@ -214,7 +214,7 @@ fn test_getattr_with_missing_object(#[by_ref] context: &Context) {
     // Create GetAttr instruction with non-existent object
     let obj_id = ValueId(999); // Not created
 
-    let instr = MirInstr::GetAttr {
+    let instr = MirOp::GetAttr {
         object: obj_id,
         attr: "test_attr".to_string(),
         ty: MirType::Object { type_id: None },
@@ -239,7 +239,7 @@ fn test_getitem_generates_runtime_call(#[by_ref] context: &Context) {
 
     // Create GetItem instruction
     let instr =
-        MirInstr::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
+        MirOp::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -264,7 +264,7 @@ fn test_getitem_with_integer_key(#[by_ref] context: &Context) {
     ctx.register_null_object(obj_id);
 
     // Create integer constant as key
-    let key_instr = MirInstr::Const(MirConst::Int(42));
+    let key_instr = MirOp::Const(MirConst::Int(42));
     let key_val = instructions::translate_instruction(&mut ctx, &key_instr).unwrap().unwrap();
     let key_id = ValueId(2);
 
@@ -272,7 +272,7 @@ fn test_getitem_with_integer_key(#[by_ref] context: &Context) {
 
     // Create GetItem instruction
     let instr =
-        MirInstr::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
+        MirOp::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok(), "GetItem with integer key should translate successfully");
@@ -289,7 +289,7 @@ fn test_instanceof_generates_runtime_call(#[by_ref] context: &Context) {
 
     // Create InstanceOf instruction
     let type_id: TypeId = 123;
-    let instr = MirInstr::InstanceOf { object: obj_id, type_id };
+    let instr = MirOp::InstanceOf { object: obj_id, type_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -338,7 +338,7 @@ fn test_setattr_generates_runtime_call(#[by_ref] context: &Context) {
     ctx.register_null_object(val_id);
 
     // Create SetAttr instruction
-    let instr = MirInstr::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
+    let instr = MirOp::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -369,7 +369,7 @@ fn test_setitem_generates_runtime_call(#[by_ref] context: &Context) {
     ctx.register_null_object(val_id);
 
     // Create SetItem instruction
-    let instr = MirInstr::SetItem { object: obj_id, key: key_id, value: val_id };
+    let instr = MirOp::SetItem { object: obj_id, key: key_id, value: val_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -398,7 +398,7 @@ fn test_setitem_with_missing_value(#[by_ref] context: &Context) {
     ctx.register_null_object(obj_id);
     ctx.register_null_object(key_id);
 
-    let instr = MirInstr::SetItem { object: obj_id, key: key_id, value: val_id };
+    let instr = MirOp::SetItem { object: obj_id, key: key_id, value: val_id };
 
     // Should fail because value doesn't exist
     let result = instructions::translate_instruction(&mut ctx, &instr);

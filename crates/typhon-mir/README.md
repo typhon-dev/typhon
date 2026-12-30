@@ -3,12 +3,24 @@
 Mid-level Intermediate Representation (MIR) for the Typhon compiler.
 
 MIR represents typed operations and control flow between lowering and code generation. A function
-can load from and store to mutable locals. Assigning each instruction a distinct `ValueId` does not
-make those locals single-assignment.
+can load from and store to mutable locals. A unique ID for each result does not make those locals
+single-assignment.
 
 MIR can represent static single assignment (SSA) form with `Phi` instructions at control-flow joins.
 The [optimizer](../typhon-mir-optimizer/README.md#current-behavior) does not yet complete or
 automatically run SSA construction. Consumers cannot assume that a function is in SSA form.
+
+## Value identity
+
+Each `MirInstr` pairs a `MirOp` with an optional function-local `ValueId`. Use `emit_value` for
+operations that define a result and `emit_effect` for stores, reference-count changes and other
+operations without a result. Calls returning `None` define a value; calls returning `Void` do not. A
+call can have side effects even when it produces a result.
+
+Read `instr.result()` rather than counting instructions. IDs can have gaps, and moving an
+instruction does not renumber its result. The [value validator](src/validation.rs) rejects duplicate
+definitions and undefined operands, including references from terminators. It does not check types,
+dominance or whether phi inputs match predecessor edges.
 
 ## Architecture
 
@@ -20,7 +32,7 @@ The crate is organized into the following modules:
   - [`TypeId`](src/types.rs): Unique identifier for class types
 
 - **[`instr`](src/instr.rs)**: MIR instructions and identifiers
-  - [`MirInstr`](src/instr.rs): 20+ instruction variants covering:
+  - [`MirOp`](src/instr.rs): 20+ operation variants covering:
     - Memory management (IncRef, DecRef)
     - Object operations (AllocObject, GetAttr, SetAttr, GetItem, SetItem)
     - Function calls (Call, MethodCall)

@@ -34,7 +34,10 @@ at the top level. Other statements, including calls, are errors rather than sile
 Passing analysis results to the builder does not eliminate its
 [type fallbacks](../typhon-mir-builder/README.md#usage-modes).
 
-Nonzero optimization levels explicitly request experimental MIR passes before IR generation. LLVM
-verification checks IR structure, not correctness of those transformations or compatibility with the
-[runtime ABI](../typhon-runtime/README.md#native-runtime-compatibility). No target here links or
-executes a program.
+The compiler checks for
+[undefined operands and duplicate results](../typhon-mir/README.md#value-identity) before returning
+MIR or running experimental passes. The backend checks its inputs independently, including the
+unoptimized path. Nonzero optimization levels explicitly request experimental MIR passes before IR
+generation. LLVM verification checks IR structure, not correctness of those transformations or
+compatibility with the [runtime ABI](../typhon-runtime/README.md#native-runtime-compatibility). No
+target here links or executes a program.

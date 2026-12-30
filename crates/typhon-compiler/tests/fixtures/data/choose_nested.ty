@@ -1,0 +1,8 @@
+def choose(x: int) -> int:
+    if x > 0:
+        if x > 1:
+            return 2
+        else:
+            return 1
+    else:
+        return 0

@@ -16,7 +16,7 @@
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, MirOp, ValueId};
 
 use crate::analysis::LivenessAnalysis;
 use crate::passes::EscapeAnalysis;
@@ -64,13 +64,13 @@ impl RefCountOptimizer {
         for (block_id, instr) in func
             .blocks
             .iter()
-            .flat_map(|block| block.instrs.iter().map(move |instr| (block.id, instr)))
+            .flat_map(|block| block.instrs.iter().map(move |instr| (block.id, instr.op())))
         {
             match instr {
-                MirInstr::IncRef(value) => {
+                MirOp::IncRef(value) => {
                     value_refcounts.entry(*value).or_default().push((block_id, RefCountOp::Inc));
                 }
-                MirInstr::DecRef(value) => {
+                MirOp::DecRef(value) => {
                     value_refcounts.entry(*value).or_default().push((block_id, RefCountOp::Dec));
                 }
                 _ => {}
@@ -86,9 +86,9 @@ impl RefCountOptimizer {
 
         // Remove identified redundant operations
         for block in &mut func.blocks {
-            block
-                .instrs
-                .retain(|instr| self.retain_coalesced_instruction(instr, block.id, &ops_to_remove));
+            block.instrs.retain(|instr| {
+                self.retain_coalesced_instruction(instr.op(), block.id, &ops_to_remove)
+            });
         }
     }
 
@@ -111,9 +111,9 @@ impl RefCountOptimizer {
 
         while i < block.instrs.len().saturating_sub(1) {
             let removed_pair = matches!(
-                (&block.instrs[i], &block.instrs[i + 1]),
-                (MirInstr::IncRef(v1), MirInstr::DecRef(v2))
-                | (MirInstr::DecRef(v1), MirInstr::IncRef(v2)) if v1 == v2
+                (block.instrs[i].op(), block.instrs[i + 1].op()),
+                (MirOp::IncRef(v1), MirOp::DecRef(v2))
+                | (MirOp::DecRef(v1), MirOp::IncRef(v2)) if v1 == v2
             );
 
             if removed_pair {
@@ -132,7 +132,7 @@ impl RefCountOptimizer {
     /// Eliminate refcounts on non-escaping objects.
     fn eliminate_noescape_refcounts(&mut self, func: &mut MirFunction) {
         for block in &mut func.blocks {
-            block.instrs.retain(|instr| self.retain_escaping_instruction(instr));
+            block.instrs.retain(|instr| self.retain_escaping_instruction(&func.name, instr.op()));
         }
     }
 
@@ -197,19 +197,19 @@ impl RefCountOptimizer {
     /// Keep an instruction unless the existing reference-count strategy removes it.
     fn retain_coalesced_instruction(
         &mut self,
-        instr: &MirInstr,
+        instr: &MirOp,
         block_id: BasicBlockId,
         ops_to_remove: &IndexSet<(BasicBlockId, ValueId, RefCountOp)>,
     ) -> bool {
         let should_remove = match instr {
-            MirInstr::IncRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Inc)),
-            MirInstr::DecRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Dec)),
+            MirOp::IncRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Inc)),
+            MirOp::DecRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Dec)),
             _ => false,
         };
 
         match (should_remove, instr) {
-            (true, MirInstr::IncRef(_)) => self.incref_removed += 1,
-            (true, MirInstr::DecRef(_)) => self.decref_removed += 1,
+            (true, MirOp::IncRef(_)) => self.incref_removed += 1,
+            (true, MirOp::DecRef(_)) => self.decref_removed += 1,
             _ => {}
         }
 
@@ -217,17 +217,17 @@ impl RefCountOptimizer {
     }
 
     /// Keep an instruction unless the existing reference-count strategy removes it.
-    fn retain_escaping_instruction(&mut self, instr: &MirInstr) -> bool {
+    fn retain_escaping_instruction(&mut self, function: &str, instr: &MirOp) -> bool {
         let should_remove = match instr {
-            MirInstr::IncRef(value) | MirInstr::DecRef(value) => {
-                self.escape.can_stack_allocate(*value)
+            MirOp::IncRef(value) | MirOp::DecRef(value) => {
+                self.escape.can_stack_allocate(function, *value)
             }
             _ => false,
         };
 
         match (should_remove, instr) {
-            (true, MirInstr::IncRef(_)) => self.incref_removed += 1,
-            (true, MirInstr::DecRef(_)) => self.decref_removed += 1,
+            (true, MirOp::IncRef(_)) => self.incref_removed += 1,
+            (true, MirOp::DecRef(_)) => self.decref_removed += 1,
             _ => {}
         }
 
@@ -251,7 +251,7 @@ impl RefCountOptimizer {
 mod tests {
     use rustc_hash::FxHashMap;
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::instr::{MirConst, Terminator};
+    use typhon_mir::instr::{MirConst, MirInstr, Terminator};
     use typhon_mir::module::MirModule;
 
     use super::*;
@@ -263,9 +263,9 @@ mod tests {
         func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(42)),
-                MirInstr::IncRef(ValueId(0)),
-                MirInstr::DecRef(ValueId(0)),
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                MirInstr::effect(MirOp::IncRef(ValueId(0))),
+                MirInstr::effect(MirOp::DecRef(ValueId(0))),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,
@@ -289,9 +289,9 @@ mod tests {
         func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::AllocObject { type_id: 0, size: 16 },
-                MirInstr::IncRef(ValueId(0)),
-                MirInstr::DecRef(ValueId(0)),
+                MirInstr::value(ValueId(0), MirOp::AllocObject { type_id: 0, size: 16 }),
+                MirInstr::effect(MirOp::IncRef(ValueId(0))),
+                MirInstr::effect(MirOp::DecRef(ValueId(0))),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,
@@ -326,10 +326,10 @@ mod tests {
         func.blocks = vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(42)),
-                MirInstr::IncRef(ValueId(0)),
-                MirInstr::Const(MirConst::Int(1)),
-                MirInstr::DecRef(ValueId(0)),
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                MirInstr::effect(MirOp::IncRef(ValueId(0))),
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(1))),
+                MirInstr::effect(MirOp::DecRef(ValueId(0))),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,

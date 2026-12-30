@@ -4,12 +4,41 @@
 //! Each MIR instruction type is mapped to corresponding LLVM operations or runtime function calls.
 
 use inkwell::AddressSpace;
-use inkwell::values::{BasicValue, BasicValueEnum};
-use typhon_mir::instr::{BinOpKind, MirConst, MirInstr, Terminator, ValueId};
+use inkwell::values::{BasicValue, BasicValueEnum, PhiValue};
+use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirOp, Terminator, ValueId};
+use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
 use crate::types;
+
+/// Connect a phi only after its incoming definitions are available.
+pub(crate) fn add_phi_incoming<'ctx>(
+    ctx: &CodegenContext<'ctx>,
+    phi: PhiValue<'ctx>,
+    incoming: &[(BasicBlockId, ValueId)],
+) -> CodegenResult<()> {
+    for (block_id, value_id) in incoming {
+        let block = ctx.get_block(*block_id)?;
+        let value = ctx.get_value(*value_id)?;
+
+        phi.add_incoming(&[(&value, block)]);
+    }
+
+    Ok(())
+}
+
+/// Create a phi at the current insertion point without resolving its incoming edges.
+pub(crate) fn create_phi<'ctx>(
+    ctx: &CodegenContext<'ctx>,
+    ty: &MirType,
+) -> CodegenResult<PhiValue<'ctx>> {
+    let phi_type = types::translate_type(ctx, ty)?;
+
+    ctx.builder
+        .build_phi(phi_type, "phi")
+        .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))
+}
 
 /// Translate a binary operation to LLVM IR.
 ///
@@ -208,7 +237,7 @@ fn translate_const<'ctx>(
 /// ## Arguments
 ///
 /// - `ctx` - Code generation context
-/// - `instr` - MIR instruction to translate
+/// - `instr` - MIR operation to translate
 ///
 /// ## Returns
 ///
@@ -231,8 +260,8 @@ fn translate_const<'ctx>(
 /// # let llvm = Context::create();
 /// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
 /// use typhon_codegen_llvm::instructions::translate_instruction;
-/// use typhon_mir::instr::{MirConst, MirInstr, ValueId};
-/// let instr = MirInstr::Const(MirConst::Bool(true));
+/// use typhon_mir::instr::{MirConst, MirOp, ValueId};
+/// let instr = MirOp::Const(MirConst::Bool(true));
 /// if let Some(value) = translate_instruction(&mut ctx, &instr)? {
 ///     ctx.set_value(ValueId(0), value);
 /// }
@@ -241,15 +270,15 @@ fn translate_const<'ctx>(
 /// ```
 pub fn translate_instruction<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
-    instr: &MirInstr,
+    instr: &MirOp,
 ) -> CodegenResult<Option<BasicValueEnum<'ctx>>> {
     match instr {
-        MirInstr::Const(const_val) => {
+        MirOp::Const(const_val) => {
             let value = translate_const(ctx, const_val)?;
 
             Ok(Some(value))
         }
-        MirInstr::Load { local, ty: _ } => {
+        MirOp::Load { local, ty: _ } => {
             let alloca = ctx.get_local(*local)?;
 
             // Load pointer type - all Typhon values are represented as pointers
@@ -261,7 +290,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(Some(loaded))
         }
-        MirInstr::Store { local, value } => {
+        MirOp::Store { local, value } => {
             let alloca = ctx.get_local(*local)?;
             let val = ctx.get_value(*value)?;
 
@@ -271,12 +300,12 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None)
         }
-        MirInstr::BinOp { op, lhs, rhs, ty: _ } => {
+        MirOp::BinOp { op, lhs, rhs, ty: _ } => {
             let value = translate_binop(ctx, *op, *lhs, *rhs)?;
 
             Ok(Some(value))
         }
-        MirInstr::IncRef(value_id) => {
+        MirOp::IncRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_incref")?;
 
@@ -286,7 +315,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None)
         }
-        MirInstr::DecRef(value_id) => {
+        MirOp::DecRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_decref")?;
 
@@ -296,23 +325,14 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None)
         }
-        MirInstr::Phi { incoming, ty } => {
-            let phi_type = types::translate_type(ctx, ty)?;
-            let phi = ctx
-                .builder
-                .build_phi(phi_type, "phi")
-                .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
+        MirOp::Phi { incoming, ty } => {
+            let phi = create_phi(ctx, ty)?;
 
-            for (block_id, value_id) in incoming {
-                let block = ctx.get_block(*block_id)?;
-                let value = ctx.get_value(*value_id)?;
-
-                phi.add_incoming(&[(&value, block)]);
-            }
+            add_phi_incoming(ctx, phi, incoming)?;
 
             Ok(Some(phi.as_basic_value()))
         }
-        MirInstr::Call { callee, args, ty: _ } => {
+        MirOp::Call { callee, args, ty: _ } => {
             let callee_val = ctx.get_value(*callee)?;
 
             // Build args array for runtime call
@@ -362,6 +382,12 @@ pub fn translate_instruction<'ctx>(
                     "call",
                 )
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
+
+            // The runtime ABI returns a pointer even when MIR discards the result.
+            if !instr.produces_value() {
+                return Ok(None);
+            }
+
             let result = call_site.try_as_basic_value().basic().ok_or_else(|| {
                 CodegenError::InstructionTranslationError(
                     "typhon_call didn't return value".to_string(),
@@ -370,7 +396,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(Some(result))
         }
-        MirInstr::GetAttr { object, attr, ty: _ } => {
+        MirOp::GetAttr { object, attr, ty: _ } => {
             // Get object value
             let obj_val = ctx.get_value(*object)?;
 
@@ -395,7 +421,7 @@ pub fn translate_instruction<'ctx>(
                 CodegenError::InstructionTranslationError("GetAttr didn't return value".to_string())
             })?))
         }
-        MirInstr::SetAttr { object, attr, value } => {
+        MirOp::SetAttr { object, attr, value } => {
             let obj_val = ctx.get_value(*object)?;
             let value_val = ctx.get_value(*value)?;
             let name_str = ctx
@@ -414,7 +440,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None) // SetAttr is void
         }
-        MirInstr::GetItem { object, key, ty: _ } => {
+        MirOp::GetItem { object, key, ty: _ } => {
             let obj_val = ctx.get_value(*object)?;
             let key_val = ctx.get_value(*key)?;
             let fn_val = ctx.get_runtime_function("typhon_getitem")?;
@@ -427,7 +453,7 @@ pub fn translate_instruction<'ctx>(
                 CodegenError::InstructionTranslationError("GetItem didn't return value".to_string())
             })?))
         }
-        MirInstr::SetItem { object, key, value } => {
+        MirOp::SetItem { object, key, value } => {
             let obj_val = ctx.get_value(*object)?;
             let key_val = ctx.get_value(*key)?;
             let value_val = ctx.get_value(*value)?;
@@ -439,7 +465,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None) // SetItem is void
         }
-        MirInstr::InstanceOf { object, type_id } => {
+        MirOp::InstanceOf { object, type_id } => {
             let obj_val = ctx.get_value(*object)?;
 
             // TODO: Retrieve the actual type object
@@ -461,7 +487,7 @@ pub fn translate_instruction<'ctx>(
                 )
             })?))
         }
-        MirInstr::Cast { value, target_ty: _ } => {
+        MirOp::Cast { value, target_ty: _ } => {
             let obj_val = ctx.get_value(*value)?;
 
             // TODO: Retrieve the actual type object

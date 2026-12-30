@@ -2,19 +2,18 @@
 //!
 //! This pass removes instructions whose results are never used and unreachable basic blocks.
 //! It works in three phases:
-//! 1. Mark reachable blocks via DFS from entry
+//! 1. Remove unreachable blocks and their phi inputs
 //! 2. Mark live instructions via backward dataflow
-//! 3. Remove dead instructions and blocks
-use indexmap::IndexSet;
+//! 3. Remove dead instructions
+use indexmap::{IndexMap, IndexSet};
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, MirInstr, MirOp, ValueId};
 
 /// Dead code elimination optimization pass.
 ///
 /// This pass removes:
 /// - Unreachable basic blocks
-/// - Instructions whose results are never used
-/// - Instructions with no side effects
+/// - Side-effect-free instructions whose results are not live
 ///
 /// Instructions with side effects are always kept:
 /// - Function calls
@@ -41,43 +40,15 @@ impl DeadCodeEliminator {
     ///
     /// Returns `(blocks_removed, instrs_removed)`.
     pub fn eliminate_dead_code(&mut self, func: &mut MirFunction) -> (usize, usize) {
-        self.removed_blocks = 0;
+        self.removed_blocks = remove_unreachable_blocks(func);
         self.removed_instrs = 0;
 
-        // Phase 1: Mark reachable blocks
-        let reachable = find_reachable_blocks(func);
+        let live = find_live_values(func);
 
-        // Phase 2: Build use-def chains to find live values
-        let live_values = find_live_values(func, &reachable);
-
-        // Phase 3: Remove dead instructions and blocks
-        self.remove_dead_code(func, &reachable, &live_values);
-
-        (self.removed_blocks, self.removed_instrs)
-    }
-
-    /// Remove dead instructions and blocks.
-    fn remove_dead_code(
-        &mut self,
-        func: &mut MirFunction,
-        reachable: &IndexSet<BasicBlockId>,
-        live: &IndexSet<ValueId>,
-    ) {
-        let mut value_counter = 0u32;
-
-        // Remove dead instructions from reachable blocks
         for block in &mut func.blocks {
-            if !reachable.contains(&block.id) {
-                continue;
-            }
-
             block.instrs.retain(|instr| {
-                let value_id = ValueId(value_counter);
-
-                value_counter += 1;
-
-                // Keep if it has side effects or if its value is used
-                let keep = has_side_effects(instr) || live.contains(&value_id);
+                let keep = has_side_effects(instr.op())
+                    || instr.result().is_some_and(|id| live.contains(&id));
 
                 self.removed_instrs += usize::from(!keep);
 
@@ -85,16 +56,7 @@ impl DeadCodeEliminator {
             });
         }
 
-        // Remove unreachable blocks
-        func.blocks.retain(|block| {
-            let keep = reachable.contains(&block.id);
-
-            if !keep {
-                self.removed_blocks += 1;
-            }
-
-            keep
-        });
+        (self.removed_blocks, self.removed_instrs)
     }
 }
 
@@ -105,27 +67,32 @@ impl Default for DeadCodeEliminator {
 }
 
 /// Find all live values using backward dataflow analysis.
-fn find_live_values(func: &MirFunction, reachable: &IndexSet<BasicBlockId>) -> IndexSet<ValueId> {
+fn find_live_values(func: &MirFunction) -> IndexSet<ValueId> {
     let mut live = IndexSet::new();
+    let mut definitions = IndexMap::new();
+    let mut pending = vec![];
 
-    // Mark all values used in side-effecting instructions as live
     for block in &func.blocks {
-        if !reachable.contains(&block.id) {
-            continue;
-        }
-
         for instr in &block.instrs {
-            // Check if instruction has side effects
-            if !has_side_effects(instr) {
-                continue;
+            if let Some(id) = instr.result() {
+                definitions.insert(id, instr.op());
             }
 
-            // Mark all used values as live
-            mark_used_values(instr, &mut live);
+            if has_side_effects(instr.op()) {
+                instr.op().for_each_operand(|id| pending.push(id));
+            }
         }
 
-        // Terminator uses are always live
-        mark_terminator_uses(&block.terminator, &mut live);
+        block.terminator.for_each_operand(|id| pending.push(id));
+    }
+
+    // Follow each definition once, including loop-carried phi cycles.
+    while let Some(id) = pending.pop() {
+        if live.insert(id)
+            && let Some(op) = definitions.get(&id)
+        {
+            op.for_each_operand(|operand| pending.push(operand));
+        }
     }
 
     live
@@ -153,121 +120,47 @@ fn find_reachable_blocks(func: &MirFunction) -> IndexSet<BasicBlockId> {
         };
 
         // Add successors to worklist
-        worklist.extend(block.successors.iter().copied().filter(|id| reachable.insert(*id)));
+        block.terminator.for_each_successor(|id| {
+            if reachable.insert(id) {
+                worklist.push(id);
+            }
+        });
     }
 
     reachable
 }
 
 /// Check if an instruction has side effects and must be kept.
-const fn has_side_effects(instr: &MirInstr) -> bool {
-    matches!(
-        instr,
-        MirInstr::Call { .. }
-            | MirInstr::MethodCall { .. }
-            | MirInstr::Store { .. }
-            | MirInstr::StoreGlobal { .. }
-            | MirInstr::SetItem { .. }
-            | MirInstr::SetAttr { .. }
-            | MirInstr::SetCapture { .. }
-            | MirInstr::IncRef(_)
-            | MirInstr::DecRef(_)
-    )
+const fn has_side_effects(op: &MirOp) -> bool {
+    !op.produces_value() || matches!(op, MirOp::Call { .. } | MirOp::MethodCall { .. })
 }
 
-/// Mark all values used by a terminator as live.
-fn mark_terminator_uses(terminator: &Terminator, live: &mut IndexSet<ValueId>) {
-    match terminator {
-        Terminator::CondBranch { condition, .. } => {
-            live.insert(*condition);
-        }
-        Terminator::Return(Some(value)) | Terminator::Raise(value) => {
-            live.insert(*value);
-        }
-        Terminator::Invoke { callee, args, .. } => {
-            live.insert(*callee);
+/// Discard obsolete incoming edges before tracing the operands of live phi nodes.
+fn remove_unreachable_blocks(func: &mut MirFunction) -> usize {
+    let reachable = find_reachable_blocks(func);
+    let removed: IndexSet<_> =
+        func.blocks.iter().map(|block| block.id).filter(|id| !reachable.contains(id)).collect();
 
-            for arg in args {
-                live.insert(*arg);
-            }
-        }
-        Terminator::Branch(_) | Terminator::Return(None) | Terminator::Unreachable => {
-            // No values used
+    if removed.is_empty() {
+        return 0;
+    }
+
+    func.blocks.retain(|block| reachable.contains(&block.id));
+
+    for block in &mut func.blocks {
+        block.predecessors.retain(|id| !removed.contains(id));
+        block.successors.retain(|id| !removed.contains(id));
+
+        for instr in &mut block.instrs {
+            let (Some(id), MirOp::Phi { incoming, ty }) = (instr.result(), instr.op()) else {
+                continue;
+            };
+            let incoming =
+                incoming.iter().copied().filter(|(pred, _)| !removed.contains(pred)).collect();
+
+            *instr = MirInstr::value(id, MirOp::Phi { incoming, ty: ty.clone() });
         }
     }
-}
 
-/// Mark all values used by an instruction as live.
-fn mark_used_values(instr: &MirInstr, live: &mut IndexSet<ValueId>) {
-    match instr {
-        MirInstr::BinOp { lhs, rhs, .. } => {
-            live.insert(*lhs);
-            live.insert(*rhs);
-        }
-        MirInstr::UnOp { operand, .. } => {
-            live.insert(*operand);
-        }
-        MirInstr::Call { callee, args, .. } => {
-            live.insert(*callee);
-
-            for arg in args {
-                live.insert(*arg);
-            }
-        }
-        MirInstr::MethodCall { object, args, .. } => {
-            live.insert(*object);
-
-            for arg in args {
-                live.insert(*arg);
-            }
-        }
-        MirInstr::Store { value, .. }
-        | MirInstr::StoreGlobal { value, .. }
-        | MirInstr::Cast { value, .. } => {
-            live.insert(*value);
-        }
-        MirInstr::GetItem { object, key, .. } => {
-            live.insert(*object);
-            live.insert(*key);
-        }
-        MirInstr::SetItem { object, key, value } => {
-            live.insert(*object);
-            live.insert(*key);
-            live.insert(*value);
-        }
-        MirInstr::GetAttr { object, .. } | MirInstr::InstanceOf { object, .. } => {
-            live.insert(*object);
-        }
-        MirInstr::SetAttr { object, value, .. } => {
-            live.insert(*object);
-            live.insert(*value);
-        }
-        MirInstr::CreateClosure { captures, .. } => {
-            for cap in captures {
-                live.insert(*cap);
-            }
-        }
-        MirInstr::GetCapture { closure, .. } => {
-            live.insert(*closure);
-        }
-        MirInstr::SetCapture { closure, value, .. } => {
-            live.insert(*closure);
-            live.insert(*value);
-        }
-        MirInstr::Phi { incoming, .. } => {
-            for (_, value) in incoming {
-                live.insert(*value);
-            }
-        }
-        MirInstr::IncRef(val) | MirInstr::DecRef(val) => {
-            live.insert(*val);
-        }
-        MirInstr::Const(_)
-        | MirInstr::Load { .. }
-        | MirInstr::LoadGlobal { .. }
-        | MirInstr::AllocObject { .. }
-        | MirInstr::GetClassAttr { .. } => {
-            // These don't use values
-        }
-    }
+    removed.len()
 }

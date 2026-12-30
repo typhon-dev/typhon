@@ -4,7 +4,8 @@ pub mod fixtures;
 
 use fixtures::{OptimizationFixture, optimization};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, MirOp, Terminator, ValueId};
+use typhon_mir::types::MirType;
 use typhon_mir_optimizer::analysis::LivenessAnalysis;
 use typhon_mir_optimizer::passes::{EscapeAnalysis, RefCountOptimizer};
 
@@ -13,10 +14,10 @@ fn test_coalesce_adjacent_ops(optimization: OptimizationFixture) {
     // Test: Combine adjacent incref/decref operations on same value
     // Create: incref %0; decref %0 (should be removed as a pair)
     let instrs = vec![
-        MirInstr::Const(MirConst::Int(42)),
-        MirInstr::IncRef(ValueId(0)),
-        MirInstr::DecRef(ValueId(0)),
-        MirInstr::Const(MirConst::Int(1)),
+        MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+        MirInstr::effect(MirOp::DecRef(ValueId(0))),
+        MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(1))),
     ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_adjacent",
@@ -40,10 +41,10 @@ fn test_eliminate_noescape_refcounts(optimization: OptimizationFixture) {
     // Test: Remove refcounts for non-escaping objects
     // Create: alloc, incref, decref on local object that doesn't escape
     let instrs = vec![
-        MirInstr::AllocObject { type_id: 0, size: 16 },
-        MirInstr::IncRef(ValueId(0)),
-        MirInstr::Store { local: LocalId(0), value: ValueId(0) },
-        MirInstr::DecRef(ValueId(0)),
+        MirInstr::value(ValueId(0), MirOp::AllocObject { type_id: 0, size: 16 }),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+        MirInstr::effect(MirOp::Store { local: LocalId(0), value: ValueId(0) }),
+        MirInstr::effect(MirOp::DecRef(ValueId(0))),
     ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_noescape",
@@ -66,16 +67,55 @@ fn test_eliminate_noescape_refcounts(optimization: OptimizationFixture) {
 }
 
 #[rstest::rstest]
+#[case::returned_allocation_keeps_increment(0, 0)]
+#[case::local_allocation_drops_increment(1, 1)]
+fn test_function_local_refcounts(
+    optimization: OptimizationFixture,
+    #[case] index: usize,
+    #[case] removed: usize,
+) {
+    let id = ValueId(71);
+    let instrs = vec![
+        MirInstr::value(id, MirOp::AllocObject { type_id: 0, size: 16 }),
+        MirInstr::effect(MirOp::IncRef(id)),
+    ];
+    let local = optimization.create_function_with_instrs("local", instrs.clone());
+    let mut returned = optimization.create_function_with_instrs_and_terminator(
+        "returned",
+        instrs,
+        Terminator::Return(Some(id)),
+    );
+
+    returned.return_type = MirType::Object { type_id: Some(0) };
+
+    let mut module = optimization.create_module_with_function(returned);
+
+    module.functions.push(local);
+
+    let mut escape = EscapeAnalysis::new();
+
+    escape.analyze_module(&module).unwrap();
+
+    let func = &mut module.functions[index];
+    let liveness = LivenessAnalysis::analyze(func).unwrap();
+    let mut optimizer = RefCountOptimizer::new(liveness, escape);
+
+    assert_eq!(optimizer.optimize_refcounts(func), removed);
+    assert_eq!(func.blocks[0].instrs.len(), 2 - removed);
+    assert_eq!(func.blocks[0].instrs[0].result(), Some(id));
+}
+
+#[rstest::rstest]
 fn test_handle_control_flow(optimization: OptimizationFixture) {
     // Test: Maintain correctness across branches
     // Create: if-then-else with refcount ops in different branches
     let blocks = vec![
         BasicBlock {
             id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Bool(true)), MirInstr::AllocObject {
-                type_id: 0,
-                size: 16,
-            }],
+            instrs: vec![
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Bool(true))),
+                MirInstr::value(ValueId(1), MirOp::AllocObject { type_id: 0, size: 16 }),
+            ],
             terminator: Terminator::CondBranch {
                 condition: ValueId(0),
                 then_block: BasicBlockId(1),
@@ -87,7 +127,10 @@ fn test_handle_control_flow(optimization: OptimizationFixture) {
         },
         BasicBlock {
             id: BasicBlockId(1),
-            instrs: vec![MirInstr::IncRef(ValueId(1)), MirInstr::DecRef(ValueId(1))],
+            instrs: vec![
+                MirInstr::effect(MirOp::IncRef(ValueId(1))),
+                MirInstr::effect(MirOp::DecRef(ValueId(1))),
+            ],
             terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
             predecessors: vec![BasicBlockId(0)],
@@ -95,7 +138,10 @@ fn test_handle_control_flow(optimization: OptimizationFixture) {
         },
         BasicBlock {
             id: BasicBlockId(2),
-            instrs: vec![MirInstr::IncRef(ValueId(1)), MirInstr::DecRef(ValueId(1))],
+            instrs: vec![
+                MirInstr::effect(MirOp::IncRef(ValueId(1))),
+                MirInstr::effect(MirOp::DecRef(ValueId(1))),
+            ],
             terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
             predecessors: vec![BasicBlockId(0)],
@@ -136,12 +182,12 @@ fn test_multiple_values(optimization: OptimizationFixture) {
     // Test: Handle multiple different values correctly
     // Create: operations on different values should be independent
     let instrs = vec![
-        MirInstr::Const(MirConst::Int(1)),
-        MirInstr::Const(MirConst::Int(2)),
-        MirInstr::IncRef(ValueId(0)),
-        MirInstr::DecRef(ValueId(0)), // Pair on value 0
-        MirInstr::IncRef(ValueId(1)),
-        MirInstr::DecRef(ValueId(1)), // Pair on value 1
+        MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+        MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+        MirInstr::effect(MirOp::DecRef(ValueId(0))), // Pair on value 0
+        MirInstr::effect(MirOp::IncRef(ValueId(1))),
+        MirInstr::effect(MirOp::DecRef(ValueId(1))), // Pair on value 1
     ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_multiple",
@@ -162,7 +208,10 @@ fn test_multiple_values(optimization: OptimizationFixture) {
 fn test_preserve_escaped_refcounts(optimization: OptimizationFixture) {
     // Test: Keep refcounts for escaping objects (returned values)
     // Create: alloc, incref, return - object escapes via return
-    let instrs = vec![MirInstr::AllocObject { type_id: 0, size: 16 }, MirInstr::IncRef(ValueId(0))];
+    let instrs = vec![
+        MirInstr::value(ValueId(0), MirOp::AllocObject { type_id: 0, size: 16 }),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+    ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_escaped",
         instrs,
@@ -193,10 +242,10 @@ fn test_preserve_non_adjacent(optimization: OptimizationFixture) {
     // Test: Don't remove non-adjacent refcount operations
     // Create: incref, other instruction, decref - not adjacent, keep both
     let instrs = vec![
-        MirInstr::Const(MirConst::Int(1)),
-        MirInstr::IncRef(ValueId(0)),
-        MirInstr::Const(MirConst::Int(2)), // Separates incref/decref
-        MirInstr::DecRef(ValueId(0)),
+        MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+        MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))), // Separates incref/decref
+        MirInstr::effect(MirOp::DecRef(ValueId(0))),
     ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_non_adjacent",
@@ -225,9 +274,9 @@ fn test_remove_redundant_pairs(optimization: OptimizationFixture) {
     // Test: Eliminate incref followed immediately by decref
     // Create: const, incref, decref - the refcount pair is redundant
     let instrs = vec![
-        MirInstr::Const(MirConst::Int(100)),
-        MirInstr::IncRef(ValueId(0)),
-        MirInstr::DecRef(ValueId(0)),
+        MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(100))),
+        MirInstr::effect(MirOp::IncRef(ValueId(0))),
+        MirInstr::effect(MirOp::DecRef(ValueId(0))),
     ];
     let mut func = optimization.create_function_with_instrs_and_terminator(
         "test_redundant",

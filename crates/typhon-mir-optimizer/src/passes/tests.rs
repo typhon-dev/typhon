@@ -17,10 +17,10 @@ fn test_compute_definitions_multiple_blocks(
     func.blocks = vec![
         BasicBlock {
             id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
-                local: FIRST_LOCAL,
-                value: ValueId(0),
-            }],
+            instrs: vec![
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+                MirInstr::effect(MirOp::Store { local: FIRST_LOCAL, value: ValueId(0) }),
+            ],
             terminator: Terminator::Branch(BasicBlockId(1)),
             landing_pad: None,
             predecessors: vec![],
@@ -28,10 +28,10 @@ fn test_compute_definitions_multiple_blocks(
         },
         BasicBlock {
             id: BasicBlockId(1),
-            instrs: vec![MirInstr::Const(MirConst::Int(2)), MirInstr::Store {
-                local: FIRST_LOCAL,
-                value: ValueId(1),
-            }],
+            instrs: vec![
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(2))),
+                MirInstr::effect(MirOp::Store { local: FIRST_LOCAL, value: ValueId(1) }),
+            ],
             terminator: Terminator::Return(None),
             landing_pad: None,
             predecessors: vec![BasicBlockId(0)],
@@ -56,10 +56,10 @@ fn test_compute_definitions_simple(
     func.locals.push(mir_local);
     func.blocks = vec![BasicBlock {
         id: BasicBlockId(0),
-        instrs: vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Store {
-            local: FIRST_LOCAL,
-            value: ValueId(0),
-        }],
+        instrs: vec![
+            MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(1))),
+            MirInstr::effect(MirOp::Store { local: FIRST_LOCAL, value: ValueId(0) }),
+        ],
         terminator: Terminator::Return(None),
         landing_pad: None,
         predecessors: vec![],
@@ -76,12 +76,12 @@ fn test_compute_definitions_simple(
 
 #[rstest::rstest]
 fn test_stack_snapshot_restore(#[from(variable_renamer)] mut renamer: VariableRenamer) {
-    let v1 = renamer.new_value();
+    let v1 = ValueId(42);
 
     renamer.push_value(FIRST_LOCAL, v1);
 
     let snapshot = renamer.snapshot_stacks();
-    let v2 = renamer.new_value();
+    let v2 = ValueId(7);
 
     renamer.push_value(FIRST_LOCAL, v2);
 
@@ -93,20 +93,39 @@ fn test_stack_snapshot_restore(#[from(variable_renamer)] mut renamer: VariableRe
 }
 
 #[rstest::rstest]
-fn test_value_generation(#[from(variable_renamer)] mut renamer: VariableRenamer) {
-    let v1 = renamer.new_value();
-    let v2 = renamer.new_value();
-    let v3 = renamer.new_value();
+fn test_value_generation(mir_function: MirFunction) {
+    let mut ids = fresh_value_ids(&mir_function);
 
-    assert_eq!(v1, ValueId(0));
-    assert_eq!(v2, ValueId(1));
-    assert_eq!(v3, ValueId(2));
+    assert_eq!(ids.next(), Some(ValueId(0)));
+    assert_eq!(ids.next(), Some(ValueId(1)));
+    assert_eq!(ids.next(), Some(ValueId(2)));
+}
+
+#[rstest::rstest]
+fn test_value_generation_reserves_dangling_operands(#[from(mir_function)] mut func: MirFunction) {
+    func.blocks.push(BasicBlock {
+        id: BasicBlockId(0),
+        instrs: vec![
+            MirInstr::value(ValueId(u32::MAX), MirOp::Const(MirConst::Int(42))),
+            MirInstr::effect(MirOp::IncRef(ValueId(0))),
+            MirInstr::value(ValueId(3), MirOp::Const(MirConst::Int(7))),
+        ],
+        terminator: Terminator::Return(Some(ValueId(1))),
+        landing_pad: None,
+        predecessors: vec![],
+        successors: vec![],
+    });
+
+    let mut ids = fresh_value_ids(&func);
+
+    assert_eq!(ids.next(), Some(ValueId(2)));
+    assert_eq!(ids.next(), Some(ValueId(4)));
 }
 
 #[rstest::rstest]
 fn test_value_stack(#[from(variable_renamer)] mut renamer: VariableRenamer) {
-    let v1 = renamer.new_value();
-    let v2 = renamer.new_value();
+    let v1 = ValueId(42);
+    let v2 = ValueId(7);
 
     renamer.push_value(FIRST_LOCAL, v1);
 

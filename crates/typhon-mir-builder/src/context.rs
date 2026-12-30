@@ -106,7 +106,7 @@ use typhon_analyzer::types::TypeId as AnalyzerTypeId;
 use typhon_ast::ast::Ast;
 use typhon_ast::node::NodeId;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirOp, ValueId};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::{MirType, TypeId};
 use typhon_source::types::Span;
@@ -301,16 +301,22 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
             .ok_or_else(|| LoweringError::BreakOutsideLoop { span: Span::default() })
     }
 
-    /// Emit an instruction and return its value ID
+    /// Emit an operation without a result.
     ///
     /// ## Panics
     ///
-    /// Panics if no current function is set.
-    pub fn emit(&mut self, instr: MirInstr) -> ValueId {
-        self.current_function.as_mut().map_or_else(
-            || panic!("No current function set"),
-            |builder| builder.add_instruction(instr),
-        )
+    /// Panics if no function block is selected or the operation produces a result.
+    pub fn emit_effect(&mut self, op: MirOp) {
+        self.current_function.as_mut().expect("No current function set").emit_effect(op);
+    }
+
+    /// Emit a value-producing operation and return its result ID.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if no function block is selected or the operation has no result.
+    pub fn emit_value(&mut self, op: MirOp) -> ValueId {
+        self.current_function.as_mut().expect("No current function set").emit_value(op)
     }
 
     /// Gets the capture index for a variable name

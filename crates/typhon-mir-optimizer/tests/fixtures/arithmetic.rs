@@ -7,6 +7,7 @@ use typhon_mir::instr::{
     LocalId,
     MirConst,
     MirInstr,
+    MirOp,
     Terminator,
     ValueId,
 };
@@ -28,18 +29,18 @@ pub fn mir_function() -> MirFunction {
         blocks: vec![BasicBlock {
             id: BasicBlockId(0),
             instrs: vec![
-                MirInstr::Const(MirConst::Int(10)),
-                MirInstr::Store { local: LocalId(1), value: ValueId(0) },
-                MirInstr::Const(MirConst::Int(20)),
-                MirInstr::Store { local: LocalId(2), value: ValueId(1) },
-                MirInstr::Load { local: LocalId(1), ty: MirType::Int },
-                MirInstr::Load { local: LocalId(2), ty: MirType::Int },
-                MirInstr::BinOp {
+                MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(10))),
+                MirInstr::effect(MirOp::Store { local: LocalId(1), value: ValueId(0) }),
+                MirInstr::value(ValueId(1), MirOp::Const(MirConst::Int(20))),
+                MirInstr::effect(MirOp::Store { local: LocalId(2), value: ValueId(1) }),
+                MirInstr::value(ValueId(2), MirOp::Load { local: LocalId(1), ty: MirType::Int }),
+                MirInstr::value(ValueId(3), MirOp::Load { local: LocalId(2), ty: MirType::Int }),
+                MirInstr::value(ValueId(4), MirOp::BinOp {
                     op: BinOpKind::Add,
                     lhs: ValueId(2),
                     rhs: ValueId(3),
                     ty: MirType::Int,
-                },
+                }),
             ],
             terminator: Terminator::Return(Some(ValueId(4))),
             landing_pad: None,

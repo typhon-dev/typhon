@@ -12,11 +12,21 @@ are reported or the configured iteration limit is reached. Reference-count optim
 liveness results and a fresh escape-analysis state. At module scope, the pass manager repeats
 function-local optimization if the inliner reports a nonzero call-site count.
 
+Passes identify results by their explicit `ValueId`, not by position or local variable index.
+Folding preserves the result ID. Dead-code elimination follows terminator edges and traces operands
+transitively from terminators and side effects. It drops predecessor references and phi inputs from
+unreachable blocks without renumbering surviving results. Calls and method calls are retained even
+if their results are unused. A `Void` call has no result, while a `None` call produces a value.
+
 The pass manager does not invoke [static single assignment (SSA) construction](src/passes/ssa.rs).
-That separate pass inserts phi nodes and tracks definitions, but it does not rewrite loads or fill
-in the incoming values for those nodes. The [SSA validator](src/validation/ssa_validator.rs) checks
-repeated local assignments, phi placement, and predecessor agreement. It does not check whether
-definitions dominate their uses.
+That separate pass tracks definitions and inserts phi nodes with fresh result IDs and empty incoming
+lists. It does not rewrite loads or populate phi inputs. The
+[SSA validator](src/validation/ssa_validator.rs) checks repeated local assignments, phi placement,
+and predecessor agreement. It does not check whether definitions dominate their uses.
+
+`EscapeAnalysis::analyze_module` replaces the previous module's results. Escape queries take the
+function name and its local `ValueId`, so equal IDs in different functions do not share escape
+facts. This does not change the module-wide value-to-name mapping used for call resolution.
 
 Points-to propagation, parameter-escape summaries, and inlining body replacement also remain
 unfinished. An inlining count does not establish that the callee body replaced a call site. Integer
