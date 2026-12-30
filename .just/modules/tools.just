@@ -41,8 +41,8 @@ compiler := replace_regex(toolchain, '(?s).*\bchannel\s*=\s*"([^"]+)".*', "$1")
 components := replace_regex(toolchain, '(?s).*\bcomponents\s*=\s*\[([^]]+)\].*', "$1")
 compiler_tools := ["cargo", "rustc"] ++ split(replace_regex(components, '[",]', " "))
 
-llvm_prefix := env("LLVM_SYS_181_PREFIX", false)
-llvm_config := quote(llvm_prefix && split(llvm_prefix) && (llvm_prefix / "bin" / "llvm-config") || compatible("llvm-config-18") || compatible("llvm-config-18.1") || "llvm-config")
+llvm_prefix := env("LLVM_SYS_231_PREFIX", false)
+llvm_config := quote(llvm_prefix && split(llvm_prefix) && (llvm_prefix / "bin" / "llvm-config") || compatible("llvm-config-23") || compatible("llvm-config-23.1") || "llvm-config")
 
 # ---------------------------------------------------------------------------
 # Custom functions
@@ -52,7 +52,7 @@ llvm_config := quote(llvm_prefix && split(llvm_prefix) && (llvm_prefix / "bin" /
 archive_member(tool) := tool == "shellcheck" && f"shellcheck-v{{ shellcheck_version }}" / tool || tool
 
 # Ignore incompatible PATH candidates when no explicit LLVM prefix is set.
-compatible(name) := which(name) && shell('"$1" --version 2>/dev/null || :', name) =~ '^18\.1\.' && name
+compatible(name) := which(name) && shell('"$1" --version 2>/dev/null || :', name) =~ '^23\.1\.' && name
 
 # Clippy's component name differs from its executable name.
 component(channel, name) := shell(f'RUSTUP_AUTO_INSTALL=0 {{ rustup }} which --toolchain "$1" "$2" 2>/dev/null || echo missing', channel, name == "clippy" && "cargo-clippy" || name)
@@ -105,14 +105,16 @@ doctor strict *tools=all_tools: *(environment *(tools == all_tools && just)) && 
 [group("tools")]
 install tool="all": supported *(confirm *request(tool))
 
-[doc("Verify LLVM 18.1 discovery")]
+[doc("Verify LLVM 23.1 discovery")]
 [group("tools")]
 llvm:
     {{ info(banner("LLVM checks", "the workspace")) }}
 
-    version=$({{ llvm_config }} --version) && [[ $version == 18.1.* ]] && \
+    version=$({{ llvm_config }} --version) && [[ $version == 23.1.* ]] && \
       printf 'LLVM %s: %s\n' "$version" {{ llvm_config }} || \
-      { echo 'LLVM 18.1 required; check LLVM_SYS_181_PREFIX' >&2; exit 1; }
+      { echo 'LLVM 23.1 required; check LLVM_SYS_231_PREFIX' >&2; exit 1; }
+
+    {{ llvm_config }} --link-shared --libs core > /dev/null
 
     {{ info(done_msg()) }}
 

@@ -7,11 +7,15 @@ lints.workspace = true
   typhon-source.workspace = true
 
   [dependencies.inkwell]
-    features  = ["llvm18-1", "target-all"]
+    features  = ["llvm23-1-force-dynamic", "target-all"]
     workspace = true
 
   [dependencies.rustc-hash]
     features  = ["std"]
+    workspace = true
+
+  [dependencies.tempfile]
+    features  = ["getrandom"]
     workspace = true
 
 [dev-dependencies]

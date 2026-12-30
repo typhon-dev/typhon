@@ -1,20 +1,82 @@
-//! End-to-end integration tests for complete compilation pipeline.
-//!
-//! These tests verify the complete flow from MIR through LLVM IR generation
-//! to object file emission.
+//! Backend-only tests from MIR through IR, object emission and host linking.
 
 #[path = "fixtures/compilation.rs"]
 pub mod mir;
 
+use std::fs;
+use std::process::Command;
+
 use inkwell::OptimizationLevel;
 use mir::{block, constant_function, empty_function, module};
 use typhon_codegen_llvm::compilation;
+use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::target::Target;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::MirFunction;
 use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, Terminator, ValueId};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
+
+/// Preserve an earlier build and any user-owned sibling object on all failing paths.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[rstest::rstest]
+#[case::missing_entry(None)]
+#[case::invalid_target(Some("invalid-unknown-unknown"))]
+fn failed_native_output_preserves_existing_files(
+    #[case] triple: Option<&str>,
+    mut module: MirModule,
+    empty_function: MirFunction,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let executable = directory.path().join("previous program");
+    let object = executable.with_extension("o");
+    let target = Target { triple: triple.map(str::to_owned), ..Target::default() };
+
+    fs::write(&executable, "previous executable").unwrap();
+    fs::write(&object, "unrelated object").unwrap();
+    module.functions.push(empty_function);
+
+    let error = compilation::compile_to_executable(&module, &target, &executable).unwrap_err();
+
+    if triple.is_some() {
+        assert!(matches!(error, CodegenError::TargetInitError(_)), "{error}");
+    } else {
+        assert!(matches!(error, CodegenError::LinkingError(_)), "{error}");
+    }
+
+    assert_eq!(fs::read(executable).unwrap(), b"previous executable");
+    assert_eq!(fs::read(object).unwrap(), b"unrelated object");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+}
+
+/// Exercise the host linker without assuming any Typhon runtime or entry-point ABI.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[rstest::rstest]
+fn links_and_runs_runtime_independent_object(
+    mut module: MirModule,
+    #[with("probe")] empty_function: MirFunction,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let driver = directory.path().join("host driver.c");
+    let executable = directory.path().join("object probe");
+    let object = executable.with_extension("o");
+    let target = Target { linker_args: vec![driver.display().to_string()], ..Target::default() };
+
+    fs::write(&object, "keep").unwrap();
+    fs::write(&executable, "replace").unwrap();
+    fs::write(&driver, "extern void probe(void);\nint main(void) { probe(); return 0; }\n")
+        .unwrap();
+    module.functions.push(empty_function);
+    compilation::compile_to_executable(&module, &target, &executable).unwrap();
+
+    let output = Command::new(executable).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"");
+    assert_eq!(output.stderr, b"");
+    assert_eq!(fs::read(object).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 3);
+}
 
 /// Tests compilation of module with arithmetic operations.
 #[rstest::rstest]

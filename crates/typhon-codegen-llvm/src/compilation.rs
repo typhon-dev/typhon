@@ -1,7 +1,6 @@
 //! MIR module compilation, object emission, and system linking.
 
-use std::fs::{self, File};
-use std::io::Write as _;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -120,18 +119,6 @@ pub fn compile_to_executable(
 ) -> CodegenResult<()> {
     // Compile to object file in memory
     let object_data = compile_to_object_file(mir_module, target)?;
-
-    // Write object file to temporary location
-    let temp_obj = output_path.with_extension("o");
-    let mut file = File::create(&temp_obj).map_err(|error| {
-        CodegenError::LinkingError(format!("Failed to write object file: {error}"))
-    })?;
-
-    file.write_all(&object_data).map_err(|error| {
-        CodegenError::LinkingError(format!("Failed to write object file: {error}"))
-    })?;
-
-    // Determine system linker
     let linker = if cfg!(target_os = "macos") {
         "clang"
     } else if cfg!(target_os = "linux") {
@@ -142,30 +129,7 @@ pub fn compile_to_executable(
         "ld"
     };
 
-    // Link with system linker
-    let mut cmd = Command::new(linker);
-
-    cmd.arg(&temp_obj).arg("-o").arg(output_path);
-
-    // Add additional linker arguments
-    for arg in &target.linker_args {
-        cmd.arg(arg);
-    }
-
-    let output = cmd
-        .output()
-        .map_err(|err| CodegenError::LinkingError(format!("Failed to run linker: {err}")))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-
-        return Err(CodegenError::LinkingError(format!("Linker failed: {stderr}")));
-    }
-
-    // Clean up temporary object file
-    drop(fs::remove_file(&temp_obj));
-
-    Ok(())
+    link_object(&object_data, Path::new(linker), &target.linker_args, output_path)
 }
 
 /// Compiles a MIR module to an object file.
@@ -252,4 +216,63 @@ pub fn compile_to_object_file(mir_module: &MirModule, target: &Target) -> Codege
         .map_err(|e| CodegenError::ObjectEmission(e.to_string()))?;
 
     Ok(buffer.as_slice().to_vec())
+}
+
+/// Isolate both intermediate files on the destination filesystem for a single final rename.
+fn link_object(
+    bytes: &[u8],
+    driver: &Path,
+    arguments: &[String],
+    destination: &Path,
+) -> CodegenResult<()> {
+    let parent = destination.parent().unwrap_or_else(|| Path::new("."));
+    let workspace = tempfile::tempdir_in(parent)?;
+    let object = workspace.path().join("module.o");
+    let executable = workspace.path().join("program");
+
+    fs::write(&object, bytes)?;
+
+    let output = Command::new(driver)
+        .arg(&object)
+        .args(arguments)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .map_err(|error| {
+            CodegenError::LinkingError(format!("Failed to run {}: {error}", driver.display()))
+        })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        return Err(CodegenError::LinkingError(format!(
+            "{} failed ({}): {stderr}",
+            driver.display(),
+            output.status
+        )));
+    }
+
+    fs::rename(executable, destination).map_err(|error| {
+        CodegenError::LinkingError(format!("Failed to publish {}: {error}", destination.display()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::link_object;
+    use crate::error::CodegenError;
+
+    #[test]
+    fn missing_driver_reports_path_and_cleans_intermediates() {
+        let directory = tempfile::tempdir().unwrap();
+        let driver = directory.path().join("absent driver");
+        let output = directory.path().join("program");
+        let error = link_object(b"object", &driver, &[], &output).unwrap_err();
+
+        assert!(matches!(error, CodegenError::LinkingError(_)));
+        assert!(error.to_string().contains("absent driver"));
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+    }
 }

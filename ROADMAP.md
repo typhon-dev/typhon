@@ -707,8 +707,9 @@ sources.
 | Automated workspace and documentation gates | 🟡 In Progress |
 
 The [workflows](.github/workflows/) cover builds, tests and doctests, formatting, linting, and
-dependency policy. Markdown formatting and linting run in CI. Building the Rust API documentation is
-a separate local check (`just build::doc`); CI does not build or publish a documentation site. See
+dependency policy. CI builds Rust API documentation with warnings denied and checks Markdown
+formatting, linting, local paths, and anchors. Manual lint runs on `main` also check public links.
+CI does not publish a documentation site. See
 [contributor verification](CONTRIBUTING.md#full-quality-gate) for the local gate. Workflow coverage
 does not indicate the result of any particular run.
 
