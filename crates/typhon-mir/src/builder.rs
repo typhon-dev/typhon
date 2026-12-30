@@ -13,6 +13,7 @@ use crate::types::MirType;
 /// Builder for constructing MIR functions
 #[derive(Debug)]
 pub struct FunctionBuilder {
+    // Blocks are append-only until build(), so each block ID is its index in this vector.
     blocks: Vec<BasicBlock>,
     captures: Vec<MirCapture>,
     current_block: Option<BasicBlockId>,
@@ -126,7 +127,7 @@ impl FunctionBuilder {
     }
 
     fn get_block_mut(&mut self, id: BasicBlockId) -> &mut BasicBlock {
-        self.blocks.iter_mut().find(|b| b.id == id).expect("Block not found")
+        self.blocks.get_mut(id.0 as usize).expect("Block not found")
     }
 
     /// Check if the current block is terminated
@@ -134,13 +135,9 @@ impl FunctionBuilder {
     /// Returns `true` if the current block has a terminator other than `Unreachable`.
     #[must_use]
     pub fn is_current_block_terminated(&self) -> bool {
-        if let Some(block_id) = self.current_block
-            && let Some(block) = self.blocks.iter().find(|b| b.id == block_id)
-        {
-            return !matches!(block.terminator, Terminator::Unreachable);
-        }
-
-        false
+        self.current_block
+            .and_then(|id| self.blocks.get(id.0 as usize))
+            .is_some_and(|block| !matches!(block.terminator, Terminator::Unreachable))
     }
 
     /// Set captured variables for this function (for closures)
