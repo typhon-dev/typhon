@@ -334,6 +334,31 @@ pub(crate) const RULES: &[Rule] = &[
         "Use #[case::empty_input(\"\")] instead of #[case::test_1(\"\")].",
     ),
     lint(
+        "tests.standalone_helper",
+        "Replace the standalone test helper with a fixture or a method on its owning type.",
+        "Use an injected provider for setup and a fixture method for repeated assertions.",
+    ),
+    lint(
+        "fixtures.duplicate_provider",
+        "Parameterize the existing provider for this type.",
+        "Use #[with(...)] to select different setup scenarios.",
+    ),
+    lint(
+        "fixtures.missing_struct_suffix",
+        "End the dedicated fixture struct name with Fixture.",
+        "Return TokensFixture from tokens.",
+    ),
+    lint(
+        "fixtures.noncanonical_provider_name",
+        "Use the snake case name of the underlying fixture type.",
+        "Name a provider of Arc<AstNode> ast_node.",
+    ),
+    lint(
+        "fixtures.unnamed_return_type",
+        "Return a named type rather than an anonymous shape or collection.",
+        "Wrap Vec<Token> in a TokensFixture struct.",
+    ),
+    lint(
         "fixtures.unintended_test_target",
         "Cargo discovers tests/fixtures.rs as an integration test.",
         "Move the shared entry point to tests/fixtures/support.rs and update module paths.",

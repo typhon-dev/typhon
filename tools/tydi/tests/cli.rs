@@ -8,6 +8,8 @@ mod inputs;
 mod manifests;
 #[path = "cli/modules.rs"]
 mod modules;
+#[path = "cli/providers.rs"]
+mod providers;
 #[path = "cli/regression.rs"]
 mod regression;
 #[path = "cli/saving.rs"]
@@ -21,21 +23,21 @@ mod structure;
 #[path = "cli/testing.rs"]
 mod testing;
 #[path = "fixtures/workspaces.rs"]
-mod workspaces;
+pub mod workspaces;
 
 use std::{fs, process};
 
 use ra_ap_syntax::{Edition, SourceFile};
-use serde_json::Value;
 use typhon_macros::unused_deps;
 
-use self::workspaces::project;
+use self::workspaces::{Layout, ProjectFixture, project};
 
 unused_deps![
     annotate_snippets,
     cargo_metadata,
     clap,
     criterion,
+    heck,
     rayon,
     serde,
     similar,
@@ -45,90 +47,13 @@ unused_deps![
 
 const INACTIVE: &str = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[target.'cfg(windows)'.build-dependencies]\nalias={package='provider',path='../provider',version='0.1'}\n";
 const LIBRARY: &str = "//! Library\n";
-
-struct Project(tempfile::TempDir);
-
-impl Project {
-    fn new(source: &str) -> Self {
-        let root = tempfile::tempdir().unwrap();
-        let project = Self(root);
-
-        project.write("Cargo.toml", "[workspace]\nmembers = ['demo']\nresolver = '3'\n[workspace.package]\nedition='2024'\n");
-        fs::create_dir_all(project.0.path().join("demo/src")).unwrap();
-        project.write(
-            "demo/Cargo.toml",
-            "[package]\nname='demo'\nversion='0.1.0'\nedition.workspace=true\n",
-        );
-        project.write("demo/src/lib.rs", source);
-
-        project
-    }
-
-    fn json(&self, args: &[&str], code: i32) -> Value {
-        let mut flags = args.to_vec();
-
-        flags.extend(["--message-format", "json"]);
-
-        let output = self.run(&flags, code);
-        let report: Value = serde_json::from_str(&output).unwrap();
-
-        assert_eq!(report["exit_code"], code);
-
-        if args[0] == "lint" || args.contains(&"--check") {
-            assert_eq!(report["applied"], serde_json::json!([]));
-
-            for finding in report["findings"].as_array().unwrap() {
-                let file = self.0.path().join(finding["path"].as_str().unwrap());
-                let text = fs::read_to_string(file).unwrap();
-                let start = usize::try_from(finding["start"].as_u64().unwrap()).unwrap();
-                let end = usize::try_from(finding["end"].as_u64().unwrap()).unwrap();
-                let prefix = &text[..start];
-
-                assert!(text.get(start..end).is_some(), "{finding}");
-                assert_eq!(finding["line"], prefix.split('\n').count());
-                assert_eq!(
-                    finding["column"],
-                    prefix.rsplit('\n').next().unwrap().chars().count() + 1
-                );
-            }
-        }
-
-        report
-    }
-
-    fn rule(&self, id: &str, source: &str, count: usize) {
-        self.write("demo/src/lib.rs", source);
-
-        let report = self.json(&["lint", "--rule", id, "demo/src/lib.rs"], i32::from(count != 0));
-        let findings = report["findings"].as_array().unwrap();
-
-        assert_eq!(findings.len(), count, "{source}: {report}");
-        assert!(findings.iter().all(|item| item["id"] == id && item["severity"] == "error"));
-        assert_eq!(report["edits"], serde_json::json!([]));
-        assert_eq!(fs::read_to_string(self.0.path().join("demo/src/lib.rs")).unwrap(), source);
-    }
-
-    fn run(&self, args: &[&str], code: i32) -> String {
-        let result = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
-            .current_dir(self.0.path())
-            .args(args)
-            .output()
-            .unwrap();
-
-        assert_eq!(result.status.code(), Some(code), "{args:?}: {result:?}");
-
-        String::from_utf8(result.stdout).unwrap()
-    }
-
-    fn write(&self, file: &str, text: &str) {
-        fs::write(self.0.path().join(file), text).unwrap();
-    }
-}
+const POLICY: &str = "lint.dependencies.binary_dependency_in_library.settings.packages=['anyhow']
+lint.dependencies.tool_boundary_violation.settings.packages=['provider']\n";
 
 #[test]
 fn format_check_shows_context_without_modifying_source() {
     let original = "//! Library\nfn a() {}\nfn b() {}\n";
-    let project = Project::new(original);
+    let project = ProjectFixture::new(original);
     let file = project.0.path().join("demo/src/lib.rs").canonicalize().unwrap();
     let diff = project.run(&["fmt", "--check", "demo/src/lib.rs"], 1);
 
@@ -155,7 +80,7 @@ fn lossless_rust_2024() {
 #[test]
 fn protected_contexts_and_trailing_comments() {
     let source = "//! Demo\n#[rustfmt::skip]\nfn f() {\n    let a = 1;\n    return;\n}\n\nfn g() {\n    let a = 1; // trailing\n\n    // SAFETY: owned value\n    let b = 2;\n}\n";
-    let project = Project::new(source);
+    let project = ProjectFixture::new(source);
 
     project.run(&["fmt", "--check", "demo/src"], 0);
 }
@@ -163,7 +88,7 @@ fn protected_contexts_and_trailing_comments() {
 #[test]
 fn source_observation_is_never_an_automatic_edit() {
     let source = "//! Library\r\nfn f() {\r\n    let n = line!();\r\n    return;\r\n}\r\nfn g() { opaque!(column!()); }\r\n";
-    let project = Project::new(source);
+    let project = ProjectFixture::new(source);
     let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
 
     assert_eq!(report["edits"].as_array().unwrap().len(), 0);
@@ -172,7 +97,8 @@ fn source_observation_is_never_an_automatic_edit() {
 }
 
 #[rstest::rstest]
-fn authored_data_modules_are_not_fixture_inputs(#[with("//! Demo\nmod data;\n")] project: Project
+fn authored_data_modules_are_not_fixture_inputs(
+    #[with("//! Demo\nmod data;\n")] project: ProjectFixture,
 ) {
     fs::create_dir_all(project.0.path().join("demo/src/data")).unwrap();
     fs::create_dir_all(project.0.path().join("demo/tests/fixtures/data")).unwrap();
@@ -186,7 +112,7 @@ fn authored_data_modules_are_not_fixture_inputs(#[with("//! Demo\nmod data;\n")]
 }
 
 #[rstest::rstest]
-fn command_boundary(#[with(LIBRARY)] project: Project) {
+fn command_boundary(#[with(LIBRARY)] project: ProjectFixture) {
     assert!(project.run(&["--help"], 0).contains("lint"));
 
     project.run(&["lint", "--unknown"], 2);
@@ -204,7 +130,7 @@ fn command_boundary(#[with(LIBRARY)] project: Project) {
 #[case::below_limit(999, Some("file_lines.long_file"), 0)]
 #[case::hard_limit(1000, Some("file_lines.oversized_file"), 1)]
 fn file_limits_and_bom(
-    project: Project,
+    project: ProjectFixture,
     #[case] lines: usize,
     #[case] expected: Option<&str>,
     #[case] code: i32,
@@ -221,7 +147,7 @@ fn file_limits_and_bom(
 
 #[rstest::rstest]
 fn independent_rules_share_one_boundary(
-    #[with("//! π\nfn f() {\n    let a = 1;\n    return;\n}\n")] project: Project,
+    #[with("//! π\nfn f() {\n    let a = 1;\n    return;\n}\n")] project: ProjectFixture,
 ) {
     let report = project.json(&["fmt", "--check", "demo/src"], 1);
 
@@ -239,7 +165,7 @@ fn independent_rules_share_one_boundary(
 }
 
 #[rstest::rstest]
-fn invalid_input_is_not_a_clean_or_partial_scan(#[with(LIBRARY)] project: Project) {
+fn invalid_input_is_not_a_clean_or_partial_scan(#[with(LIBRARY)] project: ProjectFixture) {
     project.write("demo/src/other.txt", "not Rust");
     project.json(&["lint", "demo/src/lib.rs", "demo/src/other.txt"], 2);
     project.json(&["fmt", "--check", "--rule", "source.missing_module_docs", "demo/src"], 2);
@@ -249,7 +175,7 @@ fn invalid_input_is_not_a_clean_or_partial_scan(#[with(LIBRARY)] project: Projec
 
 #[rstest::rstest]
 fn lint_and_format_are_disjoint_except_for_syntax_errors(
-    #[with("//! Library\nmod worker;\n")] project: Project,
+    #[with("//! Library\nmod worker;\n")] project: ProjectFixture,
 ) {
     project.write("demo/src/worker.rs", "//! Worker\nfn f() {\n    run();\n    if true {}\n}\n");
 
@@ -283,7 +209,7 @@ fn lint_and_format_are_disjoint_except_for_syntax_errors(
 }
 
 #[rstest::rstest]
-fn lint_uses_compiler_diagnostics_on_stderr(#[with("fn f() {}\n")] project: Project) {
+fn lint_uses_compiler_diagnostics_on_stderr(#[with("fn f() {}\n")] project: ProjectFixture) {
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
         .args(["lint", "--rule", "source.missing_module_docs", "demo/src/lib.rs"])
@@ -301,7 +227,8 @@ fn lint_uses_compiler_diagnostics_on_stderr(#[with("fn f() {}\n")] project: Proj
 }
 
 #[rstest::rstest]
-fn malformed_rust_blocks_formatting(#[with("//! module\nfn f() {}\nfn g( {\n")] project: Project
+fn malformed_rust_blocks_formatting(
+    #[with("//! module\nfn f() {}\nfn g( {\n")] project: ProjectFixture,
 ) {
     let report = project.json(&["fmt", "--check", "demo/src/lib.rs"], 1);
     let errors = report["findings"].as_array().unwrap();
@@ -315,7 +242,7 @@ fn multiple_hunks_preserve_line_numbers_and_context(
     #[with(
         "//! Header\nfn a() {}\nfn b() {}\n\nconst A: u8 = 1;\nconst B: u8 = 2;\nconst C: u8 = 3;\nconst D: u8 = 4;\n\nfn c() {}\n\n\nfn d() {}\n"
     )]
-    project: Project,
+    project: ProjectFixture,
 ) {
     let report = project.json(&["fmt", "--check", "--diff", "demo/src"], 1);
     let hunks = report["diffs"].as_array().unwrap();
@@ -328,7 +255,7 @@ fn multiple_hunks_preserve_line_numbers_and_context(
 }
 
 #[rstest::rstest]
-fn paths_are_deduplicated_and_stable(project: Project) {
+fn paths_are_deduplicated_and_stable(project: ProjectFixture) {
     project.write("demo/src/a.rs", "fn a() {}\n");
 
     let report = project.json(&["lint", "demo/src/lib.rs", "demo/src"], 1);
@@ -344,7 +271,7 @@ fn paths_are_deduplicated_and_stable(project: Project) {
 #[case::short_flag("-m")]
 #[case::long_flag("--message-format")]
 fn short_messages_are_one_location_per_diagnostic(
-    #[with("fn f() {}\n")] project: Project,
+    #[with("fn f() {}\n")] project: ProjectFixture,
     #[case] option: &str,
 ) {
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
@@ -362,7 +289,7 @@ fn short_messages_are_one_location_per_diagnostic(
 }
 
 #[rstest::rstest]
-fn short_warning_colors_only_the_level(#[with("mod worker;\n")] project: Project) {
+fn short_warning_colors_only_the_level(#[with("mod worker;\n")] project: ProjectFixture) {
     project.write("tydi.toml", "lint.source.missing_module_docs.severity = 'warning'");
 
     let output = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
@@ -394,7 +321,7 @@ fn short_warning_colors_only_the_level(#[with("mod worker;\n")] project: Project
 #[case::blank_after_assert_group("blank_after_assert_group", "assert!(true);", "x();")]
 #[case::group_consecutive_asserts("group_consecutive_asserts", "assert!(true);", "assert!(false);")]
 fn statement_constraints_are_independently_selectable(
-    project: Project,
+    project: ProjectFixture,
     #[case] rule: &str,
     #[case] left: &str,
     #[case] right: &str,
@@ -424,7 +351,7 @@ fn statement_constraints_are_independently_selectable(
 
 #[rstest::rstest]
 fn terminal_colors_match_compiler_and_formatter_streams(
-    #[with("fn a() {}\nfn b() {}\n\n\nfn c() {}\n")] project: Project,
+    #[with("fn a() {}\nfn b() {}\n\n\nfn c() {}\n")] project: ProjectFixture,
 ) {
     let diagnostics = process::Command::new(env!("CARGO_BIN_EXE_tydi"))
         .current_dir(project.0.path())
@@ -461,7 +388,7 @@ fn test_assertions_group_but_macros_and_strings_are_opaque(
     #[with(
         "#[test]\nfn t() {\n    run();\n    assert!(true);\n\n    assert_eq!(\n        1, 1\n    );\n    done();\n}\n"
     )]
-    project: Project,
+    project: ProjectFixture,
 ) {
     let report = project.json(&["fmt", "--check", "demo/src"], 1);
 

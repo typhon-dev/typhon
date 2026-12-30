@@ -4,16 +4,16 @@ use std::fs;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
-pub struct ParserSource {
+pub struct ParserSourceFixture {
     pub file_path: String,
     pub text: &'static str,
 }
 
 #[rstest::fixture]
-pub fn source(
+pub fn parser_source(
     #[default("modules")] family: &'static str,
     #[default("")] name: &'static str,
-) -> ParserSource {
+) -> ParserSourceFixture {
     let relative_path = PathBuf::from("tests")
         .join("fixtures")
         .join("data")
@@ -30,5 +30,5 @@ pub fn source(
     let source_text = source_result.unwrap_or_default();
     let text: &'static str = Box::leak(source_text.into_boxed_str());
 
-    ParserSource { file_path: relative_path.to_string_lossy().into_owned(), text }
+    ParserSourceFixture { file_path: relative_path.to_string_lossy().into_owned(), text }
 }

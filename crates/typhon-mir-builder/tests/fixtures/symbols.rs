@@ -15,6 +15,6 @@ pub fn symbol(
 
 /// A fresh table with the analyzer's builtins and no user declarations.
 #[rstest::fixture]
-pub fn table() -> SymbolTable {
+pub fn symbol_table() -> SymbolTable {
     SymbolTable::new()
 }

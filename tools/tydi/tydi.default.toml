@@ -191,8 +191,23 @@
   enabled  = true
   severity = "error"
 
+# Parameterize the existing provider for this type.
+[lint.fixtures.duplicate_provider]
+  enabled  = true
+  severity = "error"
+
 # Define providers in the owning fixture scope, outside routing facades.
 [lint.fixtures.misplaced_provider]
+  enabled  = true
+  severity = "error"
+
+# End the dedicated fixture struct name with Fixture.
+[lint.fixtures.missing_struct_suffix]
+  enabled  = true
+  severity = "error"
+
+# Use the snake case name of the underlying fixture type.
+[lint.fixtures.noncanonical_provider_name]
   enabled  = true
   severity = "error"
 
@@ -213,6 +228,11 @@
 
 # Keep shared helpers under tests/fixtures/, not in the test target tests/fixtures.rs.
 [lint.fixtures.unintended_test_target]
+  enabled  = true
+  severity = "error"
+
+# Require named wrappers for collections and anonymous return shapes.
+[lint.fixtures.unnamed_return_type]
   enabled  = true
   severity = "error"
 
@@ -350,6 +370,11 @@
   enabled          = true
   settings.minimum = 3
   severity         = "warning"
+
+# Use fixture injection or cohesive methods instead of free test helpers.
+[lint.tests.standalone_helper]
+  enabled  = true
+  severity = "error"
 
 # Name test and provider bindings after their roles.
 [lint.tests.test_double_binding_name]

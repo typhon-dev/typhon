@@ -9,11 +9,13 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{first_token, kinds};
+use fixtures::{KindsFixture, kinds, token};
 use typhon_lexer::token::{Token, TokenKind};
 
 #[rstest::rstest]
-fn integer_followed_by_dot_is_int_then_dot(#[with("42.")] kinds: Vec<TokenKind>) {
+fn integer_followed_by_dot_is_int_then_dot(#[with("42.")] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     // `42.` does not match the `FloatLiteral` regex (which requires digits
     // after the dot), so it should split into IntLiteral + Dot.
     assert!(
@@ -26,9 +28,9 @@ fn integer_followed_by_dot_is_int_then_dot(#[with("42.")] kinds: Vec<TokenKind>)
 #[case::lowercase_b("0b101")]
 #[case::uppercase_b("0B1010")]
 #[case::with_underscore("0b1010_1010")]
-fn lexes_binary_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::BinLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_binary_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::BinLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -37,9 +39,9 @@ fn lexes_binary_literal(#[case] source: &str, #[with(source)] first_token: Token
 #[case::large_int("1000000")]
 #[case::with_underscore_thousands("1_000_000")]
 #[case::with_underscore_pair("12_34")]
-fn lexes_decimal_integer_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::IntLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_decimal_integer_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::IntLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -48,21 +50,18 @@ fn lexes_decimal_integer_literal(#[case] source: &str, #[with(source)] first_tok
 #[case::positive_exponent("1.5e+10")]
 #[case::negative_exponent("1.5e-10")]
 #[case::with_underscores_in_mantissa("1_000.000_1e2")]
-fn lexes_float_literal_with_exponent(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::FloatLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_float_literal_with_exponent(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::FloatLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
 #[case::simple("3.14")]
 #[case::leading_one_digit("0.5")]
 #[case::many_digits("123.456789")]
-fn lexes_float_literal_without_exponent(
-    #[case] source: &str,
-    #[with(source)] first_token: Token<'_>,
-) {
-    assert_eq!(first_token.kind, TokenKind::FloatLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_float_literal_without_exponent(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::FloatLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -70,30 +69,32 @@ fn lexes_float_literal_without_exponent(
 #[case::uppercase_x("0XFF")]
 #[case::mixed_digits("0xDeAdBeEf")]
 #[case::with_underscore("0xff_ff_ff")]
-fn lexes_hex_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::HexLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_hex_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::HexLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
 #[case::single_digit("3j")]
 #[case::multi_digit("42j")]
 #[case::zero("0j")]
-fn lexes_imaginary_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::ImaginaryLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_imaginary_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::ImaginaryLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
 #[case::lowercase_o("0o777")]
 #[case::uppercase_o("0O123")]
 #[case::with_underscore("0o12_34")]
-fn lexes_octal_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::OctLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_octal_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::OctLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
-fn underscore_separator_does_not_extend_into_letter(#[with("1_000 foo")] kinds: Vec<TokenKind>) {
+fn underscore_separator_does_not_extend_into_letter(#[with("1_000 foo")] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     assert_eq!(&kinds[..2], &[TokenKind::IntLiteral, TokenKind::Identifier]);
 }

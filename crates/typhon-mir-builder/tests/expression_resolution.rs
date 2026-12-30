@@ -6,18 +6,20 @@
 #[path = "fixtures/lowering.rs"]
 mod lowering;
 
-use lowering::{node_id, untyped_context};
+use lowering::{lowering_context, node_id};
 use typhon_ast::node::NodeId;
 use typhon_mir::types::MirType;
 use typhon_mir_builder::context::LoweringContext;
 
 #[rstest::rstest]
-fn test_backward_compatibility_no_semantic_context(untyped_context: LoweringContext<'_, '_>) {
+fn test_backward_compatibility_no_semantic_context(
+    #[from(lowering_context)] untyped_context: LoweringContext<'_, '_>,
+) {
     assert!(!untyped_context.has_semantic_context());
 }
 
 #[rstest::rstest]
-fn test_context_creation_modes(untyped_context: LoweringContext<'_, '_>) {
+fn test_context_creation_modes(#[from(lowering_context)] untyped_context: LoweringContext<'_, '_>) {
     assert!(!untyped_context.has_semantic_context());
 }
 
@@ -27,7 +29,7 @@ fn test_context_creation_modes(untyped_context: LoweringContext<'_, '_>) {
 #[case::call(3)]
 #[case::unary_op(2)]
 fn test_expression_falls_back_to_object(
-    mut untyped_context: LoweringContext<'_, '_>,
+    #[from(lowering_context)] mut untyped_context: LoweringContext<'_, '_>,
     #[case] index: u32,
     #[with(index)] node_id: NodeId,
 ) {
@@ -38,7 +40,7 @@ fn test_expression_falls_back_to_object(
 
 #[rstest::rstest]
 fn test_multiple_query_calls_same_node(
-    mut untyped_context: LoweringContext<'_, '_>,
+    #[from(lowering_context)] mut untyped_context: LoweringContext<'_, '_>,
     #[with(11)] node_id: NodeId,
 ) {
     let first = untyped_context.query_expr_type_or_default(node_id);
@@ -50,7 +52,7 @@ fn test_multiple_query_calls_same_node(
 
 #[rstest::rstest]
 fn test_query_expr_type_returns_none_without_context(
-    mut untyped_context: LoweringContext<'_, '_>,
+    #[from(lowering_context)] mut untyped_context: LoweringContext<'_, '_>,
     #[with(10)] node_id: NodeId,
 ) {
     assert_eq!(untyped_context.query_expr_type(node_id), None);
@@ -58,7 +60,7 @@ fn test_query_expr_type_returns_none_without_context(
 
 #[rstest::rstest]
 fn test_type_cache_behavior(
-    mut untyped_context: LoweringContext<'_, '_>,
+    #[from(lowering_context)] mut untyped_context: LoweringContext<'_, '_>,
     #[with(5)] node_id: NodeId,
 ) {
     untyped_context.clear_type_cache();

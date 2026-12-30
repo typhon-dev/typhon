@@ -2,6 +2,8 @@
 
 use core::mem;
 
+use typhon_analyzer::context::AnalysisContext;
+use typhon_analyzer::error::SemanticError;
 use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{
@@ -41,9 +43,42 @@ pub(crate) enum ReturnAnnotation {
 }
 
 #[derive(Debug)]
-pub(crate) struct AnalyzerAst {
+pub(crate) struct AnalyzerAstFixture {
     pub(crate) ast: Ast,
     pub(crate) module_id: NodeId,
+}
+
+impl AnalyzerAstFixture {
+    pub(crate) fn fallthrough(annotation: ReturnAnnotation) -> Self {
+        let mut builder = AstFixtureBuilder::new();
+        let return_type = match annotation {
+            ReturnAnnotation::Identifier(name) => builder.type_identifier(name),
+            ReturnAnnotation::NoneLiteral => {
+                let raw = builder.ast.intern("None");
+
+                builder.alloc(
+                    NodeKind::Expression,
+                    AnyNode::LiteralExpr(LiteralExpr::new(LiteralValue::None, raw)),
+                )
+            }
+            ReturnAnnotation::Variable(name) => builder.variable(name),
+        };
+        let name = builder.ast.intern("answer");
+        let body = vec![builder.pass_statement()];
+        let function = FunctionDecl::new(name, vec![], body).with_return_type(return_type);
+        let statement = builder.alloc(NodeKind::Declaration, AnyNode::FunctionDecl(function));
+
+        builder.push_statement(statement);
+
+        builder.finish()
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), Vec<SemanticError>> {
+        let mut context = AnalysisContext::new();
+
+        // The validator consumes AST control flow and a symbol table, not earlier pass execution.
+        context.validate_semantics(&self.ast, self.module_id)
+    }
 }
 
 #[derive(Debug)]
@@ -132,7 +167,7 @@ impl AstFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn finish(mut self) -> AnalyzerAst {
+    pub(crate) fn finish(mut self) -> AnalyzerAstFixture {
         let module_name = self.ast.intern("test");
         let statements = mem::take(&mut self.statements);
         let module = Module::new(module_name, statements);
@@ -140,7 +175,7 @@ impl AstFixtureBuilder {
 
         self.ast.set_root(module_id);
 
-        AnalyzerAst { ast: self.ast, module_id }
+        AnalyzerAstFixture { ast: self.ast, module_id }
     }
 
     #[must_use]
@@ -325,7 +360,7 @@ pub(crate) struct FunctionPairFixture {
 }
 
 impl FunctionPairFixture {
-    pub(crate) fn finish(mut self, body: Vec<NodeId>) -> AnalyzerAst {
+    pub(crate) fn finish(mut self, body: Vec<NodeId>) -> AnalyzerAstFixture {
         let caller = self.builder.function_decl("caller", &[], "int", body);
 
         self.builder.push_statement(caller);
@@ -333,33 +368,6 @@ impl FunctionPairFixture {
 
         self.builder.finish()
     }
-}
-
-#[rstest::fixture]
-pub(crate) fn analyzer_ast(
-    #[default(ReturnAnnotation::NoneLiteral)] annotation: ReturnAnnotation,
-) -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let return_type = match annotation {
-        ReturnAnnotation::Identifier(name) => builder.type_identifier(name),
-        ReturnAnnotation::NoneLiteral => {
-            let raw = builder.ast.intern("None");
-
-            builder.alloc(
-                NodeKind::Expression,
-                AnyNode::LiteralExpr(LiteralExpr::new(LiteralValue::None, raw)),
-            )
-        }
-        ReturnAnnotation::Variable(name) => builder.variable(name),
-    };
-    let name = builder.ast.intern("answer");
-    let body = vec![builder.pass_statement()];
-    let function = FunctionDecl::new(name, vec![], body).with_return_type(return_type);
-    let statement = builder.alloc(NodeKind::Declaration, AnyNode::FunctionDecl(function));
-
-    builder.push_statement(statement);
-
-    builder.finish()
 }
 
 #[rstest::fixture]

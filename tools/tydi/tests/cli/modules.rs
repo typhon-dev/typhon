@@ -2,11 +2,11 @@
 
 use std::{fs, process};
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 #[rstest::rstest]
-fn checks_import_groups_and_respects_anonymous_traits(#[from(project)] p: Project) {
+fn checks_import_groups_and_respects_anonymous_traits(#[from(project)] p: ProjectFixture) {
     p.rule(
         "imports.split_attributed_imports",
         "#[cfg(test)] use a::A; use c::C; #[cfg(test)] use a::B;",
@@ -26,7 +26,7 @@ fn checks_import_groups_and_respects_anonymous_traits(#[from(project)] p: Projec
 }
 
 #[rstest::rstest]
-fn dependency_markers_exclude_traits_and_aliases(#[from(project)] p: Project) {
+fn dependency_markers_exclude_traits_and_aliases(#[from(project)] p: ProjectFixture) {
     let id = "imports.anonymous_dependency_import";
 
     p.rule(id, "use typhon_macros::unused_deps; unused_deps![a, b];", 0);
@@ -58,7 +58,7 @@ fn dependency_markers_recommend_the_macro(#[case] group: &str, #[case] marker: &
     let id = "imports.anonymous_dependency_import";
     let file = "demo/src/lib.rs";
     let source = format!("\u{feff}//! Imports\n{group}\n");
-    let p = Project::new(&source);
+    let p = ProjectFixture::new(&source);
     let report = p.json(&["lint", file], 1);
     let finding = &report["findings"][0];
     let start = source.find(marker).unwrap();
@@ -84,7 +84,7 @@ fn dependency_markers_recommend_the_macro(#[case] group: &str, #[case] marker: &
 fn facade_globs_need_positive_evidence_in_the_selected_scope(
     #[from(project)]
     #[with("//! Root\npub mod api;")]
-    p: Project,
+    p: ProjectFixture,
 ) {
     fs::create_dir(p.0.path().join("demo/src/api")).unwrap();
     p.write("demo/src/api.rs", "//! Facade\nmod leaf;\npub use leaf::*;\n");
@@ -124,7 +124,7 @@ fn grouped_imports_are_lint_only(#[case] group: &str) {
     let id = "spacing.invalid_import_gap";
     let file = "demo/src/lib.rs";
     let source = format!("use c::Three;\n{group}\nuse d::Four;\n");
-    let project = Project::new(&source);
+    let project = ProjectFixture::new(&source);
     let args = ["lint", "--rule", id, file];
     let report = project.json(&args, 1);
     let finding = &report["findings"][0];
@@ -161,7 +161,8 @@ fn grouped_imports_are_lint_only(#[case] group: &str) {
 
 #[rstest::rstest]
 fn interrupted_markers_do_not_trigger_generic_grouping_help(
-    #[with("//! Module\nuse a as _;\nuse b as _;\nuse c::Item;\nuse d as _;\n")] project: Project,
+    #[with("//! Module\nuse a as _;\nuse b as _;\nuse c::Item;\nuse d as _;\n")]
+    project: ProjectFixture,
 ) {
     let report = project.json(&["lint", "demo/src/lib.rs"], 1);
     let findings = report["findings"].as_array().unwrap();
@@ -179,7 +180,7 @@ fn interrupted_markers_do_not_trigger_generic_grouping_help(
 #[case::macro_definition("#[macro_export] macro_rules! helper { () => {} }")]
 #[case::unrelated_macro("generate_items!();")]
 fn library_roots_and_facades_reject_implementation_items(
-    #[from(project)] p: Project,
+    #[from(project)] p: ProjectFixture,
     #[case] item: &str,
 ) {
     let id = "modules.implementation_in_facade";
@@ -209,7 +210,7 @@ fn library_roots_and_facades_reject_implementation_items(
 }
 
 #[rstest::rstest]
-fn roots_facades_and_inline_modules_have_distinct_policies(#[from(project)] p: Project) {
+fn roots_facades_and_inline_modules_have_distinct_policies(#[from(project)] p: ProjectFixture) {
     p.rule("modules.misordered_declarations", "mod z; mod a;", 1);
     p.rule("modules.misordered_declarations", "#[macro_use] mod z; mod a;", 0);
     p.rule("modules.implementation_in_facade", "mod implementation; struct Domain;", 1);
@@ -232,7 +233,7 @@ fn roots_facades_and_inline_modules_have_distinct_policies(#[from(project)] p: P
 }
 
 #[rstest::rstest]
-fn routing_exempts_dependency_markers_and_proc_macro_entries(#[from(project)] p: Project) {
+fn routing_exempts_dependency_markers_and_proc_macro_entries(#[from(project)] p: ProjectFixture) {
     let id = "modules.implementation_in_facade";
 
     p.rule(id, "mod markers; use typhon_macros::unused_deps; unused_deps![first, second];", 0);
@@ -254,7 +255,7 @@ fn routing_exempts_dependency_markers_and_proc_macro_entries(#[from(project)] p:
 #[case::feature("feature = \"test\"", 1)]
 #[case::unreachable("any()", 0)]
 fn test_gate_respects_predicate_polarity(
-    #[from(project)] p: Project,
+    #[from(project)] p: ProjectFixture,
     #[case] predicate: &str,
     #[case] count: usize,
 ) {
@@ -262,7 +263,7 @@ fn test_gate_respects_predicate_polarity(
 }
 
 #[rstest::rstest]
-fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p: Project) {
+fn test_layout_distinguishes_production_and_integration_roots(#[from(project)] p: ProjectFixture) {
     let gate = "modules.ungated_test_module";
 
     p.rule(gate, "mod tests;", 1);

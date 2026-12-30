@@ -8,6 +8,7 @@ use rayon::prelude::*;
 
 use super::modules::{self, Facts};
 use super::{
+    contracts,
     declarations,
     edits,
     fixtures,
@@ -121,12 +122,22 @@ fn inspect(
                     imports::lint(source, &root);
                 }
 
+                let mut contracts = contracts::File::default();
+
                 if source.config.enabled("tests.") || source.config.enabled("fixtures.") {
-                    fixtures::lint(source, &root);
+                    fixtures::lint(source, &root, &mut contracts);
                 }
 
-                if source.config.enabled("modules.") || fixtures::calls(source.config) {
-                    return (Some(modules::inspect(source, &root)), None);
+                if source.config.enabled("modules.")
+                    || fixtures::calls(source.config)
+                    || source.config.get(contracts::HELPER).enabled
+                    || source.config.get(contracts::DUPLICATE).enabled
+                {
+                    let mut facts = modules::inspect(source, &root);
+
+                    facts.contracts = contracts;
+
+                    return (Some(facts), None);
                 }
             }
         }
@@ -236,7 +247,9 @@ fn run(current: &path::Path, request: Request<'_>, write: bool) -> Result<Report
 
     let indexed = config.enabled("modules.namespace_export_in_facade")
         || config.enabled("modules.nested_facade")
-        || fixtures::calls(&config);
+        || fixtures::calls(&config)
+        || config.get(contracts::DUPLICATE).enabled
+        || config.get(contracts::HELPER).enabled;
 
     if indexed {
         reports.extend(modules::resolve(

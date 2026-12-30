@@ -12,7 +12,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::kinds;
+use fixtures::{DiagnosticsFixture, KindsFixture, diagnostics, kinds};
 use typhon_lexer::error::LexError;
 use typhon_lexer::rules;
 use typhon_lexer::token::TokenKind;
@@ -42,26 +42,12 @@ fn is_line_continuation_returns_true_for_newline_followed_by_backslash() {
 // This test pins the iterator-level outcome so a future "treat backslash
 // as a continuation" implementation has to update the contract here too.
 
-#[test]
-fn lone_backslash_in_arithmetic_records_invalid_token_error() {
-    use fixtures::lex_with_diagnostics;
-
-    let (kinds, errors, _warnings) = lex_with_diagnostics("1 + \\\n2");
-
-    assert!(
-        kinds.starts_with(&[TokenKind::IntLiteral, TokenKind::Plus]),
-        "expected stream to start with `IntLiteral, Plus`: {kinds:?}"
-    );
-    assert!(
-        errors.iter().any(|e| matches!(e, LexError::InvalidToken { character: '\\', .. })),
-        "expected an InvalidToken('\\\\') error from the stray backslash, got {errors:?}"
-    );
-}
-
 #[rstest::rstest]
 fn closing_bracket_resumes_indentation_tracking(
-    #[with("f(\n    1,\n)\nx = 1")] kinds: Vec<TokenKind>,
+    #[with("f(\n    1,\n)\nx = 1")] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     // After the closing `)` the lexer is back outside brackets, so the
     // *next* newline is reported as a Newline token.
     assert!(
@@ -84,9 +70,27 @@ fn is_line_continuation_returns_true_inside_brackets(
 }
 
 #[rstest::rstest]
-fn nested_brackets_remain_in_continuation_mode_until_outermost_closes(
-    #[with("xs = [(\n    1,\n    2,\n)]")] kinds: Vec<TokenKind>,
+fn lone_backslash_in_arithmetic_records_invalid_token_error(
+    #[with("1 + \\\n2")] diagnostics: DiagnosticsFixture,
 ) {
+    let DiagnosticsFixture { kinds, errors, .. } = diagnostics;
+
+    assert!(
+        kinds.starts_with(&[TokenKind::IntLiteral, TokenKind::Plus]),
+        "expected stream to start with `IntLiteral, Plus`: {kinds:?}"
+    );
+    assert!(
+        errors.iter().any(|e| matches!(e, LexError::InvalidToken { character: '\\', .. })),
+        "expected an InvalidToken('\\\\') error from the stray backslash, got {errors:?}"
+    );
+}
+
+#[rstest::rstest]
+fn nested_brackets_remain_in_continuation_mode_until_outermost_closes(
+    #[with("xs = [(\n    1,\n    2,\n)]")] kinds: KindsFixture,
+) {
+    let kinds = kinds.kinds;
+
     // `[(...)]` keeps `in_brackets > 0` until the very last `]`.
     assert!(!kinds.contains(&TokenKind::Newline), "{kinds:?}");
     assert!(!kinds.contains(&TokenKind::Indent), "{kinds:?}");
@@ -98,8 +102,10 @@ fn nested_brackets_remain_in_continuation_mode_until_outermost_closes(
 #[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
 fn newlines_inside_brackets_emit_no_indent_or_dedent(
     #[case] source: &str,
-    #[with(source)] kinds: Vec<TokenKind>,
+    #[with(source)] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(!kinds.contains(&TokenKind::Indent), "{source:?}: {kinds:?}");
     assert!(!kinds.contains(&TokenKind::Dedent), "{source:?}: {kinds:?}");
 }
@@ -110,8 +116,10 @@ fn newlines_inside_brackets_emit_no_indent_or_dedent(
 #[case::braces("d = {\n    1: 2,\n    3: 4,\n}")]
 fn newlines_inside_brackets_emit_no_newline_token(
     #[case] source: &str,
-    #[with(source)] kinds: Vec<TokenKind>,
+    #[with(source)] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(
         !kinds.contains(&TokenKind::Newline),
         "newlines inside brackets are implicit continuations and must not emit \

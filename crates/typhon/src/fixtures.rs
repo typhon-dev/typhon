@@ -3,7 +3,7 @@
 use std::fs;
 
 #[rstest::fixture]
-pub(crate) fn project(#[default(&[])] files: &[&str]) -> tempfile::TempDir {
+pub(crate) fn temp_dir(#[default(&[])] files: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
 
     for file in files {

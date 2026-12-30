@@ -6,7 +6,7 @@ use ra_ap_syntax::ast::{self, HasAttrs, HasName, HasVisibility};
 use ra_ap_syntax::{AstNode, Edition, SourceFile, SyntaxKind, SyntaxNode};
 
 use super::declarations::{compact, conditional};
-use super::{fixtures, imports, setup};
+use super::{contracts, fixtures, imports, setup};
 use crate::config::Config;
 use crate::report::{Report, Source};
 use crate::rules;
@@ -20,10 +20,12 @@ struct Export {
 #[derive(Default)]
 pub(super) struct Facts {
     children: collections::BTreeMap<String, String>,
+    pub(super) contracts: contracts::File,
     exports: Vec<Export>,
     facade: bool,
     namespaces: collections::BTreeSet<String>,
     providers: fixtures::Providers,
+    test_edges: Vec<(String, bool)>,
     visible: collections::BTreeSet<String>,
 }
 
@@ -140,6 +142,13 @@ fn facts(file: &str, root: &SyntaxNode, offset: usize, config: &Config) -> Facts
     for module in root.children().filter_map(ast::Module::cast) {
         let Some(name) = module.name() else { continue };
         let name = name.text().to_owned();
+
+        if config.get(contracts::HELPER).enabled
+            && module.semicolon_token().is_some()
+            && let Some(target) = child(file, &module, &name)
+        {
+            result.test_edges.push((target, contracts::test_scope(file, module.syntax())));
+        }
 
         if conditional(module.syntax()) || !result.namespaces.insert(name.clone()) {
             ambiguous.insert(name);
@@ -338,11 +347,24 @@ pub(super) fn resolve(
 
     let mut advice = setups.review(config, |file| texts.contains_key(file));
     let mut reports = vec![];
+    let mut registry = contracts::Registry::default();
+    let test_modules = test_files(&index);
 
     for (file, text) in &texts {
         let info = &index[file];
         let mut source = Source::new(file, text, config);
 
+        if test_modules.contains(file.as_str()) {
+            for span in &info.contracts.helpers {
+                source.emit(
+                    contracts::HELPER,
+                    span.clone(),
+                    rules::message(contracts::HELPER).into(),
+                );
+            }
+        }
+
+        registry.check(&mut source, &info.contracts);
         advice.emit(&mut source);
         info.providers.check(&mut source, |name| provider(&index, file, name));
 
@@ -399,5 +421,34 @@ fn routing_item(node: &SyntaxNode) -> bool {
             })
         }
         _ => false,
+    }
+}
+
+// A file included by production code as well as tests is not a test-only module.
+fn test_files(index: &collections::BTreeMap<String, Facts>) -> collections::BTreeSet<&str> {
+    let mut parents = collections::BTreeMap::<&str, Vec<(&str, bool)>>::new();
+
+    for (file, facts) in index {
+        for (target, guarded) in &facts.test_edges {
+            parents.entry(target).or_default().push((file, *guarded));
+        }
+    }
+
+    let mut tests = collections::BTreeSet::new();
+
+    loop {
+        let before = tests.len();
+
+        for (&file, edges) in &parents {
+            if !entry(file)
+                && edges.iter().all(|(parent, guarded)| *guarded || tests.contains(parent))
+            {
+                tests.insert(file);
+            }
+        }
+
+        if before == tests.len() {
+            return tests;
+        }
     }
 }

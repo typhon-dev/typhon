@@ -7,7 +7,7 @@ use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxNode, TextRange, TextSize};
 
 use super::declarations::{Role, compact, conditional, test_function};
 use super::patterns::Patterns;
-use super::{imports, setup};
+use super::{contracts, imports, setup};
 use crate::config::Config;
 use crate::report::Source;
 use crate::rules;
@@ -310,11 +310,19 @@ fn function_policy(
     scope: &SyntaxNode,
     func: &ast::Fn,
     aliases: &collections::BTreeMap<String, String>,
+    types: &mut Option<contracts::Scope>,
+    contracts: &mut contracts::File,
 ) {
     let attrs = attributes(func, aliases);
     let test = test_function(func);
 
     if attrs.is_empty() && !test {
+        if scope.kind() != SyntaxKind::ASSOC_ITEM_LIST
+            && source.config.get(contracts::HELPER).enabled
+        {
+            contracts::helper(source, func, contracts);
+        }
+
         return;
     }
 
@@ -328,6 +336,12 @@ fn function_policy(
 
     if provider {
         fixture(source, scope, func);
+
+        if contracts::enabled(source.config) {
+            types
+                .get_or_insert_with(|| contracts::Scope::new(scope))
+                .check(source, func, contracts);
+        }
     }
 
     if attrs.iter().any(|(_, role)| *role == Role::Parameterized) {
@@ -387,7 +401,7 @@ fn generic_description(name: &str) -> bool {
     )
 }
 
-pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
+pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode, contracts: &mut contracts::File) {
     let offset = usize::from(source.text.starts_with('\u{feff}')) * 3;
 
     for scope in root.descendants().filter(|node| {
@@ -396,11 +410,16 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
             SyntaxKind::SOURCE_FILE | SyntaxKind::ITEM_LIST | SyntaxKind::ASSOC_ITEM_LIST
         )
     }) {
+        let mut types = None;
         let mut patterns = Patterns::default();
         let aliases = imports::aliases(&scope);
 
         for func in scope.children().filter_map(ast::Fn::cast) {
-            function_policy(source, &scope, &func, &aliases);
+            function_policy(source, &scope, &func, &aliases, &mut types, contracts);
+
+            if source.config.get(contracts::HELPER).enabled {
+                nested_helpers(source, &func, &aliases, contracts);
+            }
 
             if test_function(&func) && attributes(&func, &aliases).is_empty() {
                 patterns.record(source, &func);
@@ -423,6 +442,22 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
 fn naming(source: &mut Source<'_>, name: &ast::Name) {
     if name.text().to_ascii_lowercase().contains("fixture") {
         source.flag("fixtures.redundant_fixture_term", name.syntax());
+    }
+}
+
+fn nested_helpers(
+    source: &mut Source<'_>,
+    function: &ast::Fn,
+    aliases: &collections::BTreeMap<String, String>,
+    contracts: &mut contracts::File,
+) {
+    for nested in function.syntax().descendants().filter_map(ast::Fn::cast) {
+        if nested.syntax().parent().is_some_and(|node| node.kind() == SyntaxKind::STMT_LIST)
+            && !test_function(&nested)
+            && attributes(&nested, aliases).is_empty()
+        {
+            contracts::helper(source, &nested, contracts);
+        }
     }
 }
 

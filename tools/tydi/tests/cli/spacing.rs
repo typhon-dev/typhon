@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 #[rstest::rstest]
@@ -10,7 +10,7 @@ fn declaration_boundaries_keep_comments_attached(
     #[with(
         "//! Library\nstruct A; // trailing\n/// leading\n#[derive(Debug)]\nstruct B;\n\ntrait T {\n fn a();\n fn b();\n}\n\nunsafe extern \"C\" {\n fn a();\n fn b();\n}\n"
     )]
-    project: Project,
+    project: ProjectFixture,
 ) {
     let report = project.json(&["fmt", "--check", "demo/src"], 1);
     let issues = report["findings"].as_array().unwrap();
@@ -28,7 +28,7 @@ fn declaration_boundaries_keep_comments_attached(
 #[case::correct(2)]
 #[case::extra(3)]
 fn every_sibling_pair_requires_exactly_one_blank_line(
-    #[with("//! Header\n")] project: Project,
+    #[with("//! Header\n")] project: ProjectFixture,
     #[case] breaks: usize,
 ) {
     let declarations = [
@@ -96,7 +96,7 @@ fn non_declarations_interrupt_sibling_runs(
     #[with(
         "//! Demo\nfn a() {}\nconst A: u8 = 1;\nfn b() {}\nmod child;\nfn c() {}\nopaque!();\nfn d() {}\n"
     )]
-    project: Project,
+    project: ProjectFixture,
 ) {
     project.run(&["fmt", "--check", "demo/src"], 0);
 }
@@ -107,7 +107,7 @@ fn non_declarations_interrupt_sibling_runs(
 #[case::comment("rustfmt /* keep */ :: skip")]
 #[case::conditional("cfg_attr(windows, cfg_attr(test, rustfmt::skip))")]
 fn skip_paths_are_matched_by_segments_not_source_spelling(
-    project: Project,
+    project: ProjectFixture,
     #[case] attribute: &str,
 ) {
     let source =
@@ -138,7 +138,7 @@ fn skip_paths_are_matched_by_segments_not_source_spelling(
     "blank_before_assert_group"
 )]
 fn uniform_statement_groups(#[case] text: &str, #[case] rule: &str) {
-    let p = Project::new(text);
+    let p = ProjectFixture::new(text);
     let report = p.json(&["fmt", "--check", "demo/src"], 1);
 
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
@@ -147,14 +147,14 @@ fn uniform_statement_groups(#[case] text: &str, #[case] rule: &str) {
 
 #[rstest::rstest]
 fn unrelated_skip_path_does_not_protect_a_module(
-    #[with("//! Demo\n#[other::rustfmt::skip]\nmod checked {\nfn a() {}\nfn b() {}\n}\n")] project: Project,
+    #[with("//! Demo\n#[other::rustfmt::skip]\nmod checked {\nfn a() {}\nfn b() {}\n}\n")] project: ProjectFixture,
 ) {
     project.run(&["fmt", "--check", "demo/src"], 1);
 }
 
 #[rstest::rstest]
 fn visibility_boundaries_are_formatting_only(
-    #[with("pub mod api;\nmod internal;\n")] project: Project,
+    #[with("pub mod api;\nmod internal;\n")] project: ProjectFixture,
 ) {
     let rule = "spacing.module_groups";
     let args = ["fmt", "--check", "--rule", rule, "demo/src"];

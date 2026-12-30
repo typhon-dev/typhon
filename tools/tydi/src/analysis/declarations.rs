@@ -116,7 +116,7 @@ pub(super) fn lint(source: &mut Source<'_>, root: &SyntaxNode) {
 
 // With `test` false, can this predicate have the requested value? Treat platform
 // and feature flags as independent. Abstain on unsupported or deeply nested cfgs.
-fn matches_production(predicate: ast::CfgPredicate, wanted: bool, depth: u8) -> bool {
+pub(super) fn matches_production(predicate: ast::CfgPredicate, wanted: bool, depth: u8) -> bool {
     if depth == 0 {
         return false;
     }

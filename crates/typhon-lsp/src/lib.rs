@@ -12,6 +12,6 @@ mod handlers;
 mod utils;
 
 #[cfg(test)]
-mod fixtures;
+pub mod fixtures;
 #[cfg(test)]
 mod tests;

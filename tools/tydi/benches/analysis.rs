@@ -12,6 +12,7 @@ unused_deps![
     annotate_snippets,
     cargo_metadata,
     clap,
+    heck,
     insta,
     proptest,
     rayon,

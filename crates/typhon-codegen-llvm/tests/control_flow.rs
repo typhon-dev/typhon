@@ -15,18 +15,24 @@ use typhon_mir::block::BasicBlock;
 use typhon_mir::instr::{BasicBlockId, MirConst, MirInstr, Terminator, ValueId};
 use typhon_mir::types::MirType;
 
-/// Helper to create a simple LLVM function for testing.
-fn create_test_function<'ctx>(ctx: &CodegenContext<'ctx>, name: &str) -> FunctionValue<'ctx> {
-    let void_type = ctx.context.void_type();
-    let fn_type = void_type.fn_type(&[], false);
+trait ControlFlow<'ctx> {
+    fn create_test_function(&self, name: &str) -> FunctionValue<'ctx>;
+}
 
-    ctx.module.add_function(name, fn_type, None)
+impl<'ctx> ControlFlow<'ctx> for CodegenContext<'ctx> {
+    /// Helper to create a simple LLVM function for testing.
+    fn create_test_function(&self, name: &str) -> FunctionValue<'ctx> {
+        let void_type = self.context.void_type();
+        let fn_type = void_type.fn_type(&[], false);
+
+        self.module.add_function(name, fn_type, None)
+    }
 }
 
 #[rstest::rstest]
 fn test_branch_terminator(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create two blocks
     let bb0 = ctx.context.append_basic_block(func, "bb0");
@@ -45,7 +51,7 @@ fn test_branch_terminator(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create condition value
     let cond_id = ValueId(0);
@@ -105,7 +111,7 @@ fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_complete_loop_cfg(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create condition value
     let cond_id = ValueId(0);
@@ -157,7 +163,7 @@ fn test_complete_loop_cfg(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_cond_branch_with_i1(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create condition value (i1)
     let value_id = ValueId(0);
@@ -188,7 +194,7 @@ fn test_cond_branch_with_i1(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_cond_branch_with_object(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create condition value (pointer - object)
     let value_id = ValueId(0);
@@ -220,7 +226,7 @@ fn test_cond_branch_with_object(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_create_basic_blocks_multiple(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
     let blocks = vec![
         BasicBlock {
             id: BasicBlockId(0),
@@ -252,7 +258,7 @@ fn test_create_basic_blocks_multiple(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_create_basic_blocks_single(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
     let block = BasicBlock {
         id: BasicBlockId(0),
         instrs: vec![],
@@ -275,7 +281,7 @@ fn test_create_basic_blocks_single(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_invoke_terminator_not_implemented(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create callee value
     let value_id = ValueId(0);
@@ -310,7 +316,7 @@ fn test_invoke_terminator_not_implemented(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_phi_node(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create values from different blocks
     let value1 = ValueId(0);
@@ -344,7 +350,7 @@ fn test_phi_node(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_raise_terminator(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create exception value
     let value_id = ValueId(0);
@@ -367,7 +373,7 @@ fn test_raise_terminator(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_return_terminator_void(#[by_ref] context: &Context) {
     let ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create block
     let bb = ctx.context.append_basic_block(func, "bb0");
@@ -383,7 +389,7 @@ fn test_return_terminator_void(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_return_terminator_with_value(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create a value to return
     let value_id = ValueId(0);
@@ -405,7 +411,7 @@ fn test_return_terminator_with_value(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_unreachable_terminator(#[by_ref] context: &Context) {
     let ctx = context.with_runtime();
-    let func = create_test_function(&ctx, "test_func");
+    let func = ctx.create_test_function("test_func");
 
     // Create block
     let bb = ctx.context.append_basic_block(func, "bb0");

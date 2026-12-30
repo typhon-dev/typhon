@@ -1,33 +1,10 @@
 //! Check root policy through the same commands and reports used by Typhon developers.
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
-fn assert_explanation(
-    project: &Project,
-    command: &str,
-    category: &str,
-    name: &str,
-    rule: &toml::Value,
-) {
-    let id = format!("{category}.{name}");
-    let output = project.run(&["explain", &id], 0);
-
-    for label in ["Command:", "Why:", "Example:", "Scope:", "Default severity:"] {
-        assert!(output.contains(label), "{id} is missing {label}");
-    }
-
-    let (_, example) = output.split_once("Effective configuration:\n\n").unwrap();
-    let table = toml::from_str::<toml::Table>(example).unwrap();
-
-    assert_eq!(&table[command][category][name], rule, "{id}");
-
-    project.write("tydi.toml", example);
-    project.run(&["config", "validate"], 0);
-}
-
 #[rstest::rstest]
-fn configuration_round_trip(project: Project) {
+fn configuration_round_trip(project: ProjectFixture) {
     let defaults = project.run(&["config", "show"], 0);
     let parsed: toml::Table = toml::from_str(&defaults).unwrap();
 
@@ -65,7 +42,7 @@ fn configuration_round_trip(project: Project) {
 }
 
 #[rstest::rstest]
-fn dependency_settings_respect_explicit_activation(project: Project) {
+fn dependency_settings_respect_explicit_activation(project: ProjectFixture) {
     for (control, enabled) in [("", true), ("enabled=true", true), ("enabled=false", false)] {
         project.write(
             "tydi.toml",
@@ -83,7 +60,7 @@ fn dependency_settings_respect_explicit_activation(project: Project) {
 }
 
 #[rstest::rstest]
-fn documented_defaults_match_the_builtin_policy(project: Project) {
+fn documented_defaults_match_the_builtin_policy(project: ProjectFixture) {
     let reference = include_str!("../../tydi.default.toml");
     let defaults = project.run(&["config", "show"], 0);
 
@@ -100,7 +77,7 @@ fn documented_defaults_match_the_builtin_policy(project: Project) {
 }
 
 #[rstest::rstest]
-fn explanations_include_context_and_reloadable_effective_settings(project: Project) {
+fn explanations_include_context_and_reloadable_effective_settings(project: ProjectFixture) {
     let policy =
         "[lint.file_lines]\nlong_file.settings.minimum=1200\noversized_file.settings.minimum=1500";
 
@@ -112,7 +89,7 @@ fn explanations_include_context_and_reloadable_effective_settings(project: Proje
     for (command, groups) in &categories {
         for (category, group) in groups.as_table().unwrap() {
             for (name, rule) in group.as_table().unwrap() {
-                assert_explanation(&project, command, category, name, rule);
+                project.assert_explanation(command, category, name, rule);
                 project.write("tydi.toml", policy);
             }
         }
@@ -134,7 +111,7 @@ fn explanations_include_context_and_reloadable_effective_settings(project: Proje
 #[case::duplicate_control(
     "lint.source.missing_module_docs.enabled=false\nlint.source.missing_module_docs.enabled=true"
 )]
-fn invalid_configuration_fails_closed(project: Project, #[case] input: &str) {
+fn invalid_configuration_fails_closed(project: ProjectFixture, #[case] input: &str) {
     project.write("tydi.toml", input);
     project.run(&["config", "validate"], 2);
 
@@ -152,7 +129,7 @@ fn invalid_configuration_fails_closed(project: Project, #[case] input: &str) {
 #[case::high_review_threshold("lint.file_lines.long_file.settings.minimum", "1000")]
 #[case::low_error_threshold("lint.file_lines.oversized_file.settings.minimum", "500")]
 fn invalid_controls_and_settings_point_to_the_authored_value(
-    #[with("//! Demo\n")] project: Project,
+    #[with("//! Demo\n")] project: ProjectFixture,
     #[case] key: &str,
     #[case] value: &str,
 ) {
@@ -172,7 +149,7 @@ fn invalid_controls_and_settings_point_to_the_authored_value(
 #[case::lint("fmt.spacing.invalid_import_gap", "lint.spacing.invalid_import_gap")]
 #[case::format("lint.thought_groups.blank_before_return", "fmt.thought_groups.blank_before_return")]
 fn misplaced_rule_suggests_its_command(
-    project: Project,
+    project: ProjectFixture,
     #[case] input: &str,
     #[case] expected: &str,
 ) {
@@ -185,7 +162,7 @@ fn misplaced_rule_suggests_its_command(
 }
 
 #[rstest::rstest]
-fn parse_is_explainable_but_not_configurable(project: Project) {
+fn parse_is_explainable_but_not_configurable(project: ProjectFixture) {
     let explanation = project.run(&["explain", "source.invalid_syntax"], 0);
 
     assert!(explanation.contains("mandatory"));
@@ -193,7 +170,7 @@ fn parse_is_explainable_but_not_configurable(project: Project) {
 }
 
 #[rstest::rstest]
-fn threshold_conflict_identifies_both_overrides(project: Project) {
+fn threshold_conflict_identifies_both_overrides(project: ProjectFixture) {
     let text = "[lint.file_lines.oversized_file.settings]\nminimum = 420\n[lint.file_lines.long_file.settings]\nminimum = 600\n";
 
     project.write("tydi.toml", text);

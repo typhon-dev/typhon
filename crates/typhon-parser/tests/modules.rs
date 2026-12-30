@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
 // Grammar: `module ::= {statement}` admits an empty source.
@@ -36,7 +36,9 @@ fn parses_empty_module(#[with("")] mut parser: Parser<'static>) {
 #[case::top_level_declarations("top_level_declarations")]
 fn parses_module(
     #[case] fixture_name: &'static str,
-    #[with("modules", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("modules", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let module_id = parser.parse_module().unwrap_or_else(|error| {

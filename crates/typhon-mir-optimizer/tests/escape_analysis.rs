@@ -2,13 +2,13 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{create_function_with_instrs_and_terminator, create_module_with_function};
+use fixtures::{OptimizationFixture, optimization};
 use typhon_mir::instr::{LocalId, MirInstr, Terminator, ValueId};
 use typhon_mir::types::MirType;
 use typhon_mir_optimizer::passes::{EscapeAnalysis, EscapeState};
 
-#[test]
-fn test_escape_via_call() {
+#[rstest::rstest]
+fn test_escape_via_call(optimization: OptimizationFixture) {
     // Create: object passed to external function
     let instrs = vec![
         // Allocate object (ValueId 0)
@@ -21,12 +21,12 @@ fn test_escape_via_call() {
         // Call function with object as argument
         MirInstr::Call { callee: ValueId(1), args: vec![ValueId(0)], ty: MirType::Void },
     ];
-    let func = create_function_with_instrs_and_terminator(
+    let func = optimization.create_function_with_instrs_and_terminator(
         "test_call_escape",
         instrs,
         Terminator::Return(None),
     );
-    let module = create_module_with_function(func);
+    let module = optimization.create_module_with_function(func);
     let mut analysis = EscapeAnalysis::new();
 
     analysis.analyze_module(&module).expect("escape analysis should succeed");
@@ -44,8 +44,8 @@ fn test_escape_via_call() {
     );
 }
 
-#[test]
-fn test_escape_via_global() {
+#[rstest::rstest]
+fn test_escape_via_global(optimization: OptimizationFixture) {
     // Create: object stored in global variable
     let instrs = vec![
         // Allocate object (ValueId 0)
@@ -53,12 +53,12 @@ fn test_escape_via_global() {
         // Store to global (causes escape)
         MirInstr::StoreGlobal { name: "global_var".to_string(), value: ValueId(0) },
     ];
-    let func = create_function_with_instrs_and_terminator(
+    let func = optimization.create_function_with_instrs_and_terminator(
         "test_global_escape",
         instrs,
         Terminator::Return(None),
     );
-    let module = create_module_with_function(func);
+    let module = optimization.create_module_with_function(func);
     let mut analysis = EscapeAnalysis::new();
 
     analysis.analyze_module(&module).expect("escape analysis should succeed");
@@ -75,19 +75,19 @@ fn test_escape_via_global() {
     );
 }
 
-#[test]
-fn test_escape_via_return() {
+#[rstest::rstest]
+fn test_escape_via_return(optimization: OptimizationFixture) {
     // Create: object escapes through return value
     let instrs = vec![
         // Allocate object (ValueId 0)
         MirInstr::AllocObject { type_id: 0, size: 16 },
     ];
-    let func = create_function_with_instrs_and_terminator(
+    let func = optimization.create_function_with_instrs_and_terminator(
         "test_return_escape",
         instrs,
         Terminator::Return(Some(ValueId(0))),
     );
-    let module = create_module_with_function(func);
+    let module = optimization.create_module_with_function(func);
     let mut analysis = EscapeAnalysis::new();
 
     analysis.analyze_module(&module).expect("escape analysis should succeed");
@@ -104,8 +104,8 @@ fn test_escape_via_return() {
     );
 }
 
-#[test]
-fn test_no_escape_dead_store() {
+#[rstest::rstest]
+fn test_no_escape_dead_store(optimization: OptimizationFixture) {
     // Create: object stored but never used
     let instrs = vec![
         // Allocate object (ValueId 0)
@@ -115,12 +115,12 @@ fn test_no_escape_dead_store() {
         // Do something else unrelated
         MirInstr::AllocObject { type_id: 1, size: 8 },
     ];
-    let func = create_function_with_instrs_and_terminator(
+    let func = optimization.create_function_with_instrs_and_terminator(
         "test_dead_store",
         instrs,
         Terminator::Return(None),
     );
-    let module = create_module_with_function(func);
+    let module = optimization.create_module_with_function(func);
     let mut analysis = EscapeAnalysis::new();
 
     analysis.analyze_module(&module).expect("escape analysis should succeed");
@@ -137,8 +137,8 @@ fn test_no_escape_dead_store() {
     );
 }
 
-#[test]
-fn test_no_escape_local() {
+#[rstest::rstest]
+fn test_no_escape_local(optimization: OptimizationFixture) {
     // Create: object allocated and used only locally
     let instrs = vec![
         // Allocate object (ValueId 0)
@@ -148,12 +148,12 @@ fn test_no_escape_local() {
         // Load from local (ValueId 1)
         MirInstr::Load { local: LocalId(0), ty: MirType::Object { type_id: Some(0) } },
     ];
-    let func = create_function_with_instrs_and_terminator(
+    let func = optimization.create_function_with_instrs_and_terminator(
         "test_no_escape",
         instrs,
         Terminator::Return(None),
     );
-    let module = create_module_with_function(func);
+    let module = optimization.create_module_with_function(func);
     let mut analysis = EscapeAnalysis::new();
 
     analysis.analyze_module(&module).expect("escape analysis should succeed");

@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
 // Grammar: match `pattern` alternatives in section 7, exercised through `match_statement`.
@@ -26,7 +26,9 @@ use typhon_parser::parser::Parser;
 #[case::wildcard("wildcard")]
 fn parses_match_pattern(
     #[case] fixture_name: &'static str,
-    #[with("patterns", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("patterns", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let stmt_id = parser.parse_statement().unwrap_or_else(|error| {

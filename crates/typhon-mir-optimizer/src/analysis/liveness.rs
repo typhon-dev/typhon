@@ -330,24 +330,12 @@ mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::instr::{BinOpKind, MirConst};
     use typhon_mir::types::MirType;
-    use typhon_source::types::Span;
 
     use super::*;
+    use crate::fixtures::mir_function;
 
-    fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
-        MirFunction {
-            name: "test".to_string(),
-            params: vec![],
-            return_type: MirType::Int,
-            locals: vec![],
-            blocks,
-            captures: vec![],
-            span: Span::default(),
-        }
-    }
-
-    #[test]
-    fn test_dead_value() {
+    #[rstest::rstest]
+    fn test_dead_value(#[from(mir_function)] mut func: MirFunction) {
         // Block 0: %0 = const 1; %1 = const 2; return %0
         // %1 is never used, so it should not be live
         let block = BasicBlock {
@@ -358,7 +346,9 @@ mod tests {
             predecessors: vec![],
             successors: vec![],
         };
-        let func = create_test_function(vec![block]);
+
+        func.blocks = vec![block];
+
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Both values are defined in the block
@@ -373,8 +363,8 @@ mod tests {
         assert!(live_out.is_empty());
     }
 
-    #[test]
-    fn test_if_else_liveness() {
+    #[rstest::rstest]
+    fn test_if_else_liveness(#[from(mir_function)] mut func: MirFunction) {
         // Block 0: %0 = const 1; branch %1 ? block1 : block2
         // Block 1: %1 = const 2; branch block3
         // Block 2: %2 = const 3; branch block3
@@ -423,7 +413,9 @@ mod tests {
                 successors: vec![],
             },
         ];
-        let func = create_test_function(blocks);
+
+        func.blocks = blocks;
+
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Values from block 1 and 2 should be live at their exits (used in phi)
@@ -436,8 +428,8 @@ mod tests {
         assert!(live_out_2.contains(&ValueId(20002)));
     }
 
-    #[test]
-    fn test_loop_liveness() {
+    #[rstest::rstest]
+    fn test_loop_liveness(#[from(mir_function)] mut func: MirFunction) {
         // Block 0: %0 = const 0; branch block1
         // Block 1: %1 = phi [block0: %0], [block1: %2]; %2 = add %1, 1; branch block1
         let blocks = vec![
@@ -472,15 +464,17 @@ mod tests {
                 successors: vec![BasicBlockId(1)],
             },
         ];
-        let func = create_test_function(blocks);
+
+        func.blocks = blocks;
+
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // The phi result should be live at block 1 entry
         assert!(analysis.is_live_at(ValueId(10000), BasicBlockId(1)));
     }
 
-    #[test]
-    fn test_phi_liveness() {
+    #[rstest::rstest]
+    fn test_phi_liveness(#[from(mir_function)] mut func: MirFunction) {
         // Block 0: %0 = const 1; %1 = const 2; branch %0 ? block1 : block2
         // Block 1: branch block3
         // Block 2: branch block3
@@ -526,7 +520,9 @@ mod tests {
                 successors: vec![],
             },
         ];
-        let func = create_test_function(blocks);
+
+        func.blocks = blocks;
+
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // Both phi inputs should be live at their respective block exits
@@ -539,8 +535,8 @@ mod tests {
         assert!(live_out_2.contains(&ValueId(1)));
     }
 
-    #[test]
-    fn test_simple_liveness() {
+    #[rstest::rstest]
+    fn test_simple_liveness(#[from(mir_function)] mut func: MirFunction) {
         // Single block with use-def:
         // %0 = const 1
         // %1 = const 2
@@ -563,7 +559,9 @@ mod tests {
             predecessors: vec![],
             successors: vec![],
         };
-        let func = create_test_function(vec![block]);
+
+        func.blocks = vec![block];
+
         let analysis = LivenessAnalysis::analyze(&func).unwrap();
 
         // All values are defined and used within the block, so nothing is live at entry

@@ -9,7 +9,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{IF_TRUE_PASS, block_tokens, first_token, real_tokens};
+use fixtures::{IF_TRUE_PASS, TokenSelection, TokensFixture, token, tokens};
 use typhon_lexer::token::{Token, TokenKind};
 
 #[rstest::rstest]
@@ -19,8 +19,10 @@ use typhon_lexer::token::{Token, TokenKind};
 fn consecutive_token_spans_are_non_overlapping_and_monotonic(
     #[case] source: &str,
     #[case] expected_count: usize,
-    #[with(source)] real_tokens: Vec<Token<'_>>,
+    #[with(source, TokenSelection::SourceOnly)] tokens: TokensFixture<'_>,
 ) {
+    let real_tokens = tokens.tokens;
+
     assert_eq!(
         real_tokens.len(),
         expected_count,
@@ -49,10 +51,10 @@ fn first_token_span_matches_source_bounds(
     #[case] source: &str,
     #[case] expected_start: usize,
     #[case] expected_end: usize,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.span.start, expected_start, "{source:?} -> {first_token:?}");
-    assert_eq!(first_token.span.end, expected_end, "{source:?} -> {first_token:?}");
+    assert_eq!(token.span.start, expected_start, "{source:?} -> {token:?}");
+    assert_eq!(token.span.end, expected_end, "{source:?} -> {token:?}");
 }
 
 #[rstest::rstest]
@@ -60,8 +62,9 @@ fn first_token_span_matches_source_bounds(
 #[case::before_eof_dedent(IF_TRUE_PASS)]
 fn last_real_token_span_end_equals_source_length(
     #[case] source: &str,
-    #[with(source)] real_tokens: Vec<Token<'_>>,
+    #[with(source, TokenSelection::SourceOnly)] tokens: TokensFixture<'_>,
 ) {
+    let real_tokens = tokens.tokens;
     let last_real = real_tokens.last().expect("expected at least one real token");
 
     assert_eq!(last_real.span.end, source.len());
@@ -73,20 +76,18 @@ fn last_real_token_span_end_equals_source_length(
 fn multiline_string_span_covers_all_lines(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected);
-    assert_eq!(first_token.span.start, 0);
-    assert_eq!(first_token.span.end, source.len());
+    assert_eq!(token.kind, expected);
+    assert_eq!(token.span.start, 0);
+    assert_eq!(token.span.end, source.len());
 }
 
 #[rstest::rstest]
 #[case::dedent(TokenKind::Dedent)]
 #[case::indent(TokenKind::Indent)]
-fn synthetic_block_token_span_is_zero_length(
-    #[case] kind: TokenKind,
-    block_tokens: Vec<Token<'_>>,
-) {
+fn synthetic_block_token_span_is_zero_length(#[case] kind: TokenKind, tokens: TokensFixture<'_>) {
+    let block_tokens = tokens.tokens;
     let token = block_tokens
         .iter()
         .find(|token| token.kind == kind)

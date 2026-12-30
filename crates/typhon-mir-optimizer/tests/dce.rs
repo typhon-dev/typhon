@@ -2,14 +2,14 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{count_blocks, count_instrs, create_function_with_instrs};
+use fixtures::{FunctionCounts, OptimizationFixture, optimization};
 use typhon_mir::block::BasicBlock;
 use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, Terminator, ValueId};
 use typhon_mir::types::MirType;
 use typhon_mir_optimizer::passes::DeadCodeEliminator;
 
-#[test]
-fn test_chain_elimination() {
+#[rstest::rstest]
+fn test_chain_elimination(optimization: OptimizationFixture) {
     // Create: chain of unused computations
     // x = 1 + 2
     // y = x * 3
@@ -24,25 +24,25 @@ fn test_chain_elimination() {
         MirInstr::Const(MirConst::Int(4)),
         MirInstr::BinOp { op: BinOpKind::Sub, lhs: ValueId(4), rhs: ValueId(5), ty: MirType::Int },
     ];
-    let mut func = create_function_with_instrs("test_chain", instrs);
-    let initial_count = count_instrs(&func);
+    let mut func = optimization.create_function_with_instrs("test_chain", instrs);
+    let initial_count = func.count_instrs();
     let mut eliminator = DeadCodeEliminator::new();
     let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the entire chain of unused computations
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove chain of unused computations");
 
-    let final_count = count_instrs(&func);
+    let final_count = func.count_instrs();
 
     assert!(final_count < initial_count, "should significantly reduce instruction count");
 }
 
-#[test]
-fn test_dead_branch() {
+#[rstest::rstest]
+fn test_dead_branch(optimization: OptimizationFixture) {
     // Create a function with an unreachable block
     // This test verifies that unreachable blocks are removed
     let instrs = vec![MirInstr::Const(MirConst::Int(1))];
-    let mut func = create_function_with_instrs("test_dead_branch", instrs);
+    let mut func = optimization.create_function_with_instrs("test_dead_branch", instrs);
 
     // Manually add an unreachable block
     func.blocks.push(BasicBlock {
@@ -54,7 +54,7 @@ fn test_dead_branch() {
         successors: vec![],
     });
 
-    let initial_blocks = count_blocks(&func);
+    let initial_blocks = func.count_blocks();
     let mut eliminator = DeadCodeEliminator::new();
     let (blocks_removed, _instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
@@ -64,60 +64,60 @@ fn test_dead_branch() {
     }
 }
 
-#[test]
-fn test_keep_side_effects() {
+#[rstest::rstest]
+fn test_keep_side_effects(optimization: OptimizationFixture) {
     // Create: call to a function (has side effects, should be kept)
     let instrs = vec![MirInstr::Const(MirConst::Int(42)), MirInstr::Call {
         callee: ValueId(0),
         args: vec![],
         ty: MirType::Void,
     }];
-    let func = create_function_with_instrs("test_side_effects", instrs);
+    let func = optimization.create_function_with_instrs("test_side_effects", instrs);
 
     // Should keep the Call instruction (side effect)
-    let final_count = count_instrs(&func);
+    let final_count = func.count_instrs();
 
     assert!(final_count > 0, "should keep instructions with side effects");
 }
 
-#[test]
-fn test_unused_computation() {
+#[rstest::rstest]
+fn test_unused_computation(optimization: OptimizationFixture) {
     // Create: x = 2 + 3 (but x is never used)
     let instrs = vec![
         MirInstr::Const(MirConst::Int(2)),
         MirInstr::Const(MirConst::Int(3)),
         MirInstr::BinOp { op: BinOpKind::Add, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Int },
     ];
-    let mut func = create_function_with_instrs("test_unused", instrs);
-    let initial_count = count_instrs(&func);
+    let mut func = optimization.create_function_with_instrs("test_unused", instrs);
+    let initial_count = func.count_instrs();
     let mut eliminator = DeadCodeEliminator::new();
     let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the unused BinOp
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove dead code");
 
-    let final_count = count_instrs(&func);
+    let final_count = func.count_instrs();
 
     assert!(final_count <= initial_count, "instruction count should not increase");
 }
 
-#[test]
-fn test_unused_phi() {
+#[rstest::rstest]
+fn test_unused_phi(optimization: OptimizationFixture) {
     // Create: phi node with no uses
     let instrs =
         vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2)), MirInstr::Phi {
             incoming: vec![(BasicBlockId(0), ValueId(0)), (BasicBlockId(0), ValueId(1))],
             ty: MirType::Int,
         }];
-    let mut func = create_function_with_instrs("test_unused_phi", instrs);
-    let initial_count = count_instrs(&func);
+    let mut func = optimization.create_function_with_instrs("test_unused_phi", instrs);
+    let initial_count = func.count_instrs();
     let mut eliminator = DeadCodeEliminator::new();
     let (blocks_removed, instrs_removed) = eliminator.eliminate_dead_code(&mut func);
 
     // Should remove the unused phi node
     assert!(instrs_removed > 0 || blocks_removed > 0, "should remove unused phi nodes");
 
-    let final_count = count_instrs(&func);
+    let final_count = func.count_instrs();
 
     assert!(final_count <= initial_count, "instruction count should not increase");
 }

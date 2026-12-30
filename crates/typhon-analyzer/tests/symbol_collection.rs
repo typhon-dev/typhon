@@ -10,176 +10,40 @@
 #[expect(dead_code, reason = "Shared AST builders are used selectively by each test target.")]
 #[path = "fixtures/ast.rs"]
 pub mod fixtures;
+#[expect(dead_code, reason = "Shared AST scenarios are used selectively by each test target.")]
+#[path = "fixtures/scenarios.rs"]
+pub mod scenarios;
 
 #[path = "fixtures/bindings.rs"]
 pub mod bindings;
 
-use bindings::collected_binding;
-use fixtures::{AnalyzerAst, AstFixtureBuilder};
-use typhon_analyzer::symbol::{ScopeKind, SymbolKind, SymbolTable};
+use bindings::{BindingScenario, CollectedBindingFixture, collected_binding};
+use fixtures::AnalyzerAstFixture;
+use scenarios::{AstScenario, analyzer_ast};
+use typhon_analyzer::symbol::{ScopeKind, SymbolKind};
 use typhon_analyzer::visitors::SymbolCollector;
-use typhon_ast::node::NodeId;
 use typhon_macros::unused_deps;
 
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-type AstFactory = fn() -> AnalyzerAst;
-
-fn build_assignment_target_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let assignment = builder.assignment_int("resource", 1);
-
-    builder.push_statement(assignment);
-
-    builder.finish()
-}
-
-fn build_class_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let body = vec![builder.pass_statement()];
-    let class = builder.class_decl("Calculator", body);
-
-    builder.push_statement(class);
-
-    builder.finish()
-}
-
-fn build_class_with_method_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let method_body = vec![builder.pass_statement()];
-    let method = builder.function_decl("add", &["self", "left", "right"], "None", method_body);
-    let class = builder.class_decl("Calculator", vec![method]);
-
-    builder.push_statement(class);
-
-    builder.finish()
-}
-
-fn build_duplicate_function_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let first_body = vec![builder.pass_statement()];
-    let first_function = builder.function_decl("compute", &[], "None", first_body);
-    let second_body = vec![builder.pass_statement()];
-    let second_function = builder.function_decl("compute", &[], "None", second_body);
-
-    builder.push_statement(first_function);
-    builder.push_statement(second_function);
-
-    builder.finish()
-}
-
-fn build_for_loop_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let iterable = builder.assignment_int("items", 0);
-    let loop_body = vec![builder.pass_statement()];
-    let loop_statement = builder.for_loop("item", "items", loop_body);
-
-    builder.push_statement(iterable);
-    builder.push_statement(loop_statement);
-
-    builder.finish()
-}
-
-fn build_from_import_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let import = builder.import_from("os", "path");
-
-    builder.push_statement(import);
-
-    builder.finish()
-}
-
-fn build_function_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let left = builder.variable("left");
-    let right = builder.variable("right");
-    let return_value = builder.binary_add(left, right);
-    let function_body = vec![builder.return_node(return_value)];
-    let function = builder.function_decl("compute", &["left", "right"], "int", function_body);
-
-    builder.push_statement(function);
-
-    builder.finish()
-}
-
-fn build_if_else_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let then_branch = vec![builder.assignment_int("left", 1)];
-    let else_branch = vec![builder.assignment_int("right", 2)];
-    let statement = builder.if_else(then_branch, else_branch);
-
-    builder.push_statement(statement);
-
-    builder.finish()
-}
-
-fn build_import_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let import = builder.import("os");
-
-    builder.push_statement(import);
-
-    builder.finish()
-}
-
-fn build_list_comprehension_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let items = builder.assignment_int("items", 0);
-    let comprehension = builder.list_comprehension("item", "item", "items");
-    let result = builder.assignment_node("result", comprehension);
-
-    builder.push_statement(items);
-    builder.push_statement(result);
-
-    builder.finish()
-}
-
-fn build_nested_functions_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let inner_body = vec![builder.return_var("value")];
-    let inner = builder.function_decl("inner", &[], "int", inner_body);
-    let outer_body = vec![builder.assignment_int("value", 1), inner];
-    let outer = builder.function_decl("outer", &[], "None", outer_body);
-
-    builder.push_statement(outer);
-
-    builder.finish()
-}
-
-fn build_simple_variable_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let assignment = builder.assignment_int("x", 42);
-
-    builder.push_statement(assignment);
-
-    builder.finish()
-}
-
-fn build_while_loop_ast() -> AnalyzerAst {
-    let mut builder = AstFixtureBuilder::new();
-    let loop_body = vec![builder.break_statement()];
-    let loop_statement = builder.while_loop(loop_body);
-
-    builder.push_statement(loop_statement);
-
-    builder.finish()
-}
-
 #[rstest::rstest]
-#[case::collects_class_declaration(build_class_ast, "Calculator", SymbolKind::Class)]
-#[case::collects_from_import_statement(build_from_import_ast, "path", SymbolKind::Import)]
-#[case::collects_function_declaration(build_function_ast, "compute", SymbolKind::Function)]
-#[case::collects_import_statement(build_import_ast, "os", SymbolKind::Import)]
-#[case::collects_simple_variable(build_simple_variable_ast, "x", SymbolKind::Variable)]
+#[case::collects_class_declaration(AstScenario::Class, "Calculator", SymbolKind::Class)]
+#[case::collects_from_import_statement(AstScenario::FromImport, "path", SymbolKind::Import)]
+#[case::collects_function_declaration(AstScenario::Function, "compute", SymbolKind::Function)]
+#[case::collects_import_statement(AstScenario::Import, "os", SymbolKind::Import)]
+#[case::collects_simple_variable(AstScenario::SimpleVariable, "x", SymbolKind::Variable)]
 fn collects_module_symbols(
-    #[case] build_ast: AstFactory,
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
     #[case] symbol_name: &'static str,
     #[case] expected_kind: SymbolKind,
 ) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
     let symbol =
         symbol_table.lookup_symbol(symbol_name).expect("expected module symbol should be defined");
@@ -188,14 +52,17 @@ fn collects_module_symbols(
 }
 
 #[rstest::rstest]
-#[case::nested_function_declarations(build_nested_functions_ast, 2)]
+#[case::nested_function_declarations(AstScenario::NestedFunctions, 2)]
 fn collects_nested_function_scopes(
-    #[case] build_ast: AstFactory,
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
     #[case] minimum_scope_count: usize,
 ) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
     let function_scope_count =
         symbol_table.scopes().filter(|(_, scope)| scope.kind == ScopeKind::Function).count();
@@ -207,15 +74,18 @@ fn collects_nested_function_scopes(
 }
 
 #[rstest::rstest]
-#[case::collects_function_parameters(build_function_ast, &["left", "right"])]
-#[case::collects_method_parameters(build_class_with_method_ast, &["self", "left", "right"])]
+#[case::collects_function_parameters(AstScenario::Function, &["left", "right"])]
+#[case::collects_method_parameters(AstScenario::ClassWithMethod, &["self", "left", "right"])]
 fn collects_parameter_symbols(
-    #[case] build_ast: AstFactory,
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
     #[case] parameter_names: &'static [&'static str],
 ) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     for parameter_name in parameter_names {
@@ -227,15 +97,18 @@ fn collects_parameter_symbols(
 }
 
 #[rstest::rstest]
-#[case::assignment_collects_target_variable(build_assignment_target_ast, "resource")]
-#[case::for_loop_collects_loop_variable(build_for_loop_ast, "item")]
+#[case::assignment_collects_target_variable(AstScenario::AssignmentTarget, "resource")]
+#[case::for_loop_collects_loop_variable(AstScenario::ForLoop, "item")]
 fn collects_statement_bound_variables(
-    #[case] build_ast: AstFactory,
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
     #[case] symbol_name: &'static str,
 ) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     assert!(
@@ -245,13 +118,18 @@ fn collects_statement_bound_variables(
 }
 
 #[rstest::rstest]
-#[case::for_loop_keeps_python_function_scope_binding(build_for_loop_ast)]
-#[case::if_statement_does_not_introduce_block_scope(build_if_else_ast)]
-#[case::while_loop_does_not_introduce_block_scope(build_while_loop_ast)]
-fn control_flow_without_block_scope(#[case] build_ast: AstFactory) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+#[case::for_loop_keeps_python_function_scope_binding(AstScenario::ForLoop)]
+#[case::if_statement_does_not_introduce_block_scope(AstScenario::IfElse)]
+#[case::while_loop_does_not_introduce_block_scope(AstScenario::WhileLoopWithBreak)]
+fn control_flow_without_block_scope(
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
+) {
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     assert!(
@@ -261,12 +139,17 @@ fn control_flow_without_block_scope(#[case] build_ast: AstFactory) {
 }
 
 #[rstest::rstest]
-#[case::class_declaration_creates_class_scope(build_class_ast)]
-#[case::class_with_method_creates_class_scope(build_class_with_method_ast)]
-fn creates_class_scopes(#[case] build_ast: AstFactory) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+#[case::class_declaration_creates_class_scope(AstScenario::Class)]
+#[case::class_with_method_creates_class_scope(AstScenario::ClassWithMethod)]
+fn creates_class_scopes(
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
+) {
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     assert!(
@@ -276,11 +159,16 @@ fn creates_class_scopes(#[case] build_ast: AstFactory) {
 }
 
 #[rstest::rstest]
-#[case::list_comprehension_creates_comprehension_scope(build_list_comprehension_ast)]
-fn creates_comprehension_scopes(#[case] build_ast: AstFactory) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+#[case::list_comprehension_creates_comprehension_scope(AstScenario::ListComprehension)]
+fn creates_comprehension_scopes(
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
+) {
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     assert!(
@@ -290,13 +178,18 @@ fn creates_comprehension_scopes(#[case] build_ast: AstFactory) {
 }
 
 #[rstest::rstest]
-#[case::class_method_creates_function_scope(build_class_with_method_ast)]
-#[case::function_declaration_creates_function_scope(build_function_ast)]
-#[case::nested_function_declarations_create_multiple_function_scopes(build_nested_functions_ast)]
-fn creates_function_scopes(#[case] build_ast: AstFactory) {
-    let fixture = build_ast();
-    let symbol_table = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+#[case::class_method_creates_function_scope(AstScenario::ClassWithMethod)]
+#[case::function_declaration_creates_function_scope(AstScenario::Function)]
+#[case::nested_function_declarations_create_multiple_function_scopes(AstScenario::NestedFunctions)]
+fn creates_function_scopes(
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
+) {
+    let _ = scenario;
+    let symbol_table = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect("symbol collection should succeed");
 
     assert!(
@@ -307,9 +200,9 @@ fn creates_function_scopes(#[case] build_ast: AstFactory) {
 
 #[rstest::rstest]
 fn lambda_definition_creates_lambda_scope_with_parameter(
-    #[with(bindings::lambda_assignment)] collected_binding: (SymbolTable, NodeId),
+    #[with(BindingScenario::LambdaAssignment)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, lambda) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: lambda } = collected_binding;
     let scope_id = symbol_table
         .get_node_scope(lambda)
         .expect("lambda definition should be associated with its scope");
@@ -325,11 +218,16 @@ fn lambda_definition_creates_lambda_scope_with_parameter(
 }
 
 #[rstest::rstest]
-#[case::duplicate_function_declarations_report_error(build_duplicate_function_ast)]
-fn rejects_duplicate_declarations(#[case] build_ast: AstFactory) {
-    let fixture = build_ast();
-    let errors = SymbolCollector::new(&fixture.ast)
-        .collect(fixture.module_id)
+#[case::duplicate_function_declarations_report_error(AstScenario::DuplicateFunction)]
+fn rejects_duplicate_declarations(
+    #[case] scenario: AstScenario,
+    #[from(analyzer_ast)]
+    #[with(scenario)]
+    input: AnalyzerAstFixture,
+) {
+    let _ = scenario;
+    let errors = SymbolCollector::new(&input.ast)
+        .collect(input.module_id)
         .expect_err("duplicate declarations should report a collection error");
 
     assert!(!errors.is_empty());
@@ -337,9 +235,9 @@ fn rejects_duplicate_declarations(#[case] build_ast: AstFactory) {
 
 #[rstest::rstest]
 fn try_except_collects_alias_in_handler_block_scope(
-    #[with(bindings::exception_handler)] collected_binding: (SymbolTable, NodeId),
+    #[with(BindingScenario::ExceptionHandler)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, alias) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: alias } = collected_binding;
     let symbol = symbol_table.lookup_symbol("error").expect("exception alias should be collected");
     let handler_scope =
         symbol_table.get_scope(symbol.scope_id).expect("exception alias scope should exist");
@@ -360,9 +258,9 @@ fn try_except_collects_alias_in_handler_block_scope(
 
 #[rstest::rstest]
 fn with_statement_collects_context_alias(
-    #[with(bindings::context_manager)] collected_binding: (SymbolTable, NodeId),
+    #[with(BindingScenario::ContextManager)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, alias) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: alias } = collected_binding;
     let symbol =
         symbol_table.lookup_symbol("resource").expect("context-manager alias should be collected");
 

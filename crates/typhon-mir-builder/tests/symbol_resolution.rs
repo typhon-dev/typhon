@@ -5,8 +5,8 @@ mod lowering;
 #[path = "fixtures/symbols.rs"]
 mod symbols;
 
-use lowering::untyped_context;
-use symbols::{symbol, table};
+use lowering::lowering_context;
+use symbols::{symbol, symbol_table};
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind, SymbolTable};
 use typhon_ast::ast::Ast;
@@ -46,7 +46,9 @@ fn test_is_global_variable(mut symbol: Symbol) {
 }
 
 #[rstest::rstest]
-fn test_lowering_context_classify_name(untyped_context: LoweringContext<'_, '_>) {
+fn test_lowering_context_classify_name(
+    #[from(lowering_context)] untyped_context: LoweringContext<'_, '_>,
+) {
     // Without semantic context, classification should return None
     let classification = untyped_context.classify_name("any_var");
 
@@ -54,7 +56,9 @@ fn test_lowering_context_classify_name(untyped_context: LoweringContext<'_, '_>)
 }
 
 #[rstest::rstest]
-fn test_lowering_context_resolve_base_class(untyped_context: LoweringContext<'_, '_>) {
+fn test_lowering_context_resolve_base_class(
+    #[from(lowering_context)] untyped_context: LoweringContext<'_, '_>,
+) {
     // Without semantic context, resolution should return None
     let type_id = untyped_context.resolve_base_class("BaseClass");
 
@@ -62,7 +66,9 @@ fn test_lowering_context_resolve_base_class(untyped_context: LoweringContext<'_,
 }
 
 #[rstest::rstest]
-fn test_lowering_context_resolve_symbol(untyped_context: LoweringContext<'_, '_>) {
+fn test_lowering_context_resolve_symbol(
+    #[from(lowering_context)] untyped_context: LoweringContext<'_, '_>,
+) {
     // Without semantic context, resolution should return None
     let symbol = untyped_context.resolve_symbol("any_var");
 
@@ -121,7 +127,7 @@ fn test_name_classification_variable(
 
 #[rstest::rstest]
 fn test_resolve_base_class_found(
-    mut table: SymbolTable,
+    #[from(symbol_table)] mut table: SymbolTable,
     #[with("BaseClass", SymbolKind::Class)] mut symbol: Symbol,
 ) {
     symbol.type_id = Some(42);
@@ -135,7 +141,7 @@ fn test_resolve_base_class_found(
 
 #[rstest::rstest]
 fn test_resolve_base_class_no_type_id(
-    mut table: SymbolTable,
+    #[from(symbol_table)] mut table: SymbolTable,
     #[with("IncompleteClass", SymbolKind::Class)] symbol: Symbol,
 ) {
     table.define_symbol("IncompleteClass".to_string(), symbol).unwrap();
@@ -146,14 +152,14 @@ fn test_resolve_base_class_no_type_id(
 }
 
 #[rstest::rstest]
-fn test_resolve_base_class_not_found(table: SymbolTable) {
+fn test_resolve_base_class_not_found(#[from(symbol_table)] table: SymbolTable) {
     let type_id = symbol_resolution::resolve_base_class(&table, "NonexistentClass");
 
     assert!(type_id.is_none());
 }
 
 #[rstest::rstest]
-fn test_resolve_name_builtin(table: SymbolTable) {
+fn test_resolve_name_builtin(#[from(symbol_table)] table: SymbolTable) {
     // Builtins are registered automatically
     let result = symbol_resolution::resolve_name(&table, "len");
 
@@ -162,7 +168,10 @@ fn test_resolve_name_builtin(table: SymbolTable) {
 }
 
 #[rstest::rstest]
-fn test_resolve_name_from_symbol_table(mut table: SymbolTable, #[with("test_var")] symbol: Symbol) {
+fn test_resolve_name_from_symbol_table(
+    #[from(symbol_table)] mut table: SymbolTable,
+    #[with("test_var")] symbol: Symbol,
+) {
     // Define symbol in current scope
     table.define_symbol("test_var".to_string(), symbol).unwrap();
 
@@ -174,14 +183,17 @@ fn test_resolve_name_from_symbol_table(mut table: SymbolTable, #[with("test_var"
 }
 
 #[rstest::rstest]
-fn test_resolve_name_not_found(table: SymbolTable) {
+fn test_resolve_name_not_found(#[from(symbol_table)] table: SymbolTable) {
     let result = symbol_resolution::resolve_name(&table, "nonexistent");
 
     assert!(result.is_none());
 }
 
 #[rstest::rstest]
-fn test_symbol_table_scope_chain(mut table: SymbolTable, #[with("parent_var")] symbol: Symbol) {
+fn test_symbol_table_scope_chain(
+    #[from(symbol_table)] mut table: SymbolTable,
+    #[with("parent_var")] symbol: Symbol,
+) {
     // Create a nested scope
     let parent_scope = table.current_scope().unwrap();
     let child_scope = table.create_scope(ScopeKind::Function, Some(parent_scope));

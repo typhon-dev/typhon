@@ -212,31 +212,31 @@ fn resolve_input(path: &Path, all: bool) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::resolve_input;
-    use crate::fixtures::project;
+    use crate::fixtures::temp_dir;
 
     #[rstest::rstest]
     fn test_resolve_files_all_flag(
-        #[with(&["test1.ty", "test2.ty", "subdir/test3.ty"])] project: tempfile::TempDir,
+        #[with(&["test1.ty", "test2.ty", "subdir/test3.ty"])] temp_dir: tempfile::TempDir,
     ) {
-        let resolved = resolve_input(project.path(), true).unwrap();
+        let resolved = resolve_input(temp_dir.path(), true).unwrap();
 
         assert_eq!(resolved.len(), 3);
     }
 
     #[rstest::rstest]
     fn test_resolve_files_directory_with_main(
-        #[with(&["__main__.ty"])] project: tempfile::TempDir,
+        #[with(&["__main__.ty"])] temp_dir: tempfile::TempDir,
     ) {
-        let main_file = project.path().join("__main__.ty");
-        let files = resolve_input(project.path(), false).unwrap();
+        let main_file = temp_dir.path().join("__main__.ty");
+        let files = resolve_input(temp_dir.path(), false).unwrap();
 
         assert_eq!(files.len(), 1);
         assert_eq!(files[0], main_file);
     }
 
     #[rstest::rstest]
-    fn test_resolve_files_single_file(#[with(&["test.ty"])] project: tempfile::TempDir) {
-        let file_path = project.path().join("test.ty");
+    fn test_resolve_files_single_file(#[with(&["test.ty"])] temp_dir: tempfile::TempDir) {
+        let file_path = temp_dir.path().join("test.ty");
         let files = resolve_input(&file_path, false).unwrap();
 
         assert_eq!(files.len(), 1);

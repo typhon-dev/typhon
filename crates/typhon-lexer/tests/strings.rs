@@ -23,7 +23,7 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{IMPLICIT_STRING_CONCAT, first_token, kinds, tokens};
+use fixtures::{IMPLICIT_STRING_CONCAT, KindsFixture, TokensFixture, kinds, token, tokens};
 use typhon_lexer::rules;
 use typhon_lexer::token::{Token, TokenKind};
 
@@ -37,8 +37,10 @@ use typhon_lexer::token::{Token, TokenKind};
 
 #[rstest::rstest]
 fn adjacent_string_literals_emit_first_then_combined(
-    #[with(IMPLICIT_STRING_CONCAT)] kinds: Vec<TokenKind>,
+    #[with(IMPLICIT_STRING_CONCAT)] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert_eq!(
         kinds,
         vec![TokenKind::StringLiteral, TokenKind::StringLiteral],
@@ -49,8 +51,12 @@ fn adjacent_string_literals_emit_first_then_combined(
 #[rstest::rstest]
 #[case::original_first_literal(0, 3)]
 #[case::joined_literal_covers_both_originals(1, 7)]
-fn concatenated_string_token_spans(#[case] index: usize, #[case] expected_end: usize) {
-    let toks = tokens("\"a\" \"b\"");
+fn concatenated_string_token_spans(
+    #[case] index: usize,
+    #[case] expected_end: usize,
+    #[with("\"a\" \"b\"")] tokens: TokensFixture<'_>,
+) {
+    let toks = tokens.tokens;
 
     assert_eq!(toks.len(), 2, "expected two tokens, got {toks:?}");
     assert_eq!(toks[index].kind, TokenKind::StringLiteral);
@@ -89,9 +95,9 @@ fn is_string_literal_rejects_non_string_kinds(#[case] kind: TokenKind) {
 #[case::lowercase_b_single("b'bytes'")]
 #[case::raw_bytes_rb("rb\"raw bytes\"")]
 #[case::raw_bytes_br("br\"raw bytes\"")]
-fn lexes_bytes_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::BytesLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_bytes_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::BytesLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -99,9 +105,9 @@ fn lexes_bytes_literal(#[case] source: &str, #[with(source)] first_token: Token<
 #[case::lowercase_f_single("f'hello {name}'")]
 #[case::raw_format_rf("rf\"raw fmt {x}\"")]
 #[case::raw_format_fr("fr\"raw fmt {x}\"")]
-fn lexes_format_string_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::FmtStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_format_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::FmtStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -109,9 +115,9 @@ fn lexes_format_string_literal(#[case] source: &str, #[with(source)] first_token
 #[case::triple_single("b'''hi'''")]
 #[case::raw_bytes_rb_triple("rb\"\"\"raw multi\"\"\"")]
 #[case::raw_bytes_br_triple("br\"\"\"raw multi\"\"\"")]
-fn lexes_multiline_bytes_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::MultilineBytesLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_multiline_bytes_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::MultilineBytesLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -119,21 +125,18 @@ fn lexes_multiline_bytes_literal(#[case] source: &str, #[with(source)] first_tok
 #[case::triple_single("f'''hi {x}'''")]
 #[case::raw_format_rf_triple("rf\"\"\"raw multi {x}\"\"\"")]
 #[case::raw_format_fr_triple("fr\"\"\"raw multi {x}\"\"\"")]
-fn lexes_multiline_format_string_literal(
-    #[case] source: &str,
-    #[with(source)] first_token: Token<'_>,
-) {
-    assert_eq!(first_token.kind, TokenKind::MultilineFmtStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_multiline_format_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::MultilineFmtStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
 #[case::triple_double("\"\"\"hello\"\"\"")]
 #[case::triple_single("'''hello'''")]
 #[case::with_newlines("\"\"\"line1\nline2\"\"\"")]
-fn lexes_multiline_string_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::MultilineStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_multiline_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::MultilineStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -141,21 +144,18 @@ fn lexes_multiline_string_literal(#[case] source: &str, #[with(source)] first_to
 #[case::triple_single("t'''hi {x}'''")]
 #[case::raw_template_rt_triple("rt\"\"\"raw multi {x}\"\"\"")]
 #[case::raw_template_tr_triple("tr\"\"\"raw multi {x}\"\"\"")]
-fn lexes_multiline_template_string_literal(
-    #[case] source: &str,
-    #[with(source)] first_token: Token<'_>,
-) {
-    assert_eq!(first_token.kind, TokenKind::MultilineTmplStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_multiline_template_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::MultilineTmplStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
 #[case::lowercase_r_double("r\"raw\\nstring\"")]
 #[case::lowercase_r_single("r'raw\\nstring'")]
 #[case::uppercase_r("R\"raw\"")]
-fn lexes_raw_string_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::RawStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_raw_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::RawStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -164,9 +164,9 @@ fn lexes_raw_string_literal(#[case] source: &str, #[with(source)] first_token: T
 #[case::empty_double("\"\"")]
 #[case::empty_single("''")]
 #[case::with_escape("\"hi\\nthere\"")]
-fn lexes_string_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::StringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::StringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -174,7 +174,7 @@ fn lexes_string_literal(#[case] source: &str, #[with(source)] first_token: Token
 #[case::lowercase_t_single("t'hello {name}'")]
 #[case::raw_template_rt("rt\"raw tmpl {x}\"")]
 #[case::raw_template_tr("tr\"raw tmpl {x}\"")]
-fn lexes_template_string_literal(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::TmplStringLiteral, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_template_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::TmplStringLiteral, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }

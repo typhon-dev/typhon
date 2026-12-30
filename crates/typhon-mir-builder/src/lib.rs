@@ -50,3 +50,6 @@ pub mod symbol_resolution;
 pub mod type_mapping;
 
 mod modules;
+
+#[cfg(test)]
+mod fixtures;

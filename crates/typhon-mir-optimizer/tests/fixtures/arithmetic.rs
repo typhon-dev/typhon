@@ -15,7 +15,7 @@ use typhon_source::types::Span;
 
 /// Store two constants in locals and return their sum.
 #[rstest::fixture]
-pub fn sum_of_locals() -> MirFunction {
+pub fn mir_function() -> MirFunction {
     MirFunction {
         name: "test_func".to_string(),
         params: vec![MirParam { name: "x".to_string(), local: LocalId(0), ty: MirType::Int }],

@@ -7,7 +7,7 @@ use std::fs;
 use std::process::Command;
 
 use inkwell::OptimizationLevel;
-use mir::{block, constant_function, empty_function, module};
+use mir::{MirInputFixture, basic_block, mir_function, mir_input, mir_module};
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::target::Target;
@@ -24,8 +24,8 @@ use typhon_mir::types::MirType;
 #[case::invalid_target(Some("invalid-unknown-unknown"))]
 fn failed_native_output_preserves_existing_files(
     #[case] triple: Option<&str>,
-    mut module: MirModule,
-    empty_function: MirFunction,
+    #[from(mir_module)] mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let executable = directory.path().join("previous program");
@@ -53,8 +53,10 @@ fn failed_native_output_preserves_existing_files(
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[rstest::rstest]
 fn links_and_runs_runtime_independent_object(
-    mut module: MirModule,
-    #[with("probe")] empty_function: MirFunction,
+    #[from(mir_module)] mut module: MirModule,
+    #[with("probe")]
+    #[from(mir_function)]
+    empty_function: MirFunction,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let driver = directory.path().join("host driver.c");
@@ -81,8 +83,11 @@ fn links_and_runs_runtime_independent_object(
 /// Tests compilation of module with arithmetic operations.
 #[rstest::rstest]
 fn test_arithmetic_function_compilation(
-    #[with("arithmetic_test")] mut module: MirModule,
-    mut block: BasicBlock,
+    mir_input: MirInputFixture,
+    #[with("arithmetic_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(basic_block)] mut block: BasicBlock,
 ) {
     // Create function: def add_nums() -> Int: return 10 + 20
     block.instrs.push(MirInstr::Const(MirConst::Int(10)));
@@ -95,7 +100,7 @@ fn test_arithmetic_function_compilation(
     });
     block.terminator = Terminator::Return(Some(ValueId(2)));
 
-    let func = mir::function("add_nums", MirType::Int, vec![block]);
+    let func = mir_input.function("add_nums", MirType::Int, vec![block]);
 
     module.functions.push(func);
 
@@ -109,9 +114,15 @@ fn test_arithmetic_function_compilation(
 /// Tests complete compilation from MIR to LLVM IR.
 #[rstest::rstest]
 fn test_complete_compilation_pipeline(
-    #[with("test_program")] mut module: MirModule,
-    #[with("get_answer")] constant_function: MirFunction,
-    #[with("do_nothing")] empty_function: MirFunction,
+    #[with("test_program")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("get_answer", Some(42))]
+    constant_function: MirFunction,
+    #[with("do_nothing")]
+    #[from(mir_function)]
+    empty_function: MirFunction,
 ) {
     module.functions = vec![constant_function, empty_function];
 
@@ -129,12 +140,15 @@ fn test_complete_compilation_pipeline(
 /// Tests compilation of module with control flow.
 #[rstest::rstest]
 fn test_control_flow_compilation(
-    #[with("control_flow_test")] mut module: MirModule,
-    #[from(block)] mut entry: BasicBlock,
-    #[from(block)]
+    mir_input: MirInputFixture,
+    #[with("control_flow_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(basic_block)] mut entry: BasicBlock,
+    #[from(basic_block)]
     #[with(1)]
     mut then_block: BasicBlock,
-    #[from(block)]
+    #[from(basic_block)]
     #[with(2)]
     mut else_block: BasicBlock,
 ) {
@@ -161,7 +175,7 @@ fn test_control_flow_compilation(
     else_block.instrs.push(MirInstr::Const(MirConst::Int(0)));
     else_block.terminator = Terminator::Return(Some(ValueId(4)));
 
-    let func = mir::function("conditional", MirType::Int, vec![entry, then_block, else_block]);
+    let func = mir_input.function("conditional", MirType::Int, vec![entry, then_block, else_block]);
 
     module.functions.push(func);
 
@@ -174,8 +188,12 @@ fn test_control_flow_compilation(
 /// Tests object file generation from complete module.
 #[rstest::rstest]
 fn test_object_file_generation_end_to_end(
-    #[with("test_obj")] mut module: MirModule,
-    #[with("simple_func", 100)] constant_function: MirFunction,
+    #[with("test_obj")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("simple_func", Some(100))]
+    constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
 
@@ -198,8 +216,12 @@ fn test_object_file_generation_end_to_end(
 /// Tests compilation with different optimization levels.
 #[rstest::rstest]
 fn test_optimization_levels(
-    #[with("opt_module")] mut module: MirModule,
-    #[with("opt_test", 5)] constant_function: MirFunction,
+    #[with("opt_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("opt_test", Some(5))]
+    constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
 

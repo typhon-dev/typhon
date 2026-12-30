@@ -158,6 +158,29 @@ effective configuration. CI enforces workspace lint and formatting checks. Block
 operational errors fail the job; lint warnings remain advisory. Local `just verify` runs both tydi
 formatting through `format::check` and tydi linting.
 
+## Fixture contracts
+
+The [test conventions](../../docs/conventions/rust-testing.md#fixture-injection-and-names) define
+provider identity and naming. These five read-only lints default to errors:
+
+- `fixtures.noncanonical_provider_name` checks the snake case name after unwrapping transparent
+  layers and stripping `Fixture`.
+- `fixtures.duplicate_provider` reports later providers for the same type and points to the first.
+  Select the whole package or workspace for comparisons across files.
+- `fixtures.missing_struct_suffix` checks dedicated test structs returned by providers in the same
+  module, not every struct used by tests.
+- `fixtures.unnamed_return_type` rejects anonymous shapes and recognized collections, including
+  those behind simple local type aliases.
+- `tests.standalone_helper` rejects ordinary free functions in test and fixture files, test-only
+  modules and test bodies. It excludes methods, closures, tests and providers.
+
+Tydi compares syntax, not compiler type IDs. It follows explicit imports and simple local aliases.
+Local and crate-relative names and types with non-lifetime generic arguments are compared only
+within their module. Conditional imports, glob imports, generic aliases, cross-module re-exports and
+macro-generated declarations may require manual review. Select both parent and child files to check
+out-of-line test modules with custom names. An unresolved type is not proof of a duplicate. Review
+whether methods are cohesive with their owner.
+
 ## Case descriptions
 
 On `rstest` functions, `tests.missing_case_description` rejects `#[case(...)]` but not parameter

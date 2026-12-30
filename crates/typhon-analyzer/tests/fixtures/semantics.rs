@@ -3,6 +3,7 @@
 //! Flow fixtures run the validator; member fixtures run the type checker, which owns attribute
 //! diagnostics. Neither fixture family executes a parser, collector, or name resolver.
 
+use typhon_analyzer::analysis::WarningSeverity;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind};
 use typhon_analyzer::types::Type;
@@ -33,15 +34,49 @@ use typhon_ast::statements::{
 };
 use typhon_source::types::Span;
 
-use super::AnalyzerAst;
+use super::AnalyzerAstFixture;
 
-/// Control-flow inputs for the validator's reachability checks.
+/// Inputs for semantic validation and member type checking.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum LoopScenario {
+pub(crate) enum SemanticScenario {
+    AssignedBeforeUse,
     AssignmentAfterContinue,
+    AssignmentInBothBranches,
+    AssignmentInOneBranch,
+    BreakInFunctionLoop,
+    BreakOutsideFunctionLoop,
+    ContinueInFunctionLoop,
+    ContinueOutsideFunctionLoop,
+    DictGet,
+    DictKeys,
     EarlyReturn { with_fallback: bool },
     ElseReturn { exits_with_break: bool },
+    InvalidAttribute,
+    InvalidMethod,
+    KnownMethodReference,
+    ListAppend,
+    ListExtend,
+    MultipleAssignments,
+    NestedLoops,
+    NestedReturns,
+    NoReturnAnnotation,
+    ParameterIsInitialized,
+    ReachableAfterConditional,
     ReadAfterContinue,
+    Reassignment,
+    ReturnsInBothBranches,
+    SetAdd,
+    SetRemove,
+    SimpleIfStatement,
+    StrSplit,
+    StrUpper,
+    UnreachableAfterBreak,
+    UnreachableAfterContinue,
+    UnreachableAfterContinueWithParameterIterable,
+    UnreachableAfterReturn,
+    UnusedVariable,
+    UseBeforeAssignment,
+    UsedVariable,
 }
 
 /// Local vocabulary avoids changing the shared AST builder's private arena.
@@ -210,7 +245,7 @@ impl SemanticBuilder {
 
         self.ast.set_root(module_id);
 
-        SemanticFixture { context, focus, input: AnalyzerAst { ast: self.ast, module_id } }
+        SemanticFixture { context, focus, input: AnalyzerAstFixture { ast: self.ast, module_id } }
     }
 
     fn for_loop(&mut self, target: &str, iterable: &str, body: Vec<NodeId>) -> NodeId {
@@ -259,366 +294,428 @@ impl SemanticBuilder {
 pub(crate) struct SemanticFixture {
     pub(crate) context: AnalysisContext,
     pub(crate) focus: NodeId,
-    pub(crate) input: AnalyzerAst,
+    pub(crate) input: AnalyzerAstFixture,
 }
 
 impl SemanticFixture {
+    fn assigned_before_use() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let assignment = builder.assign_int("value", 5);
+        let value = builder.variable("value");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![assignment, result], value)
+    }
+
+    fn assignment_in_both_branches() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let then_assignment = builder.assign_int("value", 1);
+        let else_assignment = builder.assign_int("value", 2);
+        let branch = builder.branch(vec![then_assignment], Some(vec![else_assignment]));
+        let value = builder.variable("value");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![branch, result], value)
+    }
+
+    fn assignment_in_one_branch() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let assignment = builder.assign_int("value", 1);
+        let branch = builder.branch(vec![assignment], None);
+        let value = builder.variable("value");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![branch, result], value)
+    }
+
+    fn break_in_function_loop() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let stop = builder.break_statement();
+        let branch = builder.branch(vec![stop], None);
+        let loop_node = builder.while_loop(vec![branch]);
+
+        builder.finish(&[], false, vec![loop_node], stop)
+    }
+
+    fn break_outside_function_loop() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let stop = builder.break_statement();
+
+        builder.finish(&[], false, vec![stop], stop)
+    }
+
+    fn continue_in_function_loop() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let skip = builder.continue_statement();
+        let branch = builder.branch(vec![skip], None);
+        let item = builder.variable("item");
+        let usage = builder.expression_statement(item);
+        let loop_node = builder.for_loop("item", "items", vec![branch, usage]);
+
+        builder.finish(&["items"], false, vec![loop_node], skip)
+    }
+
+    fn continue_outside_function_loop() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let skip = builder.continue_statement();
+
+        builder.finish(&[], false, vec![skip], skip)
+    }
+
+    fn dict_get() -> Self {
+        Self::member_access(
+            Type::Dict(Box::new(Type::Str), Box::new(Type::Int)),
+            "get",
+            Some(vec![Type::Str, Type::Int]),
+        )
+    }
+
+    fn dict_keys() -> Self {
+        Self::member_access(
+            Type::Dict(Box::new(Type::Str), Box::new(Type::Int)),
+            "keys",
+            Some(vec![]),
+        )
+    }
+
+    fn invalid_attribute() -> Self {
+        Self::member_access(Type::List(Box::new(Type::Int)), "nonexistent_attr", None)
+    }
+
+    fn invalid_method() -> Self {
+        Self::member_access(Type::List(Box::new(Type::Int)), "nonexistent_method", Some(vec![]))
+    }
+
+    fn known_method_reference() -> Self {
+        Self::member_access(Type::Str, "upper", None)
+    }
+
+    fn list_append() -> Self {
+        Self::member_access(Type::List(Box::new(Type::Int)), "append", Some(vec![Type::Int]))
+    }
+
+    fn list_extend() -> Self {
+        Self::member_access(
+            Type::List(Box::new(Type::Int)),
+            "extend",
+            Some(vec![Type::List(Box::new(Type::Int))]),
+        )
+    }
+
+    /// Only parameter declaration types are preseeded, never member or call results.
+    fn member_access(receiver_type: Type, member: &str, arguments: Option<Vec<Type>>) -> Self {
+        let mut builder = SemanticBuilder::new();
+        let receiver = builder.variable("receiver");
+        let name = builder.ast.intern(member);
+        let attribute = builder.alloc(
+            NodeKind::Expression,
+            AnyNode::AttributeExpr(AttributeExpr::new(receiver, name)),
+        );
+        let mut parameters = vec!["receiver".to_string()];
+        let mut argument_types = vec![];
+        let expression = arguments.map_or(attribute, |arguments| {
+            let args = arguments
+                .into_iter()
+                .enumerate()
+                .map(|(index, ty)| {
+                    let name = format!("argument_{index}");
+                    let argument = builder.variable(&name);
+
+                    parameters.push(name.clone());
+                    argument_types.push((name, ty));
+
+                    argument
+                })
+                .collect();
+
+            builder.alloc(
+                NodeKind::Expression,
+                AnyNode::CallExpr(CallExpr::new(attribute, args, vec![])),
+            )
+        });
+        let result = builder.return_node(expression);
+        let parameter_names: Vec<_> = parameters.iter().map(String::as_str).collect();
+        let mut fixture = builder.finish(&parameter_names, false, vec![result], expression);
+
+        argument_types.push(("receiver".to_string(), receiver_type));
+
+        for (name, ty) in argument_types {
+            let definition = fixture
+                .context
+                .symbol_table
+                .lookup_symbol(&name)
+                .expect("parameter binding seeded")
+                .definition_node;
+            let type_id = fixture.context.type_env.add_type(ty);
+
+            fixture.context.type_env.set_node_type(definition, type_id);
+        }
+
+        fixture
+    }
+
+    fn multiple_assignments() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let first = builder.assign_int("left", 1);
+        let second = builder.assign_int("right", 2);
+        let left = builder.variable("left");
+        let right = builder.variable("right");
+        let sum = builder.alloc(
+            NodeKind::Expression,
+            AnyNode::BinaryOpExpr(BinaryOpExpr::new(BinaryOpKind::Add, left, right)),
+        );
+        let third = builder.assign("total", sum);
+        let value = builder.variable("total");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![first, second, third, result], value)
+    }
+
+    fn nested_loops() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let stop = builder.break_statement();
+        let branch = builder.branch(vec![stop], None);
+        let inner = builder.for_loop("inner_item", "items", vec![branch]);
+        let outer = builder.for_loop("outer_item", "items", vec![inner]);
+
+        builder.finish(&["items"], false, vec![outer], stop)
+    }
+
+    fn nested_returns() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let first = builder.return_int(1);
+        let inner = builder.branch(vec![first], None);
+        let second = builder.return_int(2);
+        let outer = builder.branch(vec![inner, second], None);
+        let fallback = builder.return_int(0);
+
+        builder.finish(&[], true, vec![outer, fallback], fallback)
+    }
+
+    fn no_return_annotation() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let assignment = builder.assign_int("value", 5);
+
+        builder.finish(&[], false, vec![assignment], assignment)
+    }
+
+    fn parameter_is_initialized() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let value = builder.variable("parameter");
+        let result = builder.return_node(value);
+
+        builder.finish(&["parameter"], false, vec![result], value)
+    }
+
+    fn reachable_after_conditional() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let early = builder.return_int(1);
+        let branch = builder.branch(vec![early], None);
+        let fallback = builder.return_int(2);
+
+        builder.finish(&[], true, vec![branch, fallback], fallback)
+    }
+
+    fn reassignment() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let first = builder.assign_int("value", 1);
+        let second = builder.assign_int("value", 2);
+        let third = builder.assign_int("value", 3);
+        let value = builder.variable("value");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![first, second, third, result], value)
+    }
+
+    fn returns_in_both_branches() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let first = builder.return_int(1);
+        let second = builder.return_int(2);
+        let branch = builder.branch(vec![first], Some(vec![second]));
+
+        builder.finish(&[], true, vec![branch], branch)
+    }
+
+    fn set_add() -> Self {
+        Self::member_access(Type::Set(Box::new(Type::Int)), "add", Some(vec![Type::Int]))
+    }
+
+    fn set_remove() -> Self {
+        Self::member_access(Type::Set(Box::new(Type::Int)), "remove", Some(vec![Type::Int]))
+    }
+
+    fn simple_if_statement() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let assignment = builder.assign_int("value", 5);
+        let value = builder.variable("value");
+        let zero = builder.int(0);
+        let condition = builder.alloc(
+            NodeKind::Expression,
+            AnyNode::BinaryOpExpr(BinaryOpExpr::new(BinaryOpKind::Gt, value, zero)),
+        );
+        let early = builder.return_int(1);
+        let branch = builder.alloc(
+            NodeKind::Statement,
+            AnyNode::IfStmt(IfStmt::new(condition, vec![early], vec![], None)),
+        );
+        let fallback = builder.return_int(0);
+
+        builder.finish(&[], true, vec![assignment, branch, fallback], fallback)
+    }
+
+    fn str_split() -> Self {
+        Self::member_access(Type::Str, "split", Some(vec![Type::Str]))
+    }
+
+    fn str_upper() -> Self {
+        Self::member_access(Type::Str, "upper", Some(vec![]))
+    }
+
+    fn unreachable_after_break() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let stop = builder.break_statement();
+        let unreachable = builder.assign_int("value", 5);
+        let loop_node = builder.while_loop(vec![stop, unreachable]);
+
+        builder.finish(&[], false, vec![loop_node], unreachable)
+    }
+
+    fn unreachable_after_continue() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let initial = builder.assign_int("value", 0);
+        let skip = builder.continue_statement();
+        let unreachable = builder.assign_int("value", 5);
+        let elements = vec![builder.int(1), builder.int(2), builder.int(3)];
+        let iterable =
+            builder.alloc(NodeKind::Expression, AnyNode::ListExpr(ListExpr::new(elements)));
+        let target = builder.variable("item");
+
+        builder.bindings.push(("item".to_string(), target, SymbolKind::Variable));
+
+        let loop_node = builder.alloc(
+            NodeKind::Statement,
+            AnyNode::ForStmt(ForStmt::new(target, iterable, vec![skip, unreachable])),
+        );
+
+        builder.finish(&[], false, vec![initial, loop_node], unreachable)
+    }
+
+    fn unreachable_after_continue_with_parameter_iterable() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let initial = builder.assign_int("value", 0);
+        let skip = builder.continue_statement();
+        let unreachable = builder.assign_int("value", 5);
+        let loop_node = builder.for_loop("item", "items", vec![skip, unreachable]);
+
+        builder.finish(&["items"], false, vec![initial, loop_node], unreachable)
+    }
+
+    fn unreachable_after_return() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let result = builder.return_int(1);
+        let unreachable = builder.assign_int("value", 5);
+
+        builder.finish(&[], true, vec![result, unreachable], unreachable)
+    }
+
+    fn unused_variable() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let literal = builder.int(5);
+        let declaration = builder.declaration("unused", literal);
+        let result = builder.return_int(10);
+
+        builder.finish(&[], true, vec![declaration, result], declaration)
+    }
+
+    fn use_before_assignment() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let value = builder.variable("value");
+        let usage = builder.expression_statement(value);
+        let assignment = builder.assign_int("value", 5);
+
+        builder.finish(&[], false, vec![usage, assignment], value)
+    }
+
+    fn used_variable() -> Self {
+        let mut builder = SemanticBuilder::new();
+        let literal = builder.int(5);
+        let declaration = builder.declaration("used", literal);
+        let value = builder.variable("used");
+        let result = builder.return_node(value);
+
+        builder.finish(&[], false, vec![declaration, result], declaration)
+    }
+
+    pub(crate) fn assert_unreachable_warning(mut self) {
+        let expected_span = self.focus_span();
+        let result = self.context.validate_semantics(&self.input.ast, self.input.module_id);
+
+        assert!(result.is_ok(), "dead code must warn, not fail validation: {result:?}");
+
+        let warnings = self.context.warnings();
+
+        assert_eq!(warnings.len(), 1, "unexpected warnings: {warnings:?}");
+        assert!(warnings[0].message.starts_with("Unreachable code in block "));
+        assert_eq!(warnings[0].severity, WarningSeverity::Warning);
+        assert_eq!(warnings[0].span, expected_span);
+    }
+
     pub(crate) fn focus_span(&self) -> Span {
         self.input.ast.get_node(self.focus).expect("fixture focus exists").span
     }
 }
 
-pub(crate) fn assigned_before_use() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let assignment = builder.assign_int("value", 5);
-    let value = builder.variable("value");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![assignment, result], value)
-}
-
-pub(crate) fn assignment_in_both_branches() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let then_assignment = builder.assign_int("value", 1);
-    let else_assignment = builder.assign_int("value", 2);
-    let branch = builder.branch(vec![then_assignment], Some(vec![else_assignment]));
-    let value = builder.variable("value");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![branch, result], value)
-}
-
-pub(crate) fn assignment_in_one_branch() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let assignment = builder.assign_int("value", 1);
-    let branch = builder.branch(vec![assignment], None);
-    let value = builder.variable("value");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![branch, result], value)
-}
-
-pub(crate) fn break_in_function_loop() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let stop = builder.break_statement();
-    let branch = builder.branch(vec![stop], None);
-    let loop_node = builder.while_loop(vec![branch]);
-
-    builder.finish(&[], false, vec![loop_node], stop)
-}
-
-pub(crate) fn break_outside_function_loop() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let stop = builder.break_statement();
-
-    builder.finish(&[], false, vec![stop], stop)
-}
-
-pub(crate) fn continue_in_function_loop() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let skip = builder.continue_statement();
-    let branch = builder.branch(vec![skip], None);
-    let item = builder.variable("item");
-    let usage = builder.expression_statement(item);
-    let loop_node = builder.for_loop("item", "items", vec![branch, usage]);
-
-    builder.finish(&["items"], false, vec![loop_node], skip)
-}
-
-pub(crate) fn continue_outside_function_loop() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let skip = builder.continue_statement();
-
-    builder.finish(&[], false, vec![skip], skip)
-}
-
-pub(crate) fn dict_get() -> SemanticFixture {
-    member_access(
-        Type::Dict(Box::new(Type::Str), Box::new(Type::Int)),
-        "get",
-        Some(vec![Type::Str, Type::Int]),
-    )
-}
-
-pub(crate) fn dict_keys() -> SemanticFixture {
-    member_access(Type::Dict(Box::new(Type::Str), Box::new(Type::Int)), "keys", Some(vec![]))
-}
-
-pub(crate) fn invalid_attribute() -> SemanticFixture {
-    member_access(Type::List(Box::new(Type::Int)), "nonexistent_attr", None)
-}
-
-pub(crate) fn invalid_method() -> SemanticFixture {
-    member_access(Type::List(Box::new(Type::Int)), "nonexistent_method", Some(vec![]))
-}
-
-pub(crate) fn known_method_reference() -> SemanticFixture {
-    member_access(Type::Str, "upper", None)
-}
-
-pub(crate) fn list_append() -> SemanticFixture {
-    member_access(Type::List(Box::new(Type::Int)), "append", Some(vec![Type::Int]))
-}
-
-pub(crate) fn list_extend() -> SemanticFixture {
-    member_access(
-        Type::List(Box::new(Type::Int)),
-        "extend",
-        Some(vec![Type::List(Box::new(Type::Int))]),
-    )
-}
-
-/// Only parameter declaration types are preseeded, never member or call results.
-fn member_access(
-    receiver_type: Type,
-    member: &str,
-    arguments: Option<Vec<Type>>,
-) -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let receiver = builder.variable("receiver");
-    let name = builder.ast.intern(member);
-    let attribute = builder
-        .alloc(NodeKind::Expression, AnyNode::AttributeExpr(AttributeExpr::new(receiver, name)));
-    let mut parameters = vec!["receiver".to_string()];
-    let mut argument_types = vec![];
-    let expression = arguments.map_or(attribute, |arguments| {
-        let args = arguments
-            .into_iter()
-            .enumerate()
-            .map(|(index, ty)| {
-                let name = format!("argument_{index}");
-                let argument = builder.variable(&name);
-
-                parameters.push(name.clone());
-                argument_types.push((name, ty));
-
-                argument
-            })
-            .collect();
-
-        builder
-            .alloc(NodeKind::Expression, AnyNode::CallExpr(CallExpr::new(attribute, args, vec![])))
-    });
-    let result = builder.return_node(expression);
-    let parameter_names: Vec<_> = parameters.iter().map(String::as_str).collect();
-    let mut fixture = builder.finish(&parameter_names, false, vec![result], expression);
-
-    argument_types.push(("receiver".to_string(), receiver_type));
-
-    for (name, ty) in argument_types {
-        let definition = fixture
-            .context
-            .symbol_table
-            .lookup_symbol(&name)
-            .expect("parameter binding seeded")
-            .definition_node;
-        let type_id = fixture.context.type_env.add_type(ty);
-
-        fixture.context.type_env.set_node_type(definition, type_id);
-    }
-
-    fixture
-}
-
-pub(crate) fn multiple_assignments() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let first = builder.assign_int("left", 1);
-    let second = builder.assign_int("right", 2);
-    let left = builder.variable("left");
-    let right = builder.variable("right");
-    let sum = builder.alloc(
-        NodeKind::Expression,
-        AnyNode::BinaryOpExpr(BinaryOpExpr::new(BinaryOpKind::Add, left, right)),
-    );
-    let third = builder.assign("total", sum);
-    let value = builder.variable("total");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![first, second, third, result], value)
-}
-
-pub(crate) fn nested_loops() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let stop = builder.break_statement();
-    let branch = builder.branch(vec![stop], None);
-    let inner = builder.for_loop("inner_item", "items", vec![branch]);
-    let outer = builder.for_loop("outer_item", "items", vec![inner]);
-
-    builder.finish(&["items"], false, vec![outer], stop)
-}
-
-pub(crate) fn nested_returns() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let first = builder.return_int(1);
-    let inner = builder.branch(vec![first], None);
-    let second = builder.return_int(2);
-    let outer = builder.branch(vec![inner, second], None);
-    let fallback = builder.return_int(0);
-
-    builder.finish(&[], true, vec![outer, fallback], fallback)
-}
-
-pub(crate) fn no_return_annotation() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let assignment = builder.assign_int("value", 5);
-
-    builder.finish(&[], false, vec![assignment], assignment)
-}
-
-pub(crate) fn parameter_is_initialized() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let value = builder.variable("parameter");
-    let result = builder.return_node(value);
-
-    builder.finish(&["parameter"], false, vec![result], value)
-}
-
-pub(crate) fn reachable_after_conditional() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let early = builder.return_int(1);
-    let branch = builder.branch(vec![early], None);
-    let fallback = builder.return_int(2);
-
-    builder.finish(&[], true, vec![branch, fallback], fallback)
-}
-
-pub(crate) fn reassignment() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let first = builder.assign_int("value", 1);
-    let second = builder.assign_int("value", 2);
-    let third = builder.assign_int("value", 3);
-    let value = builder.variable("value");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![first, second, third, result], value)
-}
-
-pub(crate) fn returns_in_both_branches() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let first = builder.return_int(1);
-    let second = builder.return_int(2);
-    let branch = builder.branch(vec![first], Some(vec![second]));
-
-    builder.finish(&[], true, vec![branch], branch)
-}
-
-pub(crate) fn set_add() -> SemanticFixture {
-    member_access(Type::Set(Box::new(Type::Int)), "add", Some(vec![Type::Int]))
-}
-
-pub(crate) fn set_remove() -> SemanticFixture {
-    member_access(Type::Set(Box::new(Type::Int)), "remove", Some(vec![Type::Int]))
-}
-
-pub(crate) fn simple_if_statement() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let assignment = builder.assign_int("value", 5);
-    let value = builder.variable("value");
-    let zero = builder.int(0);
-    let condition = builder.alloc(
-        NodeKind::Expression,
-        AnyNode::BinaryOpExpr(BinaryOpExpr::new(BinaryOpKind::Gt, value, zero)),
-    );
-    let early = builder.return_int(1);
-    let branch = builder.alloc(
-        NodeKind::Statement,
-        AnyNode::IfStmt(IfStmt::new(condition, vec![early], vec![], None)),
-    );
-    let fallback = builder.return_int(0);
-
-    builder.finish(&[], true, vec![assignment, branch, fallback], fallback)
-}
-
-pub(crate) fn str_split() -> SemanticFixture {
-    member_access(Type::Str, "split", Some(vec![Type::Str]))
-}
-
-pub(crate) fn str_upper() -> SemanticFixture {
-    member_access(Type::Str, "upper", Some(vec![]))
-}
-
-pub(crate) fn unreachable_after_break() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let stop = builder.break_statement();
-    let unreachable = builder.assign_int("value", 5);
-    let loop_node = builder.while_loop(vec![stop, unreachable]);
-
-    builder.finish(&[], false, vec![loop_node], unreachable)
-}
-
-pub(crate) fn unreachable_after_continue() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let initial = builder.assign_int("value", 0);
-    let skip = builder.continue_statement();
-    let unreachable = builder.assign_int("value", 5);
-    let elements = vec![builder.int(1), builder.int(2), builder.int(3)];
-    let iterable = builder.alloc(NodeKind::Expression, AnyNode::ListExpr(ListExpr::new(elements)));
-    let target = builder.variable("item");
-
-    builder.bindings.push(("item".to_string(), target, SymbolKind::Variable));
-
-    let loop_node = builder.alloc(
-        NodeKind::Statement,
-        AnyNode::ForStmt(ForStmt::new(target, iterable, vec![skip, unreachable])),
-    );
-
-    builder.finish(&[], false, vec![initial, loop_node], unreachable)
-}
-
-pub(crate) fn unreachable_after_continue_with_parameter_iterable() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let initial = builder.assign_int("value", 0);
-    let skip = builder.continue_statement();
-    let unreachable = builder.assign_int("value", 5);
-    let loop_node = builder.for_loop("item", "items", vec![skip, unreachable]);
-
-    builder.finish(&["items"], false, vec![initial, loop_node], unreachable)
-}
-
-pub(crate) fn unreachable_after_return() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let result = builder.return_int(1);
-    let unreachable = builder.assign_int("value", 5);
-
-    builder.finish(&[], true, vec![result, unreachable], unreachable)
-}
-
-pub(crate) fn unused_variable() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let literal = builder.int(5);
-    let declaration = builder.declaration("unused", literal);
-    let result = builder.return_int(10);
-
-    builder.finish(&[], true, vec![declaration, result], declaration)
-}
-
-pub(crate) fn use_before_assignment() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let value = builder.variable("value");
-    let usage = builder.expression_statement(value);
-    let assignment = builder.assign_int("value", 5);
-
-    builder.finish(&[], false, vec![usage, assignment], value)
-}
-
-pub(crate) fn used_variable() -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-    let literal = builder.int(5);
-    let declaration = builder.declaration("used", literal);
-    let value = builder.variable("used");
-    let result = builder.return_node(value);
-
-    builder.finish(&[], false, vec![declaration, result], declaration)
-}
-
 #[rstest::fixture]
 pub(crate) fn semantic(
-    #[default(LoopScenario::EarlyReturn { with_fallback: true })] scenario: LoopScenario,
+    #[default(SemanticScenario::EarlyReturn { with_fallback: true })] scenario: SemanticScenario,
 ) -> SemanticFixture {
-    let mut builder = SemanticBuilder::new();
-
     match scenario {
-        LoopScenario::AssignmentAfterContinue => {
+        SemanticScenario::AssignedBeforeUse => SemanticFixture::assigned_before_use(),
+        SemanticScenario::AssignmentInBothBranches => {
+            SemanticFixture::assignment_in_both_branches()
+        }
+        SemanticScenario::AssignmentInOneBranch => SemanticFixture::assignment_in_one_branch(),
+        SemanticScenario::BreakInFunctionLoop => SemanticFixture::break_in_function_loop(),
+        SemanticScenario::BreakOutsideFunctionLoop => {
+            SemanticFixture::break_outside_function_loop()
+        }
+        SemanticScenario::ContinueInFunctionLoop => SemanticFixture::continue_in_function_loop(),
+        SemanticScenario::ContinueOutsideFunctionLoop => {
+            SemanticFixture::continue_outside_function_loop()
+        }
+        SemanticScenario::DictGet => SemanticFixture::dict_get(),
+        SemanticScenario::DictKeys => SemanticFixture::dict_keys(),
+        SemanticScenario::InvalidAttribute => SemanticFixture::invalid_attribute(),
+        SemanticScenario::InvalidMethod => SemanticFixture::invalid_method(),
+        SemanticScenario::KnownMethodReference => SemanticFixture::known_method_reference(),
+        SemanticScenario::ListAppend => SemanticFixture::list_append(),
+        SemanticScenario::ListExtend => SemanticFixture::list_extend(),
+        SemanticScenario::MultipleAssignments => SemanticFixture::multiple_assignments(),
+        SemanticScenario::NestedLoops => SemanticFixture::nested_loops(),
+        SemanticScenario::NestedReturns => SemanticFixture::nested_returns(),
+        SemanticScenario::NoReturnAnnotation => SemanticFixture::no_return_annotation(),
+        SemanticScenario::ParameterIsInitialized => SemanticFixture::parameter_is_initialized(),
+        SemanticScenario::ReachableAfterConditional => {
+            SemanticFixture::reachable_after_conditional()
+        }
+        SemanticScenario::Reassignment => SemanticFixture::reassignment(),
+        SemanticScenario::ReturnsInBothBranches => SemanticFixture::returns_in_both_branches(),
+        SemanticScenario::SetAdd => SemanticFixture::set_add(),
+        SemanticScenario::SetRemove => SemanticFixture::set_remove(),
+        SemanticScenario::SimpleIfStatement => SemanticFixture::simple_if_statement(),
+        SemanticScenario::StrSplit => SemanticFixture::str_split(),
+        SemanticScenario::StrUpper => SemanticFixture::str_upper(),
+        SemanticScenario::UnreachableAfterBreak => SemanticFixture::unreachable_after_break(),
+        SemanticScenario::UnreachableAfterContinue => SemanticFixture::unreachable_after_continue(),
+        SemanticScenario::UnreachableAfterContinueWithParameterIterable => {
+            SemanticFixture::unreachable_after_continue_with_parameter_iterable()
+        }
+        SemanticScenario::UnreachableAfterReturn => SemanticFixture::unreachable_after_return(),
+        SemanticScenario::UnusedVariable => SemanticFixture::unused_variable(),
+        SemanticScenario::UseBeforeAssignment => SemanticFixture::use_before_assignment(),
+        SemanticScenario::UsedVariable => SemanticFixture::used_variable(),
+        SemanticScenario::AssignmentAfterContinue => {
+            let mut builder = SemanticBuilder::new();
             let skip = builder.continue_statement();
             let unreachable = builder.assign_int("value", 5);
             let loop_node = builder.for_loop("item", "items", vec![skip, unreachable]);
@@ -627,7 +724,8 @@ pub(crate) fn semantic(
 
             builder.finish(&["items"], true, vec![loop_node, result], value)
         }
-        LoopScenario::EarlyReturn { with_fallback } => {
+        SemanticScenario::EarlyReturn { with_fallback } => {
+            let mut builder = SemanticBuilder::new();
             let value = builder.variable("item");
             let result = builder.return_node(value);
             let branch = builder.branch(vec![result], None);
@@ -654,7 +752,8 @@ pub(crate) fn semantic(
 
             builder.finish(&[], true, vec![loop_node, fallback], fallback)
         }
-        LoopScenario::ElseReturn { exits_with_break } => {
+        SemanticScenario::ElseReturn { exits_with_break } => {
+            let mut builder = SemanticBuilder::new();
             let transfer = if exits_with_break {
                 builder.break_statement()
             } else {
@@ -669,7 +768,8 @@ pub(crate) fn semantic(
 
             builder.finish(&["items"], true, vec![loop_node], result)
         }
-        LoopScenario::ReadAfterContinue => {
+        SemanticScenario::ReadAfterContinue => {
+            let mut builder = SemanticBuilder::new();
             let skip = builder.continue_statement();
             let item = builder.variable("item");
             let unreachable = builder.expression_statement(item);

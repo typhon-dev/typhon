@@ -3,7 +3,7 @@
 #[path = "fixtures/types.rs"]
 pub mod fixtures;
 
-use fixtures::environment;
+use fixtures::type_environment;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_analyzer::types::{ConstraintSolver, Type, TypeConstraint, TypeEnvironment, TypeId};
@@ -52,7 +52,7 @@ fn accepts_union_member_subtype(#[case] left: Type, #[case] union_type: Type) {
 #[rstest::rstest]
 #[case::first_inserted_type_gets_zero_id(Type::Int, TypeId::new(0))]
 fn assigns_type_ids(
-    mut environment: TypeEnvironment,
+    #[from(type_environment)] mut environment: TypeEnvironment,
     #[case] input: Type,
     #[case] expected_id: TypeId,
 ) {
@@ -64,7 +64,7 @@ fn assigns_type_ids(
 #[rstest::rstest]
 #[case::node_id_maps_to_type_id(NodeId::new(42, 0), Type::Int)]
 fn associates_node_with_type(
-    mut environment: TypeEnvironment,
+    #[from(type_environment)] mut environment: TypeEnvironment,
     #[case] node_id: NodeId,
     #[case] input: Type,
 ) {
@@ -79,7 +79,10 @@ fn associates_node_with_type(
 
 #[rstest::rstest]
 #[case::new_environment_has_no_first_type(TypeId::new(0))]
-fn creates_empty_type_environment(environment: TypeEnvironment, #[case] missing_type_id: TypeId) {
+fn creates_empty_type_environment(
+    #[from(type_environment)] environment: TypeEnvironment,
+    #[case] missing_type_id: TypeId,
+) {
     assert!(environment.get_type(missing_type_id).is_none());
 }
 
@@ -102,7 +105,7 @@ fn integrates_type_environment_with_analysis_context(#[case] node_id: NodeId, #[
 #[rstest::rstest]
 #[case::class_type_preserves_name_and_type_params("MyClass", Type::Int)]
 fn preserves_class_type_metadata(
-    mut environment: TypeEnvironment,
+    #[from(type_environment)] mut environment: TypeEnvironment,
     #[case] class_name: &'static str,
     #[case] type_param: Type,
 ) {
@@ -194,7 +197,7 @@ fn renders_type_display(#[case] input: Type, #[case] expected: &'static str) {
 }
 
 #[rstest::rstest]
-fn replays_constraint_errors_in_order(mut environment: TypeEnvironment) {
+fn replays_constraint_errors_in_order(#[from(type_environment)] mut environment: TypeEnvironment) {
     let int = environment.add_type(Type::Int);
     let string = environment.add_type(Type::Str);
     let mut solver = ConstraintSolver::new();
@@ -224,7 +227,10 @@ fn replays_constraint_errors_in_order(mut environment: TypeEnvironment) {
 #[case::bool_type_round_trips(Type::Bool)]
 #[case::int_type_round_trips(Type::Int)]
 #[case::str_type_round_trips(Type::Str)]
-fn stores_and_retrieves_types(mut environment: TypeEnvironment, #[case] input: Type) {
+fn stores_and_retrieves_types(
+    #[from(type_environment)] mut environment: TypeEnvironment,
+    #[case] input: Type,
+) {
     let type_id = environment.add_type(input.clone());
     let retrieved = environment.get_type(type_id);
 

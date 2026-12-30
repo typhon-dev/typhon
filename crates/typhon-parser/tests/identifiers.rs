@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
 // Grammar: identifiers naming function parameters and declarations.
@@ -13,7 +13,9 @@ use typhon_parser::parser::Parser;
 fn parses_identifier_declaration_contexts(
     #[case] fixture_name: &'static str,
     #[case] expected: fn(&AnyNode) -> bool,
-    #[with("identifiers", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("identifiers", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let node_id = parser.parse_declaration().unwrap_or_else(|error| {
@@ -40,7 +42,9 @@ fn parses_identifier_declaration_contexts(
 #[case::trailing_digits("expression_trailing_digits")]
 fn parses_identifier_expressions(
     #[case] fixture_name: &'static str,
-    #[with("identifiers", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("identifiers", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let expr_id = parser.parse_expression().unwrap_or_else(|error| {
@@ -64,7 +68,9 @@ fn parses_identifier_statement_contexts(
     #[case] fixture_name: &'static str,
     #[case] expected: fn(&AnyNode) -> bool,
     #[case] kind: NodeKind,
-    #[with("identifiers", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("identifiers", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let node_id = parser.parse_statement().unwrap_or_else(|error| {

@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
 // Grammar: typed function parameters and return annotations.
@@ -13,7 +13,9 @@ use typhon_parser::parser::Parser;
 #[case::simple_parameters_and_return("function_simple_parameters_and_return")]
 fn parses_function_type_annotations(
     #[case] fixture_name: &'static str,
-    #[with("types", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("types", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let decl_id = parser.parse_declaration().unwrap_or_else(|error| {
@@ -47,7 +49,9 @@ fn parses_function_type_annotations(
 #[case::union_pair("variable_union_pair")]
 fn parses_variable_type_annotations(
     #[case] fixture_name: &'static str,
-    #[with("types", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("types", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let decl_id = parser.parse_statement().unwrap_or_else(|error| {

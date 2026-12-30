@@ -4,8 +4,8 @@
 //! [`typhon-mir-optimizer/tests/fixtures/`] layout:
 //!
 //! - [`lexers`]: `#[rstest::fixture]` constructors for [`Lexer`] instances.
-//! - [`runners`]: helper functions that drive a [`Lexer`] to completion and surface the resulting
-//!   tokens, errors, and warnings.
+//! - [`runners`]: providers that drive a [`Lexer`] to completion and surface the resulting tokens,
+//!   errors, and warnings.
 //! - [`sources`]: canned Typhon source snippets used by multiple test files.
 //!
 //! Each test root includes this routing module with
@@ -32,14 +32,14 @@ mod runners;
 #[path = "sources.rs"]
 mod sources;
 
-pub use lexers::lexer;
 pub use runners::{
-    block_tokens,
-    first_token,
+    DiagnosticsFixture,
+    KindsFixture,
+    TokenSelection,
+    TokensFixture,
+    diagnostics,
     kinds,
-    lex_with_diagnostics,
-    real_tokens,
-    spans,
+    token,
     tokens,
 };
 pub use sources::{

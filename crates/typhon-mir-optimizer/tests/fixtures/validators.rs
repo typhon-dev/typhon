@@ -1,27 +1,32 @@
-//! Test-specific validation helpers.
+//! MIR size measurements for optimizer tests.
 use typhon_mir::function::MirFunction;
 use typhon_mir::instr::MirInstr;
 
-/// Helper to count `BinOp` instructions in a function.
-#[must_use]
-pub fn count_binop_instrs(func: &MirFunction) -> usize {
-    func.blocks[0].instrs.iter().filter(|instr| matches!(instr, MirInstr::BinOp { .. })).count()
+/// Measurements on optimizer inputs and outputs.
+pub trait FunctionCounts {
+    /// Count basic blocks.
+    #[must_use]
+    fn count_blocks(&self) -> usize;
+
+    /// Count `Const` instructions in the entry block.
+    #[must_use]
+    fn count_const_instrs(&self) -> usize;
+
+    /// Count instructions across all blocks.
+    #[must_use]
+    fn count_instrs(&self) -> usize;
 }
 
-/// Helper to count basic blocks in a function.
-#[must_use]
-pub const fn count_blocks(func: &MirFunction) -> usize {
-    func.blocks.len()
-}
+impl FunctionCounts for MirFunction {
+    fn count_blocks(&self) -> usize {
+        self.blocks.len()
+    }
 
-/// Helper to count Const instructions in a function.
-#[must_use]
-pub fn count_const_instrs(func: &MirFunction) -> usize {
-    func.blocks[0].instrs.iter().filter(|instr| matches!(instr, MirInstr::Const(_))).count()
-}
+    fn count_const_instrs(&self) -> usize {
+        self.blocks[0].instrs.iter().filter(|instr| matches!(instr, MirInstr::Const(_))).count()
+    }
 
-/// Helper to count instructions in a function.
-#[must_use]
-pub fn count_instrs(func: &MirFunction) -> usize {
-    func.blocks.iter().map(|block| block.instrs.len()).sum()
+    fn count_instrs(&self) -> usize {
+        self.blocks.iter().map(|block| block.instrs.len()).sum()
+    }
 }
