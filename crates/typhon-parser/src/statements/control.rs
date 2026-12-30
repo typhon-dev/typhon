@@ -36,13 +36,7 @@ impl Parse for AsyncForStmt {
         let iter = parser.parse_expression()?;
         let body = parser.parse_block()?;
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
-            let body = parser.parse_block()?;
-
-            if parser.check(TokenKind::Dedent) {
-                parser.skip();
-            }
-
-            Some(body)
+            Some(parser.parse_block()?)
         } else {
             None
         };
@@ -144,13 +138,7 @@ impl Parse for ForStmt {
         let iter = parser.parse_expression()?;
         let body = parser.parse_block()?;
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
-            let body = parser.parse_block()?;
-
-            if parser.check(TokenKind::Dedent) {
-                parser.skip();
-            }
-
-            Some(body)
+            Some(parser.parse_block()?)
         } else {
             None
         };
@@ -213,7 +201,6 @@ impl Parse for IfStmt {
         let condition = parser.parse_expression()?;
         let body = parser.parse_block()?;
 
-        parser.skip_if(&[TokenKind::Dedent]);
         parser.skip_newlines();
 
         let mut elif_branches = vec![];
@@ -225,17 +212,11 @@ impl Parse for IfStmt {
             let elif_body = parser.parse_block()?;
 
             elif_branches.push((elif_condition, elif_body));
-
-            parser.skip_if(&[TokenKind::Dedent]);
             parser.skip_newlines();
         }
 
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
-            let body = parser.parse_block()?;
-
-            parser.skip_if(&[TokenKind::Dedent]);
-
-            Some(body)
+            Some(parser.parse_block()?)
         } else {
             None
         };
@@ -323,13 +304,7 @@ impl Parse for WhileStmt {
         let condition = parser.parse_expression()?;
         let body = parser.parse_block()?;
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
-            let body = parser.parse_block()?;
-
-            if parser.check(TokenKind::Dedent) {
-                parser.skip();
-            }
-
-            Some(body)
+            Some(parser.parse_block()?)
         } else {
             None
         };

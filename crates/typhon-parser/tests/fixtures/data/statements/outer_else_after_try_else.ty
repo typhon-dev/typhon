@@ -1,0 +1,10 @@
+if outer:
+    try:
+        pass
+    except Error:
+        pass
+    else:
+        pass
+else:
+    pass
+pass

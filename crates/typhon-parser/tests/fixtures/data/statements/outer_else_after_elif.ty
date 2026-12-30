@@ -1,0 +1,8 @@
+if outer:
+    if inner:
+        pass
+    elif alternate:
+        pass
+else:
+    pass
+pass

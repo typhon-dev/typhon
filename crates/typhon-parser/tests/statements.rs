@@ -4,8 +4,91 @@
 pub mod fixtures;
 
 use fixtures::{ParserSourceFixture, parser, parser_source};
+use typhon_ast::modules::Module;
 use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_ast::statements::{IfStmt, PassStmt};
 use typhon_parser::parser::Parser;
+
+// Each suite consumes one dedent. The next clause belongs to the matching indentation level.
+#[rstest::rstest]
+#[case::inner_if("outer_else_after_if", 0, false, 0)]
+#[case::inner_elif("outer_else_after_elif", 1, false, 0)]
+#[case::inner_else("outer_else_after_else", 0, true, 0)]
+#[case::outer_elif("outer_elif_after_if", 0, false, 1)]
+fn nested_clauses_follow_indentation(
+    #[case] name: &'static str,
+    #[case] inner_elifs: usize,
+    #[case] inner_else: bool,
+    #[case] outer_elifs: usize,
+    #[from(parser_source)]
+    #[with("statements", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().unwrap_or_else(|error| panic!("{name} should parse: {error}"));
+    let ast = parser.ast();
+    let module = ast.get_as::<Module>(root).unwrap();
+
+    assert!(!parser.diagnostics().has_errors());
+    assert_eq!(module.statements.len(), 2);
+    assert!(ast.get_as::<PassStmt>(module.statements[1]).is_ok());
+
+    let outer_id = module.statements[0];
+    let outer = ast.get_as::<IfStmt>(outer_id).unwrap();
+
+    assert_eq!(outer.body.len(), 1);
+    assert_eq!(outer.elif_branches.len(), outer_elifs);
+
+    let outer_else = outer.else_body.as_deref().expect("missing outer else");
+    let inner_id = outer.body[0];
+    let inner = ast.get_as::<IfStmt>(inner_id).unwrap();
+
+    assert_eq!(outer_else.len(), 1);
+    assert_eq!(ast.get_parent(outer_else[0]), Some(outer_id));
+    assert_eq!(ast.get_parent(inner_id), Some(outer_id));
+    assert_eq!(inner.elif_branches.len(), inner_elifs);
+    assert_eq!(inner.else_body.is_some(), inner_else);
+    assert!(ast.get_node(inner_id).unwrap().span.end <= source.text.rfind("else:").unwrap());
+}
+
+#[rstest::rstest]
+#[case::async_for_else("outer_else_after_async_for_else", |node: &AnyNode| matches!(node, AnyNode::AsyncForStmt(stmt) if stmt.else_body.is_some()))]
+#[case::async_function("outer_else_after_async_function", |node: &AnyNode| matches!(node, AnyNode::AsyncFunctionDecl(_)))]
+#[case::class("outer_else_after_class", |node: &AnyNode| matches!(node, AnyNode::ClassDecl(_)))]
+#[case::decorated_function("outer_else_after_decorated_function", |node: &AnyNode| matches!(node, AnyNode::FunctionDecl(_)))]
+#[case::except("outer_else_after_except", |node: &AnyNode| matches!(node, AnyNode::TryStmt(stmt) if stmt.else_body.is_none()))]
+#[case::finally("outer_else_after_finally", |node: &AnyNode| matches!(node, AnyNode::TryStmt(stmt) if stmt.finally_body.is_some()))]
+#[case::for_else("outer_else_after_for_else", |node: &AnyNode| matches!(node, AnyNode::ForStmt(stmt) if stmt.else_body.is_some()))]
+#[case::function("outer_else_after_function", |node: &AnyNode| matches!(node, AnyNode::FunctionDecl(_)))]
+#[case::try_else("outer_else_after_try_else", |node: &AnyNode| matches!(node, AnyNode::TryStmt(stmt) if stmt.else_body.is_some()))]
+#[case::while_else("outer_else_after_while_else", |node: &AnyNode| matches!(node, AnyNode::WhileStmt(stmt) if stmt.else_body.is_some()))]
+fn nested_statements_preserve_outer_else(
+    #[case] name: &'static str,
+    #[case] expected: fn(&AnyNode) -> bool,
+    #[from(parser_source)]
+    #[with("statements", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().unwrap_or_else(|error| panic!("{name} should parse: {error}"));
+    let ast = parser.ast();
+    let module = ast.get_as::<Module>(root).unwrap();
+
+    assert!(!parser.diagnostics().has_errors());
+    assert_eq!(module.statements.len(), 2);
+    assert!(ast.get_as::<PassStmt>(module.statements[1]).is_ok());
+
+    let outer = ast.get_as::<IfStmt>(module.statements[0]).unwrap();
+
+    assert_eq!(outer.body.len(), 1);
+
+    let nested = ast.get_node(outer.body[0]).unwrap();
+
+    assert!(expected(&nested.data));
+    assert!(nested.span.end <= source.text.rfind("else:").unwrap());
+    assert_eq!(outer.else_body.as_ref().unwrap().len(), 1);
+}
+
 // Grammar: simple and compound `statement` alternatives in sections 4 and 5.
 #[rstest::rstest]
 #[case::async_for_statement("async_for_statement", |data: &AnyNode| matches!(data, AnyNode::AsyncForStmt(_)))]
