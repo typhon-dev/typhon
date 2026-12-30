@@ -48,10 +48,11 @@ jobs:
   policy:
     name: policy
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
 
     env:
       CARGO_DENY_VERSION: 0.21.0
+      CARGO_DENY_SHA256: a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903
 
     steps:
       - name: Check out repository
@@ -62,18 +63,20 @@ jobs:
       - name: Set up repository Rust toolchain
         run: |
           rustup show active-toolchain
-
-          toolchain="$(rustc --version | cut -d ' ' -f 2)"
-          echo "RUST_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
-
           rustc --version --verbose
           cargo --version
 
-      - name: Install pinned cargo-deny
+      - name: Install checksum-verified cargo-deny
         run: |
-          cargo install --locked --version "$CARGO_DENY_VERSION" --root "$RUNNER_TEMP/cargo-deny" cargo-deny
+          release="https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION"
+          package="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
+          archive="$RUNNER_TEMP/cargo-deny.tar.gz"
 
-          echo "$RUNNER_TEMP/cargo-deny/bin" >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location --retry 3 "$release/$package.tar.gz" --output "$archive"
+          echo "$CARGO_DENY_SHA256  $archive" | sha256sum --check
+
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" "$package/cargo-deny"
+          echo "$RUNNER_TEMP/$package" >> "$GITHUB_PATH"
 
       - name: Identify cargo-deny
         run: cargo deny --version
