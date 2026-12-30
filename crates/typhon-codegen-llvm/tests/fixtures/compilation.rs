@@ -2,16 +2,16 @@
 
 use rustc_hash::FxHashMap;
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
 /// Builds a parameterless function with the supplied control flow.
 #[must_use]
-pub fn function(name: &str, return_type: MIRType, blocks: Vec<BasicBlock>) -> MIRFunction {
-    MIRFunction {
+pub fn function(name: &str, return_type: MirType, blocks: Vec<BasicBlock>) -> MirFunction {
+    MirFunction {
         name: name.to_string(),
         params: vec![],
         return_type,
@@ -26,7 +26,7 @@ pub fn function(name: &str, return_type: MIRType, blocks: Vec<BasicBlock>) -> MI
 #[rstest::fixture]
 pub fn block(#[default(0)] id: u32) -> BasicBlock {
     BasicBlock {
-        id: BasicBlockID(id),
+        id: BasicBlockId(id),
         instrs: vec![],
         terminator: Terminator::Unreachable,
         landing_pad: None,
@@ -41,25 +41,25 @@ pub fn constant_function(
     #[default("constant_func")] name: &str,
     #[default(42)] value: i64,
     mut block: BasicBlock,
-) -> MIRFunction {
-    block.instrs.push(MIRInstr::Const(MIRConst::Int(value)));
-    block.terminator = Terminator::Return(Some(ValueID(0)));
+) -> MirFunction {
+    block.instrs.push(MirInstr::Const(MirConst::Int(value)));
+    block.terminator = Terminator::Return(Some(ValueId(0)));
 
-    function(name, MIRType::Int, vec![block])
+    function(name, MirType::Int, vec![block])
 }
 
 /// Returns immediately without producing a value.
 #[rstest::fixture]
-pub fn empty_function(#[default("test_func")] name: &str, mut block: BasicBlock) -> MIRFunction {
+pub fn empty_function(#[default("test_func")] name: &str, mut block: BasicBlock) -> MirFunction {
     block.terminator = Terminator::Return(None);
 
-    function(name, MIRType::Void, vec![block])
+    function(name, MirType::Void, vec![block])
 }
 
 /// Starts a named module with no functions, globals, types or value names.
 #[rstest::fixture]
-pub fn module(#[default("test_module")] name: &str) -> MIRModule {
-    MIRModule {
+pub fn module(#[default("test_module")] name: &str) -> MirModule {
+    MirModule {
         name: name.to_string(),
         functions: vec![],
         globals: vec![],

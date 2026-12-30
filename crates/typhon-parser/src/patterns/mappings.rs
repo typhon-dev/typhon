@@ -1,6 +1,6 @@
 //! Mapping pattern parsing.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::{MappingPattern, MappingPatternItem};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -8,7 +8,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for MappingPattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.expect(TokenKind::LeftBrace)?;

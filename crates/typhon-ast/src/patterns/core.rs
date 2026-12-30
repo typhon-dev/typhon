@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Base trait for pattern matching patterns
 pub trait Pattern {
@@ -37,21 +37,21 @@ pub enum PatternKind {
 #[derive(Clone, Copy, Debug)]
 pub struct AsPattern {
     /// The name to bind the matched value to
-    pub name: NodeID,
+    pub name: NodeId,
     /// The pattern to match against
-    pub pattern: NodeID,
+    pub pattern: NodeId,
 }
 
 impl AsPattern {
     /// Creates a new AS pattern
     #[must_use]
-    pub const fn new(pattern: NodeID, name: NodeID) -> Self {
+    pub const fn new(pattern: NodeId, name: NodeId) -> Self {
         Self { name, pattern }
     }
 }
 
-impl ASTNode for AsPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AsPattern {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.pattern, self.name]
     }
 
@@ -76,19 +76,19 @@ impl Pattern for AsPattern {
 #[derive(Clone, Copy, Debug)]
 pub struct IdentifierPattern {
     /// The identifier to bind the value to
-    pub name: NodeID,
+    pub name: NodeId,
 }
 
 impl IdentifierPattern {
     /// Creates a new identifier pattern
     #[must_use]
-    pub const fn new(name: NodeID) -> Self {
+    pub const fn new(name: NodeId) -> Self {
         Self { name }
     }
 }
 
-impl ASTNode for IdentifierPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for IdentifierPattern {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.name]
     }
 
@@ -113,19 +113,19 @@ impl Pattern for IdentifierPattern {
 #[derive(Clone, Copy, Debug)]
 pub struct LiteralPattern {
     /// The literal value to match against
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl LiteralPattern {
     /// Creates a new literal pattern
     #[must_use]
-    pub const fn new(value: NodeID) -> Self {
+    pub const fn new(value: NodeId) -> Self {
         Self { value }
     }
 }
 
-impl ASTNode for LiteralPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for LiteralPattern {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.value]
     }
 
@@ -150,19 +150,19 @@ impl Pattern for LiteralPattern {
 #[derive(Debug, Clone)]
 pub struct OrPattern {
     /// The alternative patterns
-    pub patterns: Vec<NodeID>,
+    pub patterns: Vec<NodeId>,
 }
 
 impl OrPattern {
     /// Creates a new OR pattern
     #[must_use]
-    pub const fn new(patterns: Vec<NodeID>) -> Self {
+    pub const fn new(patterns: Vec<NodeId>) -> Self {
         Self { patterns }
     }
 }
 
-impl ASTNode for OrPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for OrPattern {
+    fn children(&self) -> Vec<NodeId> {
         self.patterns.clone()
     }
 
@@ -195,8 +195,8 @@ impl WildcardPattern {
     }
 }
 
-impl ASTNode for WildcardPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for WildcardPattern {
+    fn children(&self) -> Vec<NodeId> {
         vec![]
     }
 

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Augmented assignment operator (e.g. `+=`, `-=`, `*=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,21 +59,21 @@ impl fmt::Display for AugmentedAssignmentOp {
 #[derive(Debug, Clone, Copy)]
 pub struct AssignmentStmt {
     /// The target to assign to
-    pub target: NodeID,
+    pub target: NodeId,
     /// The value to assign
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl AssignmentStmt {
     /// Creates a new assignment statement
     #[must_use]
-    pub const fn new(target: NodeID, value: NodeID) -> Self {
+    pub const fn new(target: NodeId, value: NodeId) -> Self {
         Self { target, value }
     }
 }
 
-impl ASTNode for AssignmentStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AssignmentStmt {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.target, self.value]
     }
 
@@ -94,21 +94,21 @@ pub struct AugmentedAssignmentStmt {
     /// The operator used for the augmented assignment
     pub operator: AugmentedAssignmentOp,
     /// The target of the augmented assignment
-    pub target: NodeID,
+    pub target: NodeId,
     /// The value to use in the augmented assignment
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl AugmentedAssignmentStmt {
     /// Creates a new augmented assignment statement
     #[must_use]
-    pub const fn new(target: NodeID, operator: AugmentedAssignmentOp, value: NodeID) -> Self {
+    pub const fn new(target: NodeId, operator: AugmentedAssignmentOp, value: NodeId) -> Self {
         Self { operator, target, value }
     }
 }
 
-impl ASTNode for AugmentedAssignmentStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AugmentedAssignmentStmt {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.target, self.value]
     }
 

@@ -9,7 +9,7 @@ pub mod fixtures;
 #[path = "fixtures/semantics.rs"]
 pub mod semantics;
 
-use fixtures::{ASTFixtureBuilder, AnalyzerAST};
+use fixtures::{AnalyzerAst, AstFixtureBuilder};
 use semantics::SemanticFixture;
 use typhon_analyzer::analysis::WarningSeverity;
 use typhon_analyzer::context::AnalysisContext;
@@ -21,7 +21,7 @@ use typhon_macros::unused_deps;
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-type ASTFactory = fn() -> AnalyzerAST;
+type AstFactory = fn() -> AnalyzerAst;
 
 type SemanticFactory = fn() -> SemanticFixture;
 
@@ -39,8 +39,8 @@ fn assert_unreachable_warning(mut fixture: SemanticFixture) {
     assert_eq!(warnings[0].span, expected_span);
 }
 
-fn build_break_outside_loop_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_break_outside_loop_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let statement = builder.break_statement();
 
     builder.push_statement(statement);
@@ -48,8 +48,8 @@ fn build_break_outside_loop_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_continue_outside_loop_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_continue_outside_loop_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let statement = builder.continue_statement();
 
     builder.push_statement(statement);
@@ -57,8 +57,8 @@ fn build_continue_outside_loop_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_for_loop_with_break_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_for_loop_with_break_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let iterable = builder.assignment_int("items", 0);
     let body = vec![builder.break_statement()];
     let loop_statement = builder.for_loop("item", "items", body);
@@ -69,8 +69,8 @@ fn build_for_loop_with_break_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_for_loop_with_continue_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_for_loop_with_continue_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let iterable = builder.assignment_int("items", 0);
     let body = vec![builder.continue_statement()];
     let loop_statement = builder.for_loop("item", "items", body);
@@ -81,8 +81,8 @@ fn build_for_loop_with_continue_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_function_with_return_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_function_with_return_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let value = builder.int_literal(1);
     let body = vec![builder.return_node(value)];
     let function = builder.function_decl("answer", &[], "int", body);
@@ -92,8 +92,8 @@ fn build_function_with_return_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_missing_return_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_missing_return_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.assignment_int("value", 1)];
     let function = builder.function_decl("answer", &[], "int", body);
 
@@ -102,8 +102,8 @@ fn build_missing_return_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_return_outside_function_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_return_outside_function_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let value = builder.int_literal(1);
     let statement = builder.return_node(value);
 
@@ -112,8 +112,8 @@ fn build_return_outside_function_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn build_while_loop_with_break_ast() -> AnalyzerAST {
-    let mut builder = ASTFixtureBuilder::new();
+fn build_while_loop_with_break_ast() -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.break_statement()];
     let loop_statement = builder.while_loop(body);
 
@@ -122,7 +122,7 @@ fn build_while_loop_with_break_ast() -> AnalyzerAST {
     builder.finish()
 }
 
-fn validate_fixture(fixture: &AnalyzerAST) -> Result<(), Vec<SemanticError>> {
+fn validate_fixture(fixture: &AnalyzerAst) -> Result<(), Vec<SemanticError>> {
     let mut context = AnalysisContext::new();
 
     // The validator consumes AST control flow and a symbol table, not earlier pass execution.
@@ -196,7 +196,7 @@ fn deferred_unreachable_after_continue(#[case] build: SemanticFactory) {
 
 #[rstest::rstest]
 #[case::break_outside_loop_reports_error(build_break_outside_loop_ast)]
-fn rejects_break_outside_loop(#[case] build_ast: ASTFactory) {
+fn rejects_break_outside_loop(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let errors = validate_fixture(&fixture).expect_err("break outside loop should fail validation");
 
@@ -208,7 +208,7 @@ fn rejects_break_outside_loop(#[case] build_ast: ASTFactory) {
 
 #[rstest::rstest]
 #[case::continue_outside_loop_reports_error(build_continue_outside_loop_ast)]
-fn rejects_continue_outside_loop(#[case] build_ast: ASTFactory) {
+fn rejects_continue_outside_loop(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let errors =
         validate_fixture(&fixture).expect_err("continue outside loop should fail validation");
@@ -241,7 +241,7 @@ fn rejects_function_control_outside_loop(#[case] build: SemanticFactory, #[case]
 
 #[rstest::rstest]
 #[case::typed_function_without_return_reports_missing_return(build_missing_return_ast)]
-fn rejects_missing_return(#[case] build_ast: ASTFactory) {
+fn rejects_missing_return(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let errors = validate_fixture(&fixture).expect_err("missing return should fail validation");
 
@@ -253,7 +253,7 @@ fn rejects_missing_return(#[case] build_ast: ASTFactory) {
 
 #[rstest::rstest]
 #[case::return_outside_function_reports_error(build_return_outside_function_ast)]
-fn rejects_return_outside_function(#[case] build_ast: ASTFactory) {
+fn rejects_return_outside_function(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let errors =
         validate_fixture(&fixture).expect_err("return outside function should fail validation");
@@ -309,7 +309,7 @@ fn reports_uninitialized_local(#[case] build: SemanticFactory) {
 #[case::break_in_while_loop_is_valid(build_while_loop_with_break_ast)]
 #[case::continue_in_for_loop_is_valid(build_for_loop_with_continue_ast)]
 #[case::return_in_function_is_valid(build_function_with_return_ast)]
-fn validates_contextual_control_flow(#[case] build_ast: ASTFactory) {
+fn validates_contextual_control_flow(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
     let result = validate_fixture(&fixture);
 

@@ -8,9 +8,9 @@
 
 use std::sync::Arc;
 
-use typhon_ast::node::{AnyNode, NodeID};
+use typhon_ast::node::{AnyNode, NodeId};
 use typhon_codegen_llvm::compilation;
-use typhon_mir::module::MIRModule;
+use typhon_mir::module::MirModule;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;
@@ -18,7 +18,7 @@ use typhon_source::types::SourceManager;
 /// Helper to compile MIR to LLVM IR.
 ///
 /// Takes a MIR module and generates LLVM IR as a string.
-fn compile_to_llvm(mir_module: &MIRModule) -> String {
+fn compile_to_llvm(mir_module: &MirModule) -> String {
     compilation::compile_module(mir_module).expect("Failed to compile MIR to LLVM IR")
 }
 
@@ -26,7 +26,7 @@ fn compile_to_llvm(mir_module: &MIRModule) -> String {
 ///
 /// Takes the parsed AST and converts it to MIR (Mid-level Intermediate Representation).
 /// This step processes all function declarations in the module.
-fn lower_to_mir(parser: &Parser<'_>, module_id: NodeID) -> MIRModule {
+fn lower_to_mir(parser: &Parser<'_>, module_id: NodeId) -> MirModule {
     let mut context = LoweringContext::new(parser.ast(), "test_module".to_string());
 
     // Get the module node
@@ -49,8 +49,8 @@ fn lower_to_mir(parser: &Parser<'_>, module_id: NodeID) -> MIRModule {
 /// Helper to parse source code into an AST.
 ///
 /// Creates a source manager, adds the source file, and parses it into an AST.
-/// Returns the parser (which owns the AST) and the module's `NodeID`.
-fn parse_source(source: &str) -> (Parser<'_>, NodeID) {
+/// Returns the parser (which owns the AST) and the module's `NodeId`.
+fn parse_source(source: &str) -> (Parser<'_>, NodeId) {
     let mut source_manager = SourceManager::new();
     let file_id = source_manager.add_file("test.ty".to_string(), source.to_string());
     let mut parser = Parser::new(source, file_id, Arc::new(source_manager));

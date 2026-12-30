@@ -1,7 +1,7 @@
 //! Error handling statement parsing (try, except, raise).
 
 use typhon_ast::expressions::VariableExpr;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{ExceptHandler, RaiseStmt, TryStmt};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for ExceptHandler {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.expect(TokenKind::Except)?;
@@ -83,7 +83,7 @@ impl Parse for ExceptHandler {
 }
 
 impl Parse for RaiseStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -126,7 +126,7 @@ impl Parse for RaiseStmt {
 }
 
 impl Parse for TryStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();

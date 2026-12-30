@@ -12,8 +12,8 @@ use typhon_codegen_llvm::context::CodegenContext;
 use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::{blocks, instructions};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::instr::{BasicBlockID, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{BasicBlockId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::types::MirType;
 
 /// Helper to create a simple LLVM function for testing.
 fn create_test_function<'ctx>(ctx: &CodegenContext<'ctx>, name: &str) -> FunctionValue<'ctx> {
@@ -32,11 +32,11 @@ fn test_branch_terminator(#[by_ref] context: &Context) {
     let bb0 = ctx.context.append_basic_block(func, "bb0");
     let bb1 = ctx.context.append_basic_block(func, "bb1");
 
-    ctx.set_block(BasicBlockID(0), bb0);
-    ctx.set_block(BasicBlockID(1), bb1);
+    ctx.set_block(BasicBlockId(0), bb0);
+    ctx.set_block(BasicBlockId(1), bb1);
     ctx.builder.position_at_end(bb0);
 
-    let terminator = Terminator::Branch(BasicBlockID(1));
+    let terminator = Terminator::Branch(BasicBlockId(1));
     let result = instructions::translate_terminator(&ctx, &terminator);
 
     assert!(result.is_ok());
@@ -48,7 +48,7 @@ fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create condition value
-    let cond_id = ValueID(0);
+    let cond_id = ValueId(0);
     let bool_val = ctx.context.bool_type().const_int(1, false);
 
     ctx.set_value(cond_id, bool_val.into());
@@ -56,39 +56,39 @@ fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
     // Create blocks representing: if (condition) { block1 } else { block2 } return;
     let blocks = vec![
         BasicBlock {
-            id: BasicBlockID(0),
-            instrs: vec![MIRInstr::Const(MIRConst::Bool(true))],
+            id: BasicBlockId(0),
+            instrs: vec![MirInstr::Const(MirConst::Bool(true))],
             terminator: Terminator::CondBranch {
                 condition: cond_id,
-                then_block: BasicBlockID(1),
-                else_block: BasicBlockID(2),
+                then_block: BasicBlockId(1),
+                else_block: BasicBlockId(2),
             },
             landing_pad: None,
             predecessors: vec![],
-            successors: vec![BasicBlockID(1), BasicBlockID(2)],
+            successors: vec![BasicBlockId(1), BasicBlockId(2)],
         },
         BasicBlock {
-            id: BasicBlockID(1),
+            id: BasicBlockId(1),
             instrs: vec![],
-            terminator: Terminator::Branch(BasicBlockID(3)),
+            terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
-            successors: vec![BasicBlockID(3)],
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![BasicBlockId(3)],
         },
         BasicBlock {
-            id: BasicBlockID(2),
+            id: BasicBlockId(2),
             instrs: vec![],
-            terminator: Terminator::Branch(BasicBlockID(3)),
+            terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
-            successors: vec![BasicBlockID(3)],
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![BasicBlockId(3)],
         },
         BasicBlock {
-            id: BasicBlockID(3),
+            id: BasicBlockId(3),
             instrs: vec![],
             terminator: Terminator::Return(None),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(1), BasicBlockID(2)],
+            predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
             successors: vec![],
         },
     ];
@@ -108,7 +108,7 @@ fn test_complete_loop_cfg(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create condition value
-    let cond_id = ValueID(0);
+    let cond_id = ValueId(0);
     let bool_val = ctx.context.bool_type().const_int(1, false);
 
     ctx.set_value(cond_id, bool_val.into());
@@ -116,31 +116,31 @@ fn test_complete_loop_cfg(#[by_ref] context: &Context) {
     // Create blocks representing: while (condition) { body } return;
     let blocks = vec![
         BasicBlock {
-            id: BasicBlockID(0),
-            instrs: vec![MIRInstr::Const(MIRConst::Bool(true))],
+            id: BasicBlockId(0),
+            instrs: vec![MirInstr::Const(MirConst::Bool(true))],
             terminator: Terminator::CondBranch {
                 condition: cond_id,
-                then_block: BasicBlockID(1),
-                else_block: BasicBlockID(2),
+                then_block: BasicBlockId(1),
+                else_block: BasicBlockId(2),
             },
             landing_pad: None,
-            predecessors: vec![BasicBlockID(1)],
-            successors: vec![BasicBlockID(1), BasicBlockID(2)],
+            predecessors: vec![BasicBlockId(1)],
+            successors: vec![BasicBlockId(1), BasicBlockId(2)],
         },
         BasicBlock {
-            id: BasicBlockID(1),
+            id: BasicBlockId(1),
             instrs: vec![],
-            terminator: Terminator::Branch(BasicBlockID(0)),
+            terminator: Terminator::Branch(BasicBlockId(0)),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
-            successors: vec![BasicBlockID(0)],
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![BasicBlockId(0)],
         },
         BasicBlock {
-            id: BasicBlockID(2),
+            id: BasicBlockId(2),
             instrs: vec![],
             terminator: Terminator::Return(None),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
+            predecessors: vec![BasicBlockId(0)],
             successors: vec![],
         },
     ];
@@ -160,7 +160,7 @@ fn test_cond_branch_with_i1(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create condition value (i1)
-    let value_id = ValueID(0);
+    let value_id = ValueId(0);
     let bool_val = ctx.context.bool_type().const_int(1, false);
 
     ctx.set_value(value_id, bool_val.into());
@@ -170,15 +170,15 @@ fn test_cond_branch_with_i1(#[by_ref] context: &Context) {
     let bb1 = ctx.context.append_basic_block(func, "bb1");
     let bb2 = ctx.context.append_basic_block(func, "bb2");
 
-    ctx.set_block(BasicBlockID(0), bb0);
-    ctx.set_block(BasicBlockID(1), bb1);
-    ctx.set_block(BasicBlockID(2), bb2);
+    ctx.set_block(BasicBlockId(0), bb0);
+    ctx.set_block(BasicBlockId(1), bb1);
+    ctx.set_block(BasicBlockId(2), bb2);
     ctx.builder.position_at_end(bb0);
 
     let terminator = Terminator::CondBranch {
         condition: value_id,
-        then_block: BasicBlockID(1),
-        else_block: BasicBlockID(2),
+        then_block: BasicBlockId(1),
+        else_block: BasicBlockId(2),
     };
     let result = instructions::translate_terminator(&ctx, &terminator);
 
@@ -191,7 +191,7 @@ fn test_cond_branch_with_object(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create condition value (pointer - object)
-    let value_id = ValueID(0);
+    let value_id = ValueId(0);
     let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
     let ptr_val = ptr_type.const_null();
 
@@ -202,15 +202,15 @@ fn test_cond_branch_with_object(#[by_ref] context: &Context) {
     let bb1 = ctx.context.append_basic_block(func, "bb1");
     let bb2 = ctx.context.append_basic_block(func, "bb2");
 
-    ctx.set_block(BasicBlockID(0), bb0);
-    ctx.set_block(BasicBlockID(1), bb1);
-    ctx.set_block(BasicBlockID(2), bb2);
+    ctx.set_block(BasicBlockId(0), bb0);
+    ctx.set_block(BasicBlockId(1), bb1);
+    ctx.set_block(BasicBlockId(2), bb2);
     ctx.builder.position_at_end(bb0);
 
     let terminator = Terminator::CondBranch {
         condition: value_id,
-        then_block: BasicBlockID(1),
-        else_block: BasicBlockID(2),
+        then_block: BasicBlockId(1),
+        else_block: BasicBlockId(2),
     };
     let result = instructions::translate_terminator(&ctx, &terminator);
 
@@ -223,19 +223,19 @@ fn test_create_basic_blocks_multiple(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
     let blocks = vec![
         BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![],
-            terminator: Terminator::Branch(BasicBlockID(1)),
+            terminator: Terminator::Branch(BasicBlockId(1)),
             landing_pad: None,
             predecessors: vec![],
-            successors: vec![BasicBlockID(1)],
+            successors: vec![BasicBlockId(1)],
         },
         BasicBlock {
-            id: BasicBlockID(1),
+            id: BasicBlockId(1),
             instrs: vec![],
             terminator: Terminator::Return(None),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
+            predecessors: vec![BasicBlockId(0)],
             successors: vec![],
         },
     ];
@@ -245,8 +245,8 @@ fn test_create_basic_blocks_multiple(#[by_ref] context: &Context) {
     assert_eq!(func.get_basic_blocks().len(), blocks.len());
 
     // Verify all blocks were created
-    assert!(ctx.get_block(BasicBlockID(0)).is_ok());
-    assert!(ctx.get_block(BasicBlockID(1)).is_ok());
+    assert!(ctx.get_block(BasicBlockId(0)).is_ok());
+    assert!(ctx.get_block(BasicBlockId(1)).is_ok());
 }
 
 #[rstest::rstest]
@@ -254,7 +254,7 @@ fn test_create_basic_blocks_single(#[by_ref] context: &Context) {
     let mut ctx = context.with_runtime();
     let func = create_test_function(&ctx, "test_func");
     let block = BasicBlock {
-        id: BasicBlockID(0),
+        id: BasicBlockId(0),
         instrs: vec![],
         terminator: Terminator::Return(None),
         landing_pad: None,
@@ -267,7 +267,7 @@ fn test_create_basic_blocks_single(#[by_ref] context: &Context) {
     assert_eq!(func.get_basic_blocks().len(), 1);
 
     // Verify block was created
-    let bb = ctx.get_block(BasicBlockID(0));
+    let bb = ctx.get_block(BasicBlockId(0));
 
     assert!(bb.is_ok());
 }
@@ -278,7 +278,7 @@ fn test_invoke_terminator_not_implemented(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create callee value
-    let value_id = ValueID(0);
+    let value_id = ValueId(0);
     let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
     let ptr_val = ptr_type.const_null();
 
@@ -289,17 +289,17 @@ fn test_invoke_terminator_not_implemented(#[by_ref] context: &Context) {
     let bb1 = ctx.context.append_basic_block(func, "bb1");
     let bb2 = ctx.context.append_basic_block(func, "bb2");
 
-    ctx.set_block(BasicBlockID(0), bb0);
-    ctx.set_block(BasicBlockID(1), bb1);
-    ctx.set_block(BasicBlockID(2), bb2);
+    ctx.set_block(BasicBlockId(0), bb0);
+    ctx.set_block(BasicBlockId(1), bb1);
+    ctx.set_block(BasicBlockId(2), bb2);
     ctx.builder.position_at_end(bb0);
 
     let terminator = Terminator::Invoke {
         callee: value_id,
         args: vec![],
-        normal: BasicBlockID(1),
-        unwind: BasicBlockID(2),
-        ty: MIRType::None,
+        normal: BasicBlockId(1),
+        unwind: BasicBlockId(2),
+        ty: MirType::None,
     };
     let result = instructions::translate_terminator(&ctx, &terminator);
 
@@ -313,8 +313,8 @@ fn test_phi_node(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create values from different blocks
-    let value1 = ValueID(0);
-    let value2 = ValueID(1);
+    let value1 = ValueId(0);
+    let value2 = ValueId(1);
     let bool_val1 = ctx.context.bool_type().const_int(1, false);
     let bool_val2 = ctx.context.bool_type().const_int(0, false);
 
@@ -326,14 +326,14 @@ fn test_phi_node(#[by_ref] context: &Context) {
     let bb1 = ctx.context.append_basic_block(func, "bb1");
     let bb2 = ctx.context.append_basic_block(func, "bb2");
 
-    ctx.set_block(BasicBlockID(0), bb0);
-    ctx.set_block(BasicBlockID(1), bb1);
-    ctx.set_block(BasicBlockID(2), bb2);
+    ctx.set_block(BasicBlockId(0), bb0);
+    ctx.set_block(BasicBlockId(1), bb1);
+    ctx.set_block(BasicBlockId(2), bb2);
     ctx.builder.position_at_end(bb2);
 
-    let phi_instr = MIRInstr::Phi {
-        incoming: vec![(BasicBlockID(0), value1), (BasicBlockID(1), value2)],
-        ty: MIRType::Bool,
+    let phi_instr = MirInstr::Phi {
+        incoming: vec![(BasicBlockId(0), value1), (BasicBlockId(1), value2)],
+        ty: MirType::Bool,
     };
     let result = instructions::translate_instruction(&mut ctx, &phi_instr);
 
@@ -347,7 +347,7 @@ fn test_raise_terminator(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create exception value
-    let value_id = ValueID(0);
+    let value_id = ValueId(0);
     let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
     let ptr_val = ptr_type.const_null();
 
@@ -386,7 +386,7 @@ fn test_return_terminator_with_value(#[by_ref] context: &Context) {
     let func = create_test_function(&ctx, "test_func");
 
     // Create a value to return
-    let value_id = ValueID(0);
+    let value_id = ValueId(0);
     let bool_val = ctx.context.bool_type().const_int(1, false);
 
     ctx.set_value(value_id, bool_val.into());

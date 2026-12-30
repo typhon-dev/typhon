@@ -13,6 +13,6 @@ mod table;
 mod types;
 
 pub use builtins::BUILTINS;
-pub use scope::{Scope, ScopeID, ScopeKind};
+pub use scope::{Scope, ScopeId, ScopeKind};
 pub use table::SymbolTable;
 pub use types::{Symbol, SymbolFlags, SymbolKind};

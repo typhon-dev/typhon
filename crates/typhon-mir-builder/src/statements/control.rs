@@ -1,6 +1,6 @@
 //! Control-flow statement lowering.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
 use typhon_mir::instr::Terminator;
 use typhon_source::types::Span;
@@ -12,7 +12,7 @@ use crate::lower::Lower;
 impl Lower<BreakStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, node_id: NodeID, _statement: &BreakStmt) -> LoweringResult<()> {
+    fn lower(&mut self, node_id: NodeId, _statement: &BreakStmt) -> LoweringResult<()> {
         let span = self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
         let loop_ctx = self.current_loop().map_err(|_| LoweringError::BreakOutsideLoop { span })?;
         let break_block = loop_ctx.break_block;
@@ -27,7 +27,7 @@ impl Lower<BreakStmt> for LoweringContext<'_, '_> {
 impl Lower<ContinueStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, node_id: NodeID, _statement: &ContinueStmt) -> LoweringResult<()> {
+    fn lower(&mut self, node_id: NodeId, _statement: &ContinueStmt) -> LoweringResult<()> {
         let span = self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
         let loop_ctx =
             self.current_loop().map_err(|_| LoweringError::ContinueOutsideLoop { span })?;
@@ -43,7 +43,7 @@ impl Lower<ContinueStmt> for LoweringContext<'_, '_> {
 impl Lower<ForStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, node_id: NodeID, _statement: &ForStmt) -> LoweringResult<()> {
+    fn lower(&mut self, node_id: NodeId, _statement: &ForStmt) -> LoweringResult<()> {
         let span = self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
 
         Err(LoweringError::UnsupportedNode {
@@ -56,7 +56,7 @@ impl Lower<ForStmt> for LoweringContext<'_, '_> {
 impl Lower<IfStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, _node_id: NodeID, statement: &IfStmt) -> LoweringResult<()> {
+    fn lower(&mut self, _node_id: NodeId, statement: &IfStmt) -> LoweringResult<()> {
         let condition = self.lower_expr(statement.condition)?;
         let then_block = self.new_block();
         let else_block = self.new_block();
@@ -131,7 +131,7 @@ impl Lower<IfStmt> for LoweringContext<'_, '_> {
 impl Lower<ReturnStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, _node_id: NodeID, statement: &ReturnStmt) -> LoweringResult<()> {
+    fn lower(&mut self, _node_id: NodeId, statement: &ReturnStmt) -> LoweringResult<()> {
         let value = if let Some(value_id) = statement.value {
             Some(self.lower_expr(value_id)?)
         } else {
@@ -148,7 +148,7 @@ impl Lower<ReturnStmt> for LoweringContext<'_, '_> {
 impl Lower<WhileStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, _node_id: NodeID, statement: &WhileStmt) -> LoweringResult<()> {
+    fn lower(&mut self, _node_id: NodeId, statement: &WhileStmt) -> LoweringResult<()> {
         let header_block = self.new_block();
         let body_block = self.new_block();
         let exit_block = self.new_block();

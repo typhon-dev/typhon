@@ -11,22 +11,22 @@ use inkwell::context::Context;
 use inkwell::values::BasicValue;
 use typhon_codegen_llvm::context::CodegenContext;
 use typhon_codegen_llvm::instructions;
-use typhon_mir::instr::{MIRConst, MIRInstr, ValueID};
-use typhon_mir::types::{MIRType, TypeID};
+use typhon_mir::instr::{MirConst, MirInstr, ValueId};
+use typhon_mir::types::{MirType, TypeId};
 
-fn assert_getattr_translates(ctx: &mut CodegenContext<'_>, object: ValueID, attr_name: &str) {
-    let instr = MIRInstr::GetAttr {
+fn assert_getattr_translates(ctx: &mut CodegenContext<'_>, object: ValueId, attr_name: &str) {
+    let instr = MirInstr::GetAttr {
         object,
         attr: attr_name.to_string(),
-        ty: MIRType::Object { type_id: None },
+        ty: MirType::Object { type_id: None },
     };
     let result = instructions::translate_instruction(ctx, &instr);
 
     assert!(result.is_ok(), "GetAttr with attribute '{attr_name}' should translate successfully");
 }
 
-fn assert_instanceof_translates(ctx: &mut CodegenContext<'_>, object: ValueID, type_id: TypeID) {
-    let instr = MIRInstr::InstanceOf { object, type_id };
+fn assert_instanceof_translates(ctx: &mut CodegenContext<'_>, object: ValueId, type_id: TypeId) {
+    let instr = MirInstr::InstanceOf { object, type_id };
     let result = instructions::translate_instruction(ctx, &instr);
 
     assert!(result.is_ok(), "InstanceOf with type_id {type_id} should translate successfully");
@@ -34,7 +34,7 @@ fn assert_instanceof_translates(ctx: &mut CodegenContext<'_>, object: ValueID, t
 
 /// Maps a MIR value ID to an LLVM null pointer in the default address space.
 /// The tests translate instructions without executing the generated runtime calls.
-fn register_null_object(ctx: &mut CodegenContext<'_>, value_id: ValueID) {
+fn register_null_object(ctx: &mut CodegenContext<'_>, value_id: ValueId) {
     let ptr_type = ctx.context.ptr_type(inkwell::AddressSpace::default());
     let null_ptr = ptr_type.const_null();
 
@@ -118,12 +118,12 @@ fn test_cast_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Use a null pointer as the object operand.
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
     // Create Cast instruction
-    let instr = MIRInstr::Cast { value: obj_id, target_ty: MIRType::Int };
+    let instr = MirInstr::Cast { value: obj_id, target_ty: MirType::Int };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -142,15 +142,15 @@ fn test_getattr_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Read the attribute from a null object pointer.
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
     // Create GetAttr instruction
-    let instr = MIRInstr::GetAttr {
+    let instr = MirInstr::GetAttr {
         object: obj_id,
         attr: "test_attr".to_string(),
-        ty: MIRType::Object { type_id: None },
+        ty: MirType::Object { type_id: None },
     };
 
     // Translate instruction
@@ -182,7 +182,7 @@ fn test_getattr_with_different_attribute_names(
     #[case] attr_names: &[&str],
 ) {
     let mut ctx = with_current_function(context.for_instructions());
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
@@ -196,12 +196,12 @@ fn test_getattr_with_missing_object(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Create GetAttr instruction with non-existent object
-    let obj_id = ValueID(999); // Not created
+    let obj_id = ValueId(999); // Not created
 
-    let instr = MIRInstr::GetAttr {
+    let instr = MirInstr::GetAttr {
         object: obj_id,
         attr: "test_attr".to_string(),
-        ty: MIRType::Object { type_id: None },
+        ty: MirType::Object { type_id: None },
     };
 
     // Should fail because object value doesn't exist
@@ -215,15 +215,15 @@ fn test_getitem_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Register null pointers for both the object and the key.
-    let obj_id = ValueID(1);
-    let key_id = ValueID(2);
+    let obj_id = ValueId(1);
+    let key_id = ValueId(2);
 
     register_null_object(&mut ctx, obj_id);
     register_null_object(&mut ctx, key_id);
 
     // Create GetItem instruction
     let instr =
-        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
+        MirInstr::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -243,20 +243,20 @@ fn test_getitem_generates_runtime_call(#[by_ref] context: &Context) {
 #[rstest::rstest]
 fn test_getitem_with_integer_key(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
     // Create integer constant as key
-    let key_instr = MIRInstr::Const(MIRConst::Int(42));
+    let key_instr = MirInstr::Const(MirConst::Int(42));
     let key_val = instructions::translate_instruction(&mut ctx, &key_instr).unwrap().unwrap();
-    let key_id = ValueID(2);
+    let key_id = ValueId(2);
 
     ctx.set_value(key_id, key_val);
 
     // Create GetItem instruction
     let instr =
-        MIRInstr::GetItem { object: obj_id, key: key_id, ty: MIRType::Object { type_id: None } };
+        MirInstr::GetItem { object: obj_id, key: key_id, ty: MirType::Object { type_id: None } };
     let result = instructions::translate_instruction(&mut ctx, &instr);
 
     assert!(result.is_ok(), "GetItem with integer key should translate successfully");
@@ -267,13 +267,13 @@ fn test_instanceof_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Use a null pointer as the object operand.
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
     // Create InstanceOf instruction
-    let type_id: TypeID = 123;
-    let instr = MIRInstr::InstanceOf { object: obj_id, type_id };
+    let type_id: TypeId = 123;
+    let instr = MirInstr::InstanceOf { object: obj_id, type_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -298,10 +298,10 @@ fn test_instanceof_generates_runtime_call(#[by_ref] context: &Context) {
 #[case::same_object(&[1, 42, 100, 999])]
 fn test_instanceof_with_different_type_ids(
     #[by_ref] context: &Context,
-    #[case] type_ids: &[TypeID],
+    #[case] type_ids: &[TypeId],
 ) {
     let mut ctx = with_current_function(context.for_instructions());
-    let obj_id = ValueID(1);
+    let obj_id = ValueId(1);
 
     register_null_object(&mut ctx, obj_id);
 
@@ -315,14 +315,14 @@ fn test_setattr_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Register null pointers for both the object and the assigned value.
-    let obj_id = ValueID(1);
-    let val_id = ValueID(2);
+    let obj_id = ValueId(1);
+    let val_id = ValueId(2);
 
     register_null_object(&mut ctx, obj_id);
     register_null_object(&mut ctx, val_id);
 
     // Create SetAttr instruction
-    let instr = MIRInstr::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
+    let instr = MirInstr::SetAttr { object: obj_id, attr: "test_attr".to_string(), value: val_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -344,16 +344,16 @@ fn test_setitem_generates_runtime_call(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Register null pointers for the object, key and value.
-    let obj_id = ValueID(1);
-    let key_id = ValueID(2);
-    let val_id = ValueID(3);
+    let obj_id = ValueId(1);
+    let key_id = ValueId(2);
+    let val_id = ValueId(3);
 
     register_null_object(&mut ctx, obj_id);
     register_null_object(&mut ctx, key_id);
     register_null_object(&mut ctx, val_id);
 
     // Create SetItem instruction
-    let instr = MIRInstr::SetItem { object: obj_id, key: key_id, value: val_id };
+    let instr = MirInstr::SetItem { object: obj_id, key: key_id, value: val_id };
 
     // Translate instruction
     let result = instructions::translate_instruction(&mut ctx, &instr);
@@ -375,14 +375,14 @@ fn test_setitem_with_missing_value(#[by_ref] context: &Context) {
     let mut ctx = with_current_function(context.for_instructions());
 
     // Register null pointers for the object and key, but leave the value ID unbound.
-    let obj_id = ValueID(1);
-    let key_id = ValueID(2);
-    let val_id = ValueID(999); // Not created
+    let obj_id = ValueId(1);
+    let key_id = ValueId(2);
+    let val_id = ValueId(999); // Not created
 
     register_null_object(&mut ctx, obj_id);
     register_null_object(&mut ctx, key_id);
 
-    let instr = MIRInstr::SetItem { object: obj_id, key: key_id, value: val_id };
+    let instr = MirInstr::SetItem { object: obj_id, key: key_id, value: val_id };
 
     // Should fail because value doesn't exist
     let result = instructions::translate_instruction(&mut ctx, &instr);

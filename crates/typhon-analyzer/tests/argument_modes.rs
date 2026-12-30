@@ -2,7 +2,7 @@
 
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::expressions::{
     ArgumentExpr,
@@ -45,7 +45,7 @@ fn check_argument_mode_call(
     keyword_names: &[&str],
     expansion: Option<ArgumentExpansion>,
 ) -> Result<(), Vec<SemanticError>> {
-    let mut ast = AST::new();
+    let mut ast = Ast::new();
     let int_name = ast.intern("int");
     let int_type = ast.alloc_node(
         NodeKind::Identifier,

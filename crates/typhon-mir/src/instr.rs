@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::types::{MIRType, TypeID};
+use crate::types::{MirType, TypeId};
 
 /// Binary operation kinds
 #[expect(
@@ -45,7 +45,7 @@ pub enum BinOpKind {
 
 /// Constant value
 #[derive(Debug, Clone)]
-pub enum MIRConst {
+pub enum MirConst {
     Bool(bool),
     Float(f64),
     Int(i64),
@@ -59,93 +59,93 @@ pub enum MIRConst {
     reason = "MIR instructions are grouped by operation family for readability"
 )]
 #[derive(Debug, Clone)]
-pub enum MIRInstr {
+pub enum MirInstr {
     // ===== Memory Management =====
     /// Decrement reference count
-    DecRef(ValueID),
+    DecRef(ValueId),
     /// Increment reference count
-    IncRef(ValueID),
+    IncRef(ValueId),
 
     // ===== Object Operations =====
     /// Allocate new object
-    AllocObject { size: usize, type_id: TypeID },
+    AllocObject { size: usize, type_id: TypeId },
     /// Get item from container (`obj[key]`)
-    GetItem { key: ValueID, object: ValueID, ty: MIRType },
+    GetItem { key: ValueId, object: ValueId, ty: MirType },
     /// Set item in container (`obj[key] = value`)
-    SetItem { key: ValueID, object: ValueID, value: ValueID },
+    SetItem { key: ValueId, object: ValueId, value: ValueId },
 
     // ===== Attribute Operations =====
     /// Get object attribute
-    GetAttr { attr: String, object: ValueID, ty: MIRType },
+    GetAttr { attr: String, object: ValueId, ty: MirType },
     /// Set object attribute
-    SetAttr { attr: String, object: ValueID, value: ValueID },
+    SetAttr { attr: String, object: ValueId, value: ValueId },
 
     // ===== Function Calls =====
     /// Call function
-    Call { args: Vec<ValueID>, callee: ValueID, ty: MIRType },
+    Call { args: Vec<ValueId>, callee: ValueId, ty: MirType },
     /// Call method
-    MethodCall { args: Vec<ValueID>, method: String, object: ValueID, ty: MIRType },
+    MethodCall { args: Vec<ValueId>, method: String, object: ValueId, ty: MirType },
 
     // ===== Constants and Loads =====
     /// Constant value
-    Const(MIRConst),
+    Const(MirConst),
     /// Load from local variable
-    Load { local: LocalID, ty: MIRType },
+    Load { local: LocalId, ty: MirType },
     /// Load from global variable
-    LoadGlobal { name: String, ty: MIRType },
+    LoadGlobal { name: String, ty: MirType },
     /// Store to local variable
-    Store { local: LocalID, value: ValueID },
+    Store { local: LocalId, value: ValueId },
     /// Store to global variable
-    StoreGlobal { name: String, value: ValueID },
+    StoreGlobal { name: String, value: ValueId },
 
     // ===== Arithmetic Operations =====
     /// Binary operation
-    BinOp { lhs: ValueID, op: BinOpKind, rhs: ValueID, ty: MIRType },
+    BinOp { lhs: ValueId, op: BinOpKind, rhs: ValueId, ty: MirType },
     /// Unary operation
-    UnOp { op: UnOpKind, operand: ValueID, ty: MIRType },
+    UnOp { op: UnOpKind, operand: ValueId, ty: MirType },
 
     // ===== Type Operations =====
     /// Cast to type (runtime check)
-    Cast { target_ty: MIRType, value: ValueID },
+    Cast { target_ty: MirType, value: ValueId },
     /// Check if object is instance of type
-    InstanceOf { object: ValueID, type_id: TypeID },
+    InstanceOf { object: ValueId, type_id: TypeId },
 
     // ===== Class Operations =====
     /// Get class attribute (for static methods/fields)
-    GetClassAttr { attr: String, type_id: TypeID, ty: MIRType },
+    GetClassAttr { attr: String, type_id: TypeId, ty: MirType },
 
     // ===== Closure Operations =====
     /// Create closure object
-    CreateClosure { captures: Vec<ValueID>, function_name: String, ty: MIRType },
+    CreateClosure { captures: Vec<ValueId>, function_name: String, ty: MirType },
     /// Get captured variable from closure environment
-    GetCapture { closure: ValueID, index: usize, ty: MIRType },
+    GetCapture { closure: ValueId, index: usize, ty: MirType },
     /// Set captured variable in closure environment (for mutable captures)
-    SetCapture { closure: ValueID, index: usize, value: ValueID },
+    SetCapture { closure: ValueId, index: usize, value: ValueId },
 
     // ===== Phi Node (SSA) =====
     /// Phi node for SSA form
-    Phi { incoming: Vec<(BasicBlockID, ValueID)>, ty: MIRType },
+    Phi { incoming: Vec<(BasicBlockId, ValueId)>, ty: MirType },
 }
 
 /// Terminator instruction (ends a basic block)
 #[derive(Debug, Clone)]
 pub enum Terminator {
     /// Unconditional branch
-    Branch(BasicBlockID),
+    Branch(BasicBlockId),
     /// Conditional branch
-    CondBranch { condition: ValueID, else_block: BasicBlockID, then_block: BasicBlockID },
+    CondBranch { condition: ValueId, else_block: BasicBlockId, then_block: BasicBlockId },
     /// Invoke function with exception handling
     Invoke {
-        args: Vec<ValueID>,
-        callee: ValueID,
-        normal: BasicBlockID,
-        ty: MIRType,
-        unwind: BasicBlockID,
+        args: Vec<ValueId>,
+        callee: ValueId,
+        normal: BasicBlockId,
+        ty: MirType,
+        unwind: BasicBlockId,
     },
     /// Raise exception
-    Raise(ValueID),
+    Raise(ValueId),
     /// Return from function
-    Return(Option<ValueID>),
+    Return(Option<ValueId>),
     /// Unreachable code
     Unreachable,
 }
@@ -164,9 +164,9 @@ pub enum UnOpKind {
 // Diagnostics include these labels both directly and inside instructions and block lists.
 /// Unique identifier for a basic block
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BasicBlockID(pub u32);
+pub struct BasicBlockId(pub u32);
 
-impl fmt::Debug for BasicBlockID {
+impl fmt::Debug for BasicBlockId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("BasicBlockID").field(&self.0).finish()
     }
@@ -174,9 +174,9 @@ impl fmt::Debug for BasicBlockID {
 
 /// Unique identifier for a local variable
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LocalID(pub u32);
+pub struct LocalId(pub u32);
 
-impl fmt::Debug for LocalID {
+impl fmt::Debug for LocalId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("LocalID").field(&self.0).finish()
     }
@@ -184,9 +184,9 @@ impl fmt::Debug for LocalID {
 
 /// Unique identifier for a value in SSA form
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ValueID(pub u32);
+pub struct ValueId(pub u32);
 
-impl fmt::Debug for ValueID {
+impl fmt::Debug for ValueId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("ValueID").field(&self.0).finish()
     }

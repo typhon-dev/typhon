@@ -2,27 +2,27 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Assert statement (e.g. `assert condition [, message]`).
 #[derive(Debug, Clone, Copy)]
 pub struct AssertStmt {
     /// The condition to assert
-    pub condition: NodeID,
+    pub condition: NodeId,
     /// Optional error message
-    pub message: Option<NodeID>,
+    pub message: Option<NodeId>,
 }
 
 impl AssertStmt {
     /// Creates a new assert statement
     #[must_use]
-    pub const fn new(condition: NodeID, message: Option<NodeID>) -> Self {
+    pub const fn new(condition: NodeId, message: Option<NodeId>) -> Self {
         Self { condition, message }
     }
 }
 
-impl ASTNode for AssertStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AssertStmt {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.condition];
 
         if let Some(message) = self.message {
@@ -47,19 +47,19 @@ impl fmt::Display for AssertStmt {
 #[derive(Debug, Clone)]
 pub struct DeleteStmt {
     /// The targets to be deleted
-    pub targets: Vec<NodeID>,
+    pub targets: Vec<NodeId>,
 }
 
 impl DeleteStmt {
     /// Creates a new delete statement
     #[must_use]
-    pub const fn new(targets: Vec<NodeID>) -> Self {
+    pub const fn new(targets: Vec<NodeId>) -> Self {
         Self { targets }
     }
 }
 
-impl ASTNode for DeleteStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for DeleteStmt {
+    fn children(&self) -> Vec<NodeId> {
         self.targets.clone()
     }
 
@@ -88,19 +88,19 @@ impl fmt::Display for DeleteStmt {
 #[derive(Debug, Clone, Copy)]
 pub struct ExpressionStmt {
     /// The expression being used as a statement
-    pub expression: NodeID,
+    pub expression: NodeId,
 }
 
 impl ExpressionStmt {
     /// Creates a new expression statement
     #[must_use]
-    pub const fn new(expression: NodeID) -> Self {
+    pub const fn new(expression: NodeId) -> Self {
         Self { expression }
     }
 }
 
-impl ASTNode for ExpressionStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ExpressionStmt {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.expression]
     }
 
@@ -119,19 +119,19 @@ impl fmt::Display for ExpressionStmt {
 #[derive(Debug, Clone)]
 pub struct GlobalStmt {
     /// The names being declared as global
-    pub names: Vec<NodeID>,
+    pub names: Vec<NodeId>,
 }
 
 impl GlobalStmt {
     /// Creates a new global statement
     #[must_use]
-    pub const fn new(names: Vec<NodeID>) -> Self {
+    pub const fn new(names: Vec<NodeId>) -> Self {
         Self { names }
     }
 }
 
-impl ASTNode for GlobalStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for GlobalStmt {
+    fn children(&self) -> Vec<NodeId> {
         self.names.clone()
     }
 
@@ -160,19 +160,19 @@ impl fmt::Display for GlobalStmt {
 #[derive(Debug, Clone)]
 pub struct NonlocalStmt {
     /// The names being declared as nonlocal
-    pub names: Vec<NodeID>,
+    pub names: Vec<NodeId>,
 }
 
 impl NonlocalStmt {
     /// Creates a new nonlocal statement
     #[must_use]
-    pub const fn new(names: Vec<NodeID>) -> Self {
+    pub const fn new(names: Vec<NodeId>) -> Self {
         Self { names }
     }
 }
 
-impl ASTNode for NonlocalStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for NonlocalStmt {
+    fn children(&self) -> Vec<NodeId> {
         self.names.clone()
     }
 
@@ -209,8 +209,8 @@ impl PassStmt {
     }
 }
 
-impl ASTNode for PassStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for PassStmt {
+    fn children(&self) -> Vec<NodeId> {
         vec![]
     }
 

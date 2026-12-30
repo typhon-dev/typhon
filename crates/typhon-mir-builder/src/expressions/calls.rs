@@ -1,8 +1,8 @@
 //! Call expression lowering.
 
 use typhon_ast::expressions::CallExpr;
-use typhon_ast::node::{AnyNode, NodeID};
-use typhon_mir::instr::{MIRInstr, ValueID};
+use typhon_ast::node::{AnyNode, NodeId};
+use typhon_mir::instr::{MirInstr, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -10,9 +10,9 @@ use crate::error::{LoweringError, LoweringResult};
 use crate::lower::Lower;
 
 impl Lower<CallExpr> for LoweringContext<'_, '_> {
-    type Output = ValueID;
+    type Output = ValueId;
 
-    fn lower(&mut self, node_id: NodeID, call: &CallExpr) -> LoweringResult<ValueID> {
+    fn lower(&mut self, node_id: NodeId, call: &CallExpr) -> LoweringResult<ValueId> {
         let func_name = if let Some(func_node) = self.ast().get_node(call.func)
             && let AnyNode::VariableExpr(variable) = &func_node.data
         {
@@ -35,7 +35,7 @@ impl Lower<CallExpr> for LoweringContext<'_, '_> {
         }
 
         let ty = self.query_expr_type_or_default(node_id);
-        let call_result = self.emit(MIRInstr::Call { callee, args, ty });
+        let call_result = self.emit(MirInstr::Call { callee, args, ty });
 
         if let Some(name) = func_name {
             self.module_mut().set_value_name(call_result, name);

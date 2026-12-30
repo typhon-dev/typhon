@@ -8,14 +8,14 @@ use typhon_ast::expressions::{
     TemplateStringExpr,
     TemplateStringPart,
 };
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for FmtStringExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
         let end = parser.current_token().span().end;
         let is_multiline = match parser.current_token().kind() {
@@ -112,7 +112,7 @@ impl Parse for FmtStringExpr {
 
 impl Parser<'_> {
     /// Parse an expression embedded in an f-string or template string
-    fn parse_embedded_expression(&self, expr_str: &str) -> ParseResult<NodeID> {
+    fn parse_embedded_expression(&self, expr_str: &str) -> ParseResult<NodeId> {
         let mut expr_parser = Parser::new(expr_str, self.file_id, Arc::clone(&self.source_manager));
 
         expr_parser.parse_expression()
@@ -120,7 +120,7 @@ impl Parser<'_> {
 }
 
 impl Parse for TemplateStringExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
         let end = parser.current_token().span().end;
         let is_multiline = match parser.current_token().kind() {

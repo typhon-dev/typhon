@@ -55,7 +55,7 @@ The crate is organized into the following modules:
 
 - **[`type_mapping`](src/type_mapping.rs)**: Type system integration
   - Maps analyzer types to MIR types
-  - Provides [`ToMIRType`](src/type_mapping.rs) trait for type conversion
+  - Provides [`ToMirType`](src/type_mapping.rs) trait for type conversion
   - Handles all Typhon type variants
 
 ## Semantic Analysis Integration

@@ -1,9 +1,9 @@
 //! Tests for function inlining optimization pass.
 use rustc_hash::FxHashMap;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{MIRInstr, Terminator, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{MirInstr, Terminator, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::passes::FunctionInliner;
 
@@ -65,7 +65,7 @@ fn test_call_graph_scc_detection() {
 /// Test inlining the same function at multiple call sites.
 #[test]
 fn test_inline_multiple_calls() {
-    // TODO: Requires function name resolution from ValueID
+    // TODO: Requires function name resolution from ValueId
     // This test is blocked until we can resolve function calls
     //
     // Expected behavior:
@@ -77,7 +77,7 @@ fn test_inline_multiple_calls() {
 /// Test inlining a simple function with no parameters.
 #[test]
 fn test_inline_simple_function() {
-    // TODO: Requires function name resolution from ValueID
+    // TODO: Requires function name resolution from ValueId
     // This test is blocked until we can resolve function calls
     //
     // Expected behavior:
@@ -89,7 +89,7 @@ fn test_inline_simple_function() {
 /// Test that functions called only once are prioritized for inlining.
 #[test]
 fn test_inline_single_use() {
-    // TODO: Requires function name resolution from ValueID
+    // TODO: Requires function name resolution from ValueId
     // This test is blocked until we can resolve function calls
     //
     // Expected behavior:
@@ -101,7 +101,7 @@ fn test_inline_single_use() {
 /// Test inlining a function with parameters, mapping arguments to parameters.
 #[test]
 fn test_inline_with_parameters() {
-    // TODO: Requires function name resolution from ValueID
+    // TODO: Requires function name resolution from ValueId
     // This test is blocked until we can resolve function calls
     //
     // Expected behavior:
@@ -113,7 +113,7 @@ fn test_inline_with_parameters() {
 /// Test handling return value propagation from inlined function.
 #[test]
 fn test_inline_with_return() {
-    // TODO: Requires function name resolution from ValueID
+    // TODO: Requires function name resolution from ValueId
     // This test is blocked until we can resolve function calls
     //
     // Expected behavior:
@@ -126,7 +126,7 @@ fn test_inline_with_return() {
 #[test]
 fn test_no_inline_large_function() {
     // Create a module with a large function
-    let mut module = MIRModule {
+    let mut module = MirModule {
         name: "test_module".to_string(),
         functions: vec![],
         globals: vec![],
@@ -135,17 +135,17 @@ fn test_no_inline_large_function() {
     };
 
     // Create a function with many instructions (exceeds max_inline_size)
-    let mut builder = FunctionBuilder::new("large_function".to_string(), vec![], MIRType::Int);
+    let mut builder = FunctionBuilder::new("large_function".to_string(), vec![], MirType::Int);
     let entry = builder.create_block();
 
     builder.switch_to_block(entry);
 
     // Add many IncRef instructions to make function large
     // (use a dummy value for the reference)
-    let val_id = ValueID(0);
+    let val_id = ValueId(0);
 
     for _ in 0..100 {
-        builder.add_instruction(MIRInstr::IncRef(val_id));
+        builder.add_instruction(MirInstr::IncRef(val_id));
     }
 
     builder.set_terminator(Terminator::Return(None));
@@ -172,7 +172,7 @@ fn test_no_inline_large_function() {
 #[test]
 fn test_no_inline_recursive() {
     // Create a module with a recursive function
-    let mut module = MIRModule {
+    let mut module = MirModule {
         name: "test_module".to_string(),
         functions: vec![],
         globals: vec![],
@@ -183,8 +183,8 @@ fn test_no_inline_recursive() {
     // Create a simple recursive function
     let mut builder = FunctionBuilder::new(
         "factorial".to_string(),
-        vec![("n".to_string(), MIRType::Int)],
-        MIRType::Int,
+        vec![("n".to_string(), MirType::Int)],
+        MirType::Int,
     );
     let entry = builder.create_block();
 

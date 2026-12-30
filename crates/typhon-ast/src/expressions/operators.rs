@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Represents the type of binary operation.
 #[expect(
@@ -64,21 +64,21 @@ pub enum UnaryOpKind {
 #[derive(Debug, Clone, Copy)]
 pub struct AssignmentExpr {
     /// The assignment target
-    pub target: NodeID,
+    pub target: NodeId,
     /// The value being assigned
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl AssignmentExpr {
     /// Creates a new assignment expression
     #[must_use]
-    pub const fn new(target: NodeID, value: NodeID) -> Self {
+    pub const fn new(target: NodeId, value: NodeId) -> Self {
         Self { target, value }
     }
 }
 
-impl ASTNode for AssignmentExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for AssignmentExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.target, self.value]
     }
 
@@ -97,23 +97,23 @@ impl fmt::Display for AssignmentExpr {
 #[derive(Debug, Clone, Copy)]
 pub struct BinaryOpExpr {
     /// The left operand (expression)
-    pub left: NodeID,
+    pub left: NodeId,
     /// The operator type
     pub op: BinaryOpKind,
     /// The right operand (expression)
-    pub right: NodeID,
+    pub right: NodeId,
 }
 
 impl BinaryOpExpr {
     /// Creates a new binary operation
     #[must_use]
-    pub const fn new(op: BinaryOpKind, left: NodeID, right: NodeID) -> Self {
+    pub const fn new(op: BinaryOpKind, left: NodeId, right: NodeId) -> Self {
         Self { left, op, right }
     }
 }
 
-impl ASTNode for BinaryOpExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for BinaryOpExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.left, self.right]
     }
 
@@ -136,23 +136,23 @@ impl fmt::Display for BinaryOpExpr {
 #[derive(Debug, Clone, Copy)]
 pub struct TernaryExpr {
     /// The condition expression that determines which value to return
-    pub condition: NodeID,
+    pub condition: NodeId,
     /// The alternative value expression to be returned if the condition is false
-    pub else_value: NodeID,
+    pub else_value: NodeId,
     /// The value expression to be returned if the condition is true
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl TernaryExpr {
     /// Creates a new ternary conditional expression.
     #[must_use]
-    pub const fn new(value: NodeID, condition: NodeID, else_value: NodeID) -> Self {
+    pub const fn new(value: NodeId, condition: NodeId, else_value: NodeId) -> Self {
         Self { condition, else_value, value }
     }
 }
 
-impl ASTNode for TernaryExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for TernaryExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.value, self.condition, self.else_value]
     }
 
@@ -174,19 +174,19 @@ pub struct UnaryOpExpr {
     /// The operator type
     pub op: UnaryOpKind,
     /// The operand (expression)
-    pub operand: NodeID,
+    pub operand: NodeId,
 }
 
 impl UnaryOpExpr {
     /// Creates a new unary operation
     #[must_use]
-    pub const fn new(op: UnaryOpKind, operand: NodeID) -> Self {
+    pub const fn new(op: UnaryOpKind, operand: NodeId) -> Self {
         Self { op, operand }
     }
 }
 
-impl ASTNode for UnaryOpExpr {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for UnaryOpExpr {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.operand]
     }
 

@@ -1,7 +1,7 @@
 //! Input/Output functionality for the Typhon language.
 
 use std::fs::File;
-use std::io::{self, Error as IOError, Read, Write};
+use std::io::{self, Error as IoError, Read, Write};
 
 /// Read a line of text from standard input.
 ///
@@ -12,7 +12,7 @@ use std::io::{self, Error as IOError, Read, Write};
 /// ## Panics
 ///
 /// Panics if writing a nonempty prompt to standard output fails.
-pub fn input(prompt: &str) -> Result<String, IOError> {
+pub fn input(prompt: &str) -> Result<String, IoError> {
     if !prompt.is_empty() {
         write!(io::stdout(), "{prompt}")
             .unwrap_or_else(|error| panic!("failed printing to stdout: {error}"));
@@ -39,7 +39,7 @@ pub fn input(prompt: &str) -> Result<String, IOError> {
 /// ## Errors
 ///
 /// Returns an I/O error if opening or reading the file fails, including invalid UTF-8.
-pub fn read_file(path: &str) -> Result<String, IOError> {
+pub fn read_file(path: &str) -> Result<String, IoError> {
     let mut file = File::open(path)?;
     let mut content = String::new();
     let _ = file.read_to_string(&mut content)?;
@@ -52,7 +52,7 @@ pub fn read_file(path: &str) -> Result<String, IOError> {
 /// ## Errors
 ///
 /// Returns an I/O error if creating or writing the file fails.
-pub fn write_file(path: &str, content: &str) -> Result<(), IOError> {
+pub fn write_file(path: &str, content: &str) -> Result<(), IoError> {
     let mut file = File::create(path)?;
 
     file.write_all(content.as_bytes())?;

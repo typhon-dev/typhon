@@ -18,11 +18,11 @@ mod fixtures;
 
 use fixtures::lex_with_diagnostics;
 use typhon_lexer::error::LexWarning;
-use typhon_source::types::{FileID, Position, SourceSpan};
+use typhon_source::types::{FileId, Position, SourceSpan};
 
 #[test]
 fn message_constructor_preserves_message_and_span() {
-    let span = SourceSpan::new(Position::new(2, 1, 9), Position::new(2, 1, 9), FileID::new(1));
+    let span = SourceSpan::new(Position::new(2, 1, 9), Position::new(2, 1, 9), FileId::new(1));
     let warn = LexWarning::message("hi", span);
 
     match warn {

@@ -8,8 +8,8 @@ use typhon_ast::expressions::{
     UnaryOpExpr,
     VariableExpr,
 };
-use typhon_ast::node::{AnyNode, NodeID};
-use typhon_mir::instr::ValueID;
+use typhon_ast::node::{AnyNode, NodeId};
+use typhon_mir::instr::ValueId;
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -18,7 +18,7 @@ use crate::error::{LoweringError, LoweringResult};
 impl LoweringContext<'_, '_> {
     /// Lower an expression node to MIR.
     ///
-    /// Returns the `ValueID` of the resulting value.
+    /// Returns the `ValueId` of the resulting value.
     ///
     /// ## Errors
     ///
@@ -26,7 +26,7 @@ impl LoweringContext<'_, '_> {
     /// - The node does not exist in the AST
     /// - The node is not a supported expression type
     /// - Lowering of a sub-expression fails
-    pub fn lower_expr(&mut self, node_id: NodeID) -> LoweringResult<ValueID> {
+    pub fn lower_expr(&mut self, node_id: NodeId) -> LoweringResult<ValueId> {
         let node = self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Node not found: {node_id}"),
             span: Span::default(),

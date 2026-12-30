@@ -15,7 +15,7 @@ The crate is organized into the following modules:
 
 - **`context`**: Central state management for code generation
   - `CodegenContext`: Manages LLVM context, module, builder, and caches
-  - Maps MIR `ValueID`s to LLVM values and tracks types, local variables, and basic blocks
+  - Maps MIR `ValueId`s to LLVM values and tracks types, local variables, and basic blocks
   - Provides helper methods for accessing cached state
 
 - **`types`**: MIR to LLVM type translation
@@ -120,20 +120,20 @@ The code generation process follows these steps:
 
 ## Compilation API
 
-The [compilation module](src/compilation.rs) accepts a borrowed `MIRModule`. These functions
+The [compilation module](src/compilation.rs) accepts a borrowed `MirModule`. These functions
 illustrate the two output paths for a module supplied by the caller:
 
 ```rust
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::error::CodegenResult;
 use typhon_codegen_llvm::target::Target;
-use typhon_mir::module::MIRModule;
+use typhon_mir::module::MirModule;
 
-fn emit_ir(module: &MIRModule) -> CodegenResult<String> {
+fn emit_ir(module: &MirModule) -> CodegenResult<String> {
     compilation::compile_module(module)
 }
 
-fn emit_object(module: &MIRModule) -> CodegenResult<Vec<u8>> {
+fn emit_object(module: &MirModule) -> CodegenResult<Vec<u8>> {
     compilation::compile_to_object_file(module, &Target::default())
 }
 ```

@@ -2,29 +2,29 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// A case statement within a match statement (e.g. `case pattern: body`)
 #[derive(Debug, Clone)]
 pub struct MatchCase {
     /// The body statements to execute if the pattern matches
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// The optional guard expression (e.g. `case pattern if condition:`)
-    pub guard: Option<NodeID>,
+    pub guard: Option<NodeId>,
     /// The pattern to match against
-    pub pattern: NodeID,
+    pub pattern: NodeId,
 }
 
 impl MatchCase {
     /// Creates a new case statement
     #[must_use]
-    pub const fn new(pattern: NodeID, guard: Option<NodeID>, body: Vec<NodeID>) -> Self {
+    pub const fn new(pattern: NodeId, guard: Option<NodeId>, body: Vec<NodeId>) -> Self {
         Self { body, guard, pattern }
     }
 }
 
-impl ASTNode for MatchCase {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for MatchCase {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.pattern];
 
         if let Some(guard) = self.guard {
@@ -57,21 +57,21 @@ impl fmt::Display for MatchCase {
 #[derive(Debug, Clone)]
 pub struct MatchStmt {
     /// The cases to try to match
-    pub cases: Vec<NodeID>,
+    pub cases: Vec<NodeId>,
     /// The value being matched against
-    pub subject: NodeID,
+    pub subject: NodeId,
 }
 
 impl MatchStmt {
     /// Creates a new match statement
     #[must_use]
-    pub const fn new(subject: NodeID, cases: Vec<NodeID>) -> Self {
+    pub const fn new(subject: NodeId, cases: Vec<NodeId>) -> Self {
         Self { cases, subject }
     }
 }
 
-impl ASTNode for MatchStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for MatchStmt {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![self.subject];
 
         children.extend(self.cases.clone());

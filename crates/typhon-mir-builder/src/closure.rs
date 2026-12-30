@@ -7,12 +7,12 @@ use std::collections::HashSet;
 use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::expressions::VariableExpr;
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{ASTNode, NodeID};
+use typhon_ast::node::{AstNode, NodeId};
 use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::function::MIRCapture;
-use typhon_mir::instr::{LocalID, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirCapture;
+use typhon_mir::instr::{LocalId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
 use crate::context::{CaptureInfo, LoweringContext};
@@ -20,7 +20,7 @@ use crate::error::{LoweringError, LoweringResult};
 
 impl LoweringContext<'_, '_> {
     /// Analyzes what variables a function captures from its enclosing scope
-    fn analyze_captures(&self, func_id: NodeID) -> LoweringResult<Vec<String>> {
+    fn analyze_captures(&self, func_id: NodeId) -> LoweringResult<Vec<String>> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
             span: Span::default(),
@@ -64,7 +64,7 @@ impl LoweringContext<'_, '_> {
     /// Collects variables referenced and defined in a statement subtree
     fn collect_variables(
         &self,
-        node_id: NodeID,
+        node_id: NodeId,
         referenced: &mut HashSet<String>,
         defined: &mut HashSet<String>,
     ) -> LoweringResult<()> {
@@ -114,7 +114,7 @@ impl LoweringContext<'_, '_> {
     /// ## Panics
     ///
     /// Panics if the current function builder is not set when expected.
-    pub fn lower_nested_function(&mut self, func_id: NodeID) -> LoweringResult<()> {
+    pub fn lower_nested_function(&mut self, func_id: NodeId) -> LoweringResult<()> {
         let node = self.ast().get_node(func_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Function node {func_id:?} not found"),
             span: Span::default(),
@@ -154,14 +154,14 @@ impl LoweringContext<'_, '_> {
         }
 
         // Get return type
-        let return_type = func.return_type.map_or(MIRType::None, |rt| self.get_type(rt));
+        let return_type = func.return_type.map_or(MirType::None, |rt| self.get_type(rt));
         let return_type_clone = return_type.clone();
 
         // Create function builder
         let mut builder = FunctionBuilder::new(func_name.clone(), params.clone(), return_type);
 
-        // Build MIRCapture structs for the builder
-        let mir_captures: Vec<MIRCapture> = captures
+        // Build MirCapture structs for the builder
+        let mir_captures: Vec<MirCapture> = captures
             .iter()
             .enumerate()
             .map(|(idx, name)| {
@@ -170,9 +170,9 @@ impl LoweringContext<'_, '_> {
                     clippy::cast_possible_truncation,
                     reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
                 )]
-                let source_local = LocalID(idx as u32);
+                let source_local = LocalId(idx as u32);
 
-                MIRCapture { name: name.clone(), ty, source_local }
+                MirCapture { name: name.clone(), ty, source_local }
             })
             .collect();
 
@@ -199,7 +199,7 @@ impl LoweringContext<'_, '_> {
                     clippy::cast_possible_truncation,
                     reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
                 )]
-                let fallback_local = LocalID(index as u32);
+                let fallback_local = LocalId(index as u32);
 
                 CaptureInfo {
                     name: name.clone(),
@@ -221,7 +221,7 @@ impl LoweringContext<'_, '_> {
                     clippy::cast_possible_truncation,
                     reason = "Preserve the existing wrapping 32-bit MIR local-index mapping."
                 )]
-                let local_id = LocalID(idx as u32);
+                let local_id = LocalId(idx as u32);
 
                 self.register_local(name.to_string(), local_id);
             }
@@ -235,7 +235,7 @@ impl LoweringContext<'_, '_> {
         // Ensure return
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
-            let none_val = builder.add_instruction(MIRInstr::Const(MIRConst::None));
+            let none_val = builder.add_instruction(MirInstr::Const(MirConst::None));
 
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
@@ -260,7 +260,7 @@ impl LoweringContext<'_, '_> {
                 clippy::needless_collect,
                 reason = "Finish immutable context queries before mutably borrowing its function builder."
             )]
-            let capture_locals: Vec<(LocalID, MIRType)> = captures
+            let capture_locals: Vec<(LocalId, MirType)> = captures
                 .iter()
                 .filter_map(|name| {
                     let local_id = self.get_local(name).ok()?;
@@ -271,10 +271,10 @@ impl LoweringContext<'_, '_> {
                 .collect();
 
             // Determine closure type
-            let param_types: Vec<MIRType> = params.iter().map(|(_, ty)| ty.clone()).collect();
-            let captured_types: Vec<MIRType> =
+            let param_types: Vec<MirType> = params.iter().map(|(_, ty)| ty.clone()).collect();
+            let captured_types: Vec<MirType> =
                 captures.iter().map(|name| self.query_captured_type(name)).collect();
-            let closure_ty = MIRType::Closure {
+            let closure_ty = MirType::Closure {
                 params: param_types,
                 return_type: Box::new(return_type_clone),
                 captured: captured_types,
@@ -287,12 +287,12 @@ impl LoweringContext<'_, '_> {
             let capture_values: Vec<_> = capture_locals
                 .into_iter()
                 .map(|(local_id, ty)| {
-                    enclosing_builder.add_instruction(MIRInstr::Load { local: local_id, ty })
+                    enclosing_builder.add_instruction(MirInstr::Load { local: local_id, ty })
                 })
                 .collect();
 
             // Create the closure
-            let closure_val = enclosing_builder.add_instruction(MIRInstr::CreateClosure {
+            let closure_val = enclosing_builder.add_instruction(MirInstr::CreateClosure {
                 function_name: func_name.clone(),
                 captures: capture_values,
                 ty: closure_ty,
@@ -300,14 +300,14 @@ impl LoweringContext<'_, '_> {
 
             // Store closure in a local variable so it can be referenced and called
             // The closure is stored with the function's name in the enclosing scope
-            let closure_ty = MIRType::Object { type_id: None };
+            let closure_ty = MirType::Object { type_id: None };
             let closure_local = enclosing_builder.allocate_local(
                 Some(func_name),
                 closure_ty,
                 false, // immutable
             );
             let _ = enclosing_builder
-                .add_instruction(MIRInstr::Store { local: closure_local, value: closure_val });
+                .add_instruction(MirInstr::Store { local: closure_local, value: closure_val });
 
             // Register the closure local so it can be referenced by name
             self.register_local(source_func_name.to_string(), closure_local);
@@ -321,27 +321,27 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the variable is not found in any scope.
-    pub fn lower_variable_access(&mut self, name: &str) -> LoweringResult<ValueID> {
+    pub fn lower_variable_access(&mut self, name: &str) -> LoweringResult<ValueId> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let ty = self.get_type_for_local(local_id);
             let builder = self.current_function()?;
 
-            return Ok(builder.add_instruction(MIRInstr::Load { local: local_id, ty }));
+            return Ok(builder.add_instruction(MirInstr::Load { local: local_id, ty }));
         }
 
         // Check if it's a captured variable
         if let Some(capture_idx) = self.get_capture_index(name) {
             let capture_ty = self
                 .get_capture_info(name)
-                .map_or_else(|| MIRType::Object { type_id: None }, |c| c.ty.clone());
+                .map_or_else(|| MirType::Object { type_id: None }, |c| c.ty.clone());
             let builder = self.current_function()?;
 
             // For GetCapture, we need the closure value itself
             // We track the closure object through the current function context
             let closure_val = builder.allocate_value();
 
-            return Ok(builder.add_instruction(MIRInstr::GetCapture {
+            return Ok(builder.add_instruction(MirInstr::GetCapture {
                 closure: closure_val,
                 index: capture_idx,
                 ty: capture_ty,
@@ -360,11 +360,11 @@ impl LoweringContext<'_, '_> {
     /// ## Errors
     ///
     /// Returns an error if the assignment cannot be lowered.
-    pub fn lower_variable_assignment(&mut self, name: &str, value: ValueID) -> LoweringResult<()> {
+    pub fn lower_variable_assignment(&mut self, name: &str, value: ValueId) -> LoweringResult<()> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let builder = self.current_function()?;
-            let _ = builder.add_instruction(MIRInstr::Store { local: local_id, value });
+            let _ = builder.add_instruction(MirInstr::Store { local: local_id, value });
 
             return Ok(());
         }
@@ -375,7 +375,7 @@ impl LoweringContext<'_, '_> {
 
             // For SetCapture, we need the closure value itself
             let closure_val = builder.allocate_value();
-            let _ = builder.add_instruction(MIRInstr::SetCapture {
+            let _ = builder.add_instruction(MirInstr::SetCapture {
                 closure: closure_val,
                 index: capture_idx,
                 value,
@@ -389,7 +389,7 @@ impl LoweringContext<'_, '_> {
         let name_str = name.to_string();
         let builder = self.current_function()?;
         let local_id = builder.allocate_local(Some(name_str.clone()), ty, true);
-        let _ = builder.add_instruction(MIRInstr::Store { local: local_id, value });
+        let _ = builder.add_instruction(MirInstr::Store { local: local_id, value });
 
         self.register_local(name_str, local_id);
 
@@ -399,23 +399,23 @@ impl LoweringContext<'_, '_> {
     /// Queries the type of a captured value by name
     ///
     /// This helper method queries type information from the semantic analysis context
-    /// for captured variables. Falls back to [`MIRType::Object`] when unavailable.
-    fn query_captured_type(&self, name: &str) -> MIRType {
-        self.query_name_type(name).unwrap_or(MIRType::Object { type_id: None })
+    /// for captured variables. Falls back to [`MirType::Object`] when unavailable.
+    fn query_captured_type(&self, name: &str) -> MirType {
+        self.query_name_type(name).unwrap_or(MirType::Object { type_id: None })
     }
 
     /// Gets the type for a value
     ///
     /// ## Type Tracking
     ///
-    /// Currently returns [`MIRType::Object`] with `type_id: None` as the default type for all
+    /// Currently returns [`MirType::Object`] with `type_id: None` as the default type for all
     /// values. This is a safe default for the MIR phase as Python's dynamic type system
     /// determines actual types at runtime.
     ///
     /// Type tracking now supported via `query_name_type()` from `LoweringContext`.
     /// Captured values can query their types from the semantic context when available.
-    const fn get_type_for_value(_value: ValueID) -> MIRType {
+    const fn get_type_for_value(_value: ValueId) -> MirType {
         // Use Object type as safe default - actual type determined at runtime
-        MIRType::Object { type_id: None }
+        MirType::Object { type_id: None }
     }
 }

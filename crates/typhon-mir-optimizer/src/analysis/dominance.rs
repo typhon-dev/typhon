@@ -6,15 +6,15 @@ use indexmap::{IndexMap, IndexSet};
 use petgraph::algo::dominators::simple_fast;
 use petgraph::graph::{DiGraph, NodeIndex};
 use rustc_hash::FxHashMap;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::BasicBlockID;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::BasicBlockId;
 
 /// Dominance frontiers for SSA construction.
 #[derive(Debug, Clone)]
 pub struct DominanceFrontiers {
     /// Dominance frontier for each block.
     /// `frontiers[block]` is the set of blocks in the dominance frontier of `block`.
-    frontiers: IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+    frontiers: IndexMap<BasicBlockId, IndexSet<BasicBlockId>>,
 }
 
 impl DominanceFrontiers {
@@ -24,8 +24,8 @@ impl DominanceFrontiers {
     /// - X dominates a predecessor of Y
     /// - X does not strictly dominate Y
     #[must_use]
-    pub fn compute(func: &MIRFunction, dom_tree: &DominatorTree) -> Self {
-        let mut frontiers: IndexMap<BasicBlockID, IndexSet<BasicBlockID>> = IndexMap::new();
+    pub fn compute(func: &MirFunction, dom_tree: &DominatorTree) -> Self {
+        let mut frontiers: IndexMap<BasicBlockId, IndexSet<BasicBlockId>> = IndexMap::new();
 
         // Initialize empty frontier for each block
         for block in &func.blocks {
@@ -48,7 +48,7 @@ impl DominanceFrontiers {
     ///
     /// Returns an empty set if the block has no dominance frontier.
     #[must_use]
-    pub fn frontier(&self, block: BasicBlockID) -> IndexSet<BasicBlockID> {
+    pub fn frontier(&self, block: BasicBlockId) -> IndexSet<BasicBlockId> {
         self.frontiers.get(&block).cloned().unwrap_or_default()
     }
 
@@ -56,9 +56,9 @@ impl DominanceFrontiers {
     ///
     /// This is the fixpoint of repeatedly taking dominance frontiers.
     #[must_use]
-    pub fn iterated_frontier(&self, blocks: &IndexSet<BasicBlockID>) -> IndexSet<BasicBlockID> {
+    pub fn iterated_frontier(&self, blocks: &IndexSet<BasicBlockId>) -> IndexSet<BasicBlockId> {
         let mut result = IndexSet::new();
-        let mut worklist: Vec<BasicBlockID> = blocks.iter().copied().collect();
+        let mut worklist: Vec<BasicBlockId> = blocks.iter().copied().collect();
 
         while let Some(block) = worklist.pop() {
             worklist.extend(self.frontier(block).into_iter().filter(|id| result.insert(*id)));
@@ -68,10 +68,10 @@ impl DominanceFrontiers {
     }
 
     fn add_join_frontiers(
-        join_block: BasicBlockID,
-        predecessors: &[BasicBlockID],
+        join_block: BasicBlockId,
+        predecessors: &[BasicBlockId],
         dom_tree: &DominatorTree,
-        frontiers: &mut IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+        frontiers: &mut IndexMap<BasicBlockId, IndexSet<BasicBlockId>>,
     ) {
         for &pred_id in predecessors {
             Self::add_predecessor_frontier(join_block, pred_id, dom_tree, frontiers);
@@ -79,10 +79,10 @@ impl DominanceFrontiers {
     }
 
     fn add_predecessor_frontier(
-        join_block: BasicBlockID,
-        mut runner: BasicBlockID,
+        join_block: BasicBlockId,
+        mut runner: BasicBlockId,
         dom_tree: &DominatorTree,
-        frontiers: &mut IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+        frontiers: &mut IndexMap<BasicBlockId, IndexSet<BasicBlockId>>,
     ) {
         let Some(join_idom) = dom_tree.immediate_dominator(join_block) else {
             return;
@@ -108,10 +108,10 @@ impl DominanceFrontiers {
 #[derive(Debug, Clone)]
 pub struct DominatorTree {
     /// All dominators for each block (transitive closure).
-    all_doms: IndexMap<BasicBlockID, IndexSet<BasicBlockID>>,
+    all_doms: IndexMap<BasicBlockId, IndexSet<BasicBlockId>>,
     /// Immediate dominators for each block.
     /// `idom[block]` is the immediate dominator of `block`, or `None` for the entry block.
-    idom: IndexMap<BasicBlockID, Option<BasicBlockID>>,
+    idom: IndexMap<BasicBlockId, Option<BasicBlockId>>,
 }
 
 impl DominatorTree {
@@ -119,15 +119,15 @@ impl DominatorTree {
     ///
     /// Uses the Lengauer-Tarjan algorithm via petgraph for efficient dominance computation.
     #[must_use]
-    pub fn compute(func: &MIRFunction) -> Self {
+    pub fn compute(func: &MirFunction) -> Self {
         if func.blocks.is_empty() {
             return Self { idom: IndexMap::new(), all_doms: IndexMap::new() };
         }
 
         // Build CFG graph for petgraph
         let mut graph = DiGraph::new();
-        let mut block_to_node: FxHashMap<BasicBlockID, NodeIndex> = FxHashMap::default();
-        let mut node_to_block: FxHashMap<NodeIndex, BasicBlockID> = FxHashMap::default();
+        let mut block_to_node: FxHashMap<BasicBlockId, NodeIndex> = FxHashMap::default();
+        let mut node_to_block: FxHashMap<NodeIndex, BasicBlockId> = FxHashMap::default();
 
         // Create nodes for all blocks
         for block in &func.blocks {
@@ -186,7 +186,7 @@ impl DominatorTree {
 
     /// Get all blocks that this block dominates (including itself).
     #[must_use]
-    pub fn dominated_by(&self, block: BasicBlockID) -> IndexSet<BasicBlockID> {
+    pub fn dominated_by(&self, block: BasicBlockId) -> IndexSet<BasicBlockId> {
         let mut dominated = IndexSet::new();
 
         for (bid, doms) in &self.all_doms {
@@ -203,7 +203,7 @@ impl DominatorTree {
     /// A block dominates another if all paths from entry to the dominated block
     /// pass through the dominating block.
     #[must_use]
-    pub fn dominates(&self, a: BasicBlockID, b: BasicBlockID) -> bool {
+    pub fn dominates(&self, a: BasicBlockId, b: BasicBlockId) -> bool {
         self.all_doms.get(&b).is_some_and(|doms| doms.contains(&a))
     }
 
@@ -211,7 +211,7 @@ impl DominatorTree {
     ///
     /// Returns None for the entry block.
     #[must_use]
-    pub fn immediate_dominator(&self, block: BasicBlockID) -> Option<BasicBlockID> {
+    pub fn immediate_dominator(&self, block: BasicBlockId) -> Option<BasicBlockId> {
         self.idom.get(&block).copied().flatten()
     }
 }

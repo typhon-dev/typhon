@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeKind};
-use crate::symbols::{Interner, SymbolID};
+use crate::node::{AstNode, NodeKind};
+use crate::symbols::{Interner, SymbolId};
 
 /// A unified identifier node in the AST.
 ///
@@ -20,13 +20,13 @@ use crate::symbols::{Interner, SymbolID};
 #[derive(Copy, Debug, Clone)]
 pub struct BasicIdent {
     /// The ID of the interned identifier name
-    pub name: SymbolID,
+    pub name: SymbolId,
 }
 
 impl BasicIdent {
     /// Creates a new identifier.
     #[must_use]
-    pub const fn new(name: SymbolID) -> Self {
+    pub const fn new(name: SymbolId) -> Self {
         Self { name }
     }
 
@@ -66,7 +66,7 @@ impl BasicIdent {
     }
 }
 
-impl ASTNode for BasicIdent {
+impl AstNode for BasicIdent {
     fn kind(&self) -> NodeKind {
         NodeKind::Identifier
     }

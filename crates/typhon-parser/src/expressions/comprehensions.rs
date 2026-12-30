@@ -14,7 +14,7 @@ use typhon_ast::expressions::{
     ListComprehensionExpr,
     SetComprehensionExpr,
 };
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -34,7 +34,7 @@ impl Parser<'_> {
         start: usize,
         closing_token: TokenKind,
         create_node: F,
-    ) -> ParseResult<NodeID>
+    ) -> ParseResult<NodeId>
     where
         F: FnOnce(&mut Self, Vec<ComprehensionFor>, Span) -> (NodeKind, AnyNode),
     {
@@ -117,10 +117,10 @@ impl Parser<'_> {
     /// Parses: `{key: value for target in iterable}`
     pub(crate) fn parse_dict_comprehension(
         &mut self,
-        key: NodeID,
-        value: NodeID,
+        key: NodeId,
+        value: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, _| {
             let dict_comp = DictComprehensionExpr::new(key, value, generators);
 
@@ -133,9 +133,9 @@ impl Parser<'_> {
     /// Parses: `(expr for target in iterable)`
     pub(crate) fn parse_generator_expr(
         &mut self,
-        expr: NodeID,
+        expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         self.parse_comprehension_expr(start, TokenKind::RightParen, |_, generators, _| {
             let generator = GeneratorExpr::new(expr, generators);
 
@@ -148,9 +148,9 @@ impl Parser<'_> {
     /// Parses: `[expr for target in iterable]`
     pub(crate) fn parse_list_comprehension(
         &mut self,
-        expr: NodeID,
+        expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         self.parse_comprehension_expr(start, TokenKind::RightBracket, |_, generators, _| {
             let list_comp = ListComprehensionExpr::new(expr, generators);
 
@@ -163,9 +163,9 @@ impl Parser<'_> {
     /// Parses: `{expr for target in iterable}`
     pub(crate) fn parse_set_comprehension(
         &mut self,
-        expr: NodeID,
+        expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         self.parse_comprehension_expr(start, TokenKind::RightBrace, |_, generators, _| {
             let set_comp = SetComprehensionExpr::new(expr, generators);
 

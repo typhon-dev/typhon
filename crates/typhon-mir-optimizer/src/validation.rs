@@ -6,5 +6,5 @@ mod cfg_validator;
 
 mod ssa_validator;
 
-pub use cfg_validator::CFGValidator;
-pub use ssa_validator::{SSAValidationError, SSAValidator};
+pub use cfg_validator::CfgValidator;
+pub use ssa_validator::{SsaValidationError, SsaValidator};

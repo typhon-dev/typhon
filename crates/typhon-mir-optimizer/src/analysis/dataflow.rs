@@ -4,8 +4,8 @@
 //! such as reaching definitions, available expressions, and live variable analysis.
 use indexmap::IndexSet;
 use rustc_hash::FxHashMap;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::BasicBlockID;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::BasicBlockId;
 
 use crate::analysis::ControlFlowGraph;
 use crate::error::{OptimizerError, OptimizerResult};
@@ -32,8 +32,8 @@ pub trait DataflowAnalysis {
     /// Transfer function: compute output fact from input fact for a block.
     fn transfer(
         &self,
-        block_id: BasicBlockID,
-        func: &MIRFunction,
+        block_id: BasicBlockId,
+        func: &MirFunction,
         input: &Self::Fact,
     ) -> Self::Fact;
 }
@@ -53,9 +53,9 @@ pub enum DataflowDirection {
 #[derive(Debug, Clone)]
 pub struct DataflowResults<F> {
     /// Facts at block entry (for forward) or exit (for backward).
-    pub entry_facts: FxHashMap<BasicBlockID, F>,
+    pub entry_facts: FxHashMap<BasicBlockId, F>,
     /// Facts at block exit (for forward) or entry (for backward).
-    pub exit_facts: FxHashMap<BasicBlockID, F>,
+    pub exit_facts: FxHashMap<BasicBlockId, F>,
 }
 
 /// Run a dataflow analysis to fixpoint.
@@ -66,14 +66,14 @@ pub struct DataflowResults<F> {
 ///
 /// Returns an analysis error if the worklist exceeds the convergence iteration limit.
 pub fn run_dataflow<A: DataflowAnalysis>(
-    func: &MIRFunction,
+    func: &MirFunction,
     cfg: &ControlFlowGraph,
     analysis: &A,
 ) -> OptimizerResult<DataflowResults<A::Fact>> {
     const MAX_ITERATIONS: usize = 1000;
 
-    let mut entry_facts: FxHashMap<BasicBlockID, A::Fact> = FxHashMap::default();
-    let mut exit_facts: FxHashMap<BasicBlockID, A::Fact> = FxHashMap::default();
+    let mut entry_facts: FxHashMap<BasicBlockId, A::Fact> = FxHashMap::default();
+    let mut exit_facts: FxHashMap<BasicBlockId, A::Fact> = FxHashMap::default();
 
     // Initialize all blocks with bottom value
     for block in &func.blocks {
@@ -96,7 +96,7 @@ pub fn run_dataflow<A: DataflowAnalysis>(
     }
 
     // Worklist algorithm
-    let mut worklist: IndexSet<BasicBlockID> = func.blocks.iter().map(|b| b.id).collect();
+    let mut worklist: IndexSet<BasicBlockId> = func.blocks.iter().map(|b| b.id).collect();
     let mut iteration_count = 0;
 
     while let Some(block_id) = worklist.pop() {
@@ -172,7 +172,7 @@ pub fn run_dataflow<A: DataflowAnalysis>(
 mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::instr::Terminator;
-    use typhon_mir::types::MIRType;
+    use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
     use super::*;
@@ -201,8 +201,8 @@ mod tests {
 
         fn transfer(
             &self,
-            _block_id: BasicBlockID,
-            _func: &MIRFunction,
+            _block_id: BasicBlockId,
+            _func: &MirFunction,
             input: &Self::Fact,
         ) -> Self::Fact {
             *input
@@ -211,26 +211,26 @@ mod tests {
 
     #[test]
     fn test_dataflow_linear() {
-        let func = MIRFunction {
+        let func = MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Void,
+            return_type: MirType::Void,
             locals: vec![],
             blocks: vec![
                 BasicBlock {
-                    id: BasicBlockID(0),
+                    id: BasicBlockId(0),
                     instrs: vec![],
-                    terminator: Terminator::Branch(BasicBlockID(1)),
+                    terminator: Terminator::Branch(BasicBlockId(1)),
                     landing_pad: None,
                     predecessors: vec![],
-                    successors: vec![BasicBlockID(1)],
+                    successors: vec![BasicBlockId(1)],
                 },
                 BasicBlock {
-                    id: BasicBlockID(1),
+                    id: BasicBlockId(1),
                     instrs: vec![],
                     terminator: Terminator::Return(None),
                     landing_pad: None,
-                    predecessors: vec![BasicBlockID(0)],
+                    predecessors: vec![BasicBlockId(0)],
                     successors: vec![],
                 },
             ],
@@ -241,7 +241,7 @@ mod tests {
         let analysis = ConstantAnalysis;
         let results = run_dataflow(&func, &cfg, &analysis).unwrap();
 
-        assert!(results.entry_facts[&BasicBlockID(0)]);
-        assert!(results.entry_facts[&BasicBlockID(1)]);
+        assert!(results.entry_facts[&BasicBlockId(0)]);
+        assert!(results.entry_facts[&BasicBlockId(1)]);
     }
 }

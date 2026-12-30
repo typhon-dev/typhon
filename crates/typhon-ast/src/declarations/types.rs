@@ -2,28 +2,28 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
-use crate::symbols::SymbolID;
+use crate::node::{AstNode, NodeId, NodeKind};
+use crate::symbols::SymbolId;
 
 /// Type definition in the AST (e.g. `type Alias = OriginalType`).
 #[derive(Copy, Debug, Clone)]
 pub struct TypeDecl {
     /// The ID of the interned type alias name
-    pub name: SymbolID,
+    pub name: SymbolId,
     /// The original type expression
-    pub original_type: NodeID,
+    pub original_type: NodeId,
 }
 
 impl TypeDecl {
     /// Creates a new type definition
     #[must_use]
-    pub const fn new(name: SymbolID, original_type: NodeID) -> Self {
+    pub const fn new(name: SymbolId, original_type: NodeId) -> Self {
         Self { name, original_type }
     }
 }
 
-impl ASTNode for TypeDecl {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for TypeDecl {
+    fn children(&self) -> Vec<NodeId> {
         vec![self.original_type]
     }
 

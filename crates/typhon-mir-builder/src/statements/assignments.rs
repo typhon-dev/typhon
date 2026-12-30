@@ -1,8 +1,8 @@
 //! Assignment statement lowering.
 
-use typhon_ast::node::{AnyNode, NodeID};
+use typhon_ast::node::{AnyNode, NodeId};
 use typhon_ast::statements::AssignmentStmt;
-use typhon_mir::instr::MIRInstr;
+use typhon_mir::instr::MirInstr;
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -12,7 +12,7 @@ use crate::lower::Lower;
 impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
-    fn lower(&mut self, node_id: NodeID, assignment: &AssignmentStmt) -> LoweringResult<()> {
+    fn lower(&mut self, node_id: NodeId, assignment: &AssignmentStmt) -> LoweringResult<()> {
         let value = self.lower_expr(assignment.value)?;
         let assign_span = self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
         let target_node =
@@ -41,7 +41,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                     new_local
                 });
 
-                self.emit(MIRInstr::Store { local, value });
+                self.emit(MirInstr::Store { local, value });
 
                 Ok(())
             }
@@ -55,7 +55,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                     }
                 })?;
 
-                self.emit(MIRInstr::SetAttr { object, attr: name.to_string(), value });
+                self.emit(MirInstr::SetAttr { object, attr: name.to_string(), value });
 
                 Ok(())
             }
@@ -63,7 +63,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                 let object = self.lower_expr(subscription.value)?;
                 let key = self.lower_expr(subscription.index)?;
 
-                self.emit(MIRInstr::SetItem { object, key, value });
+                self.emit(MirInstr::SetItem { object, key, value });
 
                 Ok(())
             }

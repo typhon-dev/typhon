@@ -1,14 +1,14 @@
 //! Literal expression parsing.
 
 use typhon_ast::expressions::{LiteralExpr, LiteralValue};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for LiteralExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
         let end = parser.current_token().span().end;
         let span = Span::new(start, end);

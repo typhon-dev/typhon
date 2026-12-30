@@ -5,16 +5,16 @@ pub mod fixtures;
 use fixtures::create_function_with_instrs_and_terminator;
 use rustc_hash::FxHashMap;
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 use typhon_mir_optimizer::analysis::LivenessAnalysis;
 use typhon_mir_optimizer::passes::{EscapeAnalysis, RefCountOptimizer};
 use typhon_source::types::Span;
 
-fn create_module_with_function(func: MIRFunction) -> MIRModule {
-    MIRModule {
+fn create_module_with_function(func: MirFunction) -> MirModule {
+    MirModule {
         name: "test_module".to_string(),
         functions: vec![func],
         globals: vec![],
@@ -23,11 +23,11 @@ fn create_module_with_function(func: MIRFunction) -> MIRModule {
     }
 }
 
-fn create_test_function(blocks: Vec<BasicBlock>) -> MIRFunction {
-    MIRFunction {
+fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
+    MirFunction {
         name: "test".to_string(),
         params: vec![],
-        return_type: MIRType::Int,
+        return_type: MirType::Int,
         locals: vec![],
         blocks,
         captures: vec![],
@@ -40,10 +40,10 @@ fn test_coalesce_adjacent_ops() {
     // Test: Combine adjacent incref/decref operations on same value
     // Create: incref %0; decref %0 (should be removed as a pair)
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(42)),
-        MIRInstr::IncRef(ValueID(0)),
-        MIRInstr::DecRef(ValueID(0)),
-        MIRInstr::Const(MIRConst::Int(1)),
+        MirInstr::Const(MirConst::Int(42)),
+        MirInstr::IncRef(ValueId(0)),
+        MirInstr::DecRef(ValueId(0)),
+        MirInstr::Const(MirConst::Int(1)),
     ];
     let mut func = create_function_with_instrs_and_terminator(
         "test_adjacent",
@@ -67,10 +67,10 @@ fn test_eliminate_noescape_refcounts() {
     // Test: Remove refcounts for non-escaping objects
     // Create: alloc, incref, decref on local object that doesn't escape
     let instrs = vec![
-        MIRInstr::AllocObject { type_id: 0, size: 16 },
-        MIRInstr::IncRef(ValueID(0)),
-        MIRInstr::Store { local: LocalID(0), value: ValueID(0) },
-        MIRInstr::DecRef(ValueID(0)),
+        MirInstr::AllocObject { type_id: 0, size: 16 },
+        MirInstr::IncRef(ValueId(0)),
+        MirInstr::Store { local: LocalId(0), value: ValueId(0) },
+        MirInstr::DecRef(ValueId(0)),
     ];
     let mut func = create_function_with_instrs_and_terminator(
         "test_noescape",
@@ -98,42 +98,42 @@ fn test_handle_control_flow() {
     // Create: if-then-else with refcount ops in different branches
     let blocks = vec![
         BasicBlock {
-            id: BasicBlockID(0),
-            instrs: vec![MIRInstr::Const(MIRConst::Bool(true)), MIRInstr::AllocObject {
+            id: BasicBlockId(0),
+            instrs: vec![MirInstr::Const(MirConst::Bool(true)), MirInstr::AllocObject {
                 type_id: 0,
                 size: 16,
             }],
             terminator: Terminator::CondBranch {
-                condition: ValueID(0),
-                then_block: BasicBlockID(1),
-                else_block: BasicBlockID(2),
+                condition: ValueId(0),
+                then_block: BasicBlockId(1),
+                else_block: BasicBlockId(2),
             },
             landing_pad: None,
             predecessors: vec![],
-            successors: vec![BasicBlockID(1), BasicBlockID(2)],
+            successors: vec![BasicBlockId(1), BasicBlockId(2)],
         },
         BasicBlock {
-            id: BasicBlockID(1),
-            instrs: vec![MIRInstr::IncRef(ValueID(1)), MIRInstr::DecRef(ValueID(1))],
-            terminator: Terminator::Branch(BasicBlockID(3)),
+            id: BasicBlockId(1),
+            instrs: vec![MirInstr::IncRef(ValueId(1)), MirInstr::DecRef(ValueId(1))],
+            terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
-            successors: vec![BasicBlockID(3)],
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![BasicBlockId(3)],
         },
         BasicBlock {
-            id: BasicBlockID(2),
-            instrs: vec![MIRInstr::IncRef(ValueID(1)), MIRInstr::DecRef(ValueID(1))],
-            terminator: Terminator::Branch(BasicBlockID(3)),
+            id: BasicBlockId(2),
+            instrs: vec![MirInstr::IncRef(ValueId(1)), MirInstr::DecRef(ValueId(1))],
+            terminator: Terminator::Branch(BasicBlockId(3)),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(0)],
-            successors: vec![BasicBlockID(3)],
+            predecessors: vec![BasicBlockId(0)],
+            successors: vec![BasicBlockId(3)],
         },
         BasicBlock {
-            id: BasicBlockID(3),
+            id: BasicBlockId(3),
             instrs: vec![],
             terminator: Terminator::Return(None),
             landing_pad: None,
-            predecessors: vec![BasicBlockID(1), BasicBlockID(2)],
+            predecessors: vec![BasicBlockId(1), BasicBlockId(2)],
             successors: vec![],
         },
     ];
@@ -163,12 +163,12 @@ fn test_multiple_values() {
     // Test: Handle multiple different values correctly
     // Create: operations on different values should be independent
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(1)),
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::IncRef(ValueID(0)),
-        MIRInstr::DecRef(ValueID(0)), // Pair on value 0
-        MIRInstr::IncRef(ValueID(1)),
-        MIRInstr::DecRef(ValueID(1)), // Pair on value 1
+        MirInstr::Const(MirConst::Int(1)),
+        MirInstr::Const(MirConst::Int(2)),
+        MirInstr::IncRef(ValueId(0)),
+        MirInstr::DecRef(ValueId(0)), // Pair on value 0
+        MirInstr::IncRef(ValueId(1)),
+        MirInstr::DecRef(ValueId(1)), // Pair on value 1
     ];
     let mut func = create_function_with_instrs_and_terminator(
         "test_multiple",
@@ -189,11 +189,11 @@ fn test_multiple_values() {
 fn test_preserve_escaped_refcounts() {
     // Test: Keep refcounts for escaping objects (returned values)
     // Create: alloc, incref, return - object escapes via return
-    let instrs = vec![MIRInstr::AllocObject { type_id: 0, size: 16 }, MIRInstr::IncRef(ValueID(0))];
+    let instrs = vec![MirInstr::AllocObject { type_id: 0, size: 16 }, MirInstr::IncRef(ValueId(0))];
     let mut func = create_function_with_instrs_and_terminator(
         "test_escaped",
         instrs,
-        Terminator::Return(Some(ValueID(0))),
+        Terminator::Return(Some(ValueId(0))),
     );
     let module = create_module_with_function(func.clone());
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
@@ -220,10 +220,10 @@ fn test_preserve_non_adjacent() {
     // Test: Don't remove non-adjacent refcount operations
     // Create: incref, other instruction, decref - not adjacent, keep both
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(1)),
-        MIRInstr::IncRef(ValueID(0)),
-        MIRInstr::Const(MIRConst::Int(2)), // Separates incref/decref
-        MIRInstr::DecRef(ValueID(0)),
+        MirInstr::Const(MirConst::Int(1)),
+        MirInstr::IncRef(ValueId(0)),
+        MirInstr::Const(MirConst::Int(2)), // Separates incref/decref
+        MirInstr::DecRef(ValueId(0)),
     ];
     let mut func = create_function_with_instrs_and_terminator(
         "test_non_adjacent",
@@ -252,14 +252,14 @@ fn test_remove_redundant_pairs() {
     // Test: Eliminate incref followed immediately by decref
     // Create: const, incref, decref - the refcount pair is redundant
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(100)),
-        MIRInstr::IncRef(ValueID(0)),
-        MIRInstr::DecRef(ValueID(0)),
+        MirInstr::Const(MirConst::Int(100)),
+        MirInstr::IncRef(ValueId(0)),
+        MirInstr::DecRef(ValueId(0)),
     ];
     let mut func = create_function_with_instrs_and_terminator(
         "test_redundant",
         instrs,
-        Terminator::Return(Some(ValueID(0))),
+        Terminator::Return(Some(ValueId(0))),
     );
     let liveness = LivenessAnalysis::analyze(&func).expect("liveness analysis should succeed");
     let escape = EscapeAnalysis::new();

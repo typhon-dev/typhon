@@ -4,19 +4,19 @@
 
 use rustc_hash::FxHashMap;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{BinOpKind, LocalID, MIRConst, MIRInstr, Terminator, UnOpKind};
-use typhon_mir::module::MIRModule;
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirInstr, Terminator, UnOpKind};
+use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 
 #[test]
 fn test_constant_expression() {
     // Build: def get_answer() -> Int: return 42
-    let mut builder = FunctionBuilder::new("get_answer".to_string(), vec![], MIRType::Int);
+    let mut builder = FunctionBuilder::new("get_answer".to_string(), vec![], MirType::Int);
     let entry = builder.create_block();
 
     builder.switch_to_block(entry);
 
-    let const_val = builder.add_instruction(MIRInstr::Const(MIRConst::Int(42)));
+    let const_val = builder.add_instruction(MirInstr::Const(MirConst::Int(42)));
 
     builder.set_terminator(Terminator::Return(Some(const_val)));
 
@@ -35,8 +35,8 @@ fn test_control_flow() {
     //     return x
     let mut builder = FunctionBuilder::new(
         "abs".to_string(),
-        vec![("x".to_string(), MIRType::Int)],
-        MIRType::Int,
+        vec![("x".to_string(), MirType::Int)],
+        MirType::Int,
     );
     let entry = builder.create_block();
     let then_block = builder.create_block();
@@ -45,13 +45,13 @@ fn test_control_flow() {
     // Entry block: load x and compare
     builder.switch_to_block(entry);
 
-    let x_val = builder.add_instruction(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    let zero = builder.add_instruction(MIRInstr::Const(MIRConst::Int(0)));
-    let cond = builder.add_instruction(MIRInstr::BinOp {
+    let x_val = builder.add_instruction(MirInstr::Load { local: LocalId(0), ty: MirType::Int });
+    let zero = builder.add_instruction(MirInstr::Const(MirConst::Int(0)));
+    let cond = builder.add_instruction(MirInstr::BinOp {
         op: BinOpKind::Lt,
         lhs: x_val,
         rhs: zero,
-        ty: MIRType::Bool,
+        ty: MirType::Bool,
     });
 
     builder.set_terminator(Terminator::CondBranch { condition: cond, then_block, else_block });
@@ -59,11 +59,11 @@ fn test_control_flow() {
     // Then block: return -x
     builder.switch_to_block(then_block);
 
-    let x_val2 = builder.add_instruction(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    let neg_x = builder.add_instruction(MIRInstr::UnOp {
+    let x_val2 = builder.add_instruction(MirInstr::Load { local: LocalId(0), ty: MirType::Int });
+    let neg_x = builder.add_instruction(MirInstr::UnOp {
         op: UnOpKind::Neg,
         operand: x_val2,
-        ty: MIRType::Int,
+        ty: MirType::Int,
     });
 
     builder.set_terminator(Terminator::Return(Some(neg_x)));
@@ -71,7 +71,7 @@ fn test_control_flow() {
     // Else block: return x
     builder.switch_to_block(else_block);
 
-    let x_val3 = builder.add_instruction(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
+    let x_val3 = builder.add_instruction(MirInstr::Load { local: LocalId(0), ty: MirType::Int });
 
     builder.set_terminator(Terminator::Return(Some(x_val3)));
 
@@ -83,7 +83,7 @@ fn test_control_flow() {
 
 #[test]
 fn test_module_creation() {
-    let module = MIRModule {
+    let module = MirModule {
         name: "test_module".to_string(),
         functions: vec![],
         globals: vec![],
@@ -100,20 +100,20 @@ fn test_pretty_print() {
     // Build simple function and test pretty printing
     let mut builder = FunctionBuilder::new(
         "add".to_string(),
-        vec![("a".to_string(), MIRType::Int), ("b".to_string(), MIRType::Int)],
-        MIRType::Int,
+        vec![("a".to_string(), MirType::Int), ("b".to_string(), MirType::Int)],
+        MirType::Int,
     );
     let entry = builder.create_block();
 
     builder.switch_to_block(entry);
 
-    let a_val = builder.add_instruction(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    let b_val = builder.add_instruction(MIRInstr::Load { local: LocalID(1), ty: MIRType::Int });
-    let result = builder.add_instruction(MIRInstr::BinOp {
+    let a_val = builder.add_instruction(MirInstr::Load { local: LocalId(0), ty: MirType::Int });
+    let b_val = builder.add_instruction(MirInstr::Load { local: LocalId(1), ty: MirType::Int });
+    let result = builder.add_instruction(MirInstr::BinOp {
         op: BinOpKind::Add,
         lhs: a_val,
         rhs: b_val,
-        ty: MIRType::Int,
+        ty: MirType::Int,
     });
 
     builder.set_terminator(Terminator::Return(Some(result)));
@@ -137,23 +137,23 @@ fn test_simple_arithmetic() {
     // Build: def add(a: Int, b: Int) -> Int: return a + b
     let mut builder = FunctionBuilder::new(
         "add".to_string(),
-        vec![("a".to_string(), MIRType::Int), ("b".to_string(), MIRType::Int)],
-        MIRType::Int,
+        vec![("a".to_string(), MirType::Int), ("b".to_string(), MirType::Int)],
+        MirType::Int,
     );
     let entry = builder.create_block();
 
     builder.switch_to_block(entry);
 
     // Load parameters
-    let a_val = builder.add_instruction(MIRInstr::Load { local: LocalID(0), ty: MIRType::Int });
-    let b_val = builder.add_instruction(MIRInstr::Load { local: LocalID(1), ty: MIRType::Int });
+    let a_val = builder.add_instruction(MirInstr::Load { local: LocalId(0), ty: MirType::Int });
+    let b_val = builder.add_instruction(MirInstr::Load { local: LocalId(1), ty: MirType::Int });
 
     // Add them
-    let result = builder.add_instruction(MIRInstr::BinOp {
+    let result = builder.add_instruction(MirInstr::BinOp {
         op: BinOpKind::Add,
         lhs: a_val,
         rhs: b_val,
-        ty: MIRType::Int,
+        ty: MirType::Int,
     });
 
     // Return result
@@ -164,7 +164,7 @@ fn test_simple_arithmetic() {
     // Verify structure
     assert_eq!(function.name, "add");
     assert_eq!(function.params.len(), 2);
-    assert_eq!(function.return_type, MIRType::Int);
+    assert_eq!(function.return_type, MirType::Int);
     assert_eq!(function.blocks.len(), 1);
     assert_eq!(function.blocks[0].instrs.len(), 3);
 }

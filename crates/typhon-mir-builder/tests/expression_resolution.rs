@@ -7,8 +7,8 @@
 mod lowering;
 
 use lowering::{node_id, untyped_context};
-use typhon_ast::node::NodeID;
-use typhon_mir::types::MIRType;
+use typhon_ast::node::NodeId;
+use typhon_mir::types::MirType;
 use typhon_mir_builder::context::LoweringContext;
 
 #[rstest::rstest]
@@ -29,29 +29,29 @@ fn test_context_creation_modes(untyped_context: LoweringContext<'_, '_>) {
 fn test_expression_falls_back_to_object(
     mut untyped_context: LoweringContext<'_, '_>,
     #[case] index: u32,
-    #[with(index)] node_id: NodeID,
+    #[with(index)] node_id: NodeId,
 ) {
     let result_type = untyped_context.query_expr_type_or_default(node_id);
 
-    assert_eq!(result_type, MIRType::Object { type_id: None }, "fallback for node {index}");
+    assert_eq!(result_type, MirType::Object { type_id: None }, "fallback for node {index}");
 }
 
 #[rstest::rstest]
 fn test_multiple_query_calls_same_node(
     mut untyped_context: LoweringContext<'_, '_>,
-    #[with(11)] node_id: NodeID,
+    #[with(11)] node_id: NodeId,
 ) {
     let first = untyped_context.query_expr_type_or_default(node_id);
     let second = untyped_context.query_expr_type_or_default(node_id);
 
     assert_eq!(first, second);
-    assert_eq!(first, MIRType::Object { type_id: None });
+    assert_eq!(first, MirType::Object { type_id: None });
 }
 
 #[rstest::rstest]
 fn test_query_expr_type_returns_none_without_context(
     mut untyped_context: LoweringContext<'_, '_>,
-    #[with(10)] node_id: NodeID,
+    #[with(10)] node_id: NodeId,
 ) {
     assert_eq!(untyped_context.query_expr_type(node_id), None);
 }
@@ -59,7 +59,7 @@ fn test_query_expr_type_returns_none_without_context(
 #[rstest::rstest]
 fn test_type_cache_behavior(
     mut untyped_context: LoweringContext<'_, '_>,
-    #[with(5)] node_id: NodeID,
+    #[with(5)] node_id: NodeId,
 ) {
     untyped_context.clear_type_cache();
 

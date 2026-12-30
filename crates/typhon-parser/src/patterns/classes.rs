@@ -1,7 +1,7 @@
 //! Class pattern parsing.
 
 use typhon_ast::expressions::VariableExpr;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::{ClassPattern, ClassPatternKeyword};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for ClassPattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let class_name = parser.parse_identifier()?;
 

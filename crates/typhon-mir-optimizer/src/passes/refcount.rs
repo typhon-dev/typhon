@@ -15,8 +15,8 @@
 //! Reduces reference counting overhead by 50-70% in typical code.
 use indexmap::{IndexMap, IndexSet};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, MIRInstr, ValueID};
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, MirInstr, ValueId};
 
 use crate::analysis::LivenessAnalysis;
 use crate::passes::EscapeAnalysis;
@@ -55,9 +55,9 @@ impl RefCountOptimizer {
     }
 
     /// Coalesce redundant refcount operations across blocks.
-    fn coalesce_refcount_ops(&mut self, func: &mut MIRFunction) {
+    fn coalesce_refcount_ops(&mut self, func: &mut MirFunction) {
         // Track refcount operations per value across blocks
-        let mut value_refcounts: IndexMap<ValueID, Vec<(BasicBlockID, RefCountOp)>> =
+        let mut value_refcounts: IndexMap<ValueId, Vec<(BasicBlockId, RefCountOp)>> =
             IndexMap::new();
 
         // Collect all refcount operations
@@ -67,10 +67,10 @@ impl RefCountOptimizer {
             .flat_map(|block| block.instrs.iter().map(move |instr| (block.id, instr)))
         {
             match instr {
-                MIRInstr::IncRef(value) => {
+                MirInstr::IncRef(value) => {
                     value_refcounts.entry(*value).or_default().push((block_id, RefCountOp::Inc));
                 }
-                MIRInstr::DecRef(value) => {
+                MirInstr::DecRef(value) => {
                     value_refcounts.entry(*value).or_default().push((block_id, RefCountOp::Dec));
                 }
                 _ => {}
@@ -78,7 +78,7 @@ impl RefCountOptimizer {
         }
 
         // Find values with redundant operations
-        let mut ops_to_remove: IndexSet<(BasicBlockID, ValueID, RefCountOp)> = IndexSet::new();
+        let mut ops_to_remove: IndexSet<(BasicBlockId, ValueId, RefCountOp)> = IndexSet::new();
 
         for (value, ops) in value_refcounts.iter().filter(|(_, ops)| ops.len() > 1) {
             self.mark_redundant_ops(func, *value, ops, &mut ops_to_remove);
@@ -99,7 +99,7 @@ impl RefCountOptimizer {
     }
 
     /// Eliminate adjacent incref/decref pairs.
-    fn eliminate_adjacent_pairs(&mut self, func: &mut MIRFunction) {
+    fn eliminate_adjacent_pairs(&mut self, func: &mut MirFunction) {
         for block in &mut func.blocks {
             self.eliminate_block_pairs(block);
         }
@@ -112,8 +112,8 @@ impl RefCountOptimizer {
         while i < block.instrs.len().saturating_sub(1) {
             let removed_pair = matches!(
                 (&block.instrs[i], &block.instrs[i + 1]),
-                (MIRInstr::IncRef(v1), MIRInstr::DecRef(v2))
-                | (MIRInstr::DecRef(v1), MIRInstr::IncRef(v2)) if v1 == v2
+                (MirInstr::IncRef(v1), MirInstr::DecRef(v2))
+                | (MirInstr::DecRef(v1), MirInstr::IncRef(v2)) if v1 == v2
             );
 
             if removed_pair {
@@ -130,7 +130,7 @@ impl RefCountOptimizer {
     }
 
     /// Eliminate refcounts on non-escaping objects.
-    fn eliminate_noescape_refcounts(&mut self, func: &mut MIRFunction) {
+    fn eliminate_noescape_refcounts(&mut self, func: &mut MirFunction) {
         for block in &mut func.blocks {
             block.instrs.retain(|instr| self.retain_escaping_instruction(instr));
         }
@@ -145,10 +145,10 @@ impl RefCountOptimizer {
     /// Identify repeated operations on one value without changing the existing liveness test.
     fn mark_redundant_ops(
         &self,
-        func: &MIRFunction,
-        value: ValueID,
-        ops: &[(BasicBlockID, RefCountOp)],
-        ops_to_remove: &mut IndexSet<(BasicBlockID, ValueID, RefCountOp)>,
+        func: &MirFunction,
+        value: ValueId,
+        ops: &[(BasicBlockId, RefCountOp)],
+        ops_to_remove: &mut IndexSet<(BasicBlockId, ValueId, RefCountOp)>,
     ) {
         // Check if we can eliminate redundant operations
         // For now, we look for simple patterns across blocks
@@ -173,7 +173,7 @@ impl RefCountOptimizer {
     /// 1. Eliminate refcounts on non-escaping objects
     /// 2. Remove adjacent incref/decref pairs
     /// 3. Coalesce redundant operations
-    pub fn optimize_refcounts(&mut self, func: &mut MIRFunction) -> usize {
+    pub fn optimize_refcounts(&mut self, func: &mut MirFunction) -> usize {
         let initial_removed = self.incref_removed + self.decref_removed;
 
         // Pass 1: Eliminate refcounts on non-escaping objects
@@ -197,19 +197,19 @@ impl RefCountOptimizer {
     /// Keep an instruction unless the existing reference-count strategy removes it.
     fn retain_coalesced_instruction(
         &mut self,
-        instr: &MIRInstr,
-        block_id: BasicBlockID,
-        ops_to_remove: &IndexSet<(BasicBlockID, ValueID, RefCountOp)>,
+        instr: &MirInstr,
+        block_id: BasicBlockId,
+        ops_to_remove: &IndexSet<(BasicBlockId, ValueId, RefCountOp)>,
     ) -> bool {
         let should_remove = match instr {
-            MIRInstr::IncRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Inc)),
-            MIRInstr::DecRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Dec)),
+            MirInstr::IncRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Inc)),
+            MirInstr::DecRef(value) => ops_to_remove.contains(&(block_id, *value, RefCountOp::Dec)),
             _ => false,
         };
 
         match (should_remove, instr) {
-            (true, MIRInstr::IncRef(_)) => self.incref_removed += 1,
-            (true, MIRInstr::DecRef(_)) => self.decref_removed += 1,
+            (true, MirInstr::IncRef(_)) => self.incref_removed += 1,
+            (true, MirInstr::DecRef(_)) => self.decref_removed += 1,
             _ => {}
         }
 
@@ -217,17 +217,17 @@ impl RefCountOptimizer {
     }
 
     /// Keep an instruction unless the existing reference-count strategy removes it.
-    fn retain_escaping_instruction(&mut self, instr: &MIRInstr) -> bool {
+    fn retain_escaping_instruction(&mut self, instr: &MirInstr) -> bool {
         let should_remove = match instr {
-            MIRInstr::IncRef(value) | MIRInstr::DecRef(value) => {
+            MirInstr::IncRef(value) | MirInstr::DecRef(value) => {
                 self.escape.can_stack_allocate(*value)
             }
             _ => false,
         };
 
         match (should_remove, instr) {
-            (true, MIRInstr::IncRef(_)) => self.incref_removed += 1,
-            (true, MIRInstr::DecRef(_)) => self.decref_removed += 1,
+            (true, MirInstr::IncRef(_)) => self.incref_removed += 1,
+            (true, MirInstr::DecRef(_)) => self.decref_removed += 1,
             _ => {}
         }
 
@@ -237,10 +237,10 @@ impl RefCountOptimizer {
     /// Check if a value is used between two blocks.
     fn value_used_between(
         &self,
-        _func: &MIRFunction,
-        value: ValueID,
-        start_block: BasicBlockID,
-        end_block: BasicBlockID,
+        _func: &MirFunction,
+        value: ValueId,
+        start_block: BasicBlockId,
+        end_block: BasicBlockId,
     ) -> bool {
         // Simple check: if value is live at entry of end_block, it's used
         self.liveness.is_live_at(value, end_block) || self.liveness.is_live_at(value, start_block)
@@ -251,18 +251,18 @@ impl RefCountOptimizer {
 mod tests {
     use rustc_hash::FxHashMap;
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::instr::{MIRConst, Terminator};
-    use typhon_mir::module::MIRModule;
-    use typhon_mir::types::MIRType;
+    use typhon_mir::instr::{MirConst, Terminator};
+    use typhon_mir::module::MirModule;
+    use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
     use super::*;
 
-    fn create_test_function(blocks: Vec<BasicBlock>) -> MIRFunction {
-        MIRFunction {
+    fn create_test_function(blocks: Vec<BasicBlock>) -> MirFunction {
+        MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Int,
+            return_type: MirType::Int,
             locals: vec![],
             blocks,
             captures: vec![],
@@ -274,11 +274,11 @@ mod tests {
     fn test_eliminate_adjacent_pairs() {
         // Create: incref %0; decref %0 (should be removed)
         let mut func = create_test_function(vec![BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![
-                MIRInstr::Const(MIRConst::Int(42)),
-                MIRInstr::IncRef(ValueID(0)),
-                MIRInstr::DecRef(ValueID(0)),
+                MirInstr::Const(MirConst::Int(42)),
+                MirInstr::IncRef(ValueId(0)),
+                MirInstr::DecRef(ValueId(0)),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,
@@ -299,11 +299,11 @@ mod tests {
     fn test_eliminate_noescape() {
         // Create function with allocation and refcount operations
         let mut func = create_test_function(vec![BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![
-                MIRInstr::AllocObject { type_id: 0, size: 16 },
-                MIRInstr::IncRef(ValueID(0)),
-                MIRInstr::DecRef(ValueID(0)),
+                MirInstr::AllocObject { type_id: 0, size: 16 },
+                MirInstr::IncRef(ValueId(0)),
+                MirInstr::DecRef(ValueId(0)),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,
@@ -314,7 +314,7 @@ mod tests {
         let mut escape = EscapeAnalysis::new();
 
         // Analyze the function to determine escape state
-        let module = MIRModule {
+        let module = MirModule {
             name: "test_module".to_string(),
             functions: vec![func.clone()],
             globals: vec![],
@@ -335,12 +335,12 @@ mod tests {
     fn test_preserve_non_adjacent() {
         // Create: incref %0; const 1; decref %0 (should NOT be removed)
         let mut func = create_test_function(vec![BasicBlock {
-            id: BasicBlockID(0),
+            id: BasicBlockId(0),
             instrs: vec![
-                MIRInstr::Const(MIRConst::Int(42)),
-                MIRInstr::IncRef(ValueID(0)),
-                MIRInstr::Const(MIRConst::Int(1)),
-                MIRInstr::DecRef(ValueID(0)),
+                MirInstr::Const(MirConst::Int(42)),
+                MirInstr::IncRef(ValueId(0)),
+                MirInstr::Const(MirConst::Int(1)),
+                MirInstr::DecRef(ValueId(0)),
             ],
             terminator: Terminator::Return(None),
             landing_pad: None,

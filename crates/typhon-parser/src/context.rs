@@ -3,7 +3,7 @@
 //! This module provides context tracking structures used during parsing
 //! to track things like current scope, parent nodes, and language constructs.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 /// The type of construct currently being parsed
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContextType {
@@ -65,7 +65,7 @@ pub enum StringType {
 #[derive(Debug, Clone)]
 pub struct Context {
     /// Pending decorators to be applied to the next declaration
-    pub decorator_stack: Vec<NodeID>,
+    pub decorator_stack: Vec<NodeId>,
     /// Additional flags for specific parsing conditions
     pub flags: ContextFlags,
     /// Starting indentation level
@@ -73,13 +73,13 @@ pub struct Context {
     /// The type of construct being parsed
     pub kind: ContextType,
     /// Optional parent node ID
-    pub parent: Option<NodeID>,
+    pub parent: Option<NodeId>,
 }
 
 impl Context {
     /// Create a new context
     #[must_use]
-    pub fn new(kind: ContextType, parent: Option<NodeID>, indent_level: usize) -> Self {
+    pub fn new(kind: ContextType, parent: Option<NodeId>, indent_level: usize) -> Self {
         Self { decorator_stack: vec![], flags: ContextFlags::default(), indent_level, kind, parent }
     }
 

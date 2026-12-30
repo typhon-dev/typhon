@@ -2,11 +2,11 @@
 
 use std::{mem, sync};
 
-use typhon_ast::ast::AST;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::ast::Ast;
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::{Token, TokenKind};
-use typhon_source::types::{FileID, Position, SourceManager, SourceSpan, Span};
+use typhon_source::types::{FileId, Position, SourceManager, SourceSpan, Span};
 
 use crate::context::ContextStack;
 use crate::diagnostics::{DiagnosticReporter, ParseError, ParseErrorBuilder, ParseResult};
@@ -22,7 +22,7 @@ pub trait Parse {
     /// ## Errors
     ///
     /// Returns a parse error when the token stream does not match this production.
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID>;
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId>;
 }
 
 /// The Parser struct is responsible for converting a stream of tokens
@@ -33,7 +33,7 @@ pub trait Parse {
 #[derive(Debug)]
 pub struct Parser<'src> {
     /// AST instance for node allocation
-    pub(crate) ast: AST,
+    pub(crate) ast: Ast,
     /// Context stack for tracking parsing context
     pub context_stack: ContextStack,
     /// Current token
@@ -41,7 +41,7 @@ pub struct Parser<'src> {
     /// Diagnostic reporter for error messages
     diagnostics: DiagnosticReporter,
     /// File identifier
-    pub(crate) file_id: FileID,
+    pub(crate) file_id: FileId,
     /// Track indentation for Python-style blocks
     pub(crate) indent_stack: Vec<usize>,
     /// Lexer providing tokens
@@ -61,7 +61,7 @@ impl<'src> Parser<'src> {
     #[must_use]
     pub fn new(
         source: &'src str,
-        file_id: FileID,
+        file_id: FileId,
         source_manager: sync::Arc<SourceManager>,
     ) -> Self {
         // Create diagnostic reporter
@@ -76,7 +76,7 @@ impl<'src> Parser<'src> {
 
         // Create the parser
         let mut parser = Self {
-            ast: AST::new(),
+            ast: Ast::new(),
             context_stack: ContextStack::new(),
             current: default_token.clone(),
             diagnostics,
@@ -134,20 +134,20 @@ impl<'src> Parser<'src> {
     }
 
     /// Allocate an AST node
-    pub fn alloc_node(&mut self, kind: NodeKind, data: AnyNode, span: Span) -> NodeID {
+    pub fn alloc_node(&mut self, kind: NodeKind, data: AnyNode, span: Span) -> NodeId {
         self.ast.alloc_node(kind, data, span)
     }
 
     /// Get access to the AST arena
     #[inline]
     #[must_use]
-    pub const fn ast(&self) -> &AST {
+    pub const fn ast(&self) -> &Ast {
         &self.ast
     }
 
     /// Get mutable access to the AST arena
     #[inline]
-    pub const fn ast_mut(&mut self) -> &mut AST {
+    pub const fn ast_mut(&mut self) -> &mut Ast {
         &mut self.ast
     }
 
@@ -323,7 +323,7 @@ impl<'src> Parser<'src> {
     /// ## Errors
     ///
     /// Returns a `ParseError` with an internal error message if the node ID is invalid.
-    pub fn get_node_span(&self, node_id: NodeID) -> ParseResult<Span> {
+    pub fn get_node_span(&self, node_id: NodeId) -> ParseResult<Span> {
         self.ast
             .get_node(node_id)
             .ok_or_else(|| {
@@ -351,7 +351,7 @@ impl<'src> Parser<'src> {
     ///
     /// Returns a parse error when the token stream does not match the requested production.
     #[inline]
-    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeID> {
+    pub fn parse<T: Parse>(&mut self) -> ParseResult<NodeId> {
         T::parse(self)
     }
 
@@ -407,7 +407,7 @@ impl<'src> Parser<'src> {
     /// This is a convenience wrapper around `ast.set_parent()` for cases
     /// where you don't need to check if the operation succeeded.
     #[inline]
-    pub fn set_parent(&mut self, child: NodeID, parent: NodeID) {
+    pub fn set_parent(&mut self, child: NodeId, parent: NodeId) {
         let _ = self.ast.set_parent(child, parent);
     }
 

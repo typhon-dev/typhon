@@ -21,27 +21,27 @@ use rustc_hash::FxHashMap;
 
 /// A unique identifier for a source file.
 ///
-/// `FileID` is a newtype wrapper around `usize` that uniquely identifies
+/// `FileId` is a newtype wrapper around `usize` that uniquely identifies
 /// a source file within a `SourceManager`. `FileIDs` are assigned by the
 /// `SourceManager` when source files are added to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct FileID(usize);
+pub struct FileId(usize);
 
-impl FileID {
-    /// Creates a new `FileID` with the given value.
+impl FileId {
+    /// Creates a new `FileId` with the given value.
     #[must_use]
     pub const fn new(id: usize) -> Self {
         Self(id)
     }
 
-    /// Returns the inner value of the `FileID`.
+    /// Returns the inner value of the `FileId`.
     #[must_use]
     pub const fn value(self) -> usize {
         self.0
     }
 }
 
-impl fmt::Display for FileID {
+impl fmt::Display for FileId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "file:{}", self.0)
     }
@@ -190,7 +190,7 @@ impl<'source> Source<'source> {
 
     /// Convert a `Span` to a full Span with positions and `file_id`
     #[must_use]
-    pub fn span_with_positions(&self, span: Span, file_id: FileID) -> SourceSpan {
+    pub fn span_with_positions(&self, span: Span, file_id: FileId) -> SourceSpan {
         let start = self.position_from_offset(span.start);
         let end = self.position_from_offset(span.end);
 
@@ -220,7 +220,7 @@ pub struct SourceFile {
     /// Content of the file
     pub content: String,
     /// Identifier of the file
-    pub id: FileID,
+    pub id: FileId,
     /// Byte offsets of line starts (0-indexed, first entry is always 0)
     pub line_starts: Vec<usize>,
     /// Name of the file (usually a path)
@@ -232,7 +232,7 @@ pub struct SourceFile {
 impl SourceFile {
     /// Creates a new source file with the given ID, name, and content.
     #[must_use]
-    pub fn new(id: FileID, name: String, content: String) -> Self {
+    pub fn new(id: FileId, name: String, content: String) -> Self {
         let line_starts = Self::compute_line_starts(&content);
 
         Self { content, id, line_starts, name, path: None }
@@ -240,7 +240,7 @@ impl SourceFile {
 
     /// Creates a new source file with the given ID, name, path, and content.
     #[must_use]
-    pub fn with_path(id: FileID, name: String, path: PathBuf, content: String) -> Self {
+    pub fn with_path(id: FileId, name: String, path: PathBuf, content: String) -> Self {
         let line_starts = Self::compute_line_starts(&content);
 
         Self { id, name, path: Some(path), content, line_starts }
@@ -367,8 +367,8 @@ impl Default for SourceInfo {
 /// byte offsets and positions.
 #[derive(Debug, Default, Clone)]
 pub struct SourceManager {
-    /// Map from `FileID` to `SourceFile`
-    files: FxHashMap<FileID, SourceFile>,
+    /// Map from `FileId` to `SourceFile`
+    files: FxHashMap<FileId, SourceFile>,
     /// Next available file ID
     next_id: usize,
 }
@@ -383,9 +383,9 @@ impl SourceManager {
         }
     }
 
-    /// Adds a new source file and returns its `FileID`.
-    pub fn add_file(&mut self, name: String, content: String) -> FileID {
-        let id = FileID::new(self.next_id);
+    /// Adds a new source file and returns its `FileId`.
+    pub fn add_file(&mut self, name: String, content: String) -> FileId {
+        let id = FileId::new(self.next_id);
 
         self.next_id += 1;
 
@@ -396,9 +396,9 @@ impl SourceManager {
         id
     }
 
-    /// Adds a new source file with a path and returns its `FileID`.
-    pub fn add_file_with_path(&mut self, name: String, path: PathBuf, content: String) -> FileID {
-        let id = FileID::new(self.next_id);
+    /// Adds a new source file with a path and returns its `FileId`.
+    pub fn add_file_with_path(&mut self, name: String, path: PathBuf, content: String) -> FileId {
+        let id = FileId::new(self.next_id);
 
         self.next_id += 1;
 
@@ -411,25 +411,25 @@ impl SourceManager {
 
     /// Returns the source file with the given ID, if it exists.
     #[must_use]
-    pub fn get_file(&self, id: FileID) -> Option<&SourceFile> {
+    pub fn get_file(&self, id: FileId) -> Option<&SourceFile> {
         self.files.get(&id)
     }
 
     /// Returns the line of text containing the given position, if the file exists.
     #[must_use]
-    pub fn line_at_position(&self, file_id: FileID, position: Position) -> Option<&str> {
+    pub fn line_at_position(&self, file_id: FileId, position: Position) -> Option<&str> {
         self.get_file(file_id).map(|file| file.line_at_position(position))
     }
 
     /// Returns the position corresponding to the given byte offset in the given file.
     #[must_use]
-    pub fn position_from_offset(&self, file_id: FileID, byte_offset: usize) -> Option<Position> {
+    pub fn position_from_offset(&self, file_id: FileId, byte_offset: usize) -> Option<Position> {
         self.get_file(file_id).map(|file| file.position_from_offset(byte_offset))
     }
 
     /// Returns the text at the given simple span for the given file.
     #[must_use]
-    pub fn text_at_simple_span(&self, file_id: FileID, span: Span) -> Option<&str> {
+    pub fn text_at_simple_span(&self, file_id: FileId, span: Span) -> Option<&str> {
         self.get_file(file_id).map(|file| file.text_at_simple_span(span))
     }
 
@@ -450,7 +450,7 @@ pub struct SourceSpan {
     /// Ending position of the span (exclusive)
     pub end: Position,
     /// File identifier
-    pub file_id: FileID,
+    pub file_id: FileId,
     /// Starting position of the span
     pub start: Position,
 }
@@ -458,7 +458,7 @@ pub struct SourceSpan {
 impl SourceSpan {
     /// Creates a new span with the given start and end positions and file ID.
     #[must_use]
-    pub const fn new(start: Position, end: Position, file_id: FileID) -> Self {
+    pub const fn new(start: Position, end: Position, file_id: FileId) -> Self {
         Self { end, file_id, start }
     }
 
@@ -506,7 +506,7 @@ impl SourceSpan {
 
 impl Default for SourceSpan {
     fn default() -> Self {
-        Self { start: Position::new(0, 0, 0), end: Position::new(0, 0, 0), file_id: FileID(0) }
+        Self { start: Position::new(0, 0, 0), end: Position::new(0, 0, 0), file_id: FileId(0) }
     }
 }
 
@@ -518,7 +518,7 @@ impl fmt::Display for SourceSpan {
 
 impl From<Span> for SourceSpan {
     fn from(span: Span) -> Self {
-        Self::new(Position::new(1, 1, span.start), Position::new(1, 1, span.end), FileID(0))
+        Self::new(Position::new(1, 1, span.start), Position::new(1, 1, span.end), FileId(0))
     }
 }
 

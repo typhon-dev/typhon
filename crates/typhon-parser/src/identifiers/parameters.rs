@@ -1,14 +1,14 @@
 //! Parameter identifier parsing for the Typhon programming language.
 
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 
 use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for ParameterIdent {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Parse the parameter name
         // Accept both Identifier and Underscore tokens (e.g. `lambda v, _: ...`)
         if !parser.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {

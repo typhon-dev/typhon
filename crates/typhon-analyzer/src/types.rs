@@ -12,4 +12,4 @@ mod r#type;
 
 pub use constraints::{ConstraintSolver, TypeConstraint};
 pub use environment::TypeEnvironment;
-pub use r#type::{Type, TypeID};
+pub use r#type::{Type, TypeId};

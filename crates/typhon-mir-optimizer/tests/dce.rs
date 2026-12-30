@@ -4,8 +4,8 @@ pub mod fixtures;
 
 use fixtures::{count_blocks, count_instrs, create_function_with_instrs};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::instr::{BasicBlockID, BinOpKind, MIRConst, MIRInstr, Terminator, ValueID};
-use typhon_mir::types::MIRType;
+use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::types::MirType;
 use typhon_mir_optimizer::passes::DeadCodeEliminator;
 
 #[test]
@@ -16,13 +16,13 @@ fn test_chain_elimination() {
     // z = y - 4
     // All unused
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(1)),
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Int },
-        MIRInstr::Const(MIRConst::Int(3)),
-        MIRInstr::BinOp { op: BinOpKind::Mul, lhs: ValueID(2), rhs: ValueID(3), ty: MIRType::Int },
-        MIRInstr::Const(MIRConst::Int(4)),
-        MIRInstr::BinOp { op: BinOpKind::Sub, lhs: ValueID(4), rhs: ValueID(5), ty: MIRType::Int },
+        MirInstr::Const(MirConst::Int(1)),
+        MirInstr::Const(MirConst::Int(2)),
+        MirInstr::BinOp { op: BinOpKind::Add, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Int },
+        MirInstr::Const(MirConst::Int(3)),
+        MirInstr::BinOp { op: BinOpKind::Mul, lhs: ValueId(2), rhs: ValueId(3), ty: MirType::Int },
+        MirInstr::Const(MirConst::Int(4)),
+        MirInstr::BinOp { op: BinOpKind::Sub, lhs: ValueId(4), rhs: ValueId(5), ty: MirType::Int },
     ];
     let mut func = create_function_with_instrs("test_chain", instrs);
     let initial_count = count_instrs(&func);
@@ -41,13 +41,13 @@ fn test_chain_elimination() {
 fn test_dead_branch() {
     // Create a function with an unreachable block
     // This test verifies that unreachable blocks are removed
-    let instrs = vec![MIRInstr::Const(MIRConst::Int(1))];
+    let instrs = vec![MirInstr::Const(MirConst::Int(1))];
     let mut func = create_function_with_instrs("test_dead_branch", instrs);
 
     // Manually add an unreachable block
     func.blocks.push(BasicBlock {
-        id: BasicBlockID(1),
-        instrs: vec![MIRInstr::Const(MIRConst::Int(999))],
+        id: BasicBlockId(1),
+        instrs: vec![MirInstr::Const(MirConst::Int(999))],
         terminator: Terminator::Return(None),
         landing_pad: None,
         predecessors: vec![],
@@ -67,10 +67,10 @@ fn test_dead_branch() {
 #[test]
 fn test_keep_side_effects() {
     // Create: call to a function (has side effects, should be kept)
-    let instrs = vec![MIRInstr::Const(MIRConst::Int(42)), MIRInstr::Call {
-        callee: ValueID(0),
+    let instrs = vec![MirInstr::Const(MirConst::Int(42)), MirInstr::Call {
+        callee: ValueId(0),
         args: vec![],
-        ty: MIRType::Void,
+        ty: MirType::Void,
     }];
     let func = create_function_with_instrs("test_side_effects", instrs);
 
@@ -84,9 +84,9 @@ fn test_keep_side_effects() {
 fn test_unused_computation() {
     // Create: x = 2 + 3 (but x is never used)
     let instrs = vec![
-        MIRInstr::Const(MIRConst::Int(2)),
-        MIRInstr::Const(MIRConst::Int(3)),
-        MIRInstr::BinOp { op: BinOpKind::Add, lhs: ValueID(0), rhs: ValueID(1), ty: MIRType::Int },
+        MirInstr::Const(MirConst::Int(2)),
+        MirInstr::Const(MirConst::Int(3)),
+        MirInstr::BinOp { op: BinOpKind::Add, lhs: ValueId(0), rhs: ValueId(1), ty: MirType::Int },
     ];
     let mut func = create_function_with_instrs("test_unused", instrs);
     let initial_count = count_instrs(&func);
@@ -105,9 +105,9 @@ fn test_unused_computation() {
 fn test_unused_phi() {
     // Create: phi node with no uses
     let instrs =
-        vec![MIRInstr::Const(MIRConst::Int(1)), MIRInstr::Const(MIRConst::Int(2)), MIRInstr::Phi {
-            incoming: vec![(BasicBlockID(0), ValueID(0)), (BasicBlockID(0), ValueID(1))],
-            ty: MIRType::Int,
+        vec![MirInstr::Const(MirConst::Int(1)), MirInstr::Const(MirConst::Int(2)), MirInstr::Phi {
+            incoming: vec![(BasicBlockId(0), ValueId(0)), (BasicBlockId(0), ValueId(1))],
+            ty: MirType::Int,
         }];
     let mut func = create_function_with_instrs("test_unused_phi", instrs);
     let initial_count = count_instrs(&func);

@@ -2,7 +2,7 @@
 
 use core::mem;
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{
     BinaryOpExpr,
@@ -16,7 +16,7 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{
     AssignmentStmt,
     BreakStmt,
@@ -32,33 +32,33 @@ use typhon_ast::statements::{
 };
 use typhon_source::types::Span;
 #[derive(Debug)]
-pub(crate) struct AnalyzerAST {
-    pub(crate) ast: AST,
-    pub(crate) module_id: NodeID,
+pub(crate) struct AnalyzerAst {
+    pub(crate) ast: Ast,
+    pub(crate) module_id: NodeId,
 }
 
 #[derive(Debug)]
-pub(crate) struct ASTFixtureBuilder {
-    ast: AST,
-    statements: Vec<NodeID>,
+pub(crate) struct AstFixtureBuilder {
+    ast: Ast,
+    statements: Vec<NodeId>,
 }
 
-impl ASTFixtureBuilder {
+impl AstFixtureBuilder {
     #[must_use]
     pub(crate) const fn new() -> Self {
-        Self { ast: AST::new(), statements: vec![] }
+        Self { ast: Ast::new(), statements: vec![] }
     }
 
-    fn alloc(&mut self, kind: NodeKind, node: AnyNode) -> NodeID {
+    fn alloc(&mut self, kind: NodeKind, node: AnyNode) -> NodeId {
         self.ast.alloc_node(kind, node, Span::default())
     }
 
-    fn assignment(&mut self, target: NodeID, value: NodeID) -> NodeID {
+    fn assignment(&mut self, target: NodeId, value: NodeId) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::AssignmentStmt(AssignmentStmt::new(target, value)))
     }
 
     #[must_use]
-    pub(crate) fn assignment_int(&mut self, name: &str, value: i64) -> NodeID {
+    pub(crate) fn assignment_int(&mut self, name: &str, value: i64) -> NodeId {
         let target = self.variable(name);
         let value = self.int_literal(value);
 
@@ -66,21 +66,21 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn assignment_node(&mut self, name: &str, value: NodeID) -> NodeID {
+    pub(crate) fn assignment_node(&mut self, name: &str, value: NodeId) -> NodeId {
         let target = self.variable(name);
 
         self.assignment(target, value)
     }
 
     #[must_use]
-    pub(crate) fn assignment_var(&mut self, name: &str, value_name: &str) -> NodeID {
+    pub(crate) fn assignment_var(&mut self, name: &str, value_name: &str) -> NodeId {
         let value = self.variable(value_name);
 
         self.assignment_node(name, value)
     }
 
     #[must_use]
-    pub(crate) fn binary_add(&mut self, left: NodeID, right: NodeID) -> NodeID {
+    pub(crate) fn binary_add(&mut self, left: NodeId, right: NodeId) -> NodeId {
         self.alloc(
             NodeKind::Expression,
             AnyNode::BinaryOpExpr(BinaryOpExpr::new(BinaryOpKind::Add, left, right)),
@@ -88,7 +88,7 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn bool_literal(&mut self, value: bool) -> NodeID {
+    pub(crate) fn bool_literal(&mut self, value: bool) -> NodeId {
         let raw = self.ast.intern(if value { "True" } else { "False" });
 
         self.alloc(
@@ -98,12 +98,12 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn break_statement(&mut self) -> NodeID {
+    pub(crate) fn break_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::BreakStmt(BreakStmt::new()))
     }
 
     #[must_use]
-    pub(crate) fn class_decl(&mut self, name: &str, body: Vec<NodeID>) -> NodeID {
+    pub(crate) fn class_decl(&mut self, name: &str, body: Vec<NodeId>) -> NodeId {
         let name = self.ast.intern(name);
         let class = ClassDecl::new(name, vec![], body);
 
@@ -111,12 +111,12 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn continue_statement(&mut self) -> NodeID {
+    pub(crate) fn continue_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::ContinueStmt(ContinueStmt::new()))
     }
 
     #[must_use]
-    pub(crate) fn finish(mut self) -> AnalyzerAST {
+    pub(crate) fn finish(mut self) -> AnalyzerAst {
         let module_name = self.ast.intern("test");
         let statements = mem::take(&mut self.statements);
         let module = Module::new(module_name, statements);
@@ -124,7 +124,7 @@ impl ASTFixtureBuilder {
 
         self.ast.set_root(module_id);
 
-        AnalyzerAST { ast: self.ast, module_id }
+        AnalyzerAst { ast: self.ast, module_id }
     }
 
     #[must_use]
@@ -132,8 +132,8 @@ impl ASTFixtureBuilder {
         &mut self,
         target_name: &str,
         iter_name: &str,
-        body: Vec<NodeID>,
-    ) -> NodeID {
+        body: Vec<NodeId>,
+    ) -> NodeId {
         let target = self.variable(target_name);
         let iter = self.variable(iter_name);
 
@@ -146,8 +146,8 @@ impl ASTFixtureBuilder {
         name: &str,
         parameter_names: &[&str],
         return_type: &str,
-        body: Vec<NodeID>,
-    ) -> NodeID {
+        body: Vec<NodeId>,
+    ) -> NodeId {
         let name = self.ast.intern(name);
         let parameters = parameter_names
             .iter()
@@ -160,7 +160,7 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn if_else(&mut self, body: Vec<NodeID>, else_body: Vec<NodeID>) -> NodeID {
+    pub(crate) fn if_else(&mut self, body: Vec<NodeId>, else_body: Vec<NodeId>) -> NodeId {
         let condition = self.bool_literal(true);
         let statement = IfStmt::new(condition, body, vec![], Some(else_body));
 
@@ -168,14 +168,14 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn import(&mut self, module: &str) -> NodeID {
+    pub(crate) fn import(&mut self, module: &str) -> NodeId {
         let module = self.ast.intern(module);
 
         self.alloc(NodeKind::Statement, AnyNode::ImportStmt(ImportStmt::new(vec![module], None)))
     }
 
     #[must_use]
-    pub(crate) fn import_from(&mut self, module: &str, name: &str) -> NodeID {
+    pub(crate) fn import_from(&mut self, module: &str, name: &str) -> NodeId {
         let module = self.ast.intern(module);
         let name = self.ast.intern(name);
 
@@ -186,7 +186,7 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn int_literal(&mut self, value: i64) -> NodeID {
+    pub(crate) fn int_literal(&mut self, value: i64) -> NodeId {
         let raw = self.ast.intern(value.to_string());
 
         self.alloc(
@@ -196,7 +196,7 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn lambda(&mut self, parameter_names: &[&str], body: NodeID) -> NodeID {
+    pub(crate) fn lambda(&mut self, parameter_names: &[&str], body: NodeId) -> NodeId {
         let parameters = parameter_names
             .iter()
             .map(|parameter_name| self.parameter(parameter_name, "int"))
@@ -212,7 +212,7 @@ impl ASTFixtureBuilder {
         element_name: &str,
         target_name: &str,
         iter_name: &str,
-    ) -> NodeID {
+    ) -> NodeId {
         let element = self.variable(element_name);
         let target = self.variable(target_name);
         let iter = self.variable(iter_name);
@@ -222,7 +222,7 @@ impl ASTFixtureBuilder {
         self.alloc(NodeKind::Expression, AnyNode::ListComprehensionExpr(comprehension))
     }
 
-    fn parameter(&mut self, name: &str, type_name: &str) -> NodeID {
+    fn parameter(&mut self, name: &str, type_name: &str) -> NodeId {
         let name = self.ast.intern(name);
         let type_annotation = self.type_identifier(type_name);
         let parameter = ParameterIdent::new(name).with_type(type_annotation);
@@ -231,21 +231,21 @@ impl ASTFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn pass_statement(&mut self) -> NodeID {
+    pub(crate) fn pass_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::PassStmt(PassStmt::new()))
     }
 
-    pub(crate) fn push_statement(&mut self, statement: NodeID) {
+    pub(crate) fn push_statement(&mut self, statement: NodeId) {
         self.statements.push(statement);
     }
 
     #[must_use]
-    pub(crate) fn return_node(&mut self, value: NodeID) -> NodeID {
+    pub(crate) fn return_node(&mut self, value: NodeId) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::ReturnStmt(ReturnStmt::new(Some(value))))
     }
 
     #[must_use]
-    pub(crate) fn return_var(&mut self, name: &str) -> NodeID {
+    pub(crate) fn return_var(&mut self, name: &str) -> NodeId {
         let value = self.variable(name);
 
         self.return_node(value)
@@ -254,11 +254,11 @@ impl ASTFixtureBuilder {
     #[must_use]
     pub(crate) fn try_except(
         &mut self,
-        exception_type: NodeID,
-        alias: NodeID,
-        body: Vec<NodeID>,
-        handler_body: Vec<NodeID>,
-    ) -> NodeID {
+        exception_type: NodeId,
+        alias: NodeId,
+        body: Vec<NodeId>,
+        handler_body: Vec<NodeId>,
+    ) -> NodeId {
         let handler =
             ExceptHandler::new(handler_body).with_exception_type(exception_type).with_name(alias);
         let handler_id = self.alloc(NodeKind::Statement, AnyNode::ExceptHandler(handler));
@@ -266,21 +266,21 @@ impl ASTFixtureBuilder {
         self.alloc(NodeKind::Statement, AnyNode::TryStmt(TryStmt::new(body, vec![handler_id])))
     }
 
-    fn type_identifier(&mut self, name: &str) -> NodeID {
+    fn type_identifier(&mut self, name: &str) -> NodeId {
         let name = self.ast.intern(name);
 
         self.alloc(NodeKind::Identifier, AnyNode::BasicIdent(BasicIdent::new(name)))
     }
 
     #[must_use]
-    pub(crate) fn variable(&mut self, name: &str) -> NodeID {
+    pub(crate) fn variable(&mut self, name: &str) -> NodeId {
         let name = self.ast.intern(name);
 
         self.alloc(NodeKind::Expression, AnyNode::VariableExpr(VariableExpr::new(name)))
     }
 
     #[must_use]
-    pub(crate) fn while_loop(&mut self, body: Vec<NodeID>) -> NodeID {
+    pub(crate) fn while_loop(&mut self, body: Vec<NodeId>) -> NodeId {
         let test = self.bool_literal(true);
 
         self.alloc(NodeKind::Statement, AnyNode::WhileStmt(WhileStmt::new(test, body)))
@@ -289,14 +289,14 @@ impl ASTFixtureBuilder {
     #[must_use]
     pub(crate) fn with_statement(
         &mut self,
-        items: Vec<(NodeID, Option<NodeID>)>,
-        body: Vec<NodeID>,
-    ) -> NodeID {
+        items: Vec<(NodeId, Option<NodeId>)>,
+        body: Vec<NodeId>,
+    ) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::WithStmt(WithStmt::new(items, body)))
     }
 }
 
-impl Default for ASTFixtureBuilder {
+impl Default for AstFixtureBuilder {
     fn default() -> Self {
         Self::new()
     }

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 use crate::patterns::{Pattern, PatternKind};
 
 /// A mapping pattern node for pattern matching (e.g. `case {"key": value, **rest}:`)
@@ -11,19 +11,19 @@ pub struct MappingPattern {
     /// The key-value pairs to match against
     pub items: Vec<MappingPatternItem>,
     /// Optional double-starred pattern (e.g. `**rest`)
-    pub starred: Option<NodeID>,
+    pub starred: Option<NodeId>,
 }
 
 impl MappingPattern {
     /// Creates a new mapping pattern
     #[must_use]
-    pub const fn new(items: Vec<MappingPatternItem>, starred: Option<NodeID>) -> Self {
+    pub const fn new(items: Vec<MappingPatternItem>, starred: Option<NodeId>) -> Self {
         Self { items, starred }
     }
 }
 
-impl ASTNode for MappingPattern {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for MappingPattern {
+    fn children(&self) -> Vec<NodeId> {
         let mut children =
             Vec::with_capacity(self.items.len() * 2 + usize::from(self.starred.is_some()));
 
@@ -65,15 +65,15 @@ impl Pattern for MappingPattern {
 #[derive(Clone, Copy, Debug)]
 pub struct MappingPatternItem {
     /// The key expression
-    pub key: NodeID,
+    pub key: NodeId,
     /// The value pattern
-    pub value: NodeID,
+    pub value: NodeId,
 }
 
 impl MappingPatternItem {
     /// Creates a new mapping pattern item
     #[must_use]
-    pub const fn new(key: NodeID, value: NodeID) -> Self {
+    pub const fn new(key: NodeId, value: NodeId) -> Self {
         Self { key, value }
     }
 }

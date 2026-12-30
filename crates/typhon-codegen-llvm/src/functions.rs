@@ -10,9 +10,9 @@
 
 use inkwell::types::{BasicMetadataTypeEnum, BasicType};
 use inkwell::values::FunctionValue;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, LocalID};
-use typhon_mir::types::MIRType;
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, LocalId};
+use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
@@ -47,7 +47,7 @@ use crate::{blocks, types};
 ///
 /// ## Local Variable Indexing
 ///
-/// Locals are indexed by their position in the `mir_func.locals` vector. The `LocalID`
+/// Locals are indexed by their position in the `mir_func.locals` vector. The `LocalId`
 /// values used throughout the function correspond to indices in this vector. Parameters
 /// have already been allocated and tracked, so we skip any local that's already in the
 /// context.
@@ -58,13 +58,13 @@ use crate::{blocks, types};
 /// allocate_locals(&mut ctx, &mir_func)?;
 /// // Now all locals can be accessed via Load/Store instructions
 /// ```
-pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MIRFunction) -> CodegenResult<()> {
+pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> CodegenResult<()> {
     for (idx, local) in mir_func.locals.iter().enumerate() {
         #[expect(
             clippy::cast_possible_truncation,
             reason = "Preserve MIR's existing 32-bit local index representation."
         )]
-        let local_id = LocalID(idx as u32);
+        let local_id = LocalId(idx as u32);
 
         // Skip if already allocated (parameter)
         if ctx.locals.contains_key(&local_id) {
@@ -123,7 +123,7 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MIRFunction) -> 
 /// ```
 pub fn generate_function<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
-    mir_func: &MIRFunction,
+    mir_func: &MirFunction,
 ) -> CodegenResult<FunctionValue<'ctx>> {
     // 1. Translate signature and create function
     let llvm_func = translate_function_signature(ctx, mir_func)?;
@@ -193,12 +193,12 @@ pub fn generate_function<'ctx>(
 /// ```
 pub fn setup_parameters<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
-    mir_func: &MIRFunction,
+    mir_func: &MirFunction,
     llvm_func: FunctionValue<'ctx>,
 ) -> CodegenResult<()> {
     // Position at the end of the first basic block (which should already be created)
     let first_block_id =
-        mir_func.blocks.first().ok_or(CodegenError::BlockNotFound(BasicBlockID(0)))?.id;
+        mir_func.blocks.first().ok_or(CodegenError::BlockNotFound(BasicBlockId(0)))?.id;
     let first_bb = ctx.get_block(first_block_id)?;
 
     // Position at the end of the first block for parameter allocations
@@ -269,7 +269,7 @@ pub fn setup_parameters<'ctx>(
 /// ```
 pub fn translate_function_signature<'ctx>(
     ctx: &CodegenContext<'ctx>,
-    mir_func: &MIRFunction,
+    mir_func: &MirFunction,
 ) -> CodegenResult<FunctionValue<'ctx>> {
     // Translate parameter types
     let param_types: Vec<BasicMetadataTypeEnum<'ctx>> = mir_func
@@ -279,7 +279,7 @@ pub fn translate_function_signature<'ctx>(
         .collect::<Result<Vec<_>, _>>()?;
 
     // Translate return type
-    let fn_type = if mir_func.return_type == MIRType::Void {
+    let fn_type = if mir_func.return_type == MirType::Void {
         ctx.context.void_type().fn_type(&param_types, false)
     } else {
         let ret_ty = types::translate_type(ctx, &mir_func.return_type)?;

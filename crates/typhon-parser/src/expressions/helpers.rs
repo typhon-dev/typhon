@@ -9,7 +9,7 @@ use typhon_ast::expressions::{
     SetExpr,
     TupleExpr,
 };
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -21,10 +21,10 @@ impl Parser<'_> {
     pub(crate) fn create_binary_op_node(
         &mut self,
         op: BinaryOpKind,
-        lhs: NodeID,
-        rhs: NodeID,
+        lhs: NodeId,
+        rhs: NodeId,
         start: usize,
-    ) -> NodeID {
+    ) -> NodeId {
         // Get end position
         let end = self
             .ast
@@ -50,10 +50,10 @@ impl Parser<'_> {
     #[inline]
     pub(crate) fn create_dict_literal(
         &mut self,
-        elements: Vec<(NodeID, NodeID)>,
+        elements: Vec<(NodeId, NodeId)>,
         start: usize,
         end: usize,
-    ) -> NodeID {
+    ) -> NodeId {
         let span = Span::new(start, end);
         let dict = DictExpr::new(elements);
 
@@ -64,10 +64,10 @@ impl Parser<'_> {
     #[inline]
     pub(crate) fn create_grouping_expr(
         &mut self,
-        expr: NodeID,
+        expr: NodeId,
         start: usize,
         end: usize,
-    ) -> NodeID {
+    ) -> NodeId {
         let span = Span::new(start, end);
         let grouping = GroupingExpr::new(expr);
 
@@ -78,10 +78,10 @@ impl Parser<'_> {
     #[inline]
     pub(crate) fn create_list_literal(
         &mut self,
-        elements: Vec<NodeID>,
+        elements: Vec<NodeId>,
         start: usize,
         end: usize,
-    ) -> NodeID {
+    ) -> NodeId {
         let span = Span::new(start, end);
         let list = ListExpr::new(elements);
 
@@ -92,10 +92,10 @@ impl Parser<'_> {
     #[inline]
     pub(crate) fn create_set_literal(
         &mut self,
-        elements: Vec<NodeID>,
+        elements: Vec<NodeId>,
         start: usize,
         end: usize,
-    ) -> NodeID {
+    ) -> NodeId {
         let span = Span::new(start, end);
         let set = SetExpr::new(elements);
 
@@ -104,7 +104,7 @@ impl Parser<'_> {
 
     /// Create a tuple literal expression
     #[inline]
-    pub(crate) fn create_tuple_literal(&mut self, elements: Vec<NodeID>) -> NodeID {
+    pub(crate) fn create_tuple_literal(&mut self, elements: Vec<NodeId>) -> NodeId {
         let start = if elements.is_empty() {
             self.current_token().span().start
         } else {

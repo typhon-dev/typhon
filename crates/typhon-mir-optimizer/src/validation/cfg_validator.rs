@@ -3,16 +3,16 @@
 //! This module provides validators to check the correctness and consistency
 //! of control flow graphs in MIR.
 use rustc_hash::FxHashSet;
-use typhon_mir::function::MIRFunction;
-use typhon_mir::instr::{BasicBlockID, Terminator};
+use typhon_mir::function::MirFunction;
+use typhon_mir::instr::{BasicBlockId, Terminator};
 
 use crate::error::{OptimizerError, OptimizerResult};
 
 /// Validator for control flow graph properties.
 #[derive(Clone, Copy, Debug)]
-pub struct CFGValidator;
+pub struct CfgValidator;
 
-impl CFGValidator {
+impl CfgValidator {
     /// Validate that a function's CFG is well-formed.
     ///
     /// Checks:
@@ -25,7 +25,7 @@ impl CFGValidator {
     ///
     /// Returns an error for invalid block references, inconsistent CFG edges, or unreachable
     /// blocks.
-    pub fn validate(func: &MIRFunction) -> OptimizerResult<()> {
+    pub fn validate(func: &MirFunction) -> OptimizerResult<()> {
         check_block_references(func)?;
         check_edge_consistency(func)?;
         check_reachability(func)?;
@@ -35,8 +35,8 @@ impl CFGValidator {
 }
 
 /// Check that all block references in terminators are valid.
-fn check_block_references(func: &MIRFunction) -> OptimizerResult<()> {
-    let valid_blocks: FxHashSet<BasicBlockID> = func.blocks.iter().map(|b| b.id).collect();
+fn check_block_references(func: &MirFunction) -> OptimizerResult<()> {
+    let valid_blocks: FxHashSet<BasicBlockId> = func.blocks.iter().map(|b| b.id).collect();
 
     for block in &func.blocks {
         let referenced_blocks = match &block.terminator {
@@ -52,7 +52,7 @@ fn check_block_references(func: &MIRFunction) -> OptimizerResult<()> {
 
         for &target in &referenced_blocks {
             if !valid_blocks.contains(&target) {
-                return Err(OptimizerError::CFGMalformed(format!(
+                return Err(OptimizerError::CfgMalformed(format!(
                     "Block {:?} references non-existent block {target:?}",
                     block.id
                 )));
@@ -64,10 +64,10 @@ fn check_block_references(func: &MIRFunction) -> OptimizerResult<()> {
 }
 
 /// Check that predecessor and successor edges are consistent.
-fn check_edge_consistency(func: &MIRFunction) -> OptimizerResult<()> {
+fn check_edge_consistency(func: &MirFunction) -> OptimizerResult<()> {
     for block in &func.blocks {
         // Check that all listed successors are actually targeted by the terminator
-        let terminator_targets: FxHashSet<BasicBlockID> = match &block.terminator {
+        let terminator_targets: FxHashSet<BasicBlockId> = match &block.terminator {
             Terminator::Branch(target) => vec![*target].into_iter().collect(),
             Terminator::CondBranch { then_block, else_block, .. } => {
                 vec![*then_block, *else_block].into_iter().collect()
@@ -79,10 +79,10 @@ fn check_edge_consistency(func: &MIRFunction) -> OptimizerResult<()> {
                 FxHashSet::default()
             }
         };
-        let listed_successors: FxHashSet<BasicBlockID> = block.successors.iter().copied().collect();
+        let listed_successors: FxHashSet<BasicBlockId> = block.successors.iter().copied().collect();
 
         if terminator_targets != listed_successors {
-            return Err(OptimizerError::CFGMalformed(format!(
+            return Err(OptimizerError::CfgMalformed(format!(
                 "Block {:?} has inconsistent successor list",
                 block.id
             )));
@@ -93,7 +93,7 @@ fn check_edge_consistency(func: &MIRFunction) -> OptimizerResult<()> {
             if let Some(successor) = func.blocks.iter().find(|b| b.id == successor_id)
                 && !successor.predecessors.contains(&block.id)
             {
-                return Err(OptimizerError::CFGMalformed(format!(
+                return Err(OptimizerError::CfgMalformed(format!(
                     "Block {successor_id:?} is successor of {:?} but not listed as predecessor",
                     block.id
                 )));
@@ -105,13 +105,13 @@ fn check_edge_consistency(func: &MIRFunction) -> OptimizerResult<()> {
 }
 
 /// Check that all blocks are reachable from the entry block.
-fn check_reachability(func: &MIRFunction) -> OptimizerResult<()> {
+fn check_reachability(func: &MirFunction) -> OptimizerResult<()> {
     if func.blocks.is_empty() {
         return Ok(());
     }
 
     let entry_block = func.blocks[0].id;
-    let mut reachable: FxHashSet<BasicBlockID> = FxHashSet::default();
+    let mut reachable: FxHashSet<BasicBlockId> = FxHashSet::default();
     let mut worklist = vec![entry_block];
 
     while let Some(block_id) = worklist.pop() {
@@ -122,11 +122,11 @@ fn check_reachability(func: &MIRFunction) -> OptimizerResult<()> {
         }
     }
 
-    let all_blocks: FxHashSet<BasicBlockID> = func.blocks.iter().map(|b| b.id).collect();
+    let all_blocks: FxHashSet<BasicBlockId> = func.blocks.iter().map(|b| b.id).collect();
     let unreachable: Vec<_> = all_blocks.difference(&reachable).collect();
 
     if !unreachable.is_empty() {
-        return Err(OptimizerError::CFGMalformed(format!(
+        return Err(OptimizerError::CfgMalformed(format!(
             "Unreachable blocks in function {}: {unreachable:?}",
             func.name,
         )));
@@ -138,37 +138,37 @@ fn check_reachability(func: &MIRFunction) -> OptimizerResult<()> {
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
-    use typhon_mir::function::MIRFunction;
-    use typhon_mir::instr::{MIRConst, MIRInstr};
-    use typhon_mir::types::MIRType;
+    use typhon_mir::function::MirFunction;
+    use typhon_mir::instr::{MirConst, MirInstr};
+    use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
     use super::*;
 
     #[test]
     fn test_inconsistent_edges() {
-        let func = MIRFunction {
+        let func = MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Int,
+            return_type: MirType::Int,
             locals: vec![],
             blocks: vec![
                 BasicBlock {
-                    id: BasicBlockID(0),
-                    instrs: vec![MIRInstr::Const(MIRConst::Bool(true))],
-                    terminator: Terminator::Branch(BasicBlockID(1)),
+                    id: BasicBlockId(0),
+                    instrs: vec![MirInstr::Const(MirConst::Bool(true))],
+                    terminator: Terminator::Branch(BasicBlockId(1)),
                     landing_pad: None,
                     predecessors: vec![],
-                    successors: vec![BasicBlockID(1), BasicBlockID(2)], /* Wrong: claims 2
+                    successors: vec![BasicBlockId(1), BasicBlockId(2)], /* Wrong: claims 2
                                                                          * successors but only
                                                                          * branches to 1 */
                 },
                 BasicBlock {
-                    id: BasicBlockID(1),
+                    id: BasicBlockId(1),
                     instrs: vec![],
                     terminator: Terminator::Return(None),
                     landing_pad: None,
-                    predecessors: vec![BasicBlockID(0)],
+                    predecessors: vec![BasicBlockId(0)],
                     successors: vec![],
                 },
             ],
@@ -176,40 +176,40 @@ mod tests {
             span: Span::default(),
         };
 
-        assert!(CFGValidator::validate(&func).is_err());
+        assert!(CfgValidator::validate(&func).is_err());
     }
 
     #[test]
     fn test_invalid_block_reference() {
-        let func = MIRFunction {
+        let func = MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Int,
+            return_type: MirType::Int,
             locals: vec![],
             blocks: vec![BasicBlock {
-                id: BasicBlockID(0),
+                id: BasicBlockId(0),
                 instrs: vec![],
-                terminator: Terminator::Branch(BasicBlockID(99)),
+                terminator: Terminator::Branch(BasicBlockId(99)),
                 landing_pad: None,
                 predecessors: vec![],
-                successors: vec![BasicBlockID(99)],
+                successors: vec![BasicBlockId(99)],
             }],
             captures: vec![],
             span: Span::default(),
         };
 
-        assert!(CFGValidator::validate(&func).is_err());
+        assert!(CfgValidator::validate(&func).is_err());
     }
 
     #[test]
     fn test_valid_cfg() {
-        let func = MIRFunction {
+        let func = MirFunction {
             name: "test".to_string(),
             params: vec![],
-            return_type: MIRType::Int,
+            return_type: MirType::Int,
             locals: vec![],
             blocks: vec![BasicBlock {
-                id: BasicBlockID(0),
+                id: BasicBlockId(0),
                 instrs: vec![],
                 terminator: Terminator::Return(None),
                 landing_pad: None,
@@ -220,6 +220,6 @@ mod tests {
             span: Span::default(),
         };
 
-        assert!(CFGValidator::validate(&func).is_ok());
+        assert!(CfgValidator::validate(&func).is_ok());
     }
 }

@@ -1,6 +1,6 @@
 //! Typed AST-to-MIR lowering traits.
 
-use typhon_ast::node::{ASTNode, NodeID};
+use typhon_ast::node::{AstNode, NodeId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -8,7 +8,7 @@ use crate::error::{LoweringError, LoweringResult};
 
 /// Lowers one concrete AST node type into MIR.
 pub trait Lower<N>
-where N: ASTNode {
+where N: AstNode {
     /// The value produced by lowering `N`.
     type Output;
 
@@ -17,7 +17,7 @@ where N: ASTNode {
     /// ## Errors
     ///
     /// Returns a lowering error when the node-specific lowering fails.
-    fn lower(&mut self, node_id: NodeID, node: &N) -> LoweringResult<Self::Output>;
+    fn lower(&mut self, node_id: NodeId, node: &N) -> LoweringResult<Self::Output>;
 }
 
 impl LoweringContext<'_, '_> {
@@ -27,10 +27,10 @@ impl LoweringContext<'_, '_> {
     ///
     /// Returns a lowering error if the node does not exist, has the wrong type,
     /// or node-specific lowering fails.
-    pub fn lower_as<N>(&mut self, node_id: NodeID) -> LoweringResult<<Self as Lower<N>>::Output>
+    pub fn lower_as<N>(&mut self, node_id: NodeId) -> LoweringResult<<Self as Lower<N>>::Output>
     where
         Self: Lower<N>,
-        N: ASTNode + Clone + 'static, {
+        N: AstNode + Clone + 'static, {
         let ast_node =
             self.ast().get_node(node_id).ok_or_else(|| LoweringError::InternalError {
                 message: format!("Node not found: {node_id}"),

@@ -6,7 +6,7 @@
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind};
 use typhon_analyzer::types::Type;
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{
     AttributeExpr,
@@ -20,7 +20,7 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::Module;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{
     AssignmentStmt,
     BreakStmt,
@@ -33,22 +33,22 @@ use typhon_ast::statements::{
 };
 use typhon_source::types::Span;
 
-use super::AnalyzerAST;
+use super::AnalyzerAst;
 
 /// Local vocabulary avoids changing the shared AST builder's private arena.
 #[derive(Debug)]
 struct SemanticBuilder {
-    ast: AST,
-    bindings: Vec<(String, NodeID, SymbolKind)>,
+    ast: Ast,
+    bindings: Vec<(String, NodeId, SymbolKind)>,
     next_offset: usize,
 }
 
 impl SemanticBuilder {
     const fn new() -> Self {
-        Self { ast: AST::new(), bindings: vec![], next_offset: 10 }
+        Self { ast: Ast::new(), bindings: vec![], next_offset: 10 }
     }
 
-    fn alloc(&mut self, kind: NodeKind, node: AnyNode) -> NodeID {
+    fn alloc(&mut self, kind: NodeKind, node: AnyNode) -> NodeId {
         let span = Span::new(self.next_offset, self.next_offset + 1);
 
         self.next_offset += 10;
@@ -56,7 +56,7 @@ impl SemanticBuilder {
         self.ast.alloc_node(kind, node, span)
     }
 
-    fn assign(&mut self, name: &str, value: NodeID) -> NodeID {
+    fn assign(&mut self, name: &str, value: NodeId) -> NodeId {
         let target = self.variable(name);
         let statement = self.alloc(
             NodeKind::Statement,
@@ -68,13 +68,13 @@ impl SemanticBuilder {
         statement
     }
 
-    fn assign_int(&mut self, name: &str, value: i64) -> NodeID {
+    fn assign_int(&mut self, name: &str, value: i64) -> NodeId {
         let value = self.int(value);
 
         self.assign(name, value)
     }
 
-    fn branch(&mut self, body: Vec<NodeID>, else_body: Option<Vec<NodeID>>) -> NodeID {
+    fn branch(&mut self, body: Vec<NodeId>, else_body: Option<Vec<NodeId>>) -> NodeId {
         let condition = self.condition();
 
         self.alloc(
@@ -83,11 +83,11 @@ impl SemanticBuilder {
         )
     }
 
-    fn break_statement(&mut self) -> NodeID {
+    fn break_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::BreakStmt(BreakStmt::new()))
     }
 
-    fn condition(&mut self) -> NodeID {
+    fn condition(&mut self) -> NodeId {
         let raw = self.ast.intern("True");
 
         self.alloc(
@@ -96,11 +96,11 @@ impl SemanticBuilder {
         )
     }
 
-    fn continue_statement(&mut self) -> NodeID {
+    fn continue_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::ContinueStmt(ContinueStmt::new()))
     }
 
-    fn declaration(&mut self, name: &str, value: NodeID) -> NodeID {
+    fn declaration(&mut self, name: &str, value: NodeId) -> NodeId {
         let interned = self.ast.intern(name);
         let declaration = self.alloc(
             NodeKind::Declaration,
@@ -112,7 +112,7 @@ impl SemanticBuilder {
         declaration
     }
 
-    fn expression_statement(&mut self, value: NodeID) -> NodeID {
+    fn expression_statement(&mut self, value: NodeId) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::ExpressionStmt(ExpressionStmt::new(value)))
     }
 
@@ -120,8 +120,8 @@ impl SemanticBuilder {
         mut self,
         parameters: &[&str],
         typed_return: bool,
-        body: Vec<NodeID>,
-        focus: NodeID,
+        body: Vec<NodeId>,
+        focus: NodeId,
     ) -> SemanticFixture {
         let mut context = AnalysisContext::new();
         let module_scope = context.symbol_table.module_scope().expect("module scope exists");
@@ -201,10 +201,10 @@ impl SemanticBuilder {
 
         self.ast.set_root(module_id);
 
-        SemanticFixture { context, focus, input: AnalyzerAST { ast: self.ast, module_id } }
+        SemanticFixture { context, focus, input: AnalyzerAst { ast: self.ast, module_id } }
     }
 
-    fn for_loop(&mut self, target: &str, iterable: &str, body: Vec<NodeID>) -> NodeID {
+    fn for_loop(&mut self, target: &str, iterable: &str, body: Vec<NodeId>) -> NodeId {
         let target_node = self.variable(target);
         let iterable = self.variable(iterable);
 
@@ -213,7 +213,7 @@ impl SemanticBuilder {
         self.alloc(NodeKind::Statement, AnyNode::ForStmt(ForStmt::new(target_node, iterable, body)))
     }
 
-    fn int(&mut self, value: i64) -> NodeID {
+    fn int(&mut self, value: i64) -> NodeId {
         let raw = self.ast.intern(value.to_string());
 
         self.alloc(
@@ -222,23 +222,23 @@ impl SemanticBuilder {
         )
     }
 
-    fn return_int(&mut self, value: i64) -> NodeID {
+    fn return_int(&mut self, value: i64) -> NodeId {
         let value = self.int(value);
 
         self.return_node(value)
     }
 
-    fn return_node(&mut self, value: NodeID) -> NodeID {
+    fn return_node(&mut self, value: NodeId) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::ReturnStmt(ReturnStmt::new(Some(value))))
     }
 
-    fn variable(&mut self, name: &str) -> NodeID {
+    fn variable(&mut self, name: &str) -> NodeId {
         let name = self.ast.intern(name);
 
         self.alloc(NodeKind::Expression, AnyNode::VariableExpr(VariableExpr::new(name)))
     }
 
-    fn while_loop(&mut self, body: Vec<NodeID>) -> NodeID {
+    fn while_loop(&mut self, body: Vec<NodeId>) -> NodeId {
         let condition = self.condition();
 
         self.alloc(NodeKind::Statement, AnyNode::WhileStmt(WhileStmt::new(condition, body)))
@@ -249,8 +249,8 @@ impl SemanticBuilder {
 #[derive(Debug)]
 pub(crate) struct SemanticFixture {
     pub(crate) context: AnalysisContext,
-    pub(crate) focus: NodeID,
-    pub(crate) input: AnalyzerAST,
+    pub(crate) focus: NodeId,
+    pub(crate) input: AnalyzerAst,
 }
 
 impl SemanticFixture {

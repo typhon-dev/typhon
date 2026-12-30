@@ -1,6 +1,6 @@
 //! Statement semantic validation.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, ReturnStmt, WhileStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use super::SemanticValidator;
 use crate::error::SemanticError;
 
 impl VisitNode<BreakStmt> for SemanticValidator<'_> {
-    fn visit_node(&mut self, node_id: NodeID, _break_stmt: &BreakStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, _break_stmt: &BreakStmt) -> VisitorResult<()> {
         let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
 
         if !self.context.in_loop() {
@@ -21,7 +21,7 @@ impl VisitNode<BreakStmt> for SemanticValidator<'_> {
 }
 
 impl VisitNode<ContinueStmt> for SemanticValidator<'_> {
-    fn visit_node(&mut self, node_id: NodeID, _continue_stmt: &ContinueStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, _continue_stmt: &ContinueStmt) -> VisitorResult<()> {
         let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
 
         if !self.context.in_loop() {
@@ -33,7 +33,7 @@ impl VisitNode<ContinueStmt> for SemanticValidator<'_> {
 }
 
 impl VisitNode<ForStmt> for SemanticValidator<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &ForStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, for_stmt: &ForStmt) -> VisitorResult<()> {
         self.context.enter_loop();
 
         // Visit loop body
@@ -48,7 +48,7 @@ impl VisitNode<ForStmt> for SemanticValidator<'_> {
 }
 
 impl VisitNode<ReturnStmt> for SemanticValidator<'_> {
-    fn visit_node(&mut self, node_id: NodeID, _return_stmt: &ReturnStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, _return_stmt: &ReturnStmt) -> VisitorResult<()> {
         let span = self.ast.get_node(node_id).map_or_else(Span::default, |node| node.span);
 
         if !self.context.in_function() {
@@ -60,7 +60,7 @@ impl VisitNode<ReturnStmt> for SemanticValidator<'_> {
 }
 
 impl VisitNode<WhileStmt> for SemanticValidator<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, while_stmt: &WhileStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, while_stmt: &WhileStmt) -> VisitorResult<()> {
         self.context.enter_loop();
 
         // Visit loop body

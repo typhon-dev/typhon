@@ -7,7 +7,7 @@ use std::fmt;
 
 /// Type representation in MIR
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum MIRType {
+pub enum MirType {
     /// Boolean type
     Bool,
     /// Closure type (function + environment)
@@ -27,7 +27,7 @@ pub enum MIRType {
     /// Boxed Python object (runtime-typed)
     Object {
         /// Type ID from semantic analysis (None = unknown/dynamic)
-        type_id: Option<TypeID>,
+        type_id: Option<TypeId>,
     },
     /// Reference to a value (for mutability)
     Ref(Box<Self>),
@@ -39,7 +39,7 @@ pub enum MIRType {
     Void,
 }
 
-impl fmt::Display for MIRType {
+impl fmt::Display for MirType {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bool => write!(formatter, "Bool"),
@@ -85,4 +85,4 @@ impl fmt::Display for MIRType {
 }
 
 /// Type ID from semantic analysis
-pub type TypeID = usize;
+pub type TypeId = usize;

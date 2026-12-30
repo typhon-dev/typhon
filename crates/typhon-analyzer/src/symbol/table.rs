@@ -1,11 +1,11 @@
 //! Symbol table implementation.
 
 use rustc_hash::FxHashMap;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_source::types::Span;
 
 use super::BUILTINS;
-use super::scope::{Scope, ScopeID, ScopeKind};
+use super::scope::{Scope, ScopeId, ScopeKind};
 use super::types::{Symbol, SymbolKind};
 use crate::error::SemanticError;
 
@@ -18,9 +18,9 @@ pub struct SymbolTable {
     /// Next scope ID to allocate.
     next_scope_id: u32,
     /// Map from AST node ID to scope ID.
-    node_to_scope: FxHashMap<NodeID, ScopeID>,
+    node_to_scope: FxHashMap<NodeId, ScopeId>,
     /// Current scope stack (for traversal).
-    scope_stack: Vec<ScopeID>,
+    scope_stack: Vec<ScopeId>,
     /// All scopes indexed by ID.
     scopes: Vec<Scope>,
 }
@@ -48,15 +48,15 @@ impl SymbolTable {
     }
 
     /// Associates an AST node with a scope.
-    pub fn associate_node_with_scope(&mut self, node_id: NodeID, scope_id: ScopeID) {
+    pub fn associate_node_with_scope(&mut self, node_id: NodeId, scope_id: ScopeId) {
         let _ = self.node_to_scope.insert(node_id, scope_id);
     }
 
     /// Creates a new scope with the given kind and parent.
     ///
     /// Returns the ID of the newly created scope.
-    pub fn create_scope(&mut self, kind: ScopeKind, parent: Option<ScopeID>) -> ScopeID {
-        let id = ScopeID::new(self.next_scope_id);
+    pub fn create_scope(&mut self, kind: ScopeKind, parent: Option<ScopeId>) -> ScopeId {
+        let id = ScopeId::new(self.next_scope_id);
 
         self.next_scope_id += 1;
 
@@ -76,7 +76,7 @@ impl SymbolTable {
 
     /// Gets the current scope ID.
     #[must_use]
-    pub fn current_scope(&self) -> Option<ScopeID> {
+    pub fn current_scope(&self) -> Option<ScopeId> {
         self.scope_stack.last().copied()
     }
 
@@ -96,21 +96,21 @@ impl SymbolTable {
     }
 
     /// Enters a scope by pushing it onto the scope stack.
-    pub fn enter_scope(&mut self, scope_id: ScopeID) {
+    pub fn enter_scope(&mut self, scope_id: ScopeId) {
         self.scope_stack.push(scope_id);
     }
 
     /// Exits the current scope by popping it from the scope stack.
     ///
     /// Returns the ID of the exited scope, or None if already at module scope.
-    pub fn exit_scope(&mut self) -> Option<ScopeID> {
+    pub fn exit_scope(&mut self) -> Option<ScopeId> {
         // Don't pop the module scope
         if self.scope_stack.len() > 1 { self.scope_stack.pop() } else { None }
     }
 
     /// Gets the scope associated with an AST node.
     #[must_use]
-    pub fn get_node_scope(&self, node_id: NodeID) -> Option<ScopeID> {
+    pub fn get_node_scope(&self, node_id: NodeId) -> Option<ScopeId> {
         self.node_to_scope.get(&node_id).copied()
     }
 
@@ -122,12 +122,12 @@ impl SymbolTable {
 
     /// Gets a reference to a scope by ID.
     #[must_use]
-    pub fn get_scope(&self, scope_id: ScopeID) -> Option<&Scope> {
+    pub fn get_scope(&self, scope_id: ScopeId) -> Option<&Scope> {
         self.scopes.get(scope_id.value() as usize)
     }
 
     /// Gets a mutable reference to a scope by ID.
-    pub fn get_scope_mut(&mut self, scope_id: ScopeID) -> Option<&mut Scope> {
+    pub fn get_scope_mut(&mut self, scope_id: ScopeId) -> Option<&mut Scope> {
         self.scopes.get_mut(scope_id.value() as usize)
     }
 
@@ -159,14 +159,14 @@ impl SymbolTable {
 
     /// Returns the module (root) scope ID.
     #[must_use]
-    pub fn module_scope(&self) -> Option<ScopeID> {
+    pub fn module_scope(&self) -> Option<ScopeId> {
         self.scopes.first().map(|scope| scope.id)
     }
 
     /// Registers Python builtin functions and types in the module scope.
     fn register_builtins(&mut self) {
-        // Use placeholder NodeID and empty span for builtins since they're not from source
-        let builtin_node_id = NodeID::placeholder();
+        // Use placeholder NodeId and empty span for builtins since they're not from source
+        let builtin_node_id = NodeId::placeholder();
         let builtin_span = Span::default();
         let Some(module_scope_id) = self.module_scope() else {
             return;
@@ -198,7 +198,7 @@ impl SymbolTable {
     /// Returns an iterator over all scopes and their IDs.
     ///
     /// This is primarily useful for testing and debugging.
-    pub fn scopes(&self) -> impl Iterator<Item = (ScopeID, &Scope)> {
+    pub fn scopes(&self) -> impl Iterator<Item = (ScopeId, &Scope)> {
         self.scopes.iter().map(|scope| (scope.id, scope))
     }
 }

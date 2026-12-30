@@ -1,16 +1,16 @@
 //! Tests for type integration between analyzer and MIR builder
 
 use typhon_analyzer::types::Type;
-use typhon_mir::types::MIRType;
-use typhon_mir_builder::type_mapping::ToMIRType;
+use typhon_mir::types::MirType;
+use typhon_mir_builder::type_mapping::ToMirType;
 #[test]
 fn test_any_type_mapping() {
-    assert_eq!(Type::Any.to_mir_type(), MIRType::Object { type_id: None });
+    assert_eq!(Type::Any.to_mir_type(), MirType::Object { type_id: None });
 }
 
 #[test]
 fn test_bytes_type_mapping() {
-    assert_eq!(Type::Bytes.to_mir_type(), MIRType::Object { type_id: None });
+    assert_eq!(Type::Bytes.to_mir_type(), MirType::Object { type_id: None });
 }
 
 #[test]
@@ -18,7 +18,7 @@ fn test_class_type_mapping() {
     let class = Type::Class { name: "MyClass".to_string(), type_params: vec![] };
     let mir_type = class.to_mir_type();
 
-    assert_eq!(mir_type, MIRType::Object { type_id: None });
+    assert_eq!(mir_type, MirType::Object { type_id: None });
 }
 
 #[test]
@@ -32,30 +32,30 @@ fn test_complex_nested_types() {
     let mir_type = complex.to_mir_type();
 
     match mir_type {
-        MIRType::Tuple(elems) => {
+        MirType::Tuple(elems) => {
             assert_eq!(elems.len(), 3);
 
             // First element: List[Int]
             match &elems[0] {
-                MIRType::List(elem) => assert_eq!(**elem, MIRType::Int),
+                MirType::List(elem) => assert_eq!(**elem, MirType::Int),
                 _ => panic!("Expected List in first tuple element"),
             }
 
             // Second element: Dict[Str, Bool]
             match &elems[1] {
-                MIRType::Dict { key, value } => {
-                    assert_eq!(**key, MIRType::Str);
-                    assert_eq!(**value, MIRType::Bool);
+                MirType::Dict { key, value } => {
+                    assert_eq!(**key, MirType::Str);
+                    assert_eq!(**value, MirType::Bool);
                 }
                 _ => panic!("Expected Dict in second tuple element"),
             }
 
             // Third element: Function[[Float], Str]
             match &elems[2] {
-                MIRType::Function { params, return_type } => {
+                MirType::Function { params, return_type } => {
                     assert_eq!(params.len(), 1);
-                    assert_eq!(params[0], MIRType::Float);
-                    assert_eq!(**return_type, MIRType::Str);
+                    assert_eq!(params[0], MirType::Float);
+                    assert_eq!(**return_type, MirType::Str);
                 }
                 _ => panic!("Expected Function in third tuple element"),
             }
@@ -71,9 +71,9 @@ fn test_deeply_nested_lists() {
     let mir_type = deep.to_mir_type();
 
     match mir_type {
-        MIRType::List(l1) => match *l1 {
-            MIRType::List(l2) => match *l2 {
-                MIRType::List(l3) => assert_eq!(*l3, MIRType::Int),
+        MirType::List(l1) => match *l1 {
+            MirType::List(l2) => match *l2 {
+                MirType::List(l3) => assert_eq!(*l3, MirType::Int),
                 _ => panic!("Expected List[Int] at third level"),
             },
             _ => panic!("Expected List[List[Int]] at second level"),
@@ -88,9 +88,9 @@ fn test_dict_type_mapping() {
     let mir_type = dict.to_mir_type();
 
     match mir_type {
-        MIRType::Dict { key, value } => {
-            assert_eq!(*key, MIRType::Str);
-            assert_eq!(*value, MIRType::Int);
+        MirType::Dict { key, value } => {
+            assert_eq!(*key, MirType::Str);
+            assert_eq!(*value, MirType::Int);
         }
         _ => panic!("Expected Dict type, got {mir_type:?}"),
     }
@@ -109,7 +109,7 @@ fn test_empty_tuple_mapping() {
     let mir_type = empty_tuple.to_mir_type();
 
     match mir_type {
-        MIRType::Tuple(elems) => assert_eq!(elems.len(), 0),
+        MirType::Tuple(elems) => assert_eq!(elems.len(), 0),
         _ => panic!("Expected empty Tuple type"),
     }
 }
@@ -120,9 +120,9 @@ fn test_function_no_params_mapping() {
     let mir_type = func.to_mir_type();
 
     match mir_type {
-        MIRType::Function { params, return_type } => {
+        MirType::Function { params, return_type } => {
             assert_eq!(params.len(), 0);
-            assert_eq!(*return_type, MIRType::None);
+            assert_eq!(*return_type, MirType::None);
         }
         _ => panic!("Expected Function type"),
     }
@@ -135,11 +135,11 @@ fn test_function_type_mapping() {
     let mir_type = func.to_mir_type();
 
     match mir_type {
-        MIRType::Function { params, return_type } => {
+        MirType::Function { params, return_type } => {
             assert_eq!(params.len(), 2);
-            assert_eq!(params[0], MIRType::Int);
-            assert_eq!(params[1], MIRType::Str);
-            assert_eq!(*return_type, MIRType::Bool);
+            assert_eq!(params[0], MirType::Int);
+            assert_eq!(params[1], MirType::Str);
+            assert_eq!(*return_type, MirType::Bool);
         }
         _ => panic!("Expected Function type, got {mir_type:?}"),
     }
@@ -151,7 +151,7 @@ fn test_list_type_mapping() {
     let mir_type = list_int.to_mir_type();
 
     match mir_type {
-        MIRType::List(elem) => assert_eq!(*elem, MIRType::Int),
+        MirType::List(elem) => assert_eq!(*elem, MirType::Int),
         _ => panic!("Expected List type, got {mir_type:?}"),
     }
 }
@@ -163,10 +163,10 @@ fn test_nested_type_mapping() {
     let mir_type = nested.to_mir_type();
 
     match mir_type {
-        MIRType::List(elem) => match *elem {
-            MIRType::Dict { key, value } => {
-                assert_eq!(*key, MIRType::Str);
-                assert_eq!(*value, MIRType::Int);
+        MirType::List(elem) => match *elem {
+            MirType::Dict { key, value } => {
+                assert_eq!(*key, MirType::Str);
+                assert_eq!(*value, MirType::Int);
             }
             _ => panic!("Expected Dict inside List, got {elem:?}"),
         },
@@ -176,7 +176,7 @@ fn test_nested_type_mapping() {
 
 #[test]
 fn test_never_type_mapping() {
-    assert_eq!(Type::Never.to_mir_type(), MIRType::Object { type_id: None });
+    assert_eq!(Type::Never.to_mir_type(), MirType::Object { type_id: None });
 }
 
 #[test]
@@ -184,16 +184,16 @@ fn test_optional_type_mapping() {
     let optional = Type::Optional(Box::new(Type::Int));
     let mir_type = optional.to_mir_type();
 
-    assert_eq!(mir_type, MIRType::Object { type_id: None });
+    assert_eq!(mir_type, MirType::Object { type_id: None });
 }
 
 #[test]
 fn test_primitive_type_mapping() {
-    assert_eq!(Type::Int.to_mir_type(), MIRType::Int);
-    assert_eq!(Type::Float.to_mir_type(), MIRType::Float);
-    assert_eq!(Type::Bool.to_mir_type(), MIRType::Bool);
-    assert_eq!(Type::Str.to_mir_type(), MIRType::Str);
-    assert_eq!(Type::None.to_mir_type(), MIRType::None);
+    assert_eq!(Type::Int.to_mir_type(), MirType::Int);
+    assert_eq!(Type::Float.to_mir_type(), MirType::Float);
+    assert_eq!(Type::Bool.to_mir_type(), MirType::Bool);
+    assert_eq!(Type::Str.to_mir_type(), MirType::Str);
+    assert_eq!(Type::None.to_mir_type(), MirType::None);
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn test_set_type_mapping() {
     let set = Type::Set(Box::new(Type::Int));
     let mir_type = set.to_mir_type();
 
-    assert_eq!(mir_type, MIRType::Object { type_id: None });
+    assert_eq!(mir_type, MirType::Object { type_id: None });
 }
 
 #[test]
@@ -210,11 +210,11 @@ fn test_tuple_type_mapping() {
     let mir_type = tuple.to_mir_type();
 
     match mir_type {
-        MIRType::Tuple(elems) => {
+        MirType::Tuple(elems) => {
             assert_eq!(elems.len(), 3);
-            assert_eq!(elems[0], MIRType::Int);
-            assert_eq!(elems[1], MIRType::Str);
-            assert_eq!(elems[2], MIRType::Bool);
+            assert_eq!(elems[0], MirType::Int);
+            assert_eq!(elems[1], MirType::Str);
+            assert_eq!(elems[2], MirType::Bool);
         }
         _ => panic!("Expected Tuple type, got {mir_type:?}"),
     }
@@ -225,7 +225,7 @@ fn test_typevar_type_mapping() {
     let typevar = Type::Variable("T".to_string());
     let mir_type = typevar.to_mir_type();
 
-    assert_eq!(mir_type, MIRType::Object { type_id: None });
+    assert_eq!(mir_type, MirType::Object { type_id: None });
 }
 
 #[test]
@@ -233,5 +233,5 @@ fn test_union_type_mapping() {
     let union = Type::Union(vec![Type::Int, Type::Str]);
     let mir_type = union.to_mir_type();
 
-    assert_eq!(mir_type, MIRType::Object { type_id: None });
+    assert_eq!(mir_type, MirType::Object { type_id: None });
 }

@@ -1,7 +1,7 @@
 //! Type declaration parsing.
 
 use typhon_ast::declarations::TypeDecl;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -9,7 +9,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for TypeDecl {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 

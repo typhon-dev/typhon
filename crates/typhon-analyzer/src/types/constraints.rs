@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use typhon_source::types::Span;
 
 use super::environment::TypeEnvironment;
-use super::r#type::TypeID;
+use super::r#type::TypeId;
 use crate::error::SemanticError;
 
 /// Represents a type constraint that must be satisfied during type inference.
@@ -18,13 +18,13 @@ use crate::error::SemanticError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeConstraint {
     /// Equality constraint: T1 must equal T2
-    Equality(TypeID, TypeID),
+    Equality(TypeId, TypeId),
     /// Attribute constraint: T must have attribute `name` of type T2
-    HasAttribute(TypeID, String, TypeID),
+    HasAttribute(TypeId, String, TypeId),
     /// Method constraint: T must have method `name` with argument types and return type
-    HasMethod(TypeID, String, Vec<TypeID>, TypeID),
+    HasMethod(TypeId, String, Vec<TypeId>, TypeId),
     /// Subtype constraint: T1 must be a subtype of T2 (T1 <: T2)
-    Subtype(TypeID, TypeID),
+    Subtype(TypeId, TypeId),
 }
 
 /// Collects constraints for validation without changing the type environment.
@@ -32,8 +32,8 @@ pub enum TypeConstraint {
 pub struct ConstraintSolver {
     /// Collected type constraints
     constraints: Vec<TypeConstraint>,
-    /// Type variable substitutions (type variable name -> concrete `TypeID`)
-    substitutions: HashMap<String, TypeID>,
+    /// Type variable substitutions (type variable name -> concrete `TypeId`)
+    substitutions: HashMap<String, TypeId>,
 }
 
 impl ConstraintSolver {
@@ -50,7 +50,7 @@ impl ConstraintSolver {
 
     /// Gets the substitution for a type variable.
     #[must_use]
-    pub fn get_substitution(&self, var_name: &str) -> Option<TypeID> {
+    pub fn get_substitution(&self, var_name: &str) -> Option<TypeId> {
         self.substitutions.get(var_name).copied()
     }
 
@@ -75,8 +75,8 @@ impl ConstraintSolver {
 
     /// Checks if subtype is a subtype of supertype.
     fn check_subtype(
-        subtype_id: TypeID,
-        supertype_id: TypeID,
+        subtype_id: TypeId,
+        supertype_id: TypeId,
         type_env: &TypeEnvironment,
     ) -> Result<(), SemanticError> {
         let subtype = type_env.get_type(subtype_id);
@@ -125,8 +125,8 @@ impl ConstraintSolver {
 
     /// Unifies two types, ensuring they are compatible.
     fn unify(
-        left_type_id: TypeID,
-        right_type_id: TypeID,
+        left_type_id: TypeId,
+        right_type_id: TypeId,
         type_env: &TypeEnvironment,
     ) -> Result<(), SemanticError> {
         // Get the actual types

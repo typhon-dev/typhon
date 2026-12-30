@@ -6,18 +6,18 @@
 //!
 //! The MIR consists of:
 //!
-//! - **Types** ([`MIRType`](types::MIRType)): A type system representing Typhon types
-//! - **Instructions** ([`MIRInstr`](instr::MIRInstr)): Operations on values (arithmetic, memory,
+//! - **Types** ([`MirType`](types::MirType)): A type system representing Typhon types
+//! - **Instructions** ([`MirInstr`](instr::MirInstr)): Operations on values (arithmetic, memory,
 //!   calls)
 //! - **Basic Blocks** ([`BasicBlock`](block::BasicBlock)): Single-entry, single-exit code blocks
-//! - **Functions** ([`MIRFunction`](function::MIRFunction)): Complete function definitions
-//! - **Modules** ([`MIRModule`](module::MIRModule)): Compilation units
+//! - **Functions** ([`MirFunction`](function::MirFunction)): Complete function definitions
+//! - **Modules** ([`MirModule`](module::MirModule)): Compilation units
 //!
 //! ## SSA Form
 //!
-//! [`builder::FunctionBuilder`] assigns each instruction a fresh [`instr::ValueID`].
-//! Multiple stores can still target the same [`instr::LocalID`]. A function can contain
-//! [`instr::MIRInstr::Phi`] instructions without satisfying static single assignment (SSA).
+//! [`builder::FunctionBuilder`] assigns each instruction a fresh [`instr::ValueId`].
+//! Multiple stores can still target the same [`instr::LocalId`]. A function can contain
+//! [`instr::MirInstr::Phi`] instructions without satisfying static single assignment (SSA).
 //!
 //! ## Builder API
 //!
@@ -25,15 +25,15 @@
 //!
 //! ```rust
 //! use typhon_mir::builder::FunctionBuilder;
-//! use typhon_mir::instr::{MIRConst, MIRInstr, Terminator};
-//! use typhon_mir::types::MIRType;
+//! use typhon_mir::instr::{MirConst, MirInstr, Terminator};
+//! use typhon_mir::types::MirType;
 //!
-//! let mut builder = FunctionBuilder::new("answer".to_string(), vec![], MIRType::Int);
+//! let mut builder = FunctionBuilder::new("answer".to_string(), vec![], MirType::Int);
 //! let entry = builder.create_block();
 //!
 //! builder.switch_to_block(entry);
 //!
-//! let value = builder.add_instruction(MIRInstr::Const(MIRConst::Int(42)));
+//! let value = builder.add_instruction(MirInstr::Const(MirConst::Int(42)));
 //!
 //! builder.set_terminator(Terminator::Return(Some(value)));
 //!

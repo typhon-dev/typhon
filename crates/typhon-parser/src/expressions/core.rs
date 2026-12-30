@@ -14,7 +14,7 @@ use typhon_ast::expressions::{
     YieldExpr,
 };
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -23,7 +23,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for LambdaExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
 
         parser.expect(TokenKind::Lambda)?;
@@ -116,7 +116,7 @@ impl Parser<'_> {
     /// - The filter condition expression is invalid
     /// - A binary operator is missing its right-hand side
     /// - An unexpected token appears in the condition
-    pub(crate) fn parse_comprehension_condition(&mut self) -> ParseResult<NodeID> {
+    pub(crate) fn parse_comprehension_condition(&mut self) -> ParseResult<NodeId> {
         // Parse prefix expression
         let mut lhs = self.parse_prefix_expr()?;
 
@@ -155,7 +155,7 @@ impl Parser<'_> {
     /// Parse a comprehension condition with binding power (excludes ternary)
     ///
     /// Like `parse_expression_bp` but stops at 'if' keywords to prevent ternary parsing.
-    pub(super) fn parse_comprehension_condition_bp(&mut self, min_bp: u8) -> ParseResult<NodeID> {
+    pub(super) fn parse_comprehension_condition_bp(&mut self, min_bp: u8) -> ParseResult<NodeId> {
         // Parse prefix expression
         let mut lhs = self.parse_prefix_expr()?;
 
@@ -262,7 +262,7 @@ impl Parser<'_> {
     /// - Ternary operator missing `else` keyword or has malformed condition/values
     /// - Postfix operators (call, subscript, attribute) fail to parse their arguments
     /// - Unexpected token encountered in expression context
-    pub fn parse_expression(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_expression(&mut self) -> ParseResult<NodeId> {
         // Use the Pratt parser with minimum binding power of 0
         // This handles all operators with correct precedence and associativity
         self.parse_expression_bp(0)
@@ -285,7 +285,7 @@ impl Parser<'_> {
     /// - Binary operator's right-hand side fails to parse
     /// - Ternary operator missing 'else' keyword or malformed condition/values
     /// - Postfix operators (call, subscript, attribute) fail to parse their arguments
-    pub(super) fn parse_expression_bp(&mut self, min_bp: u8) -> ParseResult<NodeID> {
+    pub(super) fn parse_expression_bp(&mut self, min_bp: u8) -> ParseResult<NodeId> {
         // In type annotations, skip newlines (implicit line continuation)
         if self.context_stack.in_type_annotation() {
             self.skip_newlines();
@@ -348,7 +348,7 @@ impl Parser<'_> {
     /// ## Errors
     ///
     /// Returns [`ParseError`](crate::diagnostics::ParseError) if the target expression is invalid.
-    pub(crate) fn parse_for_target(&mut self) -> ParseResult<NodeID> {
+    pub(crate) fn parse_for_target(&mut self) -> ParseResult<NodeId> {
         // Push ForTarget context to help nested parsing functions know we're in a for-target
         self.context_stack.push(Context::new(ContextType::ForTarget, None, 0));
 
@@ -401,7 +401,7 @@ impl Parser<'_> {
     }
 
     /// Parse an unannotated lambda parameter without consuming the body colon.
-    fn parse_lambda_parameter(&mut self) -> ParseResult<NodeID> {
+    fn parse_lambda_parameter(&mut self) -> ParseResult<NodeId> {
         if !self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
             return Err(self.error("Expected parameter name"));
         }
@@ -430,7 +430,7 @@ impl Parser<'_> {
     }
 
     /// Parse a prefix expression (literals, unary operators, grouping, etc.)
-    pub(crate) fn parse_prefix_expr(&mut self) -> ParseResult<NodeID> {
+    pub(crate) fn parse_prefix_expr(&mut self) -> ParseResult<NodeId> {
         match self.current_token().kind() {
             // Literals
             TokenKind::IntLiteral
@@ -533,7 +533,7 @@ impl Parser<'_> {
     }
 
     /// Parse a starred expression.
-    pub(crate) fn parse_starred_expr(&mut self, is_double_star: bool) -> ParseResult<NodeID> {
+    pub(crate) fn parse_starred_expr(&mut self, is_double_star: bool) -> ParseResult<NodeId> {
         let start = self.current_token().span().start;
 
         if is_double_star {

@@ -1,6 +1,6 @@
 //! Sequence pattern parsing.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::SequencePattern;
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -8,7 +8,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for SequencePattern {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
         let (open, close) = match parser.current_token().kind {
             TokenKind::LeftBracket => (TokenKind::LeftBracket, TokenKind::RightBracket),

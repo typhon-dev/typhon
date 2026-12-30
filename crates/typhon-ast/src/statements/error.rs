@@ -2,29 +2,29 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Except handler (e.g. `except Exception as e: ...`).
 #[derive(Debug, Clone)]
 pub struct ExceptHandler {
     /// The body of the except handler
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// The type of exception to catch (None for bare except:)
-    pub exception_type: Option<NodeID>,
+    pub exception_type: Option<NodeId>,
     /// The name to bind the exception to (as e)
-    pub name: Option<NodeID>,
+    pub name: Option<NodeId>,
 }
 
 impl ExceptHandler {
     /// Creates a new except handler
     #[must_use]
-    pub const fn new(body: Vec<NodeID>) -> Self {
+    pub const fn new(body: Vec<NodeId>) -> Self {
         Self { body, exception_type: None, name: None }
     }
 
     /// Sets the exception type of this except handler
     #[must_use]
-    pub const fn with_exception_type(mut self, exception_type: NodeID) -> Self {
+    pub const fn with_exception_type(mut self, exception_type: NodeId) -> Self {
         self.exception_type = Some(exception_type);
 
         self
@@ -32,15 +32,15 @@ impl ExceptHandler {
 
     /// Sets the name of this except handler
     #[must_use]
-    pub const fn with_name(mut self, name: NodeID) -> Self {
+    pub const fn with_name(mut self, name: NodeId) -> Self {
         self.name = Some(name);
 
         self
     }
 }
 
-impl ASTNode for ExceptHandler {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for ExceptHandler {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         if let Some(exception_type) = self.exception_type {
@@ -71,9 +71,9 @@ impl fmt::Display for ExceptHandler {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RaiseStmt {
     /// The cause of the exception (from clause)
-    pub cause: Option<NodeID>,
+    pub cause: Option<NodeId>,
     /// The exception expression to raise (None for bare raise to re-raise)
-    pub exception: Option<NodeID>,
+    pub exception: Option<NodeId>,
 }
 
 impl RaiseStmt {
@@ -85,7 +85,7 @@ impl RaiseStmt {
 
     /// Sets the cause of this raise statement
     #[must_use]
-    pub const fn with_cause(mut self, cause: Option<NodeID>) -> Self {
+    pub const fn with_cause(mut self, cause: Option<NodeId>) -> Self {
         self.cause = cause;
 
         self
@@ -93,15 +93,15 @@ impl RaiseStmt {
 
     /// Sets the exception of this raise statement
     #[must_use]
-    pub const fn with_exception(mut self, exception: Option<NodeID>) -> Self {
+    pub const fn with_exception(mut self, exception: Option<NodeId>) -> Self {
         self.exception = exception;
 
         self
     }
 }
 
-impl ASTNode for RaiseStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for RaiseStmt {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         if let Some(exception) = self.exception {
@@ -130,26 +130,26 @@ impl fmt::Display for RaiseStmt {
 #[derive(Debug, Clone)]
 pub struct TryStmt {
     /// The body of the try block
-    pub body: Vec<NodeID>,
+    pub body: Vec<NodeId>,
     /// The optional else body of the try statement (executed when no exception is raised)
-    pub else_body: Option<Vec<NodeID>>,
+    pub else_body: Option<Vec<NodeId>>,
     /// The optional finally body of the try statement (executed regardless of whether an exception
     /// is raised)
-    pub finally_body: Option<Vec<NodeID>>,
+    pub finally_body: Option<Vec<NodeId>>,
     /// The except handlers of the try statement
-    pub handlers: Vec<NodeID>,
+    pub handlers: Vec<NodeId>,
 }
 
 impl TryStmt {
     /// Creates a new try statement
     #[must_use]
-    pub const fn new(body: Vec<NodeID>, handlers: Vec<NodeID>) -> Self {
+    pub const fn new(body: Vec<NodeId>, handlers: Vec<NodeId>) -> Self {
         Self { body, else_body: None, finally_body: None, handlers }
     }
 
     /// Sets the else body of this try statement
     #[must_use]
-    pub fn with_else_body(mut self, else_body: Vec<NodeID>) -> Self {
+    pub fn with_else_body(mut self, else_body: Vec<NodeId>) -> Self {
         self.else_body = Some(else_body);
 
         self
@@ -157,15 +157,15 @@ impl TryStmt {
 
     /// Sets the finally body of this try statement
     #[must_use]
-    pub fn with_finally_body(mut self, finally_body: Vec<NodeID>) -> Self {
+    pub fn with_finally_body(mut self, finally_body: Vec<NodeId>) -> Self {
         self.finally_body = Some(finally_body);
 
         self
     }
 }
 
-impl ASTNode for TryStmt {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for TryStmt {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = vec![];
 
         children.extend(&self.body);

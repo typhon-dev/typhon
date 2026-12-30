@@ -1,6 +1,6 @@
 //! Control flow statement parsing (if, while, for, break, continue, return).
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{
     AsyncForStmt,
     BreakStmt,
@@ -17,7 +17,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for AsyncForStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -92,7 +92,7 @@ impl Parse for AsyncForStmt {
 }
 
 impl Parse for BreakStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let token = parser.current_token().clone();
         let span = Parser::token_to_span(&token);
 
@@ -109,7 +109,7 @@ impl Parse for BreakStmt {
 }
 
 impl Parse for ContinueStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let token = parser.current_token().clone();
         let span = Parser::token_to_span(&token);
 
@@ -126,7 +126,7 @@ impl Parse for ContinueStmt {
 }
 
 impl Parse for ForStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -199,7 +199,7 @@ impl Parse for ForStmt {
 }
 
 impl Parse for IfStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -276,7 +276,7 @@ impl Parse for IfStmt {
 }
 
 impl Parse for ReturnStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -309,7 +309,7 @@ impl Parse for ReturnStmt {
 }
 
 impl Parse for WhileStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();

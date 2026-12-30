@@ -129,15 +129,15 @@ macro_rules! for_each_node_variant {
     };
 }
 
-/// Generates the `ASTNode` trait implementation for `AnyNode`.
+/// Generates the `AstNode` trait implementation for `AnyNode`.
 ///
-/// This macro creates the `ASTNode` methods by generating match expressions that delegate to the
+/// This macro creates the `AstNode` methods by generating match expressions that delegate to the
 /// corresponding method on each variant's inner type.
 ///
 /// ## Generated Methods
 ///
 /// - `kind(&self) -> NodeKind`
-/// - `children(&self) -> Vec<NodeID>`
+/// - `children(&self) -> Vec<NodeId>`
 ///
 /// ## Example
 ///
@@ -149,14 +149,14 @@ macro_rules! for_each_node_variant {
 #[macro_export]
 macro_rules! impl_astnode_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
-        impl $crate::node::ASTNode for $crate::node::AnyNode {
+        impl $crate::node::AstNode for $crate::node::AnyNode {
             fn kind(&self) -> $crate::node::NodeKind {
                 match self {
                     $(Self::$variant(node) => node.kind(),)*
                 }
             }
 
-            fn children(&self) -> Vec<$crate::node::NodeID> {
+            fn children(&self) -> Vec<$crate::node::NodeId> {
                 match self {
                     $(Self::$variant(node) => node.children(),)*
                 }

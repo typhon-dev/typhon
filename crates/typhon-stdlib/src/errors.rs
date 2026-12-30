@@ -9,12 +9,12 @@ use std::result::Result as StdResult;
 pub enum ErrorKind {
     /// A custom error type.
     Custom,
-    /// An error related to I/O operations.
-    IO,
     /// An index error (e.g. `out of bounds`).
-    Index,
+    Index = 2,
+    /// An error related to I/O operations.
+    Io = 1,
     /// A key error (e.g. `missing dictionary key`).
-    Key,
+    Key = 3,
     /// An error that occurs during runtime.
     Runtime,
     /// An error related to type checking.
@@ -27,8 +27,8 @@ impl fmt::Display for ErrorKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Custom => "Custom",
-            Self::IO => "IO",
             Self::Index => "Index",
+            Self::Io => "IO",
             Self::Key => "Key",
             Self::Runtime => "Runtime",
             Self::Type => "Type",
@@ -57,7 +57,7 @@ impl Error {
 
     /// Create a new I/O error with the given message.
     pub fn io(message: impl Into<String>) -> Self {
-        Self { kind: ErrorKind::IO, message: message.into() }
+        Self { kind: ErrorKind::Io, message: message.into() }
     }
 
     /// Create a new key error with the given message.

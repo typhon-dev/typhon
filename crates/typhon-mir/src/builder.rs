@@ -6,29 +6,29 @@
 use typhon_source::types::Span;
 
 use crate::block::BasicBlock;
-use crate::function::{MIRCapture, MIRFunction, MIRLocal, MIRParam};
-use crate::instr::{BasicBlockID, LocalID, MIRInstr, Terminator, ValueID};
-use crate::types::MIRType;
+use crate::function::{MirCapture, MirFunction, MirLocal, MirParam};
+use crate::instr::{BasicBlockId, LocalId, MirInstr, Terminator, ValueId};
+use crate::types::MirType;
 
 /// Builder for constructing MIR functions
 #[derive(Debug)]
 pub struct FunctionBuilder {
     blocks: Vec<BasicBlock>,
-    captures: Vec<MIRCapture>,
-    current_block: Option<BasicBlockID>,
-    locals: Vec<MIRLocal>,
+    captures: Vec<MirCapture>,
+    current_block: Option<BasicBlockId>,
+    locals: Vec<MirLocal>,
     name: String,
     next_block_id: u32,
     next_local_id: u32,
     next_value_id: u32,
-    params: Vec<MIRParam>,
-    return_type: MIRType,
+    params: Vec<MirParam>,
+    return_type: MirType,
 }
 
 impl FunctionBuilder {
     /// Create a new function builder
     #[must_use]
-    pub fn new(name: String, params: Vec<(String, MIRType)>, return_type: MIRType) -> Self {
+    pub fn new(name: String, params: Vec<(String, MirType)>, return_type: MirType) -> Self {
         let mut builder = Self {
             blocks: vec![],
             captures: vec![],
@@ -47,7 +47,7 @@ impl FunctionBuilder {
             let local_id =
                 builder.allocate_local(Some(param_name.clone()), param_ty.clone(), false);
 
-            builder.params.push(MIRParam { local: local_id, name: param_name, ty: param_ty });
+            builder.params.push(MirParam { local: local_id, name: param_name, ty: param_ty });
         }
 
         builder
@@ -58,7 +58,7 @@ impl FunctionBuilder {
     /// # Panics
     ///
     /// Panics if no current block is set via [`switch_to_block`](Self::switch_to_block).
-    pub fn add_instruction(&mut self, instr: MIRInstr) -> ValueID {
+    pub fn add_instruction(&mut self, instr: MirInstr) -> ValueId {
         let value_id = self.allocate_value();
 
         if let Some(block_id) = self.current_block {
@@ -73,18 +73,18 @@ impl FunctionBuilder {
     }
 
     /// Allocate a new local variable
-    pub fn allocate_local(&mut self, name: Option<String>, ty: MIRType, mutable: bool) -> LocalID {
-        let id = LocalID(self.next_local_id);
+    pub fn allocate_local(&mut self, name: Option<String>, ty: MirType, mutable: bool) -> LocalId {
+        let id = LocalId(self.next_local_id);
 
         self.next_local_id += 1;
-        self.locals.push(MIRLocal { mutable, name, ty });
+        self.locals.push(MirLocal { mutable, name, ty });
 
         id
     }
 
     /// Allocate a new SSA value
-    pub const fn allocate_value(&mut self) -> ValueID {
-        let id = ValueID(self.next_value_id);
+    pub const fn allocate_value(&mut self) -> ValueId {
+        let id = ValueId(self.next_value_id);
 
         self.next_value_id += 1;
 
@@ -93,8 +93,8 @@ impl FunctionBuilder {
 
     /// Build the final MIR function
     #[must_use]
-    pub fn build(self) -> MIRFunction {
-        MIRFunction {
+    pub fn build(self) -> MirFunction {
+        MirFunction {
             blocks: self.blocks,
             captures: self.captures,
             locals: self.locals,
@@ -106,8 +106,8 @@ impl FunctionBuilder {
     }
 
     /// Create a new basic block
-    pub fn create_block(&mut self) -> BasicBlockID {
-        let id = BasicBlockID(self.next_block_id);
+    pub fn create_block(&mut self) -> BasicBlockId {
+        let id = BasicBlockId(self.next_block_id);
 
         self.next_block_id += 1;
 
@@ -125,7 +125,7 @@ impl FunctionBuilder {
         id
     }
 
-    fn get_block_mut(&mut self, id: BasicBlockID) -> &mut BasicBlock {
+    fn get_block_mut(&mut self, id: BasicBlockId) -> &mut BasicBlock {
         self.blocks.iter_mut().find(|b| b.id == id).expect("Block not found")
     }
 
@@ -144,7 +144,7 @@ impl FunctionBuilder {
     }
 
     /// Set captured variables for this function (for closures)
-    pub fn set_captures(&mut self, captures: Vec<MIRCapture>) {
+    pub fn set_captures(&mut self, captures: Vec<MirCapture>) {
         self.captures = captures;
     }
 
@@ -164,7 +164,7 @@ impl FunctionBuilder {
     }
 
     /// Switch to building a specific block
-    pub const fn switch_to_block(&mut self, block_id: BasicBlockID) {
+    pub const fn switch_to_block(&mut self, block_id: BasicBlockId) {
         self.current_block = Some(block_id);
     }
 }

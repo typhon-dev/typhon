@@ -1,6 +1,6 @@
 //! Symbol collection pass state and dispatch.
 
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{
     AsyncFunctionDecl,
     ClassDecl,
@@ -18,7 +18,7 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
-use typhon_ast::node::{NodeID, NodeKind};
+use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{
     AssignmentStmt,
     AsyncForStmt,
@@ -29,10 +29,10 @@ use typhon_ast::statements::{
     WhileStmt,
     WithStmt,
 };
-use typhon_ast::visitor::ASTVisitor;
+use typhon_ast::visitor::AstVisitor;
 
 use crate::error::SemanticError;
-use crate::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
+use crate::symbol::{ScopeId, ScopeKind, Symbol, SymbolKind, SymbolTable};
 
 /// Visitor that collects symbol declarations and builds the scope hierarchy.
 ///
@@ -45,7 +45,7 @@ use crate::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
 #[derive(Debug)]
 pub struct SymbolCollector<'ast> {
     /// Reference to the AST being analyzed
-    pub(super) ast: &'ast AST,
+    pub(super) ast: &'ast Ast,
     /// Current module name (if any)
     pub(super) current_module: Option<String>,
     /// Collected errors during traversal
@@ -57,7 +57,7 @@ pub struct SymbolCollector<'ast> {
 impl<'ast> SymbolCollector<'ast> {
     /// Creates a new symbol collector visitor.
     #[must_use]
-    pub fn new(ast: &'ast AST) -> Self {
+    pub fn new(ast: &'ast Ast) -> Self {
         Self { ast, current_module: None, errors: vec![], symbol_table: SymbolTable::new() }
     }
 
@@ -66,7 +66,7 @@ impl<'ast> SymbolCollector<'ast> {
     /// ## Errors
     ///
     /// Returns collected semantic errors if any were found during collection.
-    pub fn collect(mut self, module_id: NodeID) -> Result<SymbolTable, Vec<SemanticError>> {
+    pub fn collect(mut self, module_id: NodeId) -> Result<SymbolTable, Vec<SemanticError>> {
         // Visit the module to collect all symbols
         self.visit_any(module_id);
 
@@ -79,7 +79,7 @@ impl<'ast> SymbolCollector<'ast> {
     }
 
     /// Collects parameters from a function or lambda.
-    pub(super) fn collect_parameters(&mut self, parameters: &[NodeID]) {
+    pub(super) fn collect_parameters(&mut self, parameters: &[NodeId]) {
         for &param_id in parameters {
             // Parameters are ParameterIdent nodes
             if let Ok(param) = self.ast.get_as::<ParameterIdent>(param_id)
@@ -91,7 +91,7 @@ impl<'ast> SymbolCollector<'ast> {
     }
 
     /// Defines a named exception binding without changing ordinary assignment lookup rules.
-    pub(super) fn define_exception_symbol(&mut self, name_id: NodeID) {
+    pub(super) fn define_exception_symbol(&mut self, name_id: NodeId) {
         if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(name_id)
             && let Some(name) = self.ast.resolve(var_expr.name)
         {
@@ -109,7 +109,7 @@ impl<'ast> SymbolCollector<'ast> {
     ///
     /// Adds a duplicate symbol error to the errors list if a symbol with the
     /// same name already exists in the current scope.
-    pub(super) fn define_symbol(&mut self, name: String, kind: SymbolKind, node_id: NodeID) {
+    pub(super) fn define_symbol(&mut self, name: String, kind: SymbolKind, node_id: NodeId) {
         let Some(scope_id) = self.symbol_table.current_scope() else {
             self.errors.push(SemanticError::NoActiveScope);
 
@@ -132,7 +132,7 @@ impl<'ast> SymbolCollector<'ast> {
     }
 
     /// Defines a variable symbol for an assignment target if needed.
-    pub(super) fn define_target_symbol(&mut self, target_id: NodeID) {
+    pub(super) fn define_target_symbol(&mut self, target_id: NodeId) {
         if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(target_id)
             && let Some(name) = self.ast.resolve(var_expr.name)
         {
@@ -150,7 +150,7 @@ impl<'ast> SymbolCollector<'ast> {
     /// Enters a new scope of the specified kind.
     ///
     /// Creates a new scope as a child of the current scope and pushes it onto the scope stack.
-    pub(super) fn enter_scope(&mut self, kind: ScopeKind) -> ScopeID {
+    pub(super) fn enter_scope(&mut self, kind: ScopeKind) -> ScopeId {
         let parent = self.symbol_table.current_scope();
         let scope_id = self.symbol_table.create_scope(kind, parent);
 
@@ -169,7 +169,7 @@ impl<'ast> SymbolCollector<'ast> {
     /// In Python, functions and classes are available throughout their containing scope,
     /// not just after their definition. This method pre-registers them before processing
     /// the body.
-    pub(super) fn hoist_declarations(&mut self, statements: &[NodeID]) {
+    pub(super) fn hoist_declarations(&mut self, statements: &[NodeId]) {
         for &stmt_id in statements {
             let Some(node) = self.ast.get_node(stmt_id) else {
                 continue;
@@ -193,19 +193,19 @@ impl<'ast> SymbolCollector<'ast> {
     }
 
     /// Visits a node by its arena ID.
-    pub(super) fn visit(&mut self, node_id: NodeID) -> Option<()> {
+    pub(super) fn visit(&mut self, node_id: NodeId) -> Option<()> {
         self.visit_any(node_id)
     }
 }
 
-impl ASTVisitor for SymbolCollector<'_> {
+impl AstVisitor for SymbolCollector<'_> {
     type Output = ();
 
-    fn ast(&self) -> &AST {
+    fn ast(&self) -> &Ast {
         self.ast
     }
 
-    fn visit_any(&mut self, node_id: NodeID) -> Option<Self::Output> {
+    fn visit_any(&mut self, node_id: NodeId) -> Option<Self::Output> {
         let node = self.ast.get_node(node_id)?;
 
         match node.kind {

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Callable type (e.g. `Callable[[int, str], bool]`)
 ///
@@ -11,21 +11,21 @@ use crate::node::{ASTNode, NodeID, NodeKind};
 #[derive(Debug, Clone)]
 pub struct CallableType {
     /// The IDs of the parameter types
-    pub param_ids: Vec<NodeID>,
+    pub param_ids: Vec<NodeId>,
     /// The ID of the return type
-    pub return_type_id: NodeID,
+    pub return_type_id: NodeId,
 }
 
 impl CallableType {
     /// Creates a new callable type
     #[must_use]
-    pub const fn new(param_ids: Vec<NodeID>, return_type_id: NodeID) -> Self {
+    pub const fn new(param_ids: Vec<NodeId>, return_type_id: NodeId) -> Self {
         Self { param_ids, return_type_id }
     }
 }
 
-impl ASTNode for CallableType {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for CallableType {
+    fn children(&self) -> Vec<NodeId> {
         let mut children = self.param_ids.clone();
 
         children.push(self.return_type_id);

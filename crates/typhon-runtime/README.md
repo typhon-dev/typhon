@@ -11,7 +11,7 @@ compiling or linking those stubs.
 - [`runtime::initialize`](src/runtime.rs) currently succeeds without performing setup.
   [`RefCounter`](src/memory.rs) tracks a count, but `MemoryManager::allocate` returns a null pointer
   and `collect_garbage` does nothing.
-- The [virtual machine](src/vm.rs) supports stack operations. `VM::execute` and `VM::call_function`
+- The [virtual machine](src/vm.rs) supports stack operations. `Vm::execute` and `Vm::call_function`
   return `Ok(Value::None)` without executing code. The standalone `vm::execute` function panics.
 
 Run `just test::package --locked typhon-runtime` from the workspace root to test the Rust library.

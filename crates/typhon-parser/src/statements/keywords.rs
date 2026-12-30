@@ -5,7 +5,7 @@
 //! the statement types defined in `typhon_ast::statements::statements_core`.
 
 use typhon_ast::expressions::VariableExpr;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{
     AssertStmt,
     DeleteStmt,
@@ -21,7 +21,7 @@ use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for AssertStmt {
     /// Parse an assert statement (e.g. `assert condition [, message]`).
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 
@@ -70,7 +70,7 @@ impl Parse for AssertStmt {
 
 impl Parse for DeleteStmt {
     /// Parse a delete statement (e.g. `del target`).
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 
@@ -129,7 +129,7 @@ impl Parse for DeleteStmt {
 
 impl Parse for ExpressionStmt {
     /// Parse an expression statement.
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 
@@ -161,7 +161,7 @@ impl Parse for ExpressionStmt {
 
 impl Parse for GlobalStmt {
     /// Parse a global statement (e.g. `global x, y, z`).
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 
@@ -234,7 +234,7 @@ impl Parse for GlobalStmt {
 
 impl Parse for NonlocalStmt {
     /// Parse a nonlocal statement (e.g. `nonlocal x, y, z`).
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 
@@ -315,7 +315,7 @@ impl Parse for NonlocalStmt {
 
 impl Parse for PassStmt {
     /// Parse a pass statement (e.g. `pass`).
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the span of the 'pass' token
         let token = parser.current_token().clone();
         let span = Parser::token_to_span(&token);

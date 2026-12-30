@@ -1,7 +1,7 @@
 //! Call expression parsing.
 
 use typhon_ast::expressions::{ArgumentExpr, CallExpr};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -12,8 +12,8 @@ impl Parser<'_> {
     fn parse_call_arguments(
         &mut self,
         start: usize,
-        args: &mut Vec<NodeID>,
-        keywords: &mut Vec<NodeID>,
+        args: &mut Vec<NodeId>,
+        keywords: &mut Vec<NodeId>,
     ) -> ParseResult<()> {
         let arg = self.parse_expression()?;
         let arg_node = self.ast.get_node_mut(arg).unwrap().clone();
@@ -70,7 +70,7 @@ impl Parser<'_> {
     }
 
     /// Parse a function call expression with a given function expression.
-    pub(crate) fn parse_call_expr_with_lhs(&mut self, func: NodeID) -> ParseResult<NodeID> {
+    pub(crate) fn parse_call_expr_with_lhs(&mut self, func: NodeId) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(func)
@@ -94,7 +94,7 @@ impl Parser<'_> {
     }
 
     /// Parse a keyword argument after its name expression.
-    fn parse_keyword_argument(&mut self, arg: NodeID, start: usize) -> ParseResult<NodeID> {
+    fn parse_keyword_argument(&mut self, arg: NodeId, start: usize) -> ParseResult<NodeId> {
         self.skip();
 
         let value = self.parse_expression()?;

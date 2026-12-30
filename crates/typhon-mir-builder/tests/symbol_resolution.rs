@@ -9,13 +9,13 @@ use lowering::untyped_context;
 use symbols::{symbol, table};
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::symbol::{ScopeKind, Symbol, SymbolKind, SymbolTable};
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_builder::symbol_resolution::{self, NameClassification};
 
 #[test]
 fn test_lowering_context_with_semantics() {
-    let ast = AST::new();
+    let ast = Ast::new();
     let analysis_ctx = AnalysisContext::new();
     let ctx = LoweringContext::new_with_semantics(&ast, "test_module".to_string(), &analysis_ctx);
     let classification = ctx.classify_name("len");

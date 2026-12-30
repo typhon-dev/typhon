@@ -6,8 +6,8 @@ pub mod fixtures;
 use fixtures::environment;
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
-use typhon_analyzer::types::{ConstraintSolver, Type, TypeConstraint, TypeEnvironment, TypeID};
-use typhon_ast::node::NodeID;
+use typhon_analyzer::types::{ConstraintSolver, Type, TypeConstraint, TypeEnvironment, TypeId};
+use typhon_ast::node::NodeId;
 use typhon_macros::unused_deps;
 
 #[cfg(test)]
@@ -50,11 +50,11 @@ fn accepts_union_member_subtype(#[case] left: Type, #[case] union_type: Type) {
 }
 
 #[rstest::rstest]
-#[case::first_inserted_type_gets_zero_id(Type::Int, TypeID::new(0))]
+#[case::first_inserted_type_gets_zero_id(Type::Int, TypeId::new(0))]
 fn assigns_type_ids(
     mut environment: TypeEnvironment,
     #[case] input: Type,
-    #[case] expected_id: TypeID,
+    #[case] expected_id: TypeId,
 ) {
     let type_id = environment.add_type(input);
 
@@ -62,10 +62,10 @@ fn assigns_type_ids(
 }
 
 #[rstest::rstest]
-#[case::node_id_maps_to_type_id(NodeID::new(42, 0), Type::Int)]
+#[case::node_id_maps_to_type_id(NodeId::new(42, 0), Type::Int)]
 fn associates_node_with_type(
     mut environment: TypeEnvironment,
-    #[case] node_id: NodeID,
+    #[case] node_id: NodeId,
     #[case] input: Type,
 ) {
     let type_id = environment.add_type(input);
@@ -78,14 +78,14 @@ fn associates_node_with_type(
 }
 
 #[rstest::rstest]
-#[case::new_environment_has_no_first_type(TypeID::new(0))]
-fn creates_empty_type_environment(environment: TypeEnvironment, #[case] missing_type_id: TypeID) {
+#[case::new_environment_has_no_first_type(TypeId::new(0))]
+fn creates_empty_type_environment(environment: TypeEnvironment, #[case] missing_type_id: TypeId) {
     assert!(environment.get_type(missing_type_id).is_none());
 }
 
 #[rstest::rstest]
-#[case::context_type_environment_round_trips_node_type(NodeID::new(1, 0), Type::Int)]
-fn integrates_type_environment_with_analysis_context(#[case] node_id: NodeID, #[case] input: Type) {
+#[case::context_type_environment_round_trips_node_type(NodeId::new(1, 0), Type::Int)]
+fn integrates_type_environment_with_analysis_context(#[case] node_id: NodeId, #[case] input: Type) {
     let mut context = AnalysisContext::new();
     let type_id = context.type_environment_mut().add_type(input.clone());
     let retrieved = context.type_environment().get_type(type_id);

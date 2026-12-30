@@ -1,13 +1,13 @@
 //! Await expression parsing.
 
 use typhon_ast::expressions::AwaitExpr;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for AwaitExpr {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;
 
         parser.skip();

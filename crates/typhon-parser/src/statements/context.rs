@@ -1,6 +1,6 @@
 //! Context manager statement parsing (with, async with).
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{AsyncWithStmt, WithStmt};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -8,7 +8,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for AsyncWithStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();
@@ -68,7 +68,7 @@ impl Parse for AsyncWithStmt {
 }
 
 impl Parse for WithStmt {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.skip();

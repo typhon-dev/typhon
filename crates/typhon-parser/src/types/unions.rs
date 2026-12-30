@@ -1,6 +1,6 @@
 //! Union type parsing.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::types::UnionType;
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -9,7 +9,7 @@ use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
 impl Parser<'_> {
     /// Parse a union type (e.g. int | str).
-    pub(super) fn parse_union_type(&mut self, first_type_id: NodeID) -> ParseResult<NodeID> {
+    pub(super) fn parse_union_type(&mut self, first_type_id: NodeId) -> ParseResult<NodeId> {
         let first_span = self.get_node_span(first_type_id)?;
         let mut type_ids = vec![first_type_id];
 

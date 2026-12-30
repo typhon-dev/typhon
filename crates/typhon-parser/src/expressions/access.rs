@@ -1,7 +1,7 @@
 //! Access expression parsing.
 
 use typhon_ast::expressions::{AttributeExpr, SliceExpr, SubscriptionExpr, TupleExpr};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -10,7 +10,7 @@ use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::Parser;
 impl Parser<'_> {
     /// Parse an attribute access expression with a given object expression
-    pub(crate) fn parse_attribute_expr_with_lhs(&mut self, object: NodeID) -> ParseResult<NodeID> {
+    pub(crate) fn parse_attribute_expr_with_lhs(&mut self, object: NodeId) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(object)
@@ -52,7 +52,7 @@ impl Parser<'_> {
     }
 
     /// Parse an expression but stop at slice/subscript delimiters (colons, commas, brackets)
-    fn parse_expression_until_delimiter(&mut self) -> ParseResult<NodeID> {
+    fn parse_expression_until_delimiter(&mut self) -> ParseResult<NodeId> {
         let mut lhs = self.parse_prefix_expr()?;
 
         loop {
@@ -80,7 +80,7 @@ impl Parser<'_> {
     }
 
     /// Parse a slice starting from a colon (no start expression)
-    fn parse_slice_from_colon(&mut self, start_pos: usize) -> ParseResult<NodeID> {
+    fn parse_slice_from_colon(&mut self, start_pos: usize) -> ParseResult<NodeId> {
         self.skip();
 
         let end_expr = if self.check(TokenKind::Colon) || self.check(TokenKind::RightBracket) {
@@ -109,9 +109,9 @@ impl Parser<'_> {
     /// Parse a slice that has a start expression
     fn parse_slice_with_start(
         &mut self,
-        start_expr: NodeID,
+        start_expr: NodeId,
         start_pos: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         self.skip();
 
         let end_expr = if self.check(TokenKind::Colon) || self.check(TokenKind::RightBracket) {
@@ -140,8 +140,8 @@ impl Parser<'_> {
     /// Parse a subscription expression with a given object expression
     pub(crate) fn parse_subscription_expr_with_lhs(
         &mut self,
-        object: NodeID,
-    ) -> ParseResult<NodeID> {
+        object: NodeId,
+    ) -> ParseResult<NodeId> {
         let start = self
             .ast
             .get_node(object)
@@ -185,9 +185,9 @@ impl Parser<'_> {
     /// Parse comma-separated subscription indices after their first expression.
     fn parse_subscription_tuple(
         &mut self,
-        first_expr: NodeID,
+        first_expr: NodeId,
         start: usize,
-    ) -> ParseResult<NodeID> {
+    ) -> ParseResult<NodeId> {
         let mut elements = vec![first_expr];
 
         while self.check(TokenKind::Comma) {

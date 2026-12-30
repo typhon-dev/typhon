@@ -1,6 +1,6 @@
 //! Callable type parsing.
 
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::types::CallableType;
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
@@ -8,7 +8,7 @@ use typhon_source::types::Span;
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for CallableType {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_span = Parser::token_to_span(&parser.current);
 
         parser.skip();

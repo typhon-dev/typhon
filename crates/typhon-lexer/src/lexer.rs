@@ -14,7 +14,7 @@
 use std::{cmp, collections, mem};
 
 use logos::Lexer as LogosLexer;
-use typhon_source::types::{FileID, Position, SourceSpan, Span};
+use typhon_source::types::{FileId, Position, SourceSpan, Span};
 
 use crate::error::{LexError, LexWarning};
 use crate::rules;
@@ -38,7 +38,7 @@ pub struct Lexer<'src> {
     /// Errors accumulated during tokenization, drained by the consumer.
     errors: Vec<LexError>,
     /// File identifier
-    file_id: FileID,
+    file_id: FileId,
     /// Whether currently in the context of a bracket expression
     in_brackets: usize,
     /// Indentation management
@@ -66,7 +66,7 @@ impl<'src> Lexer<'src> {
     /// reporting sink. Conversion to the parser's `Diagnostic` type is
     /// available via the `From` impls in the parser's diagnostics module.
     #[must_use]
-    pub fn new(source: &'src str, file_id: FileID) -> Self {
+    pub fn new(source: &'src str, file_id: FileId) -> Self {
         let inner = LogosLexer::new(source);
 
         Self {
@@ -146,7 +146,7 @@ impl<'src> Lexer<'src> {
 
     /// Returns the file ID.
     #[must_use]
-    pub const fn file_id(&self) -> FileID {
+    pub const fn file_id(&self) -> FileId {
         self.file_id
     }
 

@@ -2,25 +2,25 @@
 
 use std::fmt;
 
-use crate::node::{ASTNode, NodeID, NodeKind};
+use crate::node::{AstNode, NodeId, NodeKind};
 
 /// Union type (e.g. `int | str`)
 #[derive(Debug, Clone)]
 pub struct UnionType {
     /// The IDs of the types in the union
-    pub type_ids: Vec<NodeID>,
+    pub type_ids: Vec<NodeId>,
 }
 
 impl UnionType {
     /// Creates a new union type
     #[must_use]
-    pub const fn new(type_ids: Vec<NodeID>) -> Self {
+    pub const fn new(type_ids: Vec<NodeId>) -> Self {
         Self { type_ids }
     }
 }
 
-impl ASTNode for UnionType {
-    fn children(&self) -> Vec<NodeID> {
+impl AstNode for UnionType {
+    fn children(&self) -> Vec<NodeId> {
         self.type_ids.clone()
     }
 

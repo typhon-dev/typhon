@@ -1,14 +1,14 @@
 //! Module symbol collection.
 
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;
 use crate::symbol::SymbolKind;
 
 impl VisitNode<FromImportStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, import: &FromImportStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, import: &FromImportStmt) -> VisitorResult<()> {
         // Define each imported name
         for (name, alias) in &import.names {
             let symbol_name = alias.unwrap_or(*name);
@@ -23,7 +23,7 @@ impl VisitNode<FromImportStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<ImportStmt> for SymbolCollector<'_> {
-    fn visit_node(&mut self, node_id: NodeID, import: &ImportStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, node_id: NodeId, import: &ImportStmt) -> VisitorResult<()> {
         // Define the imported name
         let name = import.alias.unwrap_or(import.module_parts[0]);
 
@@ -36,7 +36,7 @@ impl VisitNode<ImportStmt> for SymbolCollector<'_> {
 }
 
 impl VisitNode<Module> for SymbolCollector<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, module: &Module) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, module: &Module) -> VisitorResult<()> {
         // Store module name
         self.current_module = self.ast.resolve(module.name).map(str::to_string);
 

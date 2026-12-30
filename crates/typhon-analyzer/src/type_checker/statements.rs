@@ -1,6 +1,6 @@
 //! Statement type checking.
 
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
@@ -10,7 +10,7 @@ use crate::error::SemanticError;
 use crate::types::Type;
 
 impl VisitNode<AssignmentStmt> for TypeChecker<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, assignment: &AssignmentStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {
         // Check the assignment
         if let Err(err) = self.check_assignment(assignment.target, assignment.value) {
             self.errors.push(err);
@@ -21,7 +21,7 @@ impl VisitNode<AssignmentStmt> for TypeChecker<'_> {
 }
 
 impl VisitNode<ForStmt> for TypeChecker<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, for_stmt: &ForStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, for_stmt: &ForStmt) -> VisitorResult<()> {
         // Infer iterable type
         let _iter_type_id = self.infer_expr_type(for_stmt.iter);
 
@@ -42,7 +42,7 @@ impl VisitNode<ForStmt> for TypeChecker<'_> {
 }
 
 impl VisitNode<ReturnStmt> for TypeChecker<'_> {
-    fn visit_node(&mut self, _node_id: NodeID, return_stmt: &ReturnStmt) -> VisitorResult<()> {
+    fn visit_node(&mut self, _node_id: NodeId, return_stmt: &ReturnStmt) -> VisitorResult<()> {
         let Some(expected_type_id) = self.current_function_return_type else {
             return Ok(());
         };

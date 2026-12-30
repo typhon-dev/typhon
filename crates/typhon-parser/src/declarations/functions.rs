@@ -3,7 +3,7 @@
 use std::mem;
 
 use typhon_ast::declarations::{AsyncFunctionDecl, FunctionDecl};
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -11,7 +11,7 @@ use crate::context::{Context, ContextFlags, ContextType, FunctionModifiers};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parse for FunctionDecl {
-    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeID> {
+    fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position
         let start_pos = parser.current_token().span.start;
 

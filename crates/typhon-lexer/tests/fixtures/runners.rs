@@ -9,7 +9,7 @@ use std::ops::Range;
 use typhon_lexer::error::{LexError, LexWarning};
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::{Token, TokenKind};
-use typhon_source::types::FileID;
+use typhon_source::types::FileId;
 
 use super::lexers::TEST_FILE_ID;
 use super::sources::IF_TRUE_PASS;
@@ -49,10 +49,10 @@ pub fn tokens(source: &str) -> Vec<Token<'_>> {
     collected
 }
 
-/// Convenience wrapper that lets tests override the [`FileID`] when the
+/// Convenience wrapper that lets tests override the [`FileId`] when the
 /// stable default would mask a bug. Currently unused by the suite but kept
 /// alongside [`tokens`] so future span tests have a single insertion point.
-pub fn tokens_with_file_id(source: &str, file_id: FileID) -> Vec<Token<'_>> {
+pub fn tokens_with_file_id(source: &str, file_id: FileId) -> Vec<Token<'_>> {
     let mut lexer = Lexer::new(source, file_id);
     let collected: Vec<Token<'_>> = (&mut lexer).collect();
 

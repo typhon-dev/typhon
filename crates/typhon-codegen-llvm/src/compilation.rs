@@ -11,11 +11,11 @@ use inkwell::targets::{
     FileType,
     InitializationConfig,
     RelocMode,
-    Target as LLVMTarget,
+    Target as LlvmTarget,
     TargetMachine,
     TargetTriple,
 };
-use typhon_mir::module::MIRModule;
+use typhon_mir::module::MirModule;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
@@ -41,18 +41,18 @@ use crate::{functions, object_layout, runtime};
 ///
 /// ```rust,ignore
 /// use typhon_codegen_llvm::compilation;
-/// use typhon_mir::module::MIRModule;
+/// use typhon_mir::module::MirModule;
 ///
-/// # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example(mir_module: MirModule) -> Result<(), Box<dyn std::error::Error>> {
 /// let llvm_ir = compilation::compile_module(&mir_module)?;
 /// println!("{}", llvm_ir);
 /// # Ok(())
 /// # }
 /// ```
-pub fn compile_module(mir_module: &MIRModule) -> CodegenResult<String> {
+pub fn compile_module(mir_module: &MirModule) -> CodegenResult<String> {
     // Initialize LLVM
-    LLVMTarget::initialize_native(&InitializationConfig::default())
-        .map_err(CodegenError::LLVMInitError)?;
+    LlvmTarget::initialize_native(&InitializationConfig::default())
+        .map_err(CodegenError::LlvmInitError)?;
 
     // Create LLVM context and module
     let context = Context::create();
@@ -105,16 +105,16 @@ pub fn compile_module(mir_module: &MIRModule) -> CodegenResult<String> {
 ///
 /// use typhon_codegen_llvm::compilation;
 /// use typhon_codegen_llvm::target::Target;
-/// use typhon_mir::module::MIRModule;
+/// use typhon_mir::module::MirModule;
 ///
-/// # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example(mir_module: MirModule) -> Result<(), Box<dyn std::error::Error>> {
 /// let target = Target::default();
 /// compilation::compile_to_executable(&mir_module, &target, Path::new("my_program"))?;
 /// # Ok(())
 /// # }
 /// ```
 pub fn compile_to_executable(
-    mir_module: &MIRModule,
+    mir_module: &MirModule,
     target: &Target,
     output_path: &Path,
 ) -> CodegenResult<()> {
@@ -189,18 +189,18 @@ pub fn compile_to_executable(
 /// ```rust,ignore
 /// use typhon_codegen_llvm::compilation;
 /// use typhon_codegen_llvm::target::Target;
-/// use typhon_mir::module::MIRModule;
+/// use typhon_mir::module::MirModule;
 ///
-/// # fn example(mir_module: MIRModule) -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example(mir_module: MirModule) -> Result<(), Box<dyn std::error::Error>> {
 /// let target = Target::default();
 /// let object_data = compilation::compile_to_object_file(&mir_module, &target)?;
 /// std::fs::write("output.o", &object_data)?;
 /// # Ok(())
 /// # }
 /// ```
-pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> CodegenResult<Vec<u8>> {
+pub fn compile_to_object_file(mir_module: &MirModule, target: &Target) -> CodegenResult<Vec<u8>> {
     // Initialize LLVM
-    LLVMTarget::initialize_all(&InitializationConfig::default());
+    LlvmTarget::initialize_all(&InitializationConfig::default());
 
     // Create LLVM context and module
     let context = Context::create();
@@ -229,7 +229,7 @@ pub fn compile_to_object_file(mir_module: &MIRModule, target: &Target) -> Codege
         .triple
         .as_ref()
         .map_or_else(TargetMachine::get_default_triple, |triple| TargetTriple::create(triple));
-    let llvm_target = LLVMTarget::from_triple(&target_triple)
+    let llvm_target = LlvmTarget::from_triple(&target_triple)
         .map_err(|e| CodegenError::TargetInitError(e.to_string()))?;
 
     // Create target machine

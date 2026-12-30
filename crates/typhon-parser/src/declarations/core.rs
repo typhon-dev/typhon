@@ -6,7 +6,7 @@
 
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, TypeDecl};
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{AnyNode, NodeID, NodeKind};
+use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
@@ -14,7 +14,7 @@ use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
 impl Parser<'_> {
-    fn mark_parameter_positional_only(&mut self, param_id: NodeID) -> ParseResult<()> {
+    fn mark_parameter_positional_only(&mut self, param_id: NodeId) -> ParseResult<()> {
         let Some(node) = self.ast.get_node_mut(param_id) else {
             return Err(self.error("Expected parameter node"));
         };
@@ -83,7 +83,7 @@ impl Parser<'_> {
     /// - A base class expression is invalid
     /// - Commas are missing between base classes
     /// - The closing parenthesis `)` is missing
-    pub(super) fn parse_base_classes(&mut self) -> ParseResult<Vec<NodeID>> {
+    pub(super) fn parse_base_classes(&mut self) -> ParseResult<Vec<NodeId>> {
         let mut bases = vec![];
 
         // Empty base class list
@@ -170,7 +170,7 @@ impl Parser<'_> {
     /// - Type declarations have decorators (not allowed in Python)
     /// - No valid declaration keyword (`def`, `class`, `type`) is found
     /// - The specific declaration has syntax errors
-    pub fn parse_declaration(&mut self) -> ParseResult<NodeID> {
+    pub fn parse_declaration(&mut self) -> ParseResult<NodeId> {
         // Parse decorators if present
         while self.check(TokenKind::At) {
             let decorator = self.parse_decorator()?;
@@ -286,7 +286,7 @@ impl Parser<'_> {
     /// - The `@` symbol is missing
     /// - The decorator expression is invalid
     /// - The newline after the decorator is missing
-    fn parse_decorator(&mut self) -> ParseResult<NodeID> {
+    fn parse_decorator(&mut self) -> ParseResult<NodeId> {
         // Consume the '@' token
         self.expect(TokenKind::At)?;
 
@@ -311,7 +311,7 @@ impl Parser<'_> {
     }
 
     /// Parse a named, typed parameter and attach its annotation and optional default.
-    fn parse_named_parameter(&mut self, keyword_only: bool) -> ParseResult<NodeID> {
+    fn parse_named_parameter(&mut self, keyword_only: bool) -> ParseResult<NodeId> {
         // Get the start position of the parameter
         let start_pos = self.current_token().span.start;
 
@@ -472,7 +472,7 @@ impl Parser<'_> {
     /// - Type annotations have syntax errors
     /// - Default value expressions are invalid
     /// - The parameter list structure is malformed
-    pub(super) fn parse_parameter_list(&mut self) -> ParseResult<Vec<NodeID>> {
+    pub(super) fn parse_parameter_list(&mut self) -> ParseResult<Vec<NodeId>> {
         let mut parameters = vec![];
         let mut keyword_only = false;
         let mut positional_only_separator_seen = false;
@@ -551,7 +551,7 @@ impl Parser<'_> {
     /// Mark the accumulated positional-only parameters and consume their separator.
     fn parse_positional_only_separator(
         &mut self,
-        parameters: &[NodeID],
+        parameters: &[NodeId],
         keyword_only: bool,
         positional_only_separator_seen: bool,
     ) -> ParseResult<bool> {
@@ -638,7 +638,7 @@ impl Parser<'_> {
     /// - The `**` token is missing or malformed
     /// - The parameter name (identifier) is missing
     /// - The type annotation is missing or has syntax errors
-    pub(super) fn parse_var_keyword_parameter(&mut self) -> ParseResult<NodeID> {
+    pub(super) fn parse_var_keyword_parameter(&mut self) -> ParseResult<NodeId> {
         // Consume '**'
         let double_star = self.consume(TokenKind::DoubleStar)?;
 
@@ -731,7 +731,7 @@ impl Parser<'_> {
     /// - The `*` token is missing or malformed
     /// - The parameter name (identifier) is missing
     /// - The type annotation is missing or has syntax errors
-    pub(super) fn parse_var_positional_parameter(&mut self) -> ParseResult<NodeID> {
+    pub(super) fn parse_var_positional_parameter(&mut self) -> ParseResult<NodeId> {
         // Consume '*'
         let star = self.consume(TokenKind::Star)?;
 

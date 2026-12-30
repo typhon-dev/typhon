@@ -5,9 +5,9 @@
 //! checking, dead code detection, and other flow-sensitive analyses.
 
 use rustc_hash::FxHashSet;
-use typhon_ast::ast::AST;
+use typhon_ast::ast::Ast;
 use typhon_ast::declarations::FunctionDecl;
-use typhon_ast::node::NodeID;
+use typhon_ast::node::NodeId;
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
 
 /// Represents a basic block in a control flow graph.
@@ -20,7 +20,7 @@ pub struct BasicBlock {
     /// IDs of predecessor blocks
     pub predecessors: Vec<usize>,
     /// AST nodes (statements) in this block
-    pub statements: Vec<NodeID>,
+    pub statements: Vec<NodeId>,
     /// IDs of successor blocks
     pub successors: Vec<usize>,
 }
@@ -44,7 +44,7 @@ impl ControlFlowGraph {
     /// This method constructs a control flow graph by analyzing the function's body,
     /// creating basic blocks for sequential code, branches, and loops.
     #[must_use]
-    pub fn build_from_function(ast: &AST, func_id: NodeID) -> Self {
+    pub fn build_from_function(ast: &Ast, func_id: NodeId) -> Self {
         let mut cfg = Self::new();
         let entry_block = cfg.add_block();
 
@@ -274,8 +274,8 @@ impl ControlFlowGraph {
     /// Processes a body of statements.
     fn process_body(
         &mut self,
-        ast: &AST,
-        body: &[NodeID],
+        ast: &Ast,
+        body: &[NodeId],
         start_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> usize {
@@ -291,7 +291,7 @@ impl ControlFlowGraph {
     /// Processes a break statement.
     fn process_break(
         &mut self,
-        stmt_id: NodeID,
+        stmt_id: NodeId,
         current_block: usize,
         loop_stack: &[(usize, usize)],
     ) -> usize {
@@ -310,7 +310,7 @@ impl ControlFlowGraph {
     /// Processes a continue statement.
     fn process_continue(
         &mut self,
-        stmt_id: NodeID,
+        stmt_id: NodeId,
         current_block: usize,
         loop_stack: &[(usize, usize)],
     ) -> usize {
@@ -329,9 +329,9 @@ impl ControlFlowGraph {
     /// Processes an elif branch.
     fn process_elif(
         &mut self,
-        ast: &AST,
-        elif_cond: NodeID,
-        elif_body: &[NodeID],
+        ast: &Ast,
+        elif_cond: NodeId,
+        elif_body: &[NodeId],
         prev_else_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> (usize, usize) {
@@ -355,7 +355,7 @@ impl ControlFlowGraph {
     /// Processes else branch and creates merge block.
     fn process_else_and_merge(
         &mut self,
-        ast: &AST,
+        ast: &Ast,
         if_stmt: &IfStmt,
         prev_else_block: usize,
         elif_exit_blocks: Vec<usize>,
@@ -394,7 +394,7 @@ impl ControlFlowGraph {
     /// Processes a for loop.
     fn process_for(
         &mut self,
-        ast: &AST,
+        ast: &Ast,
         for_stmt: &ForStmt,
         current_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,
@@ -421,8 +421,8 @@ impl ControlFlowGraph {
     /// Processes an if statement with elif and else branches.
     fn process_if(
         &mut self,
-        ast: &AST,
-        stmt_id: NodeID,
+        ast: &Ast,
+        stmt_id: NodeId,
         if_stmt: &IfStmt,
         current_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,
@@ -457,8 +457,8 @@ impl ControlFlowGraph {
     /// Processes the else clause of a loop.
     fn process_loop_else(
         &mut self,
-        ast: &AST,
-        else_body: Option<&Vec<NodeID>>,
+        ast: &Ast,
+        else_body: Option<&Vec<NodeId>>,
         loop_exit: usize,
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> usize {
@@ -474,7 +474,7 @@ impl ControlFlowGraph {
     }
 
     /// Processes a return statement.
-    fn process_return(&mut self, stmt_id: NodeID, current_block: usize) -> usize {
+    fn process_return(&mut self, stmt_id: NodeId, current_block: usize) -> usize {
         if let Some(block) = self.blocks.get_mut(current_block) {
             block.statements.push(stmt_id);
             block.has_terminator = true;
@@ -488,8 +488,8 @@ impl ControlFlowGraph {
     /// Processes a single statement and updates the CFG accordingly.
     fn process_statement(
         &mut self,
-        ast: &AST,
-        stmt_id: NodeID,
+        ast: &Ast,
+        stmt_id: NodeId,
         current_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> usize {
@@ -519,7 +519,7 @@ impl ControlFlowGraph {
     /// Processes a while loop.
     fn process_while(
         &mut self,
-        ast: &AST,
+        ast: &Ast,
         while_stmt: &WhileStmt,
         current_block: usize,
         loop_stack: &mut Vec<(usize, usize)>,

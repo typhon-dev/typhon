@@ -3,7 +3,7 @@
 use std::{env, error, fs, io, sync};
 
 use io::Write;
-use typhon_ast::node::{ASTNode, AnyNode};
+use typhon_ast::node::{AnyNode, AstNode};
 use typhon_macros::unused_deps;
 use typhon_parser::parser::Parser;
 use typhon_source::types::SourceManager;

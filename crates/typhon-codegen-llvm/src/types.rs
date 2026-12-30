@@ -9,7 +9,7 @@
 //!
 //! The translation follows these principles:
 //!
-//! - **Primitive types** like [`MIRType::Bool`] use native LLVM types (`i1` for booleans)
+//! - **Primitive types** like [`MirType::Bool`] use native LLVM types (`i1` for booleans)
 //! - **Object types** are represented as pointers to struct types defined in the object layout
 //!   (e.g., `%TyphonInt*` for integers)
 //! - **Container types** use specialized struct pointers (e.g., `%TyphonList*` for lists)
@@ -27,22 +27,22 @@
 //! Translating a simple integer type:
 //!
 //! ```ignore
-//! use typhon_mir::types::MIRType;
+//! use typhon_mir::types::MirType;
 //!
-//! let int_type = translate_type(&ctx, &MIRType::Int)?;
+//! let int_type = translate_type(&ctx, &MirType::Int)?;
 //! // Returns: %TyphonInt* (pointer to TyphonInt struct)
 //! ```
 //!
 //! Translating a list type:
 //!
 //! ```ignore
-//! let list_type = translate_type(&ctx, &MIRType::List(Box::new(MIRType::Int)))?;
+//! let list_type = translate_type(&ctx, &MirType::List(Box::new(MirType::Int)))?;
 //! // Returns: %TyphonList* (pointer to TyphonList struct)
 //! ```
 
 use inkwell::AddressSpace;
 use inkwell::types::{BasicType, BasicTypeEnum};
-use typhon_mir::types::MIRType;
+use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
@@ -63,18 +63,18 @@ use crate::error::{CodegenError, CodegenResult};
 ///
 /// ## Errors
 ///
-/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MIRType::Void`].
+/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MirType::Void`].
 /// Returns [`CodegenError::StructTypeNotFound`] if a required struct type was not declared.
 ///
 /// ## Examples
 ///
 /// ```ignore
-/// let float_type = translate_and_cache_type(&mut ctx, &MIRType::Float)?;
+/// let float_type = translate_and_cache_type(&mut ctx, &MirType::Float)?;
 /// // Type is now cached for future lookups
 /// ```
 pub fn translate_and_cache_type<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
-    ty: &MIRType,
+    ty: &MirType,
 ) -> CodegenResult<BasicTypeEnum<'ctx>> {
     if let Some(cached) = ctx.type_cache.get(ty) {
         return Ok(*cached);
@@ -108,18 +108,18 @@ pub fn translate_and_cache_type<'ctx>(
 ///
 /// ## Errors
 ///
-/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MIRType::Void`].
+/// Returns [`CodegenError::VoidTypeNotAllowed`] if attempting to translate [`MirType::Void`].
 /// Returns [`CodegenError::StructTypeNotFound`] if a required struct type was not declared.
 ///
 /// ## Examples
 ///
 /// ```ignore
-/// let int_type = translate_type(&ctx, &MIRType::Int)?;
+/// let int_type = translate_type(&ctx, &MirType::Int)?;
 /// assert!(int_type.is_pointer_type());
 /// ```
 pub fn translate_type<'ctx>(
     ctx: &CodegenContext<'ctx>,
-    ty: &MIRType,
+    ty: &MirType,
 ) -> CodegenResult<BasicTypeEnum<'ctx>> {
     if let Some(cached) = ctx.type_cache.get(ty) {
         return Ok(*cached);
@@ -161,66 +161,66 @@ pub fn translate_type<'ctx>(
 ///
 /// ## Errors
 ///
-/// Returns [`CodegenError::VoidTypeNotAllowed`] if `ty` is [`MIRType::Void`].
+/// Returns [`CodegenError::VoidTypeNotAllowed`] if `ty` is [`MirType::Void`].
 /// Returns [`CodegenError::StructTypeNotFound`] if a required struct type was not declared.
 fn translate_type_uncached<'ctx>(
     ctx: &CodegenContext<'ctx>,
-    ty: &MIRType,
+    ty: &MirType,
 ) -> CodegenResult<BasicTypeEnum<'ctx>> {
     match ty {
-        MIRType::Void => Err(CodegenError::VoidTypeNotAllowed),
-        MIRType::Bool => Ok(ctx.context.bool_type().as_basic_type_enum()),
-        MIRType::Closure { .. } => {
+        MirType::Void => Err(CodegenError::VoidTypeNotAllowed),
+        MirType::Bool => Ok(ctx.context.bool_type().as_basic_type_enum()),
+        MirType::Closure { .. } => {
             ctx.get_struct_type("TyphonClosure")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Dict { .. } => {
+        MirType::Dict { .. } => {
             ctx.get_struct_type("TyphonDict")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Float => {
+        MirType::Float => {
             ctx.get_struct_type("TyphonFloat")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Function { .. } => {
+        MirType::Function { .. } => {
             ctx.get_struct_type("TyphonFunction")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Int => {
+        MirType::Int => {
             ctx.get_struct_type("TyphonInt")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::List(_) => {
+        MirType::List(_) => {
             ctx.get_struct_type("TyphonList")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::None => {
+        MirType::None => {
             ctx.get_struct_type("TyphonNone")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Object { .. } => {
+        MirType::Object { .. } => {
             ctx.get_struct_type("TyphonObject")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Ref(inner) => {
+        MirType::Ref(inner) => {
             translate_type(ctx, inner)?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Str => {
+        MirType::Str => {
             ctx.get_struct_type("TyphonStr")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
-        MIRType::Tuple(_) => {
+        MirType::Tuple(_) => {
             ctx.get_struct_type("TyphonTuple")?;
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())

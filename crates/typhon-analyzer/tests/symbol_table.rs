@@ -11,16 +11,16 @@ use fixtures::{
     table_with_global_and_local_symbols,
 };
 use typhon_analyzer::context::AnalysisContext;
-use typhon_analyzer::symbol::{ScopeID, ScopeKind, Symbol, SymbolKind, SymbolTable};
-use typhon_ast::node::NodeID;
+use typhon_analyzer::symbol::{ScopeId, ScopeKind, Symbol, SymbolKind, SymbolTable};
+use typhon_ast::node::NodeId;
 use typhon_macros::unused_deps;
 
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
 #[rstest::rstest]
-#[case::node_scope_association_round_trips(NodeID::new(42, 0))]
-fn associates_node_with_scope(module_table: (SymbolTable, ScopeID), #[case] node_id: NodeID) {
+#[case::node_scope_association_round_trips(NodeId::new(42, 0))]
+fn associates_node_with_scope(module_table: (SymbolTable, ScopeId), #[case] node_id: NodeId) {
     let (mut table, module_scope) = module_table;
 
     table.associate_node_with_scope(node_id, module_scope);
@@ -32,7 +32,7 @@ fn associates_node_with_scope(module_table: (SymbolTable, ScopeID), #[case] node
 #[case::block_scope_records_module_parent(ScopeKind::Block)]
 #[case::class_scope_records_module_parent(ScopeKind::Class)]
 #[case::function_scope_records_module_parent(ScopeKind::Function)]
-fn creates_child_scope(module_table: (SymbolTable, ScopeID), #[case] scope_kind: ScopeKind) {
+fn creates_child_scope(module_table: (SymbolTable, ScopeId), #[case] scope_kind: ScopeKind) {
     let (mut table, module_scope) = module_table;
     let child_scope = table.create_scope(scope_kind, Some(module_scope));
     let scope = table.get_scope(child_scope).expect("child scope should exist");
@@ -66,7 +66,7 @@ fn defines_symbol(
 
 #[rstest::rstest]
 #[case::function_scope_can_be_entered_and_exited(ScopeKind::Function)]
-fn enters_and_exits_scope(module_table: (SymbolTable, ScopeID), #[case] scope_kind: ScopeKind) {
+fn enters_and_exits_scope(module_table: (SymbolTable, ScopeId), #[case] scope_kind: ScopeKind) {
     let (mut table, module_scope) = module_table;
     let child_scope = table.create_scope(scope_kind, Some(module_scope));
 
@@ -132,7 +132,7 @@ fn rejects_duplicate_symbol(
 
 #[rstest::rstest]
 #[case::module_scope_cannot_be_exited(None)]
-fn rejects_exiting_module_scope(mut table: SymbolTable, #[case] expected: Option<ScopeID>) {
+fn rejects_exiting_module_scope(mut table: SymbolTable, #[case] expected: Option<ScopeId>) {
     assert_eq!(table.exit_scope(), expected);
 }
 
@@ -201,7 +201,7 @@ fn resolves_symbol_through_scope_chain(
 )]
 fn updates_symbol_flags(#[case] update: fn(&mut Symbol), #[case] predicate: fn(&Symbol) -> bool) {
     let mut symbol =
-        fixtures::make_symbol_in_scope("value", SymbolKind::Variable, 1, ScopeID::new(0));
+        fixtures::make_symbol_in_scope("value", SymbolKind::Variable, 1, ScopeId::new(0));
 
     assert!(!predicate(&symbol));
 
