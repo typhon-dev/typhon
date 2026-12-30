@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   tydi:
-    name: tydi fmt --check
+    name: tydi fmt
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -41,7 +41,7 @@ jobs:
         run: target/release/tydi fmt --check --workspace -m short
 
   rustfmt:
-    name: Rustfmt
+    name: rustfmt
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -64,7 +64,7 @@ jobs:
         run: cargo +"$RUSTFMT_TOOLCHAIN" fmt --all -- --check
 
   taplo:
-    name: Taplo
+    name: taplo
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -97,7 +97,7 @@ jobs:
         run: git ls-files -z -- '*.toml' | xargs -0 taplo format --check
 
   prettier:
-    name: Prettier
+    name: prettier
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 

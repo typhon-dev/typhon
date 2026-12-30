@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   workspace:
-    name: Workspace tests
+    name: workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 

@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  workspace:
-    name: Workspace build
+  cargo-workspace:
+    name: cargo workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 

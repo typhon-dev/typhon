@@ -41,7 +41,7 @@ jobs:
         run: target/release/tydi lint --workspace -m short
 
   clippy:
-    name: Clippy
+    name: clippy
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -89,7 +89,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked --no-deps -- -D warnings
 
   markdownlint:
-    name: Markdownlint
+    name: markdownlint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -114,8 +114,8 @@ jobs:
       - name: Lint Markdown
         run: git ls-files -z -- '*.md' | xargs -0 markdownlint-cli2
 
-  links:
-    name: Documentation links
+  documentation-links:
+    name: documentation links
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -152,7 +152,7 @@ jobs:
             xargs -0 lychee --exclude-all-private --no-progress --max-retries 1 --timeout 15 --
 
   yamllint:
-    name: Yamllint
+    name: yamllint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -173,7 +173,7 @@ jobs:
         run: git ls-files -z -- '*.yaml' '*.yml' '.yamllint' | xargs -0 yamllint
 
   actionlint:
-    name: Actionlint
+    name: actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
