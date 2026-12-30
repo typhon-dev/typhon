@@ -66,9 +66,10 @@ extension from the selected source path but still writes IR. Neither mode invoke
 
 `typhon run FILE` and `typhon FILE` both reach the [run handler](src/commands/run.rs), which reports
 that execution is not implemented. `doc`, `fmt`, `init`, `lint`, `new`, `test`, and `watch` also
-report unimplemented operations. These commands can return success without doing the requested work.
-The [Rust development recipes](../../CONTRIBUTING.md#optional-just-workflows) are separate from
-these Typhon language commands.
+report unimplemented operations. These commands are hidden from the main help listing. Invoking one
+writes a diagnostic to stderr and exits with a nonzero status. The
+[Rust development recipes](../../CONTRIBUTING.md#optional-just-workflows) are separate from these
+Typhon language commands.
 
 See the [proposed CLI specification](../../docs/cli/SPEC.md) for future commands and options, and
 the [roadmap](../../ROADMAP.md#command-line-interface) for implementation status.

@@ -525,8 +525,8 @@ establish working language-level collection support.
 The [build command](crates/typhon/src/commands/build.rs) lowers top-level functions and emits LLVM
 IR, but does not invoke the semantic-analysis path or produce a linked executable.
 [Check](crates/typhon/src/commands/check.rs) invokes the analyzer;
-[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns success. The
-[CLI README](crates/typhon/README.md) describes the available commands. The
+[run](crates/typhon/src/commands/run.rs) reports unimplemented execution and returns a nonzero
+status. The [CLI README](crates/typhon/README.md) describes the available commands. The
 [CLI specification](docs/cli/SPEC.md) describes the proposed interface, not implementation status.
 
 ## Language server protocol implementation

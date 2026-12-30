@@ -4,21 +4,6 @@ use std::fs;
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
-fn assert_output(arguments: &[&str], expected: &str) {
-    let directory = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_typhon"))
-        .args(arguments)
-        .current_dir(directory.path())
-        .env_remove("RUST_LOG")
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8(output.stdout).unwrap();
-
-    assert!(output.status.success(), "Command {arguments:?} failed: {:?}", output.stderr);
-    assert_eq!(stdout, expected);
-    assert_eq!(output.stderr, b"");
-}
-
 #[test]
 fn default_command_preserves_repl_output_and_history() {
     let directory = tempfile::tempdir().unwrap();
@@ -49,56 +34,54 @@ fn default_command_preserves_repl_output_and_history() {
 }
 
 #[test]
-fn file_arguments_preserve_run_output() {
+fn help_only_advertises_available_commands() {
+    let output = Command::new(env!("CARGO_BIN_EXE_typhon")).arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    let commands = help.split_once("Commands:").unwrap().1.split_once("Options:").unwrap().0;
+    let names: Vec<_> =
+        commands.lines().filter_map(|line| line.split_whitespace().next()).collect();
+
+    assert!(output.status.success());
+    assert_eq!(names, ["build", "check", "version", "help"]);
+    assert!(!help.contains("[FILE]"));
+    assert_eq!(output.stderr, b"");
+}
+
+#[rstest::rstest]
+#[case::documentation(&["doc", "--open", "--no-deps", "--verbose"], "Generating documentation\nWill open in browser after building\nSkipping dependencies\n", "doc")]
+#[case::format_check(&["fmt", ".", "--check", "--verbose"], "Formatting files in: [\".\"]\nCheck mode: will not modify files\n", "fmt")]
+#[case::initialize(&["init", "sample", "--verbose"], "Initializing project: sample\n", "init")]
+#[case::lint_fix(&["lint", ".", "--fix", "--verbose"], "Linting files in: [\".\"]\nAuto-fix mode enabled\n", "lint")]
+#[case::new_project(&["new", "sample", "--template", "minimal", "--verbose"], "Creating new project: sample\nUsing template: minimal\n", "new")]
+#[case::positional_file(&["program.ty"], "", "run")]
+#[case::run_arguments(&["run", "program.ty", "first", "second", "--verbose"], "Running file: program.ty\nArguments: [\"first\", \"second\"]\nFile size: 9 bytes\n", "run")]
+#[case::test_options(&["test", "sample", "--release", "--ignored", "--verbose"], "Running tests\nPattern: sample\nRelease mode: true\nInclude ignored: true\n", "test")]
+#[case::watch_check(&["watch", "check", "--verbose"], "Watch mode for command: check\n", "watch")]
+fn unfinished_commands_report_failure(
+    #[case] arguments: &[&str],
+    #[case] expected_stdout: &str,
+    #[case] command: &str,
+) {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("program.ty");
 
     fs::write(&file, "print(1)\n").unwrap();
 
-    let path = file.to_str().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(arguments)
+        .current_dir(directory.path())
+        .env_remove("RUST_LOG")
+        .env_remove("RUST_BACKTRACE")
+        .env_remove("RUST_LIB_BACKTRACE")
+        .output()
+        .unwrap();
 
-    assert_output(
-        &[path],
-        &format!("File execution not yet implemented\nWould execute: {}\n", file.display()),
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, expected_stdout.as_bytes());
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!("Error: `typhon {command}` is not implemented\n")
     );
-    assert_output(
-        &["run", path, "first", "second", "--verbose"],
-        &format!(
-            "Running file: {}\nArguments: [\"first\", \"second\"]\nFile size: 9 bytes\nFile execution not yet implemented\nWould execute: {}\n",
-            file.display(),
-            file.display(),
-        ),
-    );
-}
-
-#[test]
-fn unfinished_commands_preserve_stdout_and_success() {
-    assert_output(
-        &["doc", "--open", "--no-deps", "--verbose"],
-        "Generating documentation\nWill open in browser after building\nSkipping dependencies\nDocumentation generation not yet implemented\n",
-    );
-    assert_output(
-        &["fmt", ".", "--check", "--verbose"],
-        "Formatting files in: [\".\"]\nCheck mode: will not modify files\nFormat functionality not yet implemented\n",
-    );
-    assert_output(
-        &["init", "sample", "--verbose"],
-        "Initializing project: sample\nInit functionality not yet implemented\nWould initialize project: sample\n",
-    );
-    assert_output(
-        &["lint", ".", "--fix", "--verbose"],
-        "Linting files in: [\".\"]\nAuto-fix mode enabled\nLint functionality not yet implemented\n",
-    );
-    assert_output(
-        &["new", "sample", "--template", "minimal", "--verbose"],
-        "Creating new project: sample\nUsing template: minimal\nNew project functionality not yet implemented\nWould create project: sample\n",
-    );
-    assert_output(
-        &["test", "sample", "--release", "--ignored", "--verbose"],
-        "Running tests\nPattern: sample\nRelease mode: true\nInclude ignored: true\nTest functionality not yet implemented\n",
-    );
-    assert_output(
-        &["watch", "check", "--verbose"],
-        "Watch mode for command: check\nWatch functionality not yet implemented\nWould watch and run: check\n",
-    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "print(1)\n");
+    assert!(!directory.path().join("sample").exists());
 }

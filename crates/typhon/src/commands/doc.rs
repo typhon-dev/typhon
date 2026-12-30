@@ -1,6 +1,10 @@
 //! Documentation command implementation
 
 /// Generate documentation
+///
+/// ## Errors
+///
+/// Returns an error because `typhon doc` is not implemented.
 #[expect(
     clippy::print_stdout,
     reason = "This function implements the user-facing terminal output contract."
@@ -9,7 +13,7 @@
     clippy::redundant_pub_crate,
     reason = "The private command facade re-exports this handler only within the binary crate."
 )]
-pub(crate) fn execute(open: bool, no_deps: bool, verbose: bool) {
+pub(crate) fn execute(open: bool, no_deps: bool, verbose: bool) -> anyhow::Result<()> {
     if verbose {
         println!("Generating documentation");
 
@@ -22,11 +26,5 @@ pub(crate) fn execute(open: bool, no_deps: bool, verbose: bool) {
         }
     }
 
-    // TODO: Implement actual documentation generation
-    // This should:
-    // 1. Parse source files
-    // 2. Extract documentation comments
-    // 3. Generate HTML documentation
-    // 4. Optionally open in browser
-    println!("Documentation generation not yet implemented");
+    anyhow::bail!("`typhon doc` is not implemented")
 }

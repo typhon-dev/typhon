@@ -19,8 +19,8 @@ small, testable native compiler before expanding the language or toolchain.
 - `typhon build` currently writes LLVM IR, including when executable output is requested. It does
   not yet produce a linked native executable or consistently apply the semantic-analysis path used
   by `typhon check`.
-- `typhon run` does not execute Typhon programs yet. A successful exit from an unfinished command is
-  not evidence of successful compilation or execution.
+- `typhon run` does not execute Typhon programs yet. Unimplemented subcommands return a nonzero
+  status rather than reporting success.
 - Runtime ABI integration, executable linking, the supported language subset, and end-to-end
   acceptance tests are incomplete.
 - REPL, LSP, standard-library, and other tool implementations are incomplete. Python-package
