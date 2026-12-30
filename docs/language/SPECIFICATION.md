@@ -299,6 +299,9 @@ def process(s: str) -> str:
 
 ### 5.5 Operator Semantics
 
+For numeric operands, unary `+x` preserves the value of `x`, while unary `-x` negates it. Both
+operators evaluate the operand exactly once and propagate errors from that evaluation.
+
 Operators in Typhon follow Python's semantics but require compatible types:
 
 ```python
@@ -327,6 +330,17 @@ The compiler performs comprehensive type checking:
 - Operator type compatibility
 - Generic type parameter constraints
 - Protocol conformance
+
+A function annotated `-> None` may fall through. A function declaring a nonvoid result must not
+reach the end of its body without returning a value compatible with its annotation. The analyzer
+checks reachable paths, not whether a loop terminates. Loop exhaustion (including zero iterations)
+enters a loop's `else` suite if present; `break` bypasses it. Unreachable assignments do not
+initialize variables on reachable paths, and unreachable reads can produce dead-code warnings
+without creating definite-assignment errors.
+
+Module-level functions can call themselves and other functions declared in the same module,
+including later declarations. A local binding that shadows a function name must still be assigned
+before it is read.
 
 ### 6.2 Flow-Sensitive Typing
 

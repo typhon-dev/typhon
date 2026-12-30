@@ -9,9 +9,16 @@ pub mod fixtures;
 #[path = "fixtures/semantics.rs"]
 pub mod semantics;
 
-use fixtures::{AnalyzerAst, AstFixtureBuilder};
-use semantics::SemanticFixture;
-use typhon_analyzer::analysis::WarningSeverity;
+use fixtures::{
+    AnalyzerAst,
+    AstFixtureBuilder,
+    FunctionPairFixture,
+    ReturnAnnotation,
+    analyzer_ast,
+    function_pair,
+};
+use semantics::{LoopScenario, SemanticFixture, semantic};
+use typhon_analyzer::analysis::{self, WarningSeverity};
 use typhon_analyzer::context::AnalysisContext;
 use typhon_analyzer::error::SemanticError;
 use typhon_analyzer::types::Type;
@@ -130,6 +137,39 @@ fn validate_fixture(fixture: &AnalyzerAst) -> Result<(), Vec<SemanticError>> {
 }
 
 #[rstest::rstest]
+fn accepts_early_return_in_loop(#[from(semantic)] mut scenario: SemanticFixture) {
+    let result = scenario.context.validate_semantics(&scenario.input.ast, scenario.input.module_id);
+
+    assert!(result.is_ok(), "finite for-loop with fallback must return: {result:?}");
+}
+
+#[rstest::rstest]
+#[case::parsed_none_literal(ReturnAnnotation::NoneLiteral)]
+#[case::none_identifier(ReturnAnnotation::Identifier("None"))]
+fn accepts_explicit_none_fallthrough(
+    #[case] annotation: ReturnAnnotation,
+    #[from(analyzer_ast)]
+    #[with(annotation)]
+    fallthrough_function: AnalyzerAst,
+) {
+    let result = validate_fixture(&fallthrough_function);
+
+    assert!(result.is_ok(), "{annotation:?} must allow fallthrough: {result:?}");
+}
+
+#[rstest::rstest]
+#[case::recursive("caller")]
+#[case::sibling_declared_later("other")]
+fn accepts_hoisted_module_calls(mut function_pair: FunctionPairFixture, #[case] name: &str) {
+    let call = function_pair.builder.call(name);
+    let returned = function_pair.builder.return_node(call);
+    let input = function_pair.finish(vec![returned]);
+    let result = analysis::analyze_module(&input.ast, input.module_id);
+
+    assert!(result.is_ok(), "hoisted function rejected: {result:?}");
+}
+
+#[rstest::rstest]
 #[case::reachable_after_conditional(semantics::reachable_after_conditional)]
 #[case::used_variable(semantics::used_variable)]
 fn accepts_reachable_used_code_without_warnings(#[case] build: SemanticFactory) {
@@ -172,26 +212,33 @@ fn checks_builtin_member_expression(#[case] build: SemanticFactory, #[case] expe
     assert_eq!(fixture.context.type_env.get_type(result_type), Some(&expected));
 }
 
-// Known CFG limitation, not a parser fixture failure. Keep the expected success contract intact.
 #[rstest::rstest]
-#[ignore = "CFG backedge rejects finite loop plus fallback return; return-path analysis gap"]
-#[case::early_return_in_loop(semantics::early_return_in_loop)]
-fn deferred_early_return_in_loop(#[case] build: SemanticFactory) {
-    let mut fixture = build();
-    let result = fixture.context.validate_semantics(&fixture.input.ast, fixture.input.module_id);
+#[case::matching_integer("int", true)]
+#[case::integer_in_string_function("str", false)]
+fn checks_resolved_return_annotations(#[case] annotation: &str, #[case] compatible: bool) {
+    let mut builder = AstFixtureBuilder::new();
+    let value = builder.int_literal(7);
+    let body = vec![builder.return_node(value)];
+    let function = builder.function_decl("answer", &[], annotation, body);
 
-    assert!(result.is_ok(), "finite for-loop with fallback must return: {result:?}");
-}
+    builder.push_statement(function);
 
-// The original literal-list continue fixture above passes. This parameter variant additionally
-// exposes unreachable predecessor contamination in definite-assignment analysis.
-#[rstest::rstest]
-#[ignore = "Unreachable post-continue predecessor poisons initialized parameter dataflow"]
-#[case::unreachable_after_continue_with_parameter_iterable(
-    semantics::unreachable_after_continue_with_parameter_iterable
-)]
-fn deferred_unreachable_after_continue(#[case] build: SemanticFactory) {
-    assert_unreachable_warning(build());
+    let input = builder.finish();
+    let result = analysis::analyze_module(&input.ast, input.module_id);
+
+    if compatible {
+        assert!(result.is_ok(), "unexpected diagnostics: {result:?}");
+    } else {
+        let errors = result.expect_err("the declared return type must be checked");
+        let [SemanticError::ReturnTypeMismatch { expected, found, span }] = errors.as_slice()
+        else {
+            panic!("wrong diagnostics: {errors:?}");
+        };
+
+        assert_eq!(**expected, Type::Str);
+        assert_eq!(**found, Type::Int);
+        assert_eq!(*span, input.ast.get_node(value).unwrap().span);
+    }
 }
 
 #[rstest::rstest]
@@ -220,6 +267,24 @@ fn rejects_continue_outside_loop(#[case] build_ast: AstFactory) {
 }
 
 #[rstest::rstest]
+fn rejects_early_return_in_loop_without_fallback(
+    #[with(LoopScenario::EarlyReturn { with_fallback: false })]
+    #[from(semantic)]
+    mut scenario: SemanticFixture,
+) {
+    let errors = scenario
+        .context
+        .validate_semantics(&scenario.input.ast, scenario.input.module_id)
+        .expect_err("loop exhaustion must not fall through a nonvoid function");
+
+    assert!(
+        matches!(errors.as_slice(), [SemanticError::MissingReturn { function_name, .. }]
+        if function_name == "scenario"),
+        "wrong diagnostics: {errors:?}"
+    );
+}
+
+#[rstest::rstest]
 #[case::break_outside_function_loop(semantics::break_outside_function_loop, true)]
 #[case::continue_outside_function_loop(semantics::continue_outside_function_loop, false)]
 fn rejects_function_control_outside_loop(#[case] build: SemanticFactory, #[case] is_break: bool) {
@@ -240,6 +305,29 @@ fn rejects_function_control_outside_loop(#[case] build: SemanticFactory, #[case]
 }
 
 #[rstest::rstest]
+#[case::local_write("other")]
+#[case::ordinary_local("item")]
+fn rejects_local_reads_before_assignment(
+    mut function_pair: FunctionPairFixture,
+    #[case] name: &str,
+) {
+    let read = function_pair.builder.assignment_var("result", name);
+    let write = function_pair.builder.assignment_int(name, 1);
+    let returned = function_pair.builder.return_var("result");
+    let input = function_pair.finish(vec![read, write, returned]);
+    let mut context = AnalysisContext::new();
+
+    context.collect_symbols(&input.ast, input.module_id).unwrap();
+
+    let errors = context.validate_semantics(&input.ast, input.module_id).unwrap_err();
+
+    assert!(
+        matches!(errors.as_slice(), [SemanticError::UseBeforeAssignment { name: found, .. }] if found == name),
+        "{errors:?}"
+    );
+}
+
+#[rstest::rstest]
 #[case::typed_function_without_return_reports_missing_return(build_missing_return_ast)]
 fn rejects_missing_return(#[case] build_ast: AstFactory) {
     let fixture = build_ast();
@@ -248,6 +336,24 @@ fn rejects_missing_return(#[case] build_ast: AstFactory) {
     assert!(
         errors.iter().any(|error| matches!(error, SemanticError::MissingReturn { .. })),
         "expected a missing-return error"
+    );
+}
+
+#[rstest::rstest]
+#[case::parsed_int_expression(ReturnAnnotation::Variable("int"))]
+#[case::similarly_named_type(ReturnAnnotation::Identifier("NoneType"))]
+fn rejects_nonvoid_fallthrough(
+    #[case] annotation: ReturnAnnotation,
+    #[from(analyzer_ast)]
+    #[with(annotation)]
+    fallthrough_function: AnalyzerAst,
+) {
+    let errors = validate_fixture(&fallthrough_function).expect_err("nonvoid return required");
+
+    assert!(
+        matches!(errors.as_slice(), [SemanticError::MissingReturn { function_name, .. }]
+        if function_name == "answer"),
+        "wrong diagnostics for {annotation:?}: {errors:?}"
     );
 }
 
@@ -282,6 +388,25 @@ fn reports_missing_member(#[case] build: SemanticFactory, #[case] expected_membe
         matches!(&errors[0], SemanticError::AttributeError { type_name, attribute, span }
         if type_name == "list[int]" && attribute == expected_member && *span == expected_span),
         "wrong member diagnostic: {errors:?}"
+    );
+}
+
+#[rstest::rstest]
+fn reports_unassigned_read_when_only_assignment_is_after_continue(
+    #[from(semantic)]
+    #[with(LoopScenario::AssignmentAfterContinue)]
+    mut scenario: SemanticFixture,
+) {
+    let expected_span = scenario.focus_span();
+    let errors = scenario
+        .context
+        .validate_semantics(&scenario.input.ast, scenario.input.module_id)
+        .expect_err("an unreachable assignment cannot initialize a local");
+
+    assert!(
+        matches!(errors.as_slice(), [SemanticError::UseBeforeAssignment { name, span }]
+        if name == "value" && *span == expected_span),
+        "wrong diagnostics: {errors:?}"
     );
 }
 
@@ -340,9 +465,43 @@ fn validates_function_flow(#[case] build: SemanticFactory) {
 }
 
 #[rstest::rstest]
+#[case::break_bypasses_return(true)]
+#[case::continue_preserves_exhaustion_return(false)]
+fn validates_loop_else_return(
+    #[case] exits_with_break: bool,
+    #[from(semantic)]
+    #[with(LoopScenario::ElseReturn { exits_with_break })]
+    mut loop_else_return: SemanticFixture,
+) {
+    let result = loop_else_return
+        .context
+        .validate_semantics(&loop_else_return.input.ast, loop_else_return.input.module_id);
+
+    if exits_with_break {
+        let errors = result.expect_err("break skips the only return");
+
+        assert!(matches!(errors.as_slice(), [SemanticError::MissingReturn { .. }]));
+    } else {
+        assert!(result.is_ok(), "loop exhaustion reaches the return: {result:?}");
+    }
+}
+
+#[rstest::rstest]
+fn warns_about_unreachable_read_after_continue(
+    #[from(semantic)]
+    #[with(LoopScenario::ReadAfterContinue)]
+    read_after_continue: SemanticFixture,
+) {
+    assert_unreachable_warning(read_after_continue);
+}
+
+#[rstest::rstest]
 #[case::unreachable_after_return(semantics::unreachable_after_return)]
 #[case::unreachable_after_break(semantics::unreachable_after_break)]
 #[case::unreachable_after_continue(semantics::unreachable_after_continue)]
+#[case::unreachable_after_continue_with_parameter_iterable(
+    semantics::unreachable_after_continue_with_parameter_iterable
+)]
 fn warns_about_unreachable_statements(#[case] build: SemanticFactory) {
     assert_unreachable_warning(build());
 }

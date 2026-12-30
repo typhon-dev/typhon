@@ -7,6 +7,7 @@ use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{
     BinaryOpExpr,
     BinaryOpKind,
+    CallExpr,
     ComprehensionFor,
     LambdaExpr,
     ListComprehensionExpr,
@@ -31,6 +32,14 @@ use typhon_ast::statements::{
     WithStmt,
 };
 use typhon_source::types::Span;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ReturnAnnotation {
+    Identifier(&'static str),
+    NoneLiteral,
+    Variable(&'static str),
+}
+
 #[derive(Debug)]
 pub(crate) struct AnalyzerAst {
     pub(crate) ast: Ast,
@@ -100,6 +109,13 @@ impl AstFixtureBuilder {
     #[must_use]
     pub(crate) fn break_statement(&mut self) -> NodeId {
         self.alloc(NodeKind::Statement, AnyNode::BreakStmt(BreakStmt::new()))
+    }
+
+    #[must_use]
+    pub(crate) fn call(&mut self, name: &str) -> NodeId {
+        let callee = self.variable(name);
+
+        self.alloc(NodeKind::Expression, AnyNode::CallExpr(CallExpr::new(callee, vec![], vec![])))
     }
 
     #[must_use]
@@ -300,4 +316,58 @@ impl Default for AstFixtureBuilder {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// A caller followed by a second module-level function.
+pub(crate) struct FunctionPairFixture {
+    pub(crate) builder: AstFixtureBuilder,
+    other: NodeId,
+}
+
+impl FunctionPairFixture {
+    pub(crate) fn finish(mut self, body: Vec<NodeId>) -> AnalyzerAst {
+        let caller = self.builder.function_decl("caller", &[], "int", body);
+
+        self.builder.push_statement(caller);
+        self.builder.push_statement(self.other);
+
+        self.builder.finish()
+    }
+}
+
+#[rstest::fixture]
+pub(crate) fn analyzer_ast(
+    #[default(ReturnAnnotation::NoneLiteral)] annotation: ReturnAnnotation,
+) -> AnalyzerAst {
+    let mut builder = AstFixtureBuilder::new();
+    let return_type = match annotation {
+        ReturnAnnotation::Identifier(name) => builder.type_identifier(name),
+        ReturnAnnotation::NoneLiteral => {
+            let raw = builder.ast.intern("None");
+
+            builder.alloc(
+                NodeKind::Expression,
+                AnyNode::LiteralExpr(LiteralExpr::new(LiteralValue::None, raw)),
+            )
+        }
+        ReturnAnnotation::Variable(name) => builder.variable(name),
+    };
+    let name = builder.ast.intern("answer");
+    let body = vec![builder.pass_statement()];
+    let function = FunctionDecl::new(name, vec![], body).with_return_type(return_type);
+    let statement = builder.alloc(NodeKind::Declaration, AnyNode::FunctionDecl(function));
+
+    builder.push_statement(statement);
+
+    builder.finish()
+}
+
+#[rstest::fixture]
+pub(crate) fn function_pair() -> FunctionPairFixture {
+    let mut builder = AstFixtureBuilder::new();
+    let value = builder.int_literal(42);
+    let result = builder.return_node(value);
+    let other = builder.function_decl("other", &[], "int", vec![result]);
+
+    FunctionPairFixture { builder, other }
 }

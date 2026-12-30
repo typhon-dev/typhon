@@ -102,73 +102,30 @@ impl ControlFlowGraph {
         }
     }
 
-    /// Returns true if all paths from entry reach an exit block.
+    /// Checks that a return is reachable and no reachable path falls off the function.
     ///
-    /// This is used to check if a function is guaranteed to return on all code paths.
-    ///
-    /// Algorithm:
-    ///
-    /// 1. A block is "complete" if:
-    ///    - It has a return statement (is an exit block), OR
-    ///    - ALL its successors are complete
-    /// 2. Check if entry block is complete
+    /// A loop backedge is not a fallthrough. Check the loop's exits, including the
+    /// zero-iteration path, without trying to prove that the loop terminates.
     #[must_use]
     pub fn all_paths_reach_exit(&self) -> bool {
-        // If no exit blocks, no paths return
         if self.exit_blocks.is_empty() {
             return false;
         }
 
-        // Check if a block's all paths lead to returns
-        // visited tracks blocks we're currently analyzing (for cycle detection)
-        // complete_cache tracks blocks we've determined are complete
-        let mut complete_cache: FxHashSet<usize> = FxHashSet::default();
-        let mut visited: FxHashSet<usize> = FxHashSet::default();
+        let returns: FxHashSet<_> = self.exit_blocks.iter().copied().collect();
+        let reachable = self.find_reachable();
 
-        self.is_block_complete(self.entry_block, &mut visited, &mut complete_cache)
+        !returns.is_disjoint(&reachable)
+            && reachable.iter().all(|&id| {
+                returns.contains(&id)
+                    || self.blocks.get(id).is_some_and(|block| !block.successors.is_empty())
+            })
     }
 
     /// Gets all blocks.
     #[must_use]
     pub fn blocks(&self) -> &[BasicBlock] {
         &self.blocks
-    }
-
-    /// Inner helper that does the actual checking.
-    fn check_block_complete(
-        &self,
-        block_id: usize,
-        visited: &mut FxHashSet<usize>,
-        complete_cache: &mut FxHashSet<usize>,
-    ) -> bool {
-        let Some(block) = self.blocks.get(block_id) else {
-            return false;
-        };
-
-        // If this block is an exit block (has return), all paths from here are complete
-        if self.exit_blocks.contains(&block_id) {
-            return true;
-        }
-
-        // If block has terminator but isn't an exit, it's break/continue
-        // which don't count as returns
-        if block.has_terminator {
-            return false;
-        }
-
-        // If no successors and not an exit block, path doesn't return
-        if block.successors.is_empty() {
-            return false;
-        }
-
-        // Check if ALL successors are complete
-        for &successor in &block.successors {
-            if !self.is_block_complete(successor, visited, complete_cache) {
-                return false;
-            }
-        }
-
-        true
     }
 
     /// Computes and returns the set of reachable blocks from entry.
@@ -191,7 +148,6 @@ impl ControlFlowGraph {
 
         self.add_edge(current_block, loop_cond);
         self.add_edge(loop_cond, loop_body);
-        self.add_edge(loop_cond, loop_exit);
 
         (loop_cond, loop_body, loop_exit)
     }
@@ -209,7 +165,7 @@ impl ControlFlowGraph {
     }
 
     /// Finds reachable blocks without changing the cached result.
-    fn find_reachable(&self) -> FxHashSet<usize> {
+    pub(super) fn find_reachable(&self) -> FxHashSet<usize> {
         let mut reachable = FxHashSet::default();
         let mut stack = vec![self.entry_block];
 
@@ -232,38 +188,6 @@ impl ControlFlowGraph {
     #[must_use]
     pub fn get_block(&self, id: usize) -> Option<&BasicBlock> {
         self.blocks.get(id)
-    }
-
-    /// Helper: checks if all paths from a block reach an exit (return statement).
-    /// Uses memoization to avoid recomputing the same blocks.
-    fn is_block_complete(
-        &self,
-        block_id: usize,
-        visited: &mut FxHashSet<usize>,
-        complete_cache: &mut FxHashSet<usize>,
-    ) -> bool {
-        // If already determined to be complete, return true
-        if complete_cache.contains(&block_id) {
-            return true;
-        }
-
-        // If we're visiting this block again (cycle), it's not complete
-        // because we haven't hit a return yet
-        if !visited.insert(block_id) {
-            return false;
-        }
-
-        let result = self.check_block_complete(block_id, visited, complete_cache);
-
-        // Remove from visited for other paths
-        let _ = visited.remove(&block_id);
-
-        // If complete, cache it
-        if result {
-            let _ = complete_cache.insert(block_id);
-        }
-
-        result
     }
 
     /// Returns true if the given block is reachable from entry.
@@ -415,7 +339,7 @@ impl ControlFlowGraph {
             self.add_edge(body_exit, loop_cond);
         }
 
-        self.process_loop_else(ast, for_stmt.else_body.as_ref(), loop_exit, loop_stack)
+        self.process_loop_else(ast, for_stmt.else_body.as_deref(), loop_cond, loop_exit, loop_stack)
     }
 
     /// Processes an if statement with elif and else branches.
@@ -458,19 +382,25 @@ impl ControlFlowGraph {
     fn process_loop_else(
         &mut self,
         ast: &Ast,
-        else_body: Option<&Vec<NodeId>>,
+        else_body: Option<&[NodeId]>,
+        loop_cond: usize,
         loop_exit: usize,
         loop_stack: &mut Vec<(usize, usize)>,
     ) -> usize {
         let _ = loop_stack.pop();
 
-        else_body.map_or(loop_exit, |else_stmts| {
+        // Only normal exhaustion enters `else`. A `break` already targets loop_exit.
+        let normal_exit = else_body.map_or(loop_cond, |else_stmts| {
             let else_block = self.add_block();
 
-            self.add_edge(loop_exit, else_block);
+            self.add_edge(loop_cond, else_block);
 
             self.process_body(ast, else_stmts, else_block, loop_stack)
-        })
+        });
+
+        self.add_edge(normal_exit, loop_exit);
+
+        loop_exit
     }
 
     /// Processes a return statement.
@@ -540,7 +470,13 @@ impl ControlFlowGraph {
             self.add_edge(body_exit, loop_cond);
         }
 
-        self.process_loop_else(ast, while_stmt.else_body.as_ref(), loop_exit, loop_stack)
+        self.process_loop_else(
+            ast,
+            while_stmt.else_body.as_deref(),
+            loop_cond,
+            loop_exit,
+            loop_stack,
+        )
     }
 }
 
