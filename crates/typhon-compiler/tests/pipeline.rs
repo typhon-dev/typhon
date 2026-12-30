@@ -5,7 +5,7 @@ pub mod fixtures;
 
 use fixtures::{ProgramFixture, program};
 use typhon_compiler::pipeline::{Artifact, Stage, Target};
-use typhon_mir::instr::{MirInstr, Terminator};
+use typhon_mir::instr::{MirConst, MirInstr, Terminator, ValueId};
 
 #[rstest::rstest]
 fn conditional_branch_targets(
@@ -100,12 +100,8 @@ fn function_call_tracking(
 
     assert_eq!(module.name, "test_module");
     assert_eq!(module.functions.len(), 2);
-
-    let has_helper = module.functions.iter().any(|f| f.name == "helper");
-    let has_caller = module.functions.iter().any(|f| f.name == "caller");
-
-    assert!(has_helper, "helper function not found");
-    assert!(has_caller, "caller function not found");
+    assert_eq!(module.functions[0].name, "helper");
+    assert_eq!(module.functions[1].name, "caller");
     assert!(module.value_names.values().any(|name| name == "helper"));
 }
 
@@ -158,12 +154,15 @@ fn pipeline_arithmetic_operations(
     assert!(mir_module.functions.iter().any(|f| f.name == "multiply"));
 
     let llvm_ir = program.llvm_ir();
+    let (_, add) = llvm_ir.split_once("@add(").expect("missing add function");
+    let (_, multiply) = llvm_ir.split_once("@multiply(").expect("missing multiply function");
+    let (add_body, _) = add.split_once('}').unwrap();
+    let (multiply_body, _) = multiply.split_once('}').unwrap();
 
-    assert!(llvm_ir.contains("add"), "LLVM IR should contain 'add' function");
-    assert!(llvm_ir.contains("multiply"), "LLVM IR should contain 'multiply' function");
+    assert!(add_body.contains("@typhon_add(") || add_body.contains(" add "), "{add_body}");
     assert!(
-        llvm_ir.contains("call ") || llvm_ir.contains(" add ") || llvm_ir.contains(" mul "),
-        "LLVM IR should contain arithmetic operations"
+        multiply_body.contains("@typhon_mul(") || multiply_body.contains(" mul "),
+        "{multiply_body}"
     );
 }
 
@@ -183,7 +182,7 @@ fn pipeline_conditional_control_flow(
     let llvm_ir = program.llvm_ir();
 
     assert!(llvm_ir.contains("max_value"), "LLVM IR should contain 'max_value' function");
-    assert!(llvm_ir.contains("br"), "LLVM IR should contain branch instructions");
+    assert!(llvm_ir.contains("br i1 "), "expected a conditional branch: {llvm_ir}");
 
     let label_count = llvm_ir.matches(':').count();
 
@@ -208,9 +207,9 @@ fn pipeline_multiple_functions(
     let mir_module = program.mir();
 
     assert_eq!(mir_module.functions.len(), 3);
-    assert!(mir_module.functions.iter().any(|f| f.name == "func1"));
-    assert!(mir_module.functions.iter().any(|f| f.name == "func2"));
-    assert!(mir_module.functions.iter().any(|f| f.name == "func3"));
+    assert_eq!(mir_module.functions[0].name, "func1");
+    assert_eq!(mir_module.functions[1].name, "func2");
+    assert_eq!(mir_module.functions[2].name, "func3");
 
     let llvm_ir = program.llvm_ir();
 
@@ -256,14 +255,33 @@ fn pipeline_simple_return(#[with(include_str!("fixtures/data/main.ty"))] program
 
     assert_eq!(mir_module.name, "test_module");
     assert_eq!(mir_module.functions.len(), 1);
-    assert_eq!(mir_module.functions[0].name, "main");
+
+    let function = &mir_module.functions[0];
+
+    assert_eq!(function.name, "main");
+    assert!(function.params.is_empty());
+    assert_eq!(function.blocks.len(), 1);
+
+    let entry = &function.blocks[0];
+
+    assert!(matches!(entry.instrs.as_slice(), [MirInstr::Const(MirConst::Int(42))]));
+    assert!(matches!(entry.terminator, Terminator::Return(Some(ValueId(0)))));
 
     let llvm_ir = program.llvm_ir();
 
-    assert!(llvm_ir.contains("define"), "LLVM IR should contain function definition");
-    assert!(llvm_ir.contains("main"), "LLVM IR should contain 'main' function");
-    assert!(llvm_ir.contains("ret"), "LLVM IR should contain return instruction");
     assert!(llvm_ir.starts_with("; ModuleID"), "LLVM IR should start with module ID");
+    assert!(llvm_ir.lines().any(|line| line.starts_with("define ") && line.contains("@main()")));
+
+    // Check the returned value, not a particular LLVM temporary name or a runtime declaration.
+    let result = llvm_ir
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(" = call ptr @typhon_int_new(i64 42)"))
+        .expect("expected the integer 42 in the generated function");
+
+    assert!(
+        llvm_ir.lines().any(|line| line.trim().strip_prefix("ret ptr ") == Some(result)),
+        "{llvm_ir}"
+    );
 }
 
 #[rstest::rstest]

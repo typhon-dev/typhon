@@ -4,9 +4,67 @@
 
 use rustc_hash::FxHashMap;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirInstr, Terminator, UnOpKind};
+use typhon_mir::instr::{
+    BasicBlockId,
+    BinOpKind,
+    LocalId,
+    MirConst,
+    MirInstr,
+    Terminator,
+    UnOpKind,
+};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
+
+#[test]
+fn block_selection_survives_growth_and_out_of_order_writes() {
+    let mut builder = FunctionBuilder::new("branches".to_owned(), vec![], MirType::Int);
+
+    assert!(!builder.is_current_block_terminated());
+
+    let entry = builder.create_block();
+
+    builder.switch_to_block(entry);
+
+    for _ in 0..128 {
+        builder.create_block();
+    }
+
+    let exit = builder.create_block();
+
+    assert!(!builder.is_current_block_terminated());
+
+    builder.switch_to_block(exit);
+
+    let value = builder.add_instruction(MirInstr::Const(MirConst::Int(42)));
+
+    builder.set_terminator(Terminator::Return(Some(value)));
+
+    assert!(builder.is_current_block_terminated());
+
+    builder.switch_to_block(entry);
+
+    assert!(!builder.is_current_block_terminated());
+
+    builder.set_terminator(Terminator::Branch(exit));
+
+    assert!(builder.is_current_block_terminated());
+
+    builder.switch_to_block(BasicBlockId(u32::MAX));
+
+    assert!(!builder.is_current_block_terminated());
+
+    let function = builder.build();
+    let first = function.blocks.first().unwrap();
+    let last = function.blocks.last().unwrap();
+
+    assert_eq!(first.id, entry);
+    assert!(first.instrs.is_empty());
+    assert!(matches!(first.terminator, Terminator::Branch(id) if id == exit));
+    assert_eq!(last.id, exit);
+    assert!(matches!(last.instrs.as_slice(), [MirInstr::Const(MirConst::Int(42))]));
+    assert!(matches!(last.terminator, Terminator::Return(Some(id)) if id == value));
+}
 
 #[test]
 fn test_constant_expression() {
