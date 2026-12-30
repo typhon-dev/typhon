@@ -3,11 +3,11 @@
 use std::fmt::Write as _;
 use std::fs;
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 fn advice(id: &str, source: &str, count: usize) {
-    let p = Project::new(source);
+    let p = ProjectFixture::new(source);
     let args = ["lint", "--rule", id, "demo/src/lib.rs"];
     let report = p.json(&args, 0);
     let findings = report["findings"].as_array().unwrap();
@@ -52,7 +52,7 @@ fn setup_reports_longest_prefix_per_distinct_sibling_set() {
 }
 
 #[rstest::rstest]
-fn attribute_aliases_cases_and_parameter_markers(#[from(project)] p: Project) {
+fn attribute_aliases_cases_and_parameter_markers(#[from(project)] p: ProjectFixture) {
     let id = "tests.unqualified_attribute";
 
     p.rule(
@@ -73,7 +73,7 @@ fn attribute_aliases_cases_and_parameter_markers(#[from(project)] p: Project) {
 }
 
 #[rstest::rstest]
-fn calls_distinguish_injection_opaque_tokens_and_shadowing(#[from(project)] p: Project) {
+fn calls_distinguish_injection_opaque_tokens_and_shadowing(#[from(project)] p: ProjectFixture) {
     let id = "fixtures.direct_call";
 
     p.rule(id, "#[rstest::fixture] fn input() {} fn f() { fn input() {} input(); }", 0);
@@ -101,7 +101,7 @@ fn calls_distinguish_injection_opaque_tokens_and_shadowing(#[from(project)] p: P
 fn fixture_aliases_cross_an_explicit_routing_file(
     #[from(project)]
     #[with("mod fixtures; use fixtures::db as database; fn f() { database(); }")]
-    p: Project,
+    p: ProjectFixture,
 ) {
     fs::create_dir(p.0.path().join("demo/src/fixtures")).unwrap();
     p.write("demo/src/fixtures.rs", "mod values; pub use values::pool as db;");
@@ -115,7 +115,7 @@ fn fixture_aliases_cross_an_explicit_routing_file(
 }
 
 #[rstest::rstest]
-fn fixture_scope_names_and_editorial_advice_are_separate(#[from(project)] p: Project) {
+fn fixture_scope_names_and_editorial_advice_are_separate(#[from(project)] p: ProjectFixture) {
     advice("tests.test_double_binding_name", "#[test] fn t() { let mock_service = create(); }", 1);
     advice("tests.test_double_binding_name", "#[test] fn t() { external::mock_service(); }", 0);
     advice("tests.test_double_documentation", "/// Build a mock service.\n#[test] fn user() {}", 1);
@@ -137,7 +137,7 @@ fn fixture_scope_names_and_editorial_advice_are_separate(#[from(project)] p: Pro
 }
 
 #[rstest::rstest]
-fn generic_case_descriptions_require_an_rstest_attribute(project: Project) {
+fn generic_case_descriptions_require_an_rstest_attribute(project: ProjectFixture) {
     let id = "tests.generic_case_description";
 
     project.rule(id, "#[other::rstest] #[case::valid(1)] fn t() {}", 0);
@@ -169,7 +169,11 @@ fn generic_case_descriptions_require_an_rstest_attribute(project: Project) {
 #[case::binding("tests.test_double_binding_name", "fake_name")]
 #[case::documentation("tests.test_double_documentation", "/// A test double.")]
 #[case::function("tests.test_double_function_name", "dummy_input")]
-fn test_policy_controls_are_independent(project: Project, #[case] id: &str, #[case] span: &str) {
+fn test_policy_controls_are_independent(
+    project: ProjectFixture,
+    #[case] id: &str,
+    #[case] span: &str,
+) {
     let text = "//! π\n/// A test double.\n#[rstest::fixture] fn mock_user() {}\n\
                 #[rstest::rstest] #[case :: valid_2(1)] fn dummy_input(#[case] fake_name: u8) {}";
     let path = "demo/src/lib.rs";

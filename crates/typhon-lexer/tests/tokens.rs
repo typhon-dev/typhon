@@ -8,11 +8,13 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{first_token, kinds};
+use fixtures::{KindsFixture, kinds, token};
 use typhon_lexer::token::{Token, TokenKind};
 
 #[rstest::rstest]
-fn comment_is_skipped_and_yields_no_token(#[with("42 # this is a comment")] kinds: Vec<TokenKind>) {
+fn comment_is_skipped_and_yields_no_token(#[with("42 # this is a comment")] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     assert_eq!(kinds.first().copied(), Some(TokenKind::IntLiteral));
     assert!(
         !kinds.contains(&TokenKind::Comment),
@@ -38,9 +40,9 @@ fn comment_is_skipped_and_yields_no_token(#[with("42 # this is a comment")] kind
 fn lexes_assignment_operator(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -53,9 +55,9 @@ fn lexes_assignment_operator(
 fn lexes_comparison_operator(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -72,9 +74,9 @@ fn lexes_comparison_operator(
 fn lexes_delimiter(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -113,9 +115,9 @@ fn lexes_delimiter(
 fn lexes_hard_keyword_as_its_own_kind(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -126,9 +128,9 @@ fn lexes_hard_keyword_as_its_own_kind(
 #[case::dunder("__init__")]
 #[case::with_digits("foo123")]
 #[case::single_letter("x")]
-fn lexes_identifier(#[case] source: &str, #[with(source)] first_token: Token<'_>) {
-    assert_eq!(first_token.kind, TokenKind::Identifier, "{source:?}");
-    assert_eq!(first_token.lexeme, source);
+fn lexes_identifier(#[case] source: &str, #[with(source)] token: Token<'_>) {
+    assert_eq!(token.kind, TokenKind::Identifier, "{source:?}");
+    assert_eq!(token.lexeme, source);
 }
 
 #[rstest::rstest]
@@ -138,9 +140,9 @@ fn lexes_identifier(#[case] source: &str, #[with(source)] first_token: Token<'_>
 fn lexes_keyword_literal(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -161,13 +163,15 @@ fn lexes_keyword_literal(
 fn lexes_operator(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
-fn lexes_simple_assignment_as_three_tokens(#[with("x = 42")] kinds: Vec<TokenKind>) {
+fn lexes_simple_assignment_as_three_tokens(#[with("x = 42")] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     assert_eq!(kinds[..3], [TokenKind::Identifier, TokenKind::Assign, TokenKind::IntLiteral]);
 }
 
@@ -179,9 +183,9 @@ fn lexes_simple_assignment_as_three_tokens(#[with("x = 42")] kinds: Vec<TokenKin
 fn lexes_soft_keyword(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }
 
 #[rstest::rstest]
@@ -192,7 +196,7 @@ fn lexes_soft_keyword(
 fn lexes_type_system_token(
     #[case] source: &str,
     #[case] expected: TokenKind,
-    #[with(source)] first_token: Token<'_>,
+    #[with(source)] token: Token<'_>,
 ) {
-    assert_eq!(first_token.kind, expected, "first token for {source:?}");
+    assert_eq!(token.kind, expected, "first token for {source:?}");
 }

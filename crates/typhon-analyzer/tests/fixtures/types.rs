@@ -3,6 +3,6 @@
 use typhon_analyzer::types::TypeEnvironment;
 
 #[rstest::fixture]
-pub(crate) fn environment() -> TypeEnvironment {
+pub(crate) fn type_environment() -> TypeEnvironment {
     TypeEnvironment::new()
 }

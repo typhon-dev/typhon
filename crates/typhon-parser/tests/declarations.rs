@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeKind};
@@ -46,7 +46,9 @@ fn assert_statement_declaration_matches(
 #[case::empty_body("async_function_empty_body")]
 fn parses_async_function_declarations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
@@ -64,7 +66,9 @@ fn parses_async_function_declarations(
 #[case::single_base("class_single_base")]
 fn parses_class_declarations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert_declaration_matches(fixture_name, source.text, &mut parser, |data| {
@@ -85,7 +89,9 @@ fn parses_class_declarations(
 #[case::variadic_parameters("function_variadic_parameters")]
 fn parses_function_declarations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert_declaration_matches(fixture_name, source.text, &mut parser, |data| {
@@ -98,7 +104,9 @@ fn parses_function_declarations(
 #[case::list_alias("type_list_alias")]
 fn parses_type_declarations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
@@ -112,7 +120,9 @@ fn parses_type_declarations(
 #[case::typed_without_initializer("variable_typed_without_initializer")]
 fn parses_variable_declarations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert_statement_declaration_matches(fixture_name, source.text, &mut parser, |data| {
@@ -126,7 +136,9 @@ fn parses_variable_declarations(
 #[case::with_comma("function_terminal_positional_only_comma")]
 fn preserves_terminal_positional_only_parameter(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let declaration_id = parser.parse_declaration().unwrap_or_else(|error| {
@@ -151,7 +163,9 @@ fn preserves_terminal_positional_only_parameter(
 fn preserves_variadic_keyword_parameter_mode(
     #[case] fixture_name: &'static str,
     #[case] expected_capture: bool,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let declaration_id = parser.parse_declaration().unwrap_or_else(|error| {
@@ -183,7 +197,9 @@ fn preserves_variadic_keyword_parameter_mode(
 fn preserves_variadic_parameter_mode(
     #[case] fixture_name: &'static str,
     #[case] expected_variadic: bool,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let declaration_id = parser.parse_declaration().unwrap_or_else(|error| {
@@ -215,7 +231,9 @@ fn preserves_variadic_parameter_mode(
 #[case::missing_return_annotation("function_missing_return_annotation")]
 fn rejects_missing_function_annotations(
     #[case] fixture_name: &'static str,
-    #[with("declarations", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("declarations", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     assert!(

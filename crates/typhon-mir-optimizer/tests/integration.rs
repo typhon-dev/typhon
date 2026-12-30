@@ -4,7 +4,7 @@
 #[path = "fixtures/arithmetic.rs"]
 mod fixtures;
 
-use fixtures::sum_of_locals;
+use fixtures::mir_function;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MirFunction, MirLocal, MirParam};
 use typhon_mir::instr::{
@@ -173,7 +173,7 @@ fn test_multi_block_cfg() {
 }
 
 #[rstest::rstest]
-fn test_cfg_construction(sum_of_locals: MirFunction) {
+fn test_cfg_construction(#[from(mir_function)] sum_of_locals: MirFunction) {
     let cfg = ControlFlowGraph::compute(&sum_of_locals);
 
     assert_eq!(cfg.predecessors(BasicBlockId(0)).len(), 0);
@@ -181,12 +181,12 @@ fn test_cfg_construction(sum_of_locals: MirFunction) {
 }
 
 #[rstest::rstest]
-fn test_cfg_validation(sum_of_locals: MirFunction) {
+fn test_cfg_validation(#[from(mir_function)] sum_of_locals: MirFunction) {
     assert!(CfgValidator::validate(&sum_of_locals).is_ok());
 }
 
 #[rstest::rstest]
-fn test_dominance_tree(sum_of_locals: MirFunction) {
+fn test_dominance_tree(#[from(mir_function)] sum_of_locals: MirFunction) {
     let _cfg = ControlFlowGraph::compute(&sum_of_locals);
     let dom_tree = DominatorTree::compute(&sum_of_locals);
 
@@ -195,7 +195,7 @@ fn test_dominance_tree(sum_of_locals: MirFunction) {
 }
 
 #[rstest::rstest]
-fn test_pass_manager(mut sum_of_locals: MirFunction) {
+fn test_pass_manager(#[from(mir_function)] mut sum_of_locals: MirFunction) {
     // Level 1 enables exactly the constant-folding and DCE passes under test.
     let mut manager = PassManager::new(OptimizerConfig::level1());
 
@@ -206,6 +206,6 @@ fn test_pass_manager(mut sum_of_locals: MirFunction) {
 }
 
 #[rstest::rstest]
-fn test_ssa_validation(sum_of_locals: MirFunction) {
+fn test_ssa_validation(#[from(mir_function)] sum_of_locals: MirFunction) {
     assert!(SsaValidator::validate(&sum_of_locals).is_ok());
 }

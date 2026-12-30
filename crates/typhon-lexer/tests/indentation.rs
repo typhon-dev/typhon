@@ -19,12 +19,14 @@ mod fixtures;
 use fixtures::{
     EOF_TERMINATED_DEDENT,
     IMPLICIT_BRACKET_CONTINUATION,
+    KindsFixture,
     NESTED_INDENT,
-    block_tokens,
+    TokensFixture,
     kinds,
+    tokens,
 };
 use typhon_lexer::rules;
-use typhon_lexer::token::{Token, TokenKind};
+use typhon_lexer::token::TokenKind;
 
 //
 // The current lexer treats blank and comment-only lines as `is_blank_or_comment`
@@ -37,8 +39,10 @@ use typhon_lexer::token::{Token, TokenKind};
 
 #[rstest::rstest]
 fn blank_line_inside_block_preserves_inner_tokens(
-    #[with("if True:\n    pass\n\n    x = 1")] kinds: Vec<TokenKind>,
+    #[with("if True:\n    pass\n\n    x = 1")] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(
         kinds.contains(&TokenKind::Pass),
         "first body token (pass) must survive the blank line: {kinds:?}"
@@ -66,8 +70,10 @@ fn calculate_indentation_reports_level_and_mixing(
 
 #[rstest::rstest]
 fn comment_only_line_preserves_inner_tokens_and_emits_no_comment_token(
-    #[with("if True:\n    pass\n# top-level comment\n    x = 1")] kinds: Vec<TokenKind>,
+    #[with("if True:\n    pass\n# top-level comment\n    x = 1")] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(
         kinds.contains(&TokenKind::Pass),
         "first body token must survive the comment line: {kinds:?}"
@@ -83,7 +89,8 @@ fn comment_only_line_preserves_inner_tokens_and_emits_no_comment_token(
 }
 
 #[rstest::rstest]
-fn dedent_returns_to_outer_block(#[with("if True:\n    pass\noutside")] kinds: Vec<TokenKind>) {
+fn dedent_returns_to_outer_block(#[with("if True:\n    pass\noutside")] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
     let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
 
     assert!(dedent_count >= 1, "expected at least one DEDENT, got {kinds:?}");
@@ -91,7 +98,9 @@ fn dedent_returns_to_outer_block(#[with("if True:\n    pass\noutside")] kinds: V
 }
 
 #[rstest::rstest]
-fn eof_terminated_block_emits_dedent(#[with(EOF_TERMINATED_DEDENT)] kinds: Vec<TokenKind>) {
+fn eof_terminated_block_emits_dedent(#[with(EOF_TERMINATED_DEDENT)] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     // Source ends inside an indented block; the lexer must emit a DEDENT
     // when the iterator is drained instead of leaving the indent stack
     // dangling.
@@ -102,7 +111,8 @@ fn eof_terminated_block_emits_dedent(#[with(EOF_TERMINATED_DEDENT)] kinds: Vec<T
 }
 
 #[rstest::rstest]
-fn indent_token_has_zero_length_span(block_tokens: Vec<Token<'_>>) {
+fn indent_token_has_zero_length_span(tokens: TokensFixture<'_>) {
+    let block_tokens = tokens.tokens;
     let indent = block_tokens
         .iter()
         .find(|t| t.kind == TokenKind::Indent)
@@ -116,7 +126,9 @@ fn indent_token_has_zero_length_span(block_tokens: Vec<Token<'_>>) {
 }
 
 #[rstest::rstest]
-fn indented_block_emits_indent_token(kinds: Vec<TokenKind>) {
+fn indented_block_emits_indent_token(kinds: KindsFixture) {
+    let kinds = kinds.kinds;
+
     assert!(
         kinds.windows(2).any(|w| w == [TokenKind::Newline, TokenKind::Indent]),
         "expected an INDENT token after the introductory newline, got {kinds:?}"
@@ -126,16 +138,19 @@ fn indented_block_emits_indent_token(kinds: Vec<TokenKind>) {
 
 #[rstest::rstest]
 fn list_literal_spans_lines_without_indent_tokens(
-    #[with("x = [\n    1,\n    2,\n]")] kinds: Vec<TokenKind>,
+    #[with("x = [\n    1,\n    2,\n]")] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(!kinds.contains(&TokenKind::Indent));
     assert!(!kinds.contains(&TokenKind::Dedent));
 }
 
 #[rstest::rstest]
 fn multi_level_dedent_emits_one_dedent_per_level(
-    #[with("if True:\n    if False:\n        pass\n    x = 1\ny = 2")] kinds: Vec<TokenKind>,
+    #[with("if True:\n    if False:\n        pass\n    x = 1\ny = 2")] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
     let dedent_count = kinds.iter().filter(|k| **k == TokenKind::Dedent).count();
 
     // Two levels of nesting → at least two DEDENT tokens by EOF.
@@ -146,7 +161,8 @@ fn multi_level_dedent_emits_one_dedent_per_level(
 }
 
 #[rstest::rstest]
-fn nested_block_emits_two_indent_tokens(#[with(NESTED_INDENT)] kinds: Vec<TokenKind>) {
+fn nested_block_emits_two_indent_tokens(#[with(NESTED_INDENT)] kinds: KindsFixture) {
+    let kinds = kinds.kinds;
     let indent_count = kinds.iter().filter(|k| **k == TokenKind::Indent).count();
 
     assert_eq!(indent_count, 2, "two-level nesting should emit two INDENT tokens, got {kinds:?}");
@@ -154,8 +170,10 @@ fn nested_block_emits_two_indent_tokens(#[with(NESTED_INDENT)] kinds: Vec<TokenK
 
 #[rstest::rstest]
 fn newline_inside_brackets_does_not_emit_dedent(
-    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: Vec<TokenKind>,
+    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(
         !kinds.contains(&TokenKind::Dedent),
         "newlines inside `(`…`)` are implicit continuations: \
@@ -165,8 +183,10 @@ fn newline_inside_brackets_does_not_emit_dedent(
 
 #[rstest::rstest]
 fn newline_inside_brackets_does_not_emit_indent(
-    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: Vec<TokenKind>,
+    #[with(IMPLICIT_BRACKET_CONTINUATION)] kinds: KindsFixture,
 ) {
+    let kinds = kinds.kinds;
+
     assert!(
         !kinds.contains(&TokenKind::Indent),
         "newlines inside `(`…`)` are implicit continuations: \

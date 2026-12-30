@@ -24,7 +24,7 @@ pub fn function(name: &str, return_type: MirType, blocks: Vec<BasicBlock>) -> Mi
 
 /// Starts an empty block, defaulting to the function entry.
 #[rstest::fixture]
-pub fn block(#[default(0)] id: u32) -> BasicBlock {
+pub fn basic_block(#[default(0)] id: u32) -> BasicBlock {
     BasicBlock {
         id: BasicBlockId(id),
         instrs: vec![],
@@ -35,30 +35,30 @@ pub fn block(#[default(0)] id: u32) -> BasicBlock {
     }
 }
 
-/// Returns an integer constant from a single entry block.
+/// Return an integer when supplied, otherwise return without a value.
 #[rstest::fixture]
-pub fn constant_function(
-    #[default("constant_func")] name: &str,
-    #[default(42)] value: i64,
-    mut block: BasicBlock,
+pub fn mir_function(
+    #[default("test_func")] name: &str,
+    #[default(None)] value: Option<i64>,
+    mut basic_block: BasicBlock,
 ) -> MirFunction {
-    block.instrs.push(MirInstr::Const(MirConst::Int(value)));
-    block.terminator = Terminator::Return(Some(ValueId(0)));
+    let return_type = if let Some(value) = value {
+        basic_block.instrs.push(MirInstr::Const(MirConst::Int(value)));
+        basic_block.terminator = Terminator::Return(Some(ValueId(0)));
 
-    function(name, MirType::Int, vec![block])
-}
+        MirType::Int
+    } else {
+        basic_block.terminator = Terminator::Return(None);
 
-/// Returns immediately without producing a value.
-#[rstest::fixture]
-pub fn empty_function(#[default("test_func")] name: &str, mut block: BasicBlock) -> MirFunction {
-    block.terminator = Terminator::Return(None);
+        MirType::Void
+    };
 
-    function(name, MirType::Void, vec![block])
+    function(name, return_type, vec![basic_block])
 }
 
 /// Starts a named module with no functions, globals, types or value names.
 #[rstest::fixture]
-pub fn module(#[default("test_module")] name: &str) -> MirModule {
+pub fn mir_module(#[default("test_module")] name: &str) -> MirModule {
     MirModule {
         name: name.to_string(),
         functions: vec![],

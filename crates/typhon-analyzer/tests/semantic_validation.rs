@@ -10,7 +10,7 @@ pub mod fixtures;
 pub mod semantics;
 
 use fixtures::{
-    AnalyzerAst,
+    AnalyzerAstFixture,
     AstFixtureBuilder,
     FunctionPairFixture,
     ReturnAnnotation,
@@ -28,7 +28,7 @@ use typhon_macros::unused_deps;
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-type AstFactory = fn() -> AnalyzerAst;
+type AstFactory = fn() -> AnalyzerAstFixture;
 
 type SemanticFactory = fn() -> SemanticFixture;
 
@@ -46,7 +46,7 @@ fn assert_unreachable_warning(mut fixture: SemanticFixture) {
     assert_eq!(warnings[0].span, expected_span);
 }
 
-fn build_break_outside_loop_ast() -> AnalyzerAst {
+fn build_break_outside_loop_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let statement = builder.break_statement();
 
@@ -55,7 +55,7 @@ fn build_break_outside_loop_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_continue_outside_loop_ast() -> AnalyzerAst {
+fn build_continue_outside_loop_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let statement = builder.continue_statement();
 
@@ -64,7 +64,7 @@ fn build_continue_outside_loop_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_for_loop_with_break_ast() -> AnalyzerAst {
+fn build_for_loop_with_break_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let iterable = builder.assignment_int("items", 0);
     let body = vec![builder.break_statement()];
@@ -76,7 +76,7 @@ fn build_for_loop_with_break_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_for_loop_with_continue_ast() -> AnalyzerAst {
+fn build_for_loop_with_continue_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let iterable = builder.assignment_int("items", 0);
     let body = vec![builder.continue_statement()];
@@ -88,7 +88,7 @@ fn build_for_loop_with_continue_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_function_with_return_ast() -> AnalyzerAst {
+fn build_function_with_return_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let value = builder.int_literal(1);
     let body = vec![builder.return_node(value)];
@@ -99,7 +99,7 @@ fn build_function_with_return_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_missing_return_ast() -> AnalyzerAst {
+fn build_missing_return_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.assignment_int("value", 1)];
     let function = builder.function_decl("answer", &[], "int", body);
@@ -109,7 +109,7 @@ fn build_missing_return_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_return_outside_function_ast() -> AnalyzerAst {
+fn build_return_outside_function_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let value = builder.int_literal(1);
     let statement = builder.return_node(value);
@@ -119,7 +119,7 @@ fn build_return_outside_function_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_while_loop_with_break_ast() -> AnalyzerAst {
+fn build_while_loop_with_break_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.break_statement()];
     let loop_statement = builder.while_loop(body);
@@ -129,7 +129,7 @@ fn build_while_loop_with_break_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn validate_fixture(fixture: &AnalyzerAst) -> Result<(), Vec<SemanticError>> {
+fn validate_fixture(fixture: &AnalyzerAstFixture) -> Result<(), Vec<SemanticError>> {
     let mut context = AnalysisContext::new();
 
     // The validator consumes AST control flow and a symbol table, not earlier pass execution.
@@ -150,7 +150,7 @@ fn accepts_explicit_none_fallthrough(
     #[case] annotation: ReturnAnnotation,
     #[from(analyzer_ast)]
     #[with(annotation)]
-    fallthrough_function: AnalyzerAst,
+    fallthrough_function: AnalyzerAstFixture,
 ) {
     let result = validate_fixture(&fallthrough_function);
 
@@ -346,7 +346,7 @@ fn rejects_nonvoid_fallthrough(
     #[case] annotation: ReturnAnnotation,
     #[from(analyzer_ast)]
     #[with(annotation)]
-    fallthrough_function: AnalyzerAst,
+    fallthrough_function: AnalyzerAstFixture,
 ) {
     let errors = validate_fixture(&fallthrough_function).expect_err("nonvoid return required");
 

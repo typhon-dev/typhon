@@ -1,11 +1,11 @@
 //! Regression coverage for streaming runtime collection formatting.
 
 #[path = "fixtures/formatting.rs"]
-mod fixtures;
+pub mod fixtures;
 
 use std::{cell, collections, fmt, rc};
 
-use fixtures::element;
+use fixtures::{ElementFixture, element};
 use typhon_runtime::object::Value;
 
 struct BoundedSink {
@@ -37,8 +37,6 @@ impl fmt::Write for BoundedSink {
         Ok(())
     }
 }
-
-type Element = rc::Rc<cell::RefCell<Vec<Value>>>;
 
 fn dict<const N: usize>(entries: [(&str, Value); N]) -> Value {
     Value::Dict(rc::Rc::new(cell::RefCell::new(
@@ -107,11 +105,11 @@ fn test_display_dict_empty_single_nested_output(#[case] value: Value, #[case] ex
 #[case::key(1, "{")]
 #[case::separator(4, "{key")]
 fn test_display_dict_sink_failure_skips_value(
-    element: Element,
+    element: ElementFixture,
     #[case] limit: usize,
     #[case] prefix: &str,
 ) {
-    let value = dict([("key", Value::List(rc::Rc::clone(&element)))]);
+    let value = dict([("key", element.value())]);
 
     // Traversing the value before propagating a sink error would panic.
     let _borrow = element.borrow_mut();
@@ -140,8 +138,8 @@ fn test_display_list_empty_single_nested_output(#[case] value: Value, #[case] ex
 }
 
 #[rstest::rstest]
-fn test_display_list_immediate_sink_failure_skips_element(element: Element) {
-    let value = list(vec![Value::List(rc::Rc::clone(&element))]);
+fn test_display_list_immediate_sink_failure_skips_element(element: ElementFixture) {
+    let value = list(vec![element.value()]);
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 0);
 
@@ -150,8 +148,8 @@ fn test_display_list_immediate_sink_failure_skips_element(element: Element) {
 }
 
 #[rstest::rstest]
-fn test_display_list_separator_failure_skips_next_element(element: Element) {
-    let value = list(vec![Value::String("one".to_owned()), Value::List(rc::Rc::clone(&element))]);
+fn test_display_list_separator_failure_skips_next_element(element: ElementFixture) {
+    let value = list(vec![Value::String("one".to_owned()), element.value()]);
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 4);
 
@@ -160,11 +158,8 @@ fn test_display_list_separator_failure_skips_next_element(element: Element) {
 }
 
 #[rstest::rstest]
-fn test_display_nested_sink_failure_propagates_without_traversal(element: Element) {
-    let value = dict([(
-        "key",
-        list(vec![Value::String("one".to_owned()), Value::List(rc::Rc::clone(&element))]),
-    )]);
+fn test_display_nested_sink_failure_propagates_without_traversal(element: ElementFixture) {
+    let value = dict([("key", list(vec![Value::String("one".to_owned()), element.value()]))]);
     let _borrow = element.borrow_mut();
     let mut sink = BoundedSink::new(usize::MAX, 10);
 

@@ -33,7 +33,7 @@ use typhon_ast::statements::{
 };
 use typhon_source::types::Span;
 
-use super::AnalyzerAst;
+use super::AnalyzerAstFixture;
 
 /// Control-flow inputs for the validator's reachability checks.
 #[derive(Debug, Clone, Copy)]
@@ -210,7 +210,7 @@ impl SemanticBuilder {
 
         self.ast.set_root(module_id);
 
-        SemanticFixture { context, focus, input: AnalyzerAst { ast: self.ast, module_id } }
+        SemanticFixture { context, focus, input: AnalyzerAstFixture { ast: self.ast, module_id } }
     }
 
     fn for_loop(&mut self, target: &str, iterable: &str, body: Vec<NodeId>) -> NodeId {
@@ -259,7 +259,7 @@ impl SemanticBuilder {
 pub(crate) struct SemanticFixture {
     pub(crate) context: AnalysisContext,
     pub(crate) focus: NodeId,
-    pub(crate) input: AnalyzerAst,
+    pub(crate) input: AnalyzerAstFixture,
 }
 
 impl SemanticFixture {

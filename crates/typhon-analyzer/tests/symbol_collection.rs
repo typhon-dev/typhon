@@ -14,19 +14,18 @@ pub mod fixtures;
 #[path = "fixtures/bindings.rs"]
 pub mod bindings;
 
-use bindings::collected_binding;
-use fixtures::{AnalyzerAst, AstFixtureBuilder};
-use typhon_analyzer::symbol::{ScopeKind, SymbolKind, SymbolTable};
+use bindings::{CollectedBindingFixture, collected_binding};
+use fixtures::{AnalyzerAstFixture, AstFixtureBuilder};
+use typhon_analyzer::symbol::{ScopeKind, SymbolKind};
 use typhon_analyzer::visitors::SymbolCollector;
-use typhon_ast::node::NodeId;
 use typhon_macros::unused_deps;
 
 #[cfg(test)]
 unused_deps![bitflags, rustc_hash, thiserror];
 
-type AstFactory = fn() -> AnalyzerAst;
+type AstFactory = fn() -> AnalyzerAstFixture;
 
-fn build_assignment_target_ast() -> AnalyzerAst {
+fn build_assignment_target_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let assignment = builder.assignment_int("resource", 1);
 
@@ -35,7 +34,7 @@ fn build_assignment_target_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_class_ast() -> AnalyzerAst {
+fn build_class_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let body = vec![builder.pass_statement()];
     let class = builder.class_decl("Calculator", body);
@@ -45,7 +44,7 @@ fn build_class_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_class_with_method_ast() -> AnalyzerAst {
+fn build_class_with_method_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let method_body = vec![builder.pass_statement()];
     let method = builder.function_decl("add", &["self", "left", "right"], "None", method_body);
@@ -56,7 +55,7 @@ fn build_class_with_method_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_duplicate_function_ast() -> AnalyzerAst {
+fn build_duplicate_function_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let first_body = vec![builder.pass_statement()];
     let first_function = builder.function_decl("compute", &[], "None", first_body);
@@ -69,7 +68,7 @@ fn build_duplicate_function_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_for_loop_ast() -> AnalyzerAst {
+fn build_for_loop_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let iterable = builder.assignment_int("items", 0);
     let loop_body = vec![builder.pass_statement()];
@@ -81,7 +80,7 @@ fn build_for_loop_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_from_import_ast() -> AnalyzerAst {
+fn build_from_import_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let import = builder.import_from("os", "path");
 
@@ -90,7 +89,7 @@ fn build_from_import_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_function_ast() -> AnalyzerAst {
+fn build_function_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let left = builder.variable("left");
     let right = builder.variable("right");
@@ -103,7 +102,7 @@ fn build_function_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_if_else_ast() -> AnalyzerAst {
+fn build_if_else_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let then_branch = vec![builder.assignment_int("left", 1)];
     let else_branch = vec![builder.assignment_int("right", 2)];
@@ -114,7 +113,7 @@ fn build_if_else_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_import_ast() -> AnalyzerAst {
+fn build_import_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let import = builder.import("os");
 
@@ -123,7 +122,7 @@ fn build_import_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_list_comprehension_ast() -> AnalyzerAst {
+fn build_list_comprehension_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let items = builder.assignment_int("items", 0);
     let comprehension = builder.list_comprehension("item", "item", "items");
@@ -135,7 +134,7 @@ fn build_list_comprehension_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_nested_functions_ast() -> AnalyzerAst {
+fn build_nested_functions_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let inner_body = vec![builder.return_var("value")];
     let inner = builder.function_decl("inner", &[], "int", inner_body);
@@ -147,7 +146,7 @@ fn build_nested_functions_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_simple_variable_ast() -> AnalyzerAst {
+fn build_simple_variable_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let assignment = builder.assignment_int("x", 42);
 
@@ -156,7 +155,7 @@ fn build_simple_variable_ast() -> AnalyzerAst {
     builder.finish()
 }
 
-fn build_while_loop_ast() -> AnalyzerAst {
+fn build_while_loop_ast() -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let loop_body = vec![builder.break_statement()];
     let loop_statement = builder.while_loop(loop_body);
@@ -307,9 +306,9 @@ fn creates_function_scopes(#[case] build_ast: AstFactory) {
 
 #[rstest::rstest]
 fn lambda_definition_creates_lambda_scope_with_parameter(
-    #[with(bindings::lambda_assignment)] collected_binding: (SymbolTable, NodeId),
+    #[with(bindings::lambda_assignment)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, lambda) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: lambda } = collected_binding;
     let scope_id = symbol_table
         .get_node_scope(lambda)
         .expect("lambda definition should be associated with its scope");
@@ -337,9 +336,9 @@ fn rejects_duplicate_declarations(#[case] build_ast: AstFactory) {
 
 #[rstest::rstest]
 fn try_except_collects_alias_in_handler_block_scope(
-    #[with(bindings::exception_handler)] collected_binding: (SymbolTable, NodeId),
+    #[with(bindings::exception_handler)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, alias) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: alias } = collected_binding;
     let symbol = symbol_table.lookup_symbol("error").expect("exception alias should be collected");
     let handler_scope =
         symbol_table.get_scope(symbol.scope_id).expect("exception alias scope should exist");
@@ -360,9 +359,9 @@ fn try_except_collects_alias_in_handler_block_scope(
 
 #[rstest::rstest]
 fn with_statement_collects_context_alias(
-    #[with(bindings::context_manager)] collected_binding: (SymbolTable, NodeId),
+    #[with(bindings::context_manager)] collected_binding: CollectedBindingFixture,
 ) {
-    let (symbol_table, alias) = collected_binding;
+    let CollectedBindingFixture { table: symbol_table, focus: alias } = collected_binding;
     let symbol =
         symbol_table.lookup_symbol("resource").expect("context-manager alias should be collected");
 

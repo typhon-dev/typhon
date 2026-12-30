@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 const FILE: &str = "demo/src/lib.rs";
@@ -11,7 +11,7 @@ const PARAMETERIZED: &str = "tests.unparameterized_setup";
 const REPEATED: &str = "tests.repeated_setup";
 
 #[rstest::rstest]
-fn existing_provider_wins_over_a_group_suggestion(project: Project) {
+fn existing_provider_wins_over_a_group_suggestion(project: ProjectFixture) {
     let source = r#"#[rstest::fixture]
 fn project(#[default("")] source: &str) -> Project { Project::new(source) }
 #[test] fn a() { let p = Project::new("one"); }
@@ -40,7 +40,7 @@ fn project(#[default("")] source: &str) -> Project { Project::new(source) }
 }
 
 #[rstest::rstest]
-fn imported_wrapper_requires_a_matching_constructor(project: Project) {
+fn imported_wrapper_requires_a_matching_constructor(project: ProjectFixture) {
     let provider = "use super::Project; #[rstest::fixture] pub(crate) fn project(s: &str) -> Project { Project::new(s) }";
     let consumer = "use super::Project; use super::providers::project as database; #[test] fn t() { let db = Project::new(\"test\"); }";
     let args = ["lint", "--rule", INJECT, "demo/src"];
@@ -73,7 +73,7 @@ fn imported_wrapper_requires_a_matching_constructor(project: Project) {
 #[case::data("let a=1;", "let b=2;", 0)]
 #[case::not_setup("run();let a=load(1);", "run();let a=load(2);", 0)]
 fn parameterized_prefixes_require_variation(
-    project: Project,
+    project: ProjectFixture,
     #[case] a: &str,
     #[case] b: &str,
     #[case] count: usize,
@@ -93,7 +93,7 @@ fn parameterized_prefixes_require_variation(
 }
 
 #[rstest::rstest]
-fn parameterized_tests_do_not_extract_actions_on_an_injected_value(project: Project) {
+fn parameterized_tests_do_not_extract_actions_on_an_injected_value(project: ProjectFixture) {
     let text = r"
         #[rstest::rstest] fn a(project: Project) { let report = project.run(1); }
         #[rstest::rstest] fn b(project: Project) { let report = project.run(2); }
@@ -113,7 +113,10 @@ fn parameterized_tests_do_not_extract_actions_on_an_injected_value(project: Proj
 )]
 #[case::failure_assertion("#[test] fn run() { let err = validate().expect_err(\"must fail\"); }")]
 #[case::callback("#[rstest::rstest] fn run(#[case] build: fn() -> Db) { let db = build(); }")]
-fn parameterized_tests_skip_assertions_and_injected_actions(project: Project, #[case] test: &str) {
+fn parameterized_tests_skip_assertions_and_injected_actions(
+    project: ProjectFixture,
+    #[case] test: &str,
+) {
     let source = ["first", "second", "third"]
         .map(|name| test.replace("fn run", &format!("fn {name}")))
         .join("\n");
@@ -134,7 +137,7 @@ fn parameterized_tests_skip_assertions_and_injected_actions(project: Project, #[
     "#[rstest::fixture] fn db(s: &str)->Db { Db::new(s) } #[rstest::fixture] fn other(s: &str)->Db { Db::new(s) }"
 )]
 #[case::helper("fn db(s: &str) -> Db { Db::new(s) }")]
-fn provider_matching_abstains_without_proof(project: Project, #[case] provider: &str) {
+fn provider_matching_abstains_without_proof(project: ProjectFixture, #[case] provider: &str) {
     project.write(FILE, &format!("{provider} #[test] fn t() {{ let value=Db::new(\"a\"); }}"));
 
     assert_eq!(
@@ -147,7 +150,7 @@ fn provider_matching_abstains_without_proof(project: Project, #[case] provider: 
 #[case::computed("let item = Db::new(read());")]
 #[case::dependent("let path = read(); let item = Db::new(path);")]
 #[case::local_type("let item = Db::new(1); struct Db;")]
-fn provider_matching_skips_local_dependencies(project: Project, #[case] body: &str) {
+fn provider_matching_skips_local_dependencies(project: ProjectFixture, #[case] body: &str) {
     let source = format!(
         "#[rstest::fixture] fn db(input: u32) -> Db {{ Db::new(input) }} #[test] fn run() {{ {body} }}"
     );
@@ -160,7 +163,7 @@ fn provider_matching_skips_local_dependencies(project: Project, #[case] body: &s
 }
 
 #[rstest::rstest]
-fn related_modules_share_setup_but_targets_do_not(project: Project) {
+fn related_modules_share_setup_but_targets_do_not(project: ProjectFixture) {
     let source = "use super::Project; #[test] fn t() { let project=Project::new(\"lib\"); }";
     let args = ["lint", "--rule", REPEATED, "demo/src"];
 
@@ -188,7 +191,11 @@ fn related_modules_share_setup_but_targets_do_not(project: Project) {
 #[rstest::rstest]
 #[case::exact(REPEATED, "1")]
 #[case::parameterized(PARAMETERIZED, "2")]
-fn setup_thresholds_are_configurable(project: Project, #[case] id: &str, #[case] argument: &str) {
+fn setup_thresholds_are_configurable(
+    project: ProjectFixture,
+    #[case] id: &str,
+    #[case] argument: &str,
+) {
     let name = id.split_once('.').unwrap().1;
     let args = ["lint", "--rule", id, FILE];
 

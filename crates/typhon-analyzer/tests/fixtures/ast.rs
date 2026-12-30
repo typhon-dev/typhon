@@ -41,7 +41,7 @@ pub(crate) enum ReturnAnnotation {
 }
 
 #[derive(Debug)]
-pub(crate) struct AnalyzerAst {
+pub(crate) struct AnalyzerAstFixture {
     pub(crate) ast: Ast,
     pub(crate) module_id: NodeId,
 }
@@ -132,7 +132,7 @@ impl AstFixtureBuilder {
     }
 
     #[must_use]
-    pub(crate) fn finish(mut self) -> AnalyzerAst {
+    pub(crate) fn finish(mut self) -> AnalyzerAstFixture {
         let module_name = self.ast.intern("test");
         let statements = mem::take(&mut self.statements);
         let module = Module::new(module_name, statements);
@@ -140,7 +140,7 @@ impl AstFixtureBuilder {
 
         self.ast.set_root(module_id);
 
-        AnalyzerAst { ast: self.ast, module_id }
+        AnalyzerAstFixture { ast: self.ast, module_id }
     }
 
     #[must_use]
@@ -325,7 +325,7 @@ pub(crate) struct FunctionPairFixture {
 }
 
 impl FunctionPairFixture {
-    pub(crate) fn finish(mut self, body: Vec<NodeId>) -> AnalyzerAst {
+    pub(crate) fn finish(mut self, body: Vec<NodeId>) -> AnalyzerAstFixture {
         let caller = self.builder.function_decl("caller", &[], "int", body);
 
         self.builder.push_statement(caller);
@@ -338,7 +338,7 @@ impl FunctionPairFixture {
 #[rstest::fixture]
 pub(crate) fn analyzer_ast(
     #[default(ReturnAnnotation::NoneLiteral)] annotation: ReturnAnnotation,
-) -> AnalyzerAst {
+) -> AnalyzerAstFixture {
     let mut builder = AstFixtureBuilder::new();
     let return_type = match annotation {
         ReturnAnnotation::Identifier(name) => builder.type_identifier(name),

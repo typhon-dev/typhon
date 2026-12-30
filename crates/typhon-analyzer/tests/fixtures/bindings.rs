@@ -6,6 +6,11 @@ use typhon_ast::node::NodeId;
 
 use crate::fixtures::AstFixtureBuilder;
 
+pub(crate) struct CollectedBindingFixture {
+    pub(crate) focus: NodeId,
+    pub(crate) table: SymbolTable,
+}
+
 pub(crate) fn context_manager(builder: &mut AstFixtureBuilder) -> (NodeId, NodeId) {
     let context = builder.variable("manager");
     let alias = builder.variable("resource");
@@ -36,7 +41,7 @@ pub(crate) fn lambda_assignment(builder: &mut AstFixtureBuilder) -> (NodeId, Nod
 #[rstest::fixture]
 pub(crate) fn collected_binding(
     #[default(lambda_assignment)] build: fn(&mut AstFixtureBuilder) -> (NodeId, NodeId),
-) -> (SymbolTable, NodeId) {
+) -> CollectedBindingFixture {
     let mut builder = AstFixtureBuilder::new();
     let (statement, focus) = build(&mut builder);
 
@@ -47,5 +52,5 @@ pub(crate) fn collected_binding(
         .collect(module.module_id)
         .expect("symbol collection should succeed");
 
-    (table, focus)
+    CollectedBindingFixture { focus, table }
 }

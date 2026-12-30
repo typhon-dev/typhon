@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 const FILE: &str = "demo/src/lib.rs";
@@ -11,7 +11,7 @@ const ORIGINAL: &str = "//! π\nfn alpha() {}\nfn beta() {}\n";
 #[test]
 fn grouped_marker_guard_is_unchanged_next_to_formatted_declarations() {
     let imports = "use std::io;\n\nuse library::Parser;\n\n#[rustfmt::skip]\nuse {\n    insta as _,\n    rstest as _,\n};\n\n";
-    let project = Project::new(&format!("{imports}fn a() {{}}\nfn b() {{}}\n"));
+    let project = ProjectFixture::new(&format!("{imports}fn a() {{}}\nfn b() {{}}\n"));
     let report = project.json(&["fmt", FILE], 0);
 
     assert_eq!(report["applied"], serde_json::json!([FILE]));
@@ -29,7 +29,7 @@ fn replacement_preserves_mode_and_refuses_links() {
     use std::os::unix;
     use std::os::unix::fs::PermissionsExt as _;
 
-    let project = Project::new(ORIGINAL);
+    let project = ProjectFixture::new(ORIGINAL);
     let file = project.0.path().join(FILE);
     let link = project.0.path().join("demo/src/link.rs");
 
@@ -52,7 +52,7 @@ fn replacement_preserves_mode_and_refuses_links() {
 
 #[rstest::rstest]
 fn disabled_fix_vetoes_only_the_shared_gap(
-    #[with("fn a() {}\nfn b() {\n    let n = 1;\n    return;\n}\n")] project: Project,
+    #[with("fn a() {}\nfn b() {\n    let n = 1;\n    return;\n}\n")] project: ProjectFixture,
 ) {
     project.write("tydi.toml", "fmt.thought_groups.blank_before_return.fix=false");
 
@@ -66,7 +66,7 @@ fn disabled_fix_vetoes_only_the_shared_gap(
 }
 
 #[rstest::rstest]
-fn malformed_selection_prevents_batch_writes(#[with(ORIGINAL)] project: Project) {
+fn malformed_selection_prevents_batch_writes(#[with(ORIGINAL)] project: ProjectFixture) {
     project.write("demo/src/z.rs", "fn broken( {");
 
     let report = project.json(&["fmt", "demo/src"], 1);
@@ -77,7 +77,7 @@ fn malformed_selection_prevents_batch_writes(#[with(ORIGINAL)] project: Project)
 
 #[cfg(unix)]
 #[rstest::rstest]
-fn partial_failure_reports_only_completed_replacements(#[with(ORIGINAL)] project: Project) {
+fn partial_failure_reports_only_completed_replacements(#[with(ORIGINAL)] project: ProjectFixture) {
     let root = project.0.path();
 
     project.write("demo/src/second.rs", ORIGINAL);
@@ -99,7 +99,7 @@ fn partial_failure_reports_only_completed_replacements(#[with(ORIGINAL)] project
 #[case::mixed("fn a() {}\r\n\n\r\nfn b() {}")]
 #[case::tracked("fn a() {}\n#[track_caller]\nfn b() {}")]
 fn review_only_gaps_are_not_applied(#[case] source: &str) {
-    let project = Project::new(source);
+    let project = ProjectFixture::new(source);
     let report = project.json(&["fmt", FILE], 1);
 
     assert_eq!(report["edits"], serde_json::json!([]));
@@ -114,7 +114,7 @@ fn review_only_gaps_are_not_applied(#[case] source: &str) {
 #[case::caller_location("std::panic::Location::caller()")]
 fn source_observation_keeps_the_file_manual(#[case] expr: &str) {
     let source = format!("fn a() {{}}\nfn b() {{ use_it({expr}); }}\n");
-    let project = Project::new(&source);
+    let project = ProjectFixture::new(&source);
     let report = project.json(&["fmt", FILE], 1);
 
     assert_eq!(report["applied"], serde_json::json!([]));
@@ -141,7 +141,7 @@ fn source_observation_keeps_the_file_manual(#[case] expr: &str) {
     "#[rustfmt::skip]\nfn a() { one(); return; }\n\nfn b() { opaque!{ a(); return; } }"
 )]
 fn validated_edits_match_written_bytes(#[case] before: &str, #[case] after: &str) {
-    let project = Project::new(before);
+    let project = ProjectFixture::new(before);
     let file = project.0.path().join(FILE);
     let check = project.json(&["fmt", "--check", "--diff", FILE], 1);
     let edits = check["edits"].as_array().unwrap();

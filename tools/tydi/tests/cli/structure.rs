@@ -2,11 +2,11 @@
 
 use std::fs;
 
-use super::Project;
+use super::ProjectFixture;
 use super::workspaces::project;
 
 #[rstest::rstest]
-fn declaration_groups_and_comparisons_are_independent(#[from(project)] p: Project) {
+fn declaration_groups_and_comparisons_are_independent(#[from(project)] p: ProjectFixture) {
     let order = "declarations.misordered_group_members";
     let group = "declarations.misgrouped_declarations";
 
@@ -32,7 +32,7 @@ fn declaration_groups_and_comparisons_are_independent(#[from(project)] p: Projec
 }
 
 #[rstest::rstest]
-fn implementation_adjacency_allows_contiguous_ambiguous_blocks(#[from(project)] p: Project) {
+fn implementation_adjacency_allows_contiguous_ambiguous_blocks(#[from(project)] p: ProjectFixture) {
     let id = "implementations.detached_impl";
 
     p.rule(id, "trait T {} struct A; impl A {} impl T for A {} impl Display for A {}", 0);
@@ -45,7 +45,7 @@ fn implementation_adjacency_allows_contiguous_ambiguous_blocks(#[from(project)] 
 }
 
 #[rstest::rstest]
-fn implementation_clusters_require_unique_evidence(#[from(project)] p: Project) {
+fn implementation_clusters_require_unique_evidence(#[from(project)] p: ProjectFixture) {
     let unique = "implementations.duplicate_impl";
     let adjacent = "implementations.detached_impl";
     let order = "implementations.misordered_impls";
@@ -71,7 +71,7 @@ fn implementation_clusters_require_unique_evidence(#[from(project)] p: Project) 
 }
 
 #[rstest::rstest]
-fn implementation_identity_preserves_lifetime_relationships(#[from(project)] p: Project) {
+fn implementation_identity_preserves_lifetime_relationships(#[from(project)] p: ProjectFixture) {
     let id = "implementations.duplicate_impl";
 
     p.rule(id, "struct S<'a>(&'a str); impl<'a> S<'a> {} impl<'b> S<'b> {}", 1);
@@ -89,7 +89,7 @@ fn implementation_identity_preserves_lifetime_relationships(#[from(project)] p: 
 }
 
 #[rstest::rstest]
-fn method_kinds_use_return_shapes_not_names(#[from(project)] p: Project) {
+fn method_kinds_use_return_shapes_not_names(#[from(project)] p: ProjectFixture) {
     let kinds = "method_ordering.misordered_kinds";
 
     p.rule(kinds, "impl A { fn run(&self) {} fn make() -> Self {} }", 1);
@@ -127,7 +127,9 @@ fn method_kinds_use_return_shapes_not_names(#[from(project)] p: Project) {
 }
 
 #[rstest::rstest]
-fn naming_and_construction_check_declarations_not_spelling_alone(#[from(project)] p: Project) {
+fn naming_and_construction_check_declarations_not_spelling_alone(
+    #[from(project)] p: ProjectFixture,
+) {
     let vector = "conventions.empty_vec_constructor";
     let lifetime = "conventions.single_character_lifetime";
 

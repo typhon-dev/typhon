@@ -6,7 +6,7 @@
 #[path = "fixtures/compilation.rs"]
 pub mod mir;
 
-use mir::{block, constant_function, empty_function, module};
+use mir::{basic_block, mir_function, mir_module};
 use typhon_codegen_llvm::compilation;
 use typhon_codegen_llvm::target::Target;
 use typhon_mir::block::BasicBlock;
@@ -17,7 +17,11 @@ use typhon_mir::types::MirType;
 
 /// Tests compiling an empty MIR module.
 #[rstest::rstest]
-fn test_empty_module_compilation(#[with("empty_module")] module: MirModule) {
+fn test_empty_module_compilation(
+    #[with("empty_module")]
+    #[from(mir_module)]
+    module: MirModule,
+) {
     let result = compilation::compile_module(&module);
 
     assert!(result.is_ok(), "Empty module compilation should succeed");
@@ -30,11 +34,13 @@ fn test_empty_module_compilation(#[with("empty_module")] module: MirModule) {
 /// Tests function ordering is preserved in IR.
 #[rstest::rstest]
 fn test_function_ordering_in_ir(
-    #[with("ordering_test")] mut module: MirModule,
-    #[from(empty_function)]
+    #[with("ordering_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
     #[with("func_a")]
     func_a: MirFunction,
-    #[from(empty_function)]
+    #[from(mir_function)]
     #[with("func_b")]
     func_b: MirFunction,
 ) {
@@ -50,7 +56,11 @@ fn test_function_ordering_in_ir(
 /// Tests compiling a module with a function that returns a value.
 #[rstest::rstest]
 fn test_function_with_return_value(
-    #[with("return_value_module")] mut module: MirModule,
+    #[with("return_value_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("constant_func", Some(42))]
     constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
@@ -67,7 +77,12 @@ fn test_function_with_return_value(
 
 /// Tests LLVM IR format contains expected elements.
 #[rstest::rstest]
-fn test_llvm_ir_format(#[with("format_test")] mut module: MirModule, empty_function: MirFunction) {
+fn test_llvm_ir_format(
+    #[with("format_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
+) {
     module.functions.push(empty_function);
 
     let llvm_ir = compilation::compile_module(&module).unwrap();
@@ -79,8 +94,12 @@ fn test_llvm_ir_format(#[with("format_test")] mut module: MirModule, empty_funct
 /// Tests LLVM IR contains correct function signatures.
 #[rstest::rstest]
 fn test_llvm_ir_signatures(
-    #[with("signature_test")] mut module: MirModule,
-    empty_function: MirFunction,
+    #[with("signature_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
+    #[from(mir_function)]
+    #[with("constant_func", Some(42))]
     constant_function: MirFunction,
 ) {
     module.functions = vec![empty_function, constant_function];
@@ -94,8 +113,10 @@ fn test_llvm_ir_signatures(
 /// Tests module name appears correctly in LLVM IR.
 #[rstest::rstest]
 fn test_module_name_in_ir(
-    #[with("custom_module_name")] mut module: MirModule,
-    empty_function: MirFunction,
+    #[with("custom_module_name")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
 ) {
     module.functions.push(empty_function);
 
@@ -106,7 +127,11 @@ fn test_module_name_in_ir(
 
 /// Tests that module verification succeeds for valid module.
 #[rstest::rstest]
-fn test_module_verification_success(#[with("valid_module")] module: MirModule) {
+fn test_module_verification_success(
+    #[with("valid_module")]
+    #[from(mir_module)]
+    module: MirModule,
+) {
     let result = compilation::compile_module(&module);
 
     assert!(result.is_ok(), "Valid module should pass verification");
@@ -115,12 +140,14 @@ fn test_module_verification_success(#[with("valid_module")] module: MirModule) {
 /// Tests module with control flow (branching).
 #[rstest::rstest]
 fn test_module_with_branching(
-    #[with("branch_module")] mut module: MirModule,
-    #[from(block)] mut entry: BasicBlock,
-    #[from(block)]
+    #[with("branch_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(basic_block)] mut entry: BasicBlock,
+    #[from(basic_block)]
     #[with(1)]
     mut then_block: BasicBlock,
-    #[from(block)]
+    #[from(basic_block)]
     #[with(2)]
     mut else_block: BasicBlock,
 ) {
@@ -159,9 +186,13 @@ fn test_module_with_branching(
 /// Tests module with multiple functions calling each other.
 #[rstest::rstest]
 fn test_module_with_function_calls(
-    #[with("test_module")] mut module: MirModule,
+    #[with("test_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("constant_func", Some(42))]
     constant_function: MirFunction,
-    empty_function: MirFunction,
+    #[from(mir_function)] empty_function: MirFunction,
 ) {
     module.functions = vec![constant_function, empty_function];
 
@@ -173,12 +204,14 @@ fn test_module_with_function_calls(
 /// Tests module with loop-like control flow.
 #[rstest::rstest]
 fn test_module_with_loop(
-    #[with("loop_module")] mut module: MirModule,
-    #[from(block)] mut entry: BasicBlock,
-    #[from(block)]
+    #[with("loop_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(basic_block)] mut entry: BasicBlock,
+    #[from(basic_block)]
     #[with(1)]
     mut loop_header: BasicBlock,
-    #[from(block)]
+    #[from(basic_block)]
     #[with(2)]
     mut exit: BasicBlock,
 ) {
@@ -215,11 +248,13 @@ fn test_module_with_loop(
 /// Tests compiling a module with multiple functions.
 #[rstest::rstest]
 fn test_multiple_functions_module(
-    #[with("multi_func_module")] mut module: MirModule,
-    #[from(empty_function)]
+    #[with("multi_func_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
     #[with("test_func")]
     test_func: MirFunction,
-    #[from(empty_function)]
+    #[from(mir_function)]
     #[with("second_func")]
     second_func: MirFunction,
 ) {
@@ -238,7 +273,11 @@ fn test_multiple_functions_module(
 /// Tests object file has valid binary format markers.
 #[rstest::rstest]
 fn test_object_file_format(
-    #[with("opt_test")] mut module: MirModule,
+    #[with("opt_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)]
+    #[with("constant_func", Some(42))]
     constant_function: MirFunction,
 ) {
     module.functions.push(constant_function);
@@ -252,8 +291,10 @@ fn test_object_file_format(
 /// Tests object file generation produces non-empty output.
 #[rstest::rstest]
 fn test_object_file_generation(
-    #[with("obj_test")] mut module: MirModule,
-    empty_function: MirFunction,
+    #[with("obj_test")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
 ) {
     module.functions.push(empty_function);
 
@@ -270,8 +311,10 @@ fn test_object_file_generation(
 /// Tests compiling a module with a single empty function.
 #[rstest::rstest]
 fn test_single_function_module(
-    #[with("single_func_module")] mut module: MirModule,
-    empty_function: MirFunction,
+    #[with("single_func_module")]
+    #[from(mir_module)]
+    mut module: MirModule,
+    #[from(mir_function)] empty_function: MirFunction,
 ) {
     module.functions.push(empty_function);
 

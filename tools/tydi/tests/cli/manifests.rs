@@ -2,8 +2,8 @@
 
 use std::{fs, process};
 
-use super::workspaces::{feature_workspace, inactive_alias, project, workspace};
-use super::{INACTIVE, Project};
+use super::workspaces::project;
+use super::{INACTIVE, LIBRARY, Layout, ProjectFixture};
 
 const CONSUMER: &str = "dependencies.workspace_features";
 const DEFAULTS: &str = "dependencies.enabled_default_features";
@@ -12,7 +12,11 @@ const FORBIDDEN: &str =
     "[lint.dependencies.forbidden_feature]\nsettings.forbidden=['provider/full']\n";
 
 #[rstest::rstest]
-fn declared_defaults_include_empty_but_not_absent_features(#[from(feature_workspace)] p: Project) {
+fn declared_defaults_include_empty_but_not_absent_features(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Features)]
+    p: ProjectFixture,
+) {
     let original = fs::read_to_string(p.0.path().join("Cargo.toml")).unwrap();
     let flags = ["lint", "--rule", DEFAULTS, "Cargo.toml"];
     let report = p.json(&flags, 1);
@@ -47,7 +51,11 @@ fn declared_defaults_include_empty_but_not_absent_features(#[from(feature_worksp
 }
 
 #[rstest::rstest]
-fn direct_and_forwarded_features_use_package_identity(#[from(feature_workspace)] p: Project) {
+fn direct_and_forwarded_features_use_package_identity(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Features)]
+    p: ProjectFixture,
+) {
     let input = "demo/Cargo.toml";
     let text = "[package]\nname='demo'\nversion='0.1.0'\nedition.workspace=true\n[dependencies.alias]\nworkspace=true\noptional=true\nfeatures=['export','full','default']\n[features]\ndefault=['alias/export']\nextra=['alias?/full','alias/default','dep:alias']\n";
     let flags = ["lint", "--rule", EXPLICIT, input];
@@ -90,7 +98,9 @@ fn direct_and_forwarded_features_use_package_identity(#[from(feature_workspace)]
 
 #[rstest::rstest]
 fn explicit_member_manifest_never_expands_to_other_members_or_sources(
-    #[from(workspace)] p: Project,
+    #[from(project)]
+    #[with(LIBRARY, Layout::Workspace)]
+    p: ProjectFixture,
 ) {
     p.write("demo/src/lib.rs", "???");
 
@@ -108,7 +118,9 @@ fn explicit_member_manifest_never_expands_to_other_members_or_sources(
 #[case::dev("dev-dependencies")]
 #[case::inactive("target.'cfg(target_os = \"none\")'.dependencies")]
 fn feature_selections_cover_each_dependency_table(
-    #[from(workspace)] p: Project,
+    #[from(project)]
+    #[with(LIBRARY, Layout::Workspace)]
+    p: ProjectFixture,
     #[case] section: &str,
 ) {
     let text = format!(
@@ -127,7 +139,9 @@ fn feature_selections_cover_each_dependency_table(
 #[case::centralized_version("dependencies.member_version")]
 #[case::workspace_inheritance("dependencies.invalid_workspace_inheritance")]
 fn inactive_renames_match_package_identity_and_original_key(
-    #[from(inactive_alias)] p: Project,
+    #[from(project)]
+    #[with(LIBRARY, Layout::InactiveAlias)]
+    p: ProjectFixture,
     #[case] rule: &str,
 ) {
     let report = p.json(&["lint", "--rule", rule, "-p", "demo"], 1);
@@ -140,7 +154,11 @@ fn inactive_renames_match_package_identity_and_original_key(
 }
 
 #[rstest::rstest]
-fn invalid_project_data_cannot_activate_a_rule(#[from(workspace)] p: Project) {
+fn invalid_project_data_cannot_activate_a_rule(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Workspace)]
+    p: ProjectFixture,
+) {
     for text in [
         "lint.dependencies.forbidden_feature.settings.forbidden=['full']",
         "lint.dependencies.forbidden_feature.settings.forbidden=['/feature']",
@@ -168,7 +186,7 @@ fn invalid_project_data_cannot_activate_a_rule(#[from(workspace)] p: Project) {
 }
 
 #[rstest::rstest]
-fn locked_registry_evidence_requires_an_inherited_edge(project: Project) {
+fn locked_registry_evidence_requires_an_inherited_edge(project: ProjectFixture) {
     let root = project.0.path();
     let lock = "version = 4\n[[package]]\nname='demo'\nversion='0.1.0'\ndependencies=['sample']\n[[package]]\nname='sample'\nversion='1.0.0'\nsource='registry+https://github.com/rust-lang/crates.io-index'\n";
     let member = "[package]\nname='demo'\nversion='0.1.0'\nedition='2024'\n[dependencies]\n";
@@ -203,7 +221,11 @@ fn locked_registry_evidence_requires_an_inherited_edge(project: Project) {
 }
 
 #[rstest::rstest]
-fn root_features_are_scoped_and_reported_once(#[from(feature_workspace)] p: Project) {
+fn root_features_are_scoped_and_reported_once(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Features)]
+    p: ProjectFixture,
+) {
     let root = fs::read_to_string(p.0.path().join("Cargo.toml")).unwrap();
     let text = format!("{root}features=['export']\n")
         .replace("'demo','provider'", "'demo','other','provider'");
@@ -239,7 +261,11 @@ fn root_features_are_scoped_and_reported_once(#[from(feature_workspace)] p: Proj
 }
 
 #[rstest::rstest]
-fn shared_leaves_accept_inbound_edges_only(#[from(inactive_alias)] p: Project) {
+fn shared_leaves_accept_inbound_edges_only(
+    #[from(project)]
+    #[with(LIBRARY, Layout::InactiveAlias)]
+    p: ProjectFixture,
+) {
     let id = "dependencies.tool_boundary_violation";
     let policy = "[lint.dependencies.tool_boundary_violation.settings]\npackages=['demo']\nshared_leaves=['provider']\n";
 
@@ -258,7 +284,11 @@ fn shared_leaves_accept_inbound_edges_only(#[from(inactive_alias)] p: Project) {
 }
 
 #[rstest::rstest]
-fn tool_role_exempts_version_and_inheritance_only(#[from(inactive_alias)] p: Project) {
+fn tool_role_exempts_version_and_inheritance_only(
+    #[from(project)]
+    #[with(LIBRARY, Layout::InactiveAlias)]
+    p: ProjectFixture,
+) {
     p.write(
         "tydi.toml",
         "lint.dependencies.tool_boundary_violation.settings.packages=['provider']",
@@ -286,7 +316,11 @@ fn tool_role_exempts_version_and_inheritance_only(#[from(inactive_alias)] p: Pro
 }
 
 #[rstest::rstest]
-fn unavailable_metadata_is_not_a_default_feature_violation(#[from(feature_workspace)] p: Project) {
+fn unavailable_metadata_is_not_a_default_feature_violation(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Features)]
+    p: ProjectFixture,
+) {
     let text = "[workspace]\nmembers=['demo','provider']\nresolver='3'\n[workspace.package]\nedition='2024'\n[workspace.dependencies]\nalias='1'\n";
 
     p.write("Cargo.toml", text);
@@ -312,7 +346,11 @@ fn unavailable_metadata_is_not_a_default_feature_violation(#[from(feature_worksp
 }
 
 #[rstest::rstest]
-fn workspace_names_and_inheritance_are_manifest_only(#[from(workspace)] p: Project) {
+fn workspace_names_and_inheritance_are_manifest_only(
+    #[from(project)]
+    #[with(LIBRARY, Layout::Workspace)]
+    p: ProjectFixture,
+) {
     let file = "demo/Cargo.toml";
     let manifest = "[package]\nname='utils'\nversion='0.1.0'\nedition='2024'\n";
 
@@ -334,7 +372,11 @@ fn workspace_names_and_inheritance_are_manifest_only(#[from(workspace)] p: Proje
 }
 
 #[rstest::rstest]
-fn workspace_settings_and_reverse_tool_edges(#[from(inactive_alias)] p: Project) {
+fn workspace_settings_and_reverse_tool_edges(
+    #[from(project)]
+    #[with(LIBRARY, Layout::InactiveAlias)]
+    p: ProjectFixture,
+) {
     let input = "demo/Cargo.toml";
 
     p.write(input, &INACTIVE.replace("[package]", "[package]\nautotests=false"));

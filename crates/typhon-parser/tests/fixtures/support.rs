@@ -6,4 +6,4 @@ mod parsers;
 mod sources;
 
 pub use parsers::parser;
-pub use sources::{ParserSource, source};
+pub use sources::{ParserSourceFixture, parser_source};

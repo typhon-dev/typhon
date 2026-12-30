@@ -32,14 +32,15 @@ mod runners;
 #[path = "sources.rs"]
 mod sources;
 
-pub use lexers::lexer;
 pub use runners::{
-    block_tokens,
-    first_token,
+    KindsFixture,
+    TokenSelection,
+    TokensFixture,
+    collect_tokens,
     kinds,
     lex_with_diagnostics,
-    real_tokens,
     spans,
+    token,
     tokens,
 };
 pub use sources::{

@@ -1,18 +1,13 @@
 //! Tests for the Typhon Language Server.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use parking_lot::RwLock;
 use tower_lsp::lsp_types::*;
 use typhon_source::types::Span;
 use url::Url;
 
-use crate::document::DocumentManager;
-use crate::fixtures::open_document;
+use crate::fixtures::{OpenDocumentFixture, open_document};
 use crate::{handlers, utils};
-
-type OpenDocument = (Arc<RwLock<DocumentManager>>, Url);
 
 #[test]
 fn test_file_uri_conversions_preserve_paths() {
@@ -39,8 +34,8 @@ fn test_span_and_position_conversions_preserve_ascii_offsets() {
 }
 
 #[rstest::rstest]
-fn test_completion_handler(open_document: OpenDocument) {
-    let (document_manager, uri) = open_document;
+fn test_completion_handler(open_document: OpenDocumentFixture) {
+    let OpenDocumentFixture { document_manager, uri } = open_document;
 
     // Test completion for 'ad' (should suggest 'add')
     let params = TextDocumentPositionParams {
@@ -61,8 +56,8 @@ fn test_completion_handler(open_document: OpenDocument) {
 }
 
 #[rstest::rstest]
-fn test_document_manager(open_document: OpenDocument) {
-    let (document_manager, uri) = open_document;
+fn test_document_manager(open_document: OpenDocumentFixture) {
+    let OpenDocumentFixture { document_manager, uri } = open_document;
 
     {
         let dm = document_manager.read();
@@ -99,8 +94,8 @@ fn test_document_manager(open_document: OpenDocument) {
 }
 
 #[rstest::rstest]
-fn test_document_symbol_handler(open_document: OpenDocument) {
-    let (document_manager, uri) = open_document;
+fn test_document_symbol_handler(open_document: OpenDocumentFixture) {
+    let OpenDocumentFixture { document_manager, uri } = open_document;
     let params = DocumentSymbolParams {
         text_document: TextDocumentIdentifier { uri },
         work_done_progress_params: WorkDoneProgressParams::default(),
@@ -114,8 +109,8 @@ fn test_document_symbol_handler(open_document: OpenDocument) {
 }
 
 #[rstest::rstest]
-fn test_hover_handler(open_document: OpenDocument) {
-    let (document_manager, uri) = open_document;
+fn test_hover_handler(open_document: OpenDocumentFixture) {
+    let OpenDocumentFixture { document_manager, uri } = open_document;
 
     // Test hover over 'def' keyword
     let params = TextDocumentPositionParams {

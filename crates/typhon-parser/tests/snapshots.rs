@@ -6,7 +6,7 @@ pub mod fixtures;
 use std::fmt;
 use std::fmt::Write as _;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use insta::assert_snapshot;
 use typhon_ast::ast::Ast;
 use typhon_ast::node::{AstNode, NodeId};
@@ -116,7 +116,9 @@ fn render_span(span: Span) -> String {
 fn snapshots_parser_ast_shape(
     #[case] family: &'static str,
     #[case] fixture_name: &'static str,
-    #[with(family, fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with(family, fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let module_id = parser.parse_module().unwrap_or_else(|error| {
@@ -137,7 +139,9 @@ fn snapshots_parser_ast_shape(
 fn snapshots_parser_diagnostic_shape(
     #[case] family: &'static str,
     #[case] fixture_name: &'static str,
-    #[with(family, fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with(family, fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let Err(error) = parser.parse_declaration() else {

@@ -3,7 +3,7 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
-use fixtures::{ParserSource, parser, source};
+use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_parser::parser::Parser;
 // Grammar: simple and compound `statement` alternatives in sections 4 and 5.
@@ -31,7 +31,9 @@ use typhon_parser::parser::Parser;
 fn parses_statement(
     #[case] fixture_name: &'static str,
     #[case] expected: fn(&AnyNode) -> bool,
-    #[with("statements", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("statements", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let stmt_id = parser.parse_statement().unwrap_or_else(|error| {
@@ -52,7 +54,9 @@ fn parses_statement(
 #[case::single_except("try_single_except")]
 fn parses_try_statement(
     #[case] fixture_name: &'static str,
-    #[with("statements", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("statements", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let stmt_id = parser.parse_statement().unwrap_or_else(|error| {
@@ -72,7 +76,9 @@ fn preserves_statement_node_spans(
     #[case] fixture_name: &'static str,
     #[case] expected_start: usize,
     #[case] expected_end: usize,
-    #[with("statements", fixture_name)] source: ParserSource,
+    #[from(parser_source)]
+    #[with("statements", fixture_name)]
+    source: ParserSourceFixture,
     #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
 ) {
     let stmt_id = parser.parse_statement().unwrap_or_else(|error| {

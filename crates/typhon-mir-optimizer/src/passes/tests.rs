@@ -6,7 +6,7 @@ use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
 use super::*;
-use crate::fixtures::renamer;
+use crate::fixtures::variable_renamer;
 
 const FIRST_LOCAL: LocalId = LocalId(0);
 
@@ -87,7 +87,7 @@ fn test_compute_definitions_simple() {
 }
 
 #[rstest::rstest]
-fn test_stack_snapshot_restore(mut renamer: VariableRenamer) {
+fn test_stack_snapshot_restore(#[from(variable_renamer)] mut renamer: VariableRenamer) {
     let v1 = renamer.new_value();
 
     renamer.push_value(FIRST_LOCAL, v1);
@@ -105,7 +105,7 @@ fn test_stack_snapshot_restore(mut renamer: VariableRenamer) {
 }
 
 #[rstest::rstest]
-fn test_value_generation(mut renamer: VariableRenamer) {
+fn test_value_generation(#[from(variable_renamer)] mut renamer: VariableRenamer) {
     let v1 = renamer.new_value();
     let v2 = renamer.new_value();
     let v3 = renamer.new_value();
@@ -116,7 +116,7 @@ fn test_value_generation(mut renamer: VariableRenamer) {
 }
 
 #[rstest::rstest]
-fn test_value_stack(mut renamer: VariableRenamer) {
+fn test_value_stack(#[from(variable_renamer)] mut renamer: VariableRenamer) {
     let v1 = renamer.new_value();
     let v2 = renamer.new_value();
 
