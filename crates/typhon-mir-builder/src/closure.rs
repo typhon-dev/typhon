@@ -11,7 +11,7 @@ use typhon_ast::node::{AstNode, NodeId};
 use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::MirCapture;
-use typhon_mir::instr::{LocalId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{LocalId, MirConst, MirOp, Terminator, ValueId};
 use typhon_mir::types::MirType;
 use typhon_source::types::Span;
 
@@ -235,7 +235,7 @@ impl LoweringContext<'_, '_> {
         // Ensure return
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
-            let none_val = builder.add_instruction(MirInstr::Const(MirConst::None));
+            let none_val = builder.emit_value(MirOp::Const(MirConst::None));
 
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }
@@ -287,12 +287,12 @@ impl LoweringContext<'_, '_> {
             let capture_values: Vec<_> = capture_locals
                 .into_iter()
                 .map(|(local_id, ty)| {
-                    enclosing_builder.add_instruction(MirInstr::Load { local: local_id, ty })
+                    enclosing_builder.emit_value(MirOp::Load { local: local_id, ty })
                 })
                 .collect();
 
             // Create the closure
-            let closure_val = enclosing_builder.add_instruction(MirInstr::CreateClosure {
+            let closure_val = enclosing_builder.emit_value(MirOp::CreateClosure {
                 function_name: func_name.clone(),
                 captures: capture_values,
                 ty: closure_ty,
@@ -306,8 +306,9 @@ impl LoweringContext<'_, '_> {
                 closure_ty,
                 false, // immutable
             );
-            let _ = enclosing_builder
-                .add_instruction(MirInstr::Store { local: closure_local, value: closure_val });
+
+            enclosing_builder
+                .emit_effect(MirOp::Store { local: closure_local, value: closure_val });
 
             // Register the closure local so it can be referenced by name
             self.register_local(source_func_name.to_string(), closure_local);
@@ -327,7 +328,7 @@ impl LoweringContext<'_, '_> {
             let ty = self.get_type_for_local(local_id);
             let builder = self.current_function()?;
 
-            return Ok(builder.add_instruction(MirInstr::Load { local: local_id, ty }));
+            return Ok(builder.emit_value(MirOp::Load { local: local_id, ty }));
         }
 
         // Check if it's a captured variable
@@ -341,7 +342,7 @@ impl LoweringContext<'_, '_> {
             // We track the closure object through the current function context
             let closure_val = builder.allocate_value();
 
-            return Ok(builder.add_instruction(MirInstr::GetCapture {
+            return Ok(builder.emit_value(MirOp::GetCapture {
                 closure: closure_val,
                 index: capture_idx,
                 ty: capture_ty,
@@ -364,7 +365,8 @@ impl LoweringContext<'_, '_> {
         // Check if it's a local variable
         if let Ok(local_id) = self.get_local(name) {
             let builder = self.current_function()?;
-            let _ = builder.add_instruction(MirInstr::Store { local: local_id, value });
+
+            builder.emit_effect(MirOp::Store { local: local_id, value });
 
             return Ok(());
         }
@@ -375,7 +377,8 @@ impl LoweringContext<'_, '_> {
 
             // For SetCapture, we need the closure value itself
             let closure_val = builder.allocate_value();
-            let _ = builder.add_instruction(MirInstr::SetCapture {
+
+            builder.emit_effect(MirOp::SetCapture {
                 closure: closure_val,
                 index: capture_idx,
                 value,
@@ -389,7 +392,8 @@ impl LoweringContext<'_, '_> {
         let name_str = name.to_string();
         let builder = self.current_function()?;
         let local_id = builder.allocate_local(Some(name_str.clone()), ty, true);
-        let _ = builder.add_instruction(MirInstr::Store { local: local_id, value });
+
+        builder.emit_effect(MirOp::Store { local: local_id, value });
 
         self.register_local(name_str, local_id);
 

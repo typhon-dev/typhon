@@ -3,7 +3,7 @@
 use rustc_hash::FxHashMap;
 use typhon_mir::block::BasicBlock;
 use typhon_mir::function::{MirFunction, MirLocal, MirParam};
-use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirInstr, MirOp, Terminator, ValueId};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
 use typhon_source::types::Span;
@@ -85,7 +85,7 @@ pub fn mir_function(
     mir_input: MirInputFixture,
 ) -> MirFunction {
     let return_type = if let Some(value) = value {
-        basic_block.instrs.push(MirInstr::Const(MirConst::Int(value)));
+        basic_block.instrs.push(MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(value))));
         basic_block.terminator = Terminator::Return(Some(ValueId(0)));
 
         MirType::Int

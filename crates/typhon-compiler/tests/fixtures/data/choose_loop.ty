@@ -1,0 +1,6 @@
+def choose(x: int) -> int:
+    while x > 0:
+        if x == 1:
+            return 1
+        x = x - 1
+    return 0

@@ -53,13 +53,13 @@ pub enum MirConst {
     Str(String),
 }
 
-/// MIR instruction
+/// An operation, independent of where its result is defined.
 #[expect(
     clippy::arbitrary_source_item_ordering,
     reason = "MIR instructions are grouped by operation family for readability"
 )]
 #[derive(Debug, Clone)]
-pub enum MirInstr {
+pub enum MirOp {
     // ===== Memory Management =====
     /// Decrement reference count
     DecRef(ValueId),
@@ -127,6 +127,76 @@ pub enum MirInstr {
     Phi { incoming: Vec<(BasicBlockId, ValueId)>, ty: MirType },
 }
 
+impl MirOp {
+    /// Visit the input values in operand order, including repeated uses and phi inputs.
+    pub fn for_each_operand(&self, mut visit: impl FnMut(ValueId)) {
+        match self {
+            Self::AllocObject { .. }
+            | Self::Const(_)
+            | Self::GetClassAttr { .. }
+            | Self::Load { .. }
+            | Self::LoadGlobal { .. } => {}
+            Self::DecRef(value)
+            | Self::IncRef(value)
+            | Self::Cast { value, .. }
+            | Self::GetAttr { object: value, .. }
+            | Self::GetCapture { closure: value, .. }
+            | Self::InstanceOf { object: value, .. }
+            | Self::Store { value, .. }
+            | Self::StoreGlobal { value, .. }
+            | Self::UnOp { operand: value, .. } => visit(*value),
+            Self::BinOp { lhs, rhs, .. }
+            | Self::GetItem { object: lhs, key: rhs, .. }
+            | Self::SetAttr { object: lhs, value: rhs, .. }
+            | Self::SetCapture { closure: lhs, value: rhs, .. } => {
+                visit(*lhs);
+                visit(*rhs);
+            }
+            Self::SetItem { object, key, value } => {
+                visit(*object);
+                visit(*key);
+                visit(*value);
+            }
+            Self::Call { callee, args, .. } | Self::MethodCall { object: callee, args, .. } => {
+                visit(*callee);
+                args.iter().copied().for_each(visit);
+            }
+            Self::CreateClosure { captures, .. } => captures.iter().copied().for_each(visit),
+            Self::Phi { incoming, .. } => incoming.iter().for_each(|&(_, value)| visit(value)),
+        }
+    }
+
+    /// Whether this operation defines a result, independent of its side effects.
+    /// Calls returning `None` produce a value; calls returning `Void` do not.
+    #[must_use]
+    pub const fn produces_value(&self) -> bool {
+        match self {
+            Self::Call { ty, .. } | Self::MethodCall { ty, .. } => !matches!(ty, MirType::Void),
+            Self::DecRef(_)
+            | Self::IncRef(_)
+            | Self::SetAttr { .. }
+            | Self::SetCapture { .. }
+            | Self::SetItem { .. }
+            | Self::Store { .. }
+            | Self::StoreGlobal { .. } => false,
+            Self::AllocObject { .. }
+            | Self::BinOp { .. }
+            | Self::Cast { .. }
+            | Self::Const(_)
+            | Self::CreateClosure { .. }
+            | Self::GetAttr { .. }
+            | Self::GetCapture { .. }
+            | Self::GetClassAttr { .. }
+            | Self::GetItem { .. }
+            | Self::InstanceOf { .. }
+            | Self::Load { .. }
+            | Self::LoadGlobal { .. }
+            | Self::Phi { .. }
+            | Self::UnOp { .. } => true,
+        }
+    }
+}
+
 /// Terminator instruction (ends a basic block)
 #[derive(Debug, Clone)]
 pub enum Terminator {
@@ -148,6 +218,35 @@ pub enum Terminator {
     Return(Option<ValueId>),
     /// Unreachable code
     Unreachable,
+}
+
+impl Terminator {
+    /// Visit values used by this terminator, excluding control-flow targets.
+    pub fn for_each_operand(&self, mut visit: impl FnMut(ValueId)) {
+        match self {
+            Self::Branch(_) | Self::Return(None) | Self::Unreachable => {}
+            Self::CondBranch { condition: value, .. }
+            | Self::Raise(value)
+            | Self::Return(Some(value)) => visit(*value),
+            Self::Invoke { callee, args, .. } => {
+                visit(*callee);
+                args.iter().copied().for_each(visit);
+            }
+        }
+    }
+
+    /// Visit outgoing edges directly, even when cached CFG metadata is absent.
+    pub fn for_each_successor(&self, mut visit: impl FnMut(BasicBlockId)) {
+        match self {
+            Self::Branch(target) => visit(*target),
+            Self::CondBranch { then_block, else_block, .. }
+            | Self::Invoke { normal: then_block, unwind: else_block, .. } => {
+                visit(*then_block);
+                visit(*else_block);
+            }
+            Self::Raise(_) | Self::Return(_) | Self::Unreachable => {}
+        }
+    }
 }
 
 /// Unary operation kinds
@@ -179,6 +278,51 @@ pub struct LocalId(pub u32);
 impl fmt::Debug for LocalId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("LocalID").field(&self.0).finish()
+    }
+}
+
+/// An operation and its optional function-local result. Moving the instruction preserves its ID.
+#[derive(Debug, Clone)]
+pub struct MirInstr {
+    op: MirOp,
+    result: Option<ValueId>,
+}
+
+impl MirInstr {
+    /// Construct an instruction that defines no result.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the operation requires a result ID.
+    #[must_use]
+    pub const fn effect(op: MirOp) -> Self {
+        assert!(!op.produces_value(), "value-producing operation requires a result ID");
+
+        Self { op, result: None }
+    }
+
+    /// Bind a value-producing operation to its function-local ID.
+    ///
+    /// ## Panics
+    ///
+    /// Panics if the operation cannot produce a result.
+    #[must_use]
+    pub const fn value(id: ValueId, op: MirOp) -> Self {
+        assert!(op.produces_value(), "effect cannot define a result ID");
+
+        Self { op, result: Some(id) }
+    }
+
+    /// The operation executed at this point in the block.
+    #[must_use]
+    pub const fn op(&self) -> &MirOp {
+        &self.op
+    }
+
+    /// The value defined here, if any. This is not an instruction index.
+    #[must_use]
+    pub const fn result(&self) -> Option<ValueId> {
+        self.result
     }
 }
 

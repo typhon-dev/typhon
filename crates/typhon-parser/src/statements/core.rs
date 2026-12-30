@@ -95,10 +95,8 @@ impl Parser<'_> {
 
         self.handle_indentation();
 
-        // Parse the block's statements
-        let statements = self.parse_statement_list()?;
-
-        Ok(statements)
+        // The statement list consumes this suite's dedent. Leave any enclosing dedents to callers.
+        self.parse_statement_list()
     }
 
     /// Parse a statement.
@@ -160,15 +158,10 @@ impl Parser<'_> {
         // Parse the statement based on the current token
         match token_kind {
             // Declarations (can appear as statements in Python)
-            TokenKind::At => {
-                let decl = self.parse_declaration()?;
-
-                // After parsing a declaration as a statement, consume any dedent tokens
-                // that close the declaration's body (e.g., function body, class body)
-                self.skip_while(&[TokenKind::Dedent]);
-
-                Ok(decl)
-            }
+            TokenKind::At => self.parse_declaration(),
+            TokenKind::Class => self.parse::<ClassDecl>(),
+            TokenKind::Def => self.parse::<FunctionDecl>(),
+            TokenKind::Type => self.parse::<TypeDecl>(),
 
             // Import statements
             TokenKind::From => self.parse::<FromImportStmt>(),
@@ -199,42 +192,7 @@ impl Parser<'_> {
                 self.parse::<AsyncWithStmt>()
             }
             TokenKind::Async if self.peek_token().kind == TokenKind::Def => {
-                // Parse async function declaration - it returns a NodeId
-                let decl = self.parse::<FunctionDecl>()?;
-
-                // After parsing a declaration as a statement, consume any dedent tokens
-                // that close the declaration's body (e.g., function body, class body)
-                self.skip_while(&[TokenKind::Dedent]);
-
-                Ok(decl)
-            }
-
-            TokenKind::Class => {
-                let decl = self.parse::<ClassDecl>()?;
-
-                // After parsing a declaration as a statement, consume any dedent tokens
-                // that close the declaration's body (e.g., function body, class body)
-                self.skip_while(&[TokenKind::Dedent]);
-
-                Ok(decl)
-            }
-
-            TokenKind::Def => {
-                let decl = self.parse::<FunctionDecl>()?;
-
-                // After parsing a declaration as a statement, consume any dedent tokens
-                // that close the declaration's body (e.g., function body, class body)
-                self.skip_while(&[TokenKind::Dedent]);
-
-                Ok(decl)
-            }
-
-            TokenKind::Type => {
-                let decl = self.parse::<TypeDecl>()?;
-
-                // Type declarations don't have bodies, so no dedent to consume
-
-                Ok(decl)
+                self.parse::<FunctionDecl>()
             }
 
             // Variable declarations with type annotations (e.g., `name: type = value`)

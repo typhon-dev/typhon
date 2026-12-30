@@ -1,0 +1,6 @@
+if outer:
+    async def inner() -> None:
+        pass
+else:
+    pass
+pass

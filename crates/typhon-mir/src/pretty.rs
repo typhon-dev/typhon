@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::block::BasicBlock;
 use crate::function::MirFunction;
-use crate::instr::{BinOpKind, LocalId, MirConst, MirInstr, Terminator, UnOpKind, ValueId};
+use crate::instr::{BinOpKind, LocalId, MirConst, MirInstr, MirOp, Terminator, UnOpKind, ValueId};
 use crate::module::MirModule;
 
 impl fmt::Display for MirModule {
@@ -47,19 +47,8 @@ impl fmt::Display for BasicBlock {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(formatter, "  bb{}:", self.id.0)?;
 
-        write!(
-            formatter,
-            "{}",
-            self.instrs
-                .iter()
-                .enumerate()
-                .map(|(idx, instr)| format!("    %{idx} = {instr}"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        )?;
-
-        if !self.instrs.is_empty() {
-            writeln!(formatter)?;
+        for instr in &self.instrs {
+            writeln!(formatter, "    {instr}")?;
         }
 
         writeln!(formatter, "    {}", self.terminator)
@@ -67,6 +56,16 @@ impl fmt::Display for BasicBlock {
 }
 
 impl fmt::Display for MirInstr {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(result) = self.result() {
+            write!(formatter, "{result} = ")?;
+        }
+
+        self.op().fmt(formatter)
+    }
+}
+
+impl fmt::Display for MirOp {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AllocObject { type_id, size } => {

@@ -7,7 +7,7 @@ use petgraph::algo::tarjan_scc;
 use petgraph::graph::{DiGraph, NodeIndex};
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, MirOp, ValueId};
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
 
@@ -259,7 +259,7 @@ fn build_call_graph(module: &MirModule) -> CallGraph {
 
     for func in &module.functions {
         for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
-            if let MirInstr::Call { callee, .. } = instr
+            if let MirOp::Call { callee, .. } = instr.op()
                 && let Some(name) = module.get_value_name(*callee)
             {
                 graph.add_edge(&func.name, name);
@@ -285,7 +285,7 @@ fn count_call_sites(module: &MirModule) -> FxHashMap<String, usize> {
 
     for func in &module.functions {
         for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
-            if let MirInstr::Call { callee, .. } = instr
+            if let MirOp::Call { callee, .. } = instr.op()
                 && let Some(name) = module.get_value_name(*callee)
             {
                 *counts.entry(name.to_string()).or_insert(0) += 1;
@@ -302,7 +302,7 @@ fn find_call_sites(func: &MirFunction) -> Vec<CallSite> {
 
     for (block_idx, block) in func.blocks.iter().enumerate() {
         for (instr_idx, instr) in block.instrs.iter().enumerate() {
-            if let MirInstr::Call { callee, args, ty } = instr {
+            if let MirOp::Call { callee, args, ty } = instr.op() {
                 sites.push(CallSite {
                     block_id: block.id,
                     block_idx,

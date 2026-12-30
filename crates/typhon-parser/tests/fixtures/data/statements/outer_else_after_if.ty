@@ -1,0 +1,6 @@
+if outer:
+    if inner:
+        pass
+else:
+    pass
+pass

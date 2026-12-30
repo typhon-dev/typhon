@@ -1,0 +1,6 @@
+if outer:
+    class Inner:
+        pass
+else:
+    pass
+pass

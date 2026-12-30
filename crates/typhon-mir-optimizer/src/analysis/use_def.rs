@@ -5,7 +5,7 @@
 use indexmap::IndexSet;
 use rustc_hash::FxHashMap;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, LocalId, MirInstr, ValueId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirOp};
 
 /// A definition site in the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -48,7 +48,7 @@ impl UseDefChains {
 
             // Process instructions in order
             for (instr_idx, instr) in block.instrs.iter().enumerate() {
-                record_instruction(instr, instr_idx, block.id, func, &mut current_defs, &mut uses);
+                record_instruction(instr.op(), instr_idx, block.id, &mut current_defs, &mut uses);
             }
         }
 
@@ -90,20 +90,16 @@ impl UseDefChains {
     }
 }
 
-/// Record one instruction's uses before updating its local definition.
+/// Only loads use locals directly. A value operand never reads a local by index.
 fn record_instruction(
-    instr: &MirInstr,
+    instr: &MirOp,
     instr_idx: usize,
     block_id: BasicBlockId,
-    func: &MirFunction,
     current_defs: &mut FxHashMap<LocalId, DefSite>,
     uses: &mut FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>>,
 ) {
     match instr {
-        MirInstr::Store { local, value } => {
-            // Record use of the value being stored
-            record_value_use(*value, block_id, instr_idx, func, current_defs, uses);
-
+        MirOp::Store { local, .. } => {
             // This instruction defines the local
             current_defs.insert(*local, DefSite {
                 block: block_id,
@@ -111,29 +107,10 @@ fn record_instruction(
                 local: *local,
             });
         }
-        MirInstr::Load { local, .. } => {
+        MirOp::Load { local, .. } => {
             // Record use of the local being loaded
             if let Some(&def_site) = current_defs.get(local) {
                 uses.entry((block_id, instr_idx, *local)).or_default().insert(def_site);
-            }
-        }
-        MirInstr::BinOp { lhs, rhs, .. } => {
-            // Record uses of operands
-            for &value_id in &[*lhs, *rhs] {
-                record_value_use(value_id, block_id, instr_idx, func, current_defs, uses);
-            }
-        }
-        MirInstr::UnOp { operand, .. } => {
-            // Record use of operand
-            record_value_use(*operand, block_id, instr_idx, func, current_defs, uses);
-        }
-        MirInstr::Call { callee, args, .. } => {
-            // Record use of callee
-            record_value_use(*callee, block_id, instr_idx, func, current_defs, uses);
-
-            // Record uses of arguments
-            for &arg in args {
-                record_value_use(arg, block_id, instr_idx, func, current_defs, uses);
             }
         }
         _ => {
@@ -153,37 +130,11 @@ fn record_parameter_definitions(
     }
 }
 
-/// Record the reaching definition for an operand referring to a local.
-fn record_value_use(
-    value: ValueId,
-    block: BasicBlockId,
-    instruction: usize,
-    func: &MirFunction,
-    definitions: &FxHashMap<LocalId, DefSite>,
-    uses: &mut FxHashMap<(BasicBlockId, usize, LocalId), IndexSet<DefSite>>,
-) {
-    if let Some(local) = value_to_local(value, func)
-        && let Some(&definition) = definitions.get(&local)
-    {
-        uses.entry((block, instruction, local)).or_default().insert(definition);
-    }
-}
-
-/// Helper to extract a `LocalId` from a `ValueId` if it represents a Load.
-///
-/// Returns None if the `ValueId` doesn't correspond to a local variable.
-const fn value_to_local(_value_id: ValueId, _func: &MirFunction) -> Option<LocalId> {
-    // TODO: maintain a mapping from ValueId to its source instruction,
-    // then check if that instruction is a Load of a local variable.
-    // For now, we return None as this requires additional infrastructure.
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use typhon_mir::block::BasicBlock;
     use typhon_mir::function::{MirFunction, MirLocal, MirParam};
-    use typhon_mir::instr::{MirConst, Terminator};
+    use typhon_mir::instr::{MirConst, MirInstr, Terminator, ValueId};
     use typhon_mir::types::MirType;
     use typhon_source::types::Span;
 
@@ -199,7 +150,7 @@ mod tests {
             locals: vec![MirLocal { name: Some("x".to_string()), ty: MirType::Int, mutable: true }],
             blocks: vec![BasicBlock {
                 id: BasicBlockId(0),
-                instrs: vec![MirInstr::Load { local, ty: MirType::Int }],
+                instrs: vec![MirInstr::value(ValueId(0), MirOp::Load { local, ty: MirType::Int })],
                 terminator: Terminator::Return(Some(ValueId(0))),
                 landing_pad: None,
                 predecessors: vec![],
@@ -233,9 +184,9 @@ mod tests {
             blocks: vec![BasicBlock {
                 id: BasicBlockId(0),
                 instrs: vec![
-                    MirInstr::Const(MirConst::Int(42)),
-                    MirInstr::Store { local, value: ValueId(0) },
-                    MirInstr::Load { local, ty: MirType::Int },
+                    MirInstr::value(ValueId(0), MirOp::Const(MirConst::Int(42))),
+                    MirInstr::effect(MirOp::Store { local, value: ValueId(0) }),
+                    MirInstr::value(ValueId(1), MirOp::Load { local, ty: MirType::Int }),
                 ],
                 terminator: Terminator::Return(Some(ValueId(1))),
                 landing_pad: None,
@@ -246,6 +197,9 @@ mod tests {
             span: Span::default(),
         };
         let chains = UseDefChains::compute(&func);
+
+        // Storing value zero does not read local zero.
+        assert!(chains.reaching_defs(BasicBlockId(0), 1, local).is_empty());
 
         // The Load at instruction 2 should see the Store at instruction 1
         let defs = chains.reaching_defs(BasicBlockId(0), 2, local);

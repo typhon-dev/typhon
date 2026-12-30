@@ -5,7 +5,7 @@ pub mod fixtures;
 
 use fixtures::{ProgramFixture, program};
 use typhon_compiler::pipeline::{Artifact, Stage, Target};
-use typhon_mir::instr::{MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{MirConst, MirOp, Terminator, ValueId};
 
 #[rstest::rstest]
 fn conditional_branch_targets(
@@ -41,7 +41,7 @@ fn consecutive_assignments(
         func.blocks
             .iter()
             .flat_map(|block| &block.instrs)
-            .filter(|instr| matches!(instr, MirInstr::BinOp { .. }))
+            .filter(|instr| matches!(instr.op(), MirOp::BinOp { .. }))
             .count(),
         3
     );
@@ -223,6 +223,59 @@ fn pipeline_multiple_functions(
 }
 
 #[rstest::rstest]
+#[case::elif_first(include_str!("fixtures/data/choose_elif.ty"), &[true], 2)]
+#[case::elif_second(include_str!("fixtures/data/choose_elif.ty"), &[false, true], 1)]
+#[case::elif_else(include_str!("fixtures/data/choose_elif.ty"), &[false, false], 0)]
+#[case::loop_return(include_str!("fixtures/data/choose_loop.ty"), &[true, true], 1)]
+#[case::loop_exit(include_str!("fixtures/data/choose_loop.ty"), &[false], 0)]
+#[case::loop_back_edge(include_str!("fixtures/data/choose_loop.ty"), &[true, false, true, true], 1)]
+#[case::nested_then(include_str!("fixtures/data/choose_nested.ty"), &[true, true], 2)]
+#[case::nested_else(include_str!("fixtures/data/choose_nested.ty"), &[true, false], 1)]
+#[case::outer_else(include_str!("fixtures/data/choose_nested.ty"), &[false], 0)]
+fn pipeline_nested_returns(
+    #[case] source: &'static str,
+    #[case] path: &[bool],
+    #[case] expected: i64,
+    #[values(0, 1, 2, 3)] opt_level: u8,
+    #[with(source)] program: ProgramFixture,
+) {
+    let Artifact::LlvmIr(ir) = program.compile(Target::LlvmIr { opt_level }).unwrap() else {
+        panic!("expected verified LLVM IR")
+    };
+    let body = ir.split_once("@choose(").unwrap().1.split_once('}').unwrap().0;
+    let mut choices = path.iter();
+    let mut label = "bb0";
+
+    // Follow the selected edges, allowing unconditional jumps between decisions.
+    for _ in 0..body.lines().count() {
+        let block =
+            body.split_once(&format!("\n{label}:")).unwrap().1.split("\n\n").next().unwrap();
+        let end = block.lines().last().unwrap().trim();
+
+        if let Some(target) = end.strip_prefix("br label %") {
+            label = target;
+        } else if end.starts_with("br i1 ") {
+            let index = if *choices.next().expect("unexpected branch") { 1 } else { 2 };
+
+            label = end.split(", label %").nth(index).unwrap();
+        } else {
+            let result = end.strip_prefix("ret ptr ").expect("expected a return");
+
+            assert_eq!(choices.next(), None);
+            assert!(
+                block.lines().any(|line| line.trim()
+                    == format!("{result} = call ptr @typhon_int_new(i64 {expected})")),
+                "{ir}"
+            );
+
+            return;
+        }
+    }
+
+    panic!("path never returned for {source}: {ir}");
+}
+
+#[rstest::rstest]
 fn pipeline_parameters(#[with(include_str!("fixtures/data/greet.ty"))] program: ProgramFixture) {
     let mir_module = program.mir();
 
@@ -264,7 +317,9 @@ fn pipeline_simple_return(#[with(include_str!("fixtures/data/main.ty"))] program
 
     let entry = &function.blocks[0];
 
-    assert!(matches!(entry.instrs.as_slice(), [MirInstr::Const(MirConst::Int(42))]));
+    assert_eq!(entry.instrs.len(), 1);
+    assert_eq!(entry.instrs[0].result(), Some(ValueId(0)));
+    assert!(matches!(entry.instrs[0].op(), MirOp::Const(MirConst::Int(42))));
     assert!(matches!(entry.terminator, Terminator::Return(Some(ValueId(0)))));
 
     let llvm_ir = program.llvm_ir();

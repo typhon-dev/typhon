@@ -7,16 +7,7 @@ use std::cmp::Ordering;
 
 use indexmap::IndexMap;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BinOpKind, MirConst, MirInstr, UnOpKind, ValueId};
-
-/// Result of attempting to fold a constant expression.
-#[derive(Debug)]
-enum FoldResult {
-    /// Expression was folded to a constant.
-    Folded(MirConst, ValueId),
-    /// Expression cannot be folded.
-    Unchanged,
-}
+use typhon_mir::instr::{BinOpKind, MirConst, MirInstr, MirOp, UnOpKind, ValueId};
 
 /// Constant folding optimization pass.
 ///
@@ -50,7 +41,13 @@ impl ConstantFolder {
         self.constants.clear();
         self.fold_count = 0;
 
-        let mut value_counter = 0u32;
+        // Storage order need not place a dominating block before its uses.
+        for instr in func.blocks.iter().flat_map(|block| &block.instrs) {
+            if let (Some(id), MirOp::Const(value)) = (instr.result(), instr.op()) {
+                drop(self.constants.insert(id, value.clone()));
+            }
+        }
+
         let mut changed = true;
 
         // Iterate until no more changes (fixed-point)
@@ -58,11 +55,7 @@ impl ConstantFolder {
             changed = false;
 
             for instr in func.blocks.iter_mut().flat_map(|block| &mut block.instrs) {
-                let value_id = ValueId(value_counter);
-
-                value_counter += 1;
-
-                changed |= self.fold_instruction(instr, value_id);
+                changed |= self.fold_instruction(instr);
             }
         }
 
@@ -75,58 +68,41 @@ impl ConstantFolder {
         self.fold_count
     }
 
-    /// Fold one instruction, or record an existing constant, and report whether it changed.
-    fn fold_instruction(&mut self, instr: &mut MirInstr, value_id: ValueId) -> bool {
-        if let FoldResult::Folded(const_val, vid) = self.try_fold_instruction(instr, value_id) {
-            *instr = MirInstr::Const(const_val.clone());
-            drop(self.constants.insert(vid, const_val));
-            self.fold_count += 1;
+    /// Replace a foldable operation without changing its result identity.
+    fn fold_instruction(&mut self, instr: &mut MirInstr) -> bool {
+        let Some(id) = instr.result() else {
+            return false;
+        };
+        let Some(value) = self.try_fold_instruction(instr.op()) else {
+            return false;
+        };
 
-            return true;
-        }
+        *instr = MirInstr::value(id, MirOp::Const(value.clone()));
+        drop(self.constants.insert(id, value));
+        self.fold_count += 1;
 
-        if let MirInstr::Const(c) = instr {
-            drop(self.constants.insert(value_id, c.clone()));
-        }
-
-        false
+        true
     }
 
-    /// Attempt to fold a single instruction.
-    fn try_fold_instruction(&self, instr: &MirInstr, result_id: ValueId) -> FoldResult {
-        match instr {
-            MirInstr::BinOp { op, lhs, rhs, .. } => {
-                if let (Some(lhs_const), Some(rhs_const)) =
-                    (self.constants.get(lhs), self.constants.get(rhs))
-                    && let Some(result) = Self::fold_binop(*op, lhs_const, rhs_const)
-                {
-                    return FoldResult::Folded(result, result_id);
-                }
+    /// Attempt to fold a single operation using known operand values.
+    fn try_fold_instruction(&self, operation: &MirOp) -> Option<MirConst> {
+        match operation {
+            MirOp::BinOp { op, lhs, rhs, .. } => {
+                Self::fold_binop(*op, self.constants.get(lhs)?, self.constants.get(rhs)?)
             }
-            MirInstr::UnOp { op, operand, .. } => {
-                if let Some(operand_const) = self.constants.get(operand)
-                    && let Some(result) = Self::fold_unop(*op, operand_const)
-                {
-                    return FoldResult::Folded(result, result_id);
-                }
-            }
-            MirInstr::Phi { incoming, .. }
-                // If all incoming values are the same constant, fold the phi
-                if !incoming.is_empty() => {
-                    let first_val = &incoming[0].1;
+            MirOp::UnOp { op, operand, .. } => Self::fold_unop(*op, self.constants.get(operand)?),
+            MirOp::Phi { incoming, .. } => {
+                let first = self.constants.get(&incoming.first()?.1)?;
 
-                    if let Some(first_const) = self.constants.get(first_val)
-                        && incoming.iter().all(|(_, vid)| {
-                            self.constants.get(vid).is_some_and(|c| constants_equal(c, first_const))
-                        })
-                    {
-                        return FoldResult::Folded(first_const.clone(), result_id);
-                    }
-                }
-            _ => {}
+                incoming
+                    .iter()
+                    .all(|(_, id)| {
+                        self.constants.get(id).is_some_and(|value| constants_equal(value, first))
+                    })
+                    .then(|| first.clone())
+            }
+            _ => None,
         }
-
-        FoldResult::Unchanged
     }
 
     /// Fold a binary operation on constants.

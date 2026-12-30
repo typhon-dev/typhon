@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::AttributeExpr;
 use typhon_ast::node::NodeId;
-use typhon_mir::instr::{MirInstr, ValueId};
+use typhon_mir::instr::{MirOp, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -21,6 +21,6 @@ impl Lower<AttributeExpr> for LoweringContext<'_, '_> {
                 span: self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span),
             })?;
 
-        Ok(self.emit(MirInstr::GetAttr { object, attr: name.to_string(), ty }))
+        Ok(self.emit_value(MirOp::GetAttr { object, attr: name.to_string(), ty }))
     }
 }

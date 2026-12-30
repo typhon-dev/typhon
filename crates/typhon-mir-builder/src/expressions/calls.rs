@@ -2,7 +2,7 @@
 
 use typhon_ast::expressions::CallExpr;
 use typhon_ast::node::{AnyNode, NodeId};
-use typhon_mir::instr::{MirInstr, ValueId};
+use typhon_mir::instr::{MirOp, ValueId};
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
@@ -35,7 +35,7 @@ impl Lower<CallExpr> for LoweringContext<'_, '_> {
         }
 
         let ty = self.query_expr_type_or_default(node_id);
-        let call_result = self.emit(MirInstr::Call { callee, args, ty });
+        let call_result = self.emit_value(MirOp::Call { callee, args, ty });
 
         if let Some(name) = func_name {
             self.module_mut().set_value_name(call_result, name);

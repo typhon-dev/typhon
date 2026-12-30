@@ -133,7 +133,6 @@ impl Parse for TryStmt {
 
         let body = parser.parse_block()?;
 
-        parser.skip_if(&[TokenKind::Dedent]);
         parser.skip_newlines();
 
         let mut handlers = vec![];
@@ -154,14 +153,12 @@ impl Parse for TryStmt {
 
             handlers.push(handler);
 
-            parser.skip_if(&[TokenKind::Dedent]);
             parser.skip_newlines();
         }
 
         let else_body = if parser.consume(TokenKind::Else).is_ok() {
             let body = parser.parse_block()?;
 
-            parser.skip_if(&[TokenKind::Dedent]);
             parser.skip_newlines();
 
             Some(body)
@@ -169,11 +166,7 @@ impl Parse for TryStmt {
             None
         };
         let finally_body = if parser.consume(TokenKind::Finally).is_ok() {
-            let body = parser.parse_block()?;
-
-            parser.skip_if(&[TokenKind::Dedent]);
-
-            Some(body)
+            Some(parser.parse_block()?)
         } else {
             None
         };

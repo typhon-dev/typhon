@@ -1,6 +1,6 @@
 //! MIR size measurements for optimizer tests.
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::MirInstr;
+use typhon_mir::instr::MirOp;
 
 /// Measurements on optimizer inputs and outputs.
 pub trait FunctionCounts {
@@ -23,7 +23,7 @@ impl FunctionCounts for MirFunction {
     }
 
     fn count_const_instrs(&self) -> usize {
-        self.blocks[0].instrs.iter().filter(|instr| matches!(instr, MirInstr::Const(_))).count()
+        self.blocks[0].instrs.iter().filter(|instr| matches!(instr.op(), MirOp::Const(_))).count()
     }
 
     fn count_instrs(&self) -> usize {

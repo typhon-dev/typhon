@@ -6,7 +6,7 @@ use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::NodeId;
 use typhon_ast::statements::AssignmentStmt;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{LocalId, MirConst, MirInstr, Terminator};
+use typhon_mir::instr::{LocalId, MirConst, MirOp, Terminator};
 use typhon_mir::module::{MethodInfo, MirField, MirTypeDef};
 use typhon_mir::types::{MirType, TypeId};
 use typhon_source::types::Span;
@@ -213,7 +213,7 @@ impl LoweringContext<'_, '_> {
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
-            let none_val = builder.add_instruction(MirInstr::Const(MirConst::None));
+            let none_val = builder.emit_value(MirOp::Const(MirConst::None));
 
             builder.set_terminator(Terminator::Return(Some(none_val)));
         }

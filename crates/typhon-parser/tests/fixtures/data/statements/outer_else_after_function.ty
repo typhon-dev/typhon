@@ -1,0 +1,6 @@
+if outer:
+    def inner() -> None:
+        pass
+else:
+    pass
+pass

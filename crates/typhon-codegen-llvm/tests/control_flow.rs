@@ -12,7 +12,7 @@ use typhon_codegen_llvm::context::CodegenContext;
 use typhon_codegen_llvm::error::CodegenError;
 use typhon_codegen_llvm::{blocks, instructions};
 use typhon_mir::block::BasicBlock;
-use typhon_mir::instr::{BasicBlockId, MirConst, MirInstr, Terminator, ValueId};
+use typhon_mir::instr::{BasicBlockId, MirConst, MirInstr, MirOp, Terminator, ValueId};
 use typhon_mir::types::MirType;
 
 trait ControlFlow<'ctx> {
@@ -55,15 +55,12 @@ fn test_complete_if_else_cfg(#[by_ref] context: &Context) {
 
     // Create condition value
     let cond_id = ValueId(0);
-    let bool_val = ctx.context.bool_type().const_int(1, false);
-
-    ctx.set_value(cond_id, bool_val.into());
 
     // Create blocks representing: if (condition) { block1 } else { block2 } return;
     let blocks = vec![
         BasicBlock {
             id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Bool(true))],
+            instrs: vec![MirInstr::value(cond_id, MirOp::Const(MirConst::Bool(true)))],
             terminator: Terminator::CondBranch {
                 condition: cond_id,
                 then_block: BasicBlockId(1),
@@ -115,15 +112,12 @@ fn test_complete_loop_cfg(#[by_ref] context: &Context) {
 
     // Create condition value
     let cond_id = ValueId(0);
-    let bool_val = ctx.context.bool_type().const_int(1, false);
-
-    ctx.set_value(cond_id, bool_val.into());
 
     // Create blocks representing: while (condition) { body } return;
     let blocks = vec![
         BasicBlock {
             id: BasicBlockId(0),
-            instrs: vec![MirInstr::Const(MirConst::Bool(true))],
+            instrs: vec![MirInstr::value(cond_id, MirOp::Const(MirConst::Bool(true)))],
             terminator: Terminator::CondBranch {
                 condition: cond_id,
                 then_block: BasicBlockId(1),
@@ -337,7 +331,7 @@ fn test_phi_node(#[by_ref] context: &Context) {
     ctx.set_block(BasicBlockId(2), bb2);
     ctx.builder.position_at_end(bb2);
 
-    let phi_instr = MirInstr::Phi {
+    let phi_instr = MirOp::Phi {
         incoming: vec![(BasicBlockId(0), value1), (BasicBlockId(1), value2)],
         ty: MirType::Bool,
     };

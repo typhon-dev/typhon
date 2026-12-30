@@ -8,6 +8,7 @@ use typhon_analyzer::analysis::{self, DeadCodeWarning};
 use typhon_ast::modules::Module;
 use typhon_codegen_llvm::compilation;
 use typhon_mir::module::MirModule;
+use typhon_mir::validation;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::optimization;
@@ -154,10 +155,15 @@ impl Request<'_> {
 
         let mut module = lowering.build();
         let Target::LlvmIr { opt_level } = self.target else {
+            validate_lowered_values(&module)?;
+
             return Ok(Compilation { artifact: Artifact::Mir(Box::new(module)), warnings });
         };
 
         if opt_level > 0 {
+            // Check before a pass can erase a dangling operand along with a dead instruction.
+            validate_lowered_values(&module)?;
+
             let config = match opt_level {
                 1 => OptimizerConfig::level1(),
                 2 => OptimizerConfig::level2(),
@@ -179,4 +185,19 @@ impl Request<'_> {
 
         Ok(Compilation { artifact: Artifact::LlvmIr(ir), warnings })
     }
+}
+
+/// Validate MIR leaving lowering for consumers other than the self-validating LLVM backend.
+fn validate_lowered_values(module: &MirModule) -> Result<(), Vec<Diagnostic>> {
+    for function in &module.functions {
+        validation::validate_values(&function.blocks).map_err(|error| {
+            vec![Diagnostic {
+                message: format!("Invalid MIR in {}: {error}", function.name),
+                span: None,
+                stage: Stage::Lowering,
+            }]
+        })?;
+    }
+
+    Ok(())
 }
