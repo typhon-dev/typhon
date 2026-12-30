@@ -119,13 +119,28 @@ fn default_command_preserves_repl_output_and_history(project: ProjectFixture) {
 }
 
 #[rstest::rstest]
-#[case::prior_output("def bad() -> int:\n    return \"bad\"\n", "bad.ll")]
-#[case::unsupported_top_level("x = 1\n", "bad.ll")]
-#[case::source_alias("def answer() -> int:\n    return 42\n", "./bad.ty")]
+#[case::prior_output("def bad() -> int:\n    return \"bad\"\n", "bad.ll", "analysis error")]
+#[case::unsupported_top_level("x = 1\n", "bad.ll", "lowering error")]
+#[case::source_alias(
+    "def answer() -> int:\n    return 42\n",
+    "./bad.ty",
+    "would overwrite the input"
+)]
+#[case::missing_parent(
+    "def answer() -> int:\n    return 42\n",
+    "missing/out.ll",
+    "Failed to create output"
+)]
+#[case::directory_destination(
+    "def answer() -> int:\n    return 42\n",
+    ".",
+    "Failed to write output file"
+)]
 fn failed_build_preserves_files(
     #[with("bad.ty")] project: ProjectFixture,
     #[case] source: &str,
     #[case] destination: &str,
+    #[case] message: &str,
 ) {
     let output = project.directory.path().join("bad.ll");
 
@@ -137,10 +152,13 @@ fn failed_build_preserves_files(
         .current_dir(project.directory.path())
         .output()
         .unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
 
-    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(result.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains(message), "{stderr}");
     assert_eq!(fs::read_to_string(project.input).unwrap(), source);
     assert_eq!(fs::read_to_string(output).unwrap(), "previous");
+    assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 2);
 }
 
 #[rstest::rstest]
