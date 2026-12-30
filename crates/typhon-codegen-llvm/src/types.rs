@@ -26,18 +26,32 @@
 //!
 //! Translating a simple integer type:
 //!
-//! ```ignore
+//! ```rust
+//! # use inkwell::context::Context;
+//! # use typhon_codegen_llvm::context::CodegenContext;
+//! # let llvm = Context::create();
+//! # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+//! # typhon_codegen_llvm::object_layout::declare_object_types(&mut ctx);
 //! use typhon_mir::types::MirType;
-//!
-//! let int_type = translate_type(&ctx, &MirType::Int)?;
-//! // Returns: %TyphonInt* (pointer to TyphonInt struct)
+//! use typhon_codegen_llvm::types::translate_type;
+//! let translated = translate_type(&ctx, &MirType::Int)?;
+//! assert!(translated.is_pointer_type());
+//! # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 //! ```
 //!
 //! Translating a list type:
 //!
-//! ```ignore
-//! let list_type = translate_type(&ctx, &MirType::List(Box::new(MirType::Int)))?;
-//! // Returns: %TyphonList* (pointer to TyphonList struct)
+//! ```rust
+//! # use inkwell::context::Context;
+//! # use typhon_codegen_llvm::context::CodegenContext;
+//! # let llvm = Context::create();
+//! # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+//! # typhon_codegen_llvm::object_layout::declare_object_types(&mut ctx);
+//! use typhon_mir::types::MirType;
+//! use typhon_codegen_llvm::types::translate_type;
+//! let translated = translate_type(&ctx, &MirType::List(Box::new(MirType::Int)))?;
+//! assert!(translated.is_pointer_type());
+//! # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 //! ```
 
 use inkwell::AddressSpace;
@@ -68,9 +82,17 @@ use crate::error::{CodegenError, CodegenResult};
 ///
 /// ## Examples
 ///
-/// ```ignore
-/// let float_type = translate_and_cache_type(&mut ctx, &MirType::Float)?;
-/// // Type is now cached for future lookups
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// # typhon_codegen_llvm::object_layout::declare_object_types(&mut ctx);
+/// use typhon_mir::types::MirType;
+/// use typhon_codegen_llvm::types::translate_and_cache_type;
+/// let float = translate_and_cache_type(&mut ctx, &MirType::Float)?;
+/// assert_eq!(ctx.type_cache.get(&MirType::Float), Some(&float));
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn translate_and_cache_type<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
@@ -113,9 +135,17 @@ pub fn translate_and_cache_type<'ctx>(
 ///
 /// ## Examples
 ///
-/// ```ignore
-/// let int_type = translate_type(&ctx, &MirType::Int)?;
-/// assert!(int_type.is_pointer_type());
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// # typhon_codegen_llvm::object_layout::declare_object_types(&mut ctx);
+/// use typhon_mir::types::MirType;
+/// use typhon_codegen_llvm::types::translate_type;
+/// let translated = translate_type(&ctx, &MirType::Int)?;
+/// assert!(translated.is_pointer_type());
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn translate_type<'ctx>(
     ctx: &CodegenContext<'ctx>,

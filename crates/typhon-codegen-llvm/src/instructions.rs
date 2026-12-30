@@ -225,11 +225,19 @@ fn translate_const<'ctx>(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// let value = translate_instruction(&mut ctx, &instr)?;
-/// if let Some(llvm_value) = value {
-///     ctx.set_value(value_id, llvm_value);
+/// ```rust
+/// # use inkwell::context::Context;
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # let llvm = Context::create();
+/// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+/// use typhon_codegen_llvm::instructions::translate_instruction;
+/// use typhon_mir::instr::{MirConst, MirInstr, ValueId};
+/// let instr = MirInstr::Const(MirConst::Bool(true));
+/// if let Some(value) = translate_instruction(&mut ctx, &instr)? {
+///     ctx.set_value(ValueId(0), value);
 /// }
+/// assert!(ctx.get_value(ValueId(0))?.is_int_value());
+/// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn translate_instruction<'ctx>(
     ctx: &mut CodegenContext<'ctx>,

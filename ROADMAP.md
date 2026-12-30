@@ -694,9 +694,10 @@ compatibility verification. The detailed behavioral suites remain unimplemented.
 | Memory usage        | ⚪ Not Started |
 
 A [Criterion target](crates/typhon-parser/Cargo.toml) and
-[parser microbenchmarks](crates/typhon-parser/benches/parser.rs) exist. They time parsing and size
-scaling, not whole-compiler performance or memory consumption. No measured native-runtime
-performance or memory-usage baseline is established by these benchmark sources.
+[parser microbenchmarks](crates/typhon-parser/benches/parser.rs) exist. They reject parse errors
+before timing parsing and size scaling, not whole-compiler performance or memory consumption. No
+measured native-runtime performance or memory-usage baseline is established by these benchmark
+sources.
 
 ## CI verification
 

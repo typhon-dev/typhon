@@ -79,9 +79,16 @@ impl<'ctx> CodegenContext<'ctx> {
     ///
     /// ## Example
     ///
-    /// ```rust,ignore
-    /// let llvm_type = translate_type_uncached(&ctx, &mir_type)?;
-    /// ctx.cache_type(mir_type.clone(), llvm_type);
+    /// ```rust
+    /// # use inkwell::context::Context;
+    /// # use typhon_codegen_llvm::context::CodegenContext;
+    /// # let llvm = Context::create();
+    /// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+    /// use typhon_mir::types::MirType;
+    /// let boolean = llvm.bool_type().into();
+    /// ctx.cache_type(MirType::Bool, boolean);
+    /// assert_eq!(ctx.type_cache.get(&MirType::Bool), Some(&boolean));
+    /// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
     /// ```
     pub fn cache_type(&mut self, ty: MirType, llvm_type: BasicTypeEnum<'ctx>) {
         self.type_cache.insert(ty, llvm_type);
@@ -187,9 +194,17 @@ impl<'ctx> CodegenContext<'ctx> {
     ///
     /// ## Example
     ///
-    /// ```rust,ignore
-    /// let llvm_block = ctx.context.append_basic_block(function, "bb0");
-    /// ctx.set_block(block_id, llvm_block);
+    /// ```rust
+    /// # use inkwell::context::Context;
+    /// # use typhon_codegen_llvm::context::CodegenContext;
+    /// # let llvm = Context::create();
+    /// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+    /// # let function = ctx.module.add_function("demo", llvm.void_type().fn_type(&[], false), None);
+    /// use typhon_mir::instr::BasicBlockId;
+    /// let entry = llvm.append_basic_block(function, "entry");
+    /// ctx.set_block(BasicBlockId(0), entry);
+    /// assert_eq!(ctx.get_block(BasicBlockId(0))?, entry);
+    /// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
     /// ```
     pub fn set_block(&mut self, block_id: BasicBlockId, block: BasicBlock<'ctx>) {
         self.blocks.insert(block_id, block);
@@ -204,9 +219,16 @@ impl<'ctx> CodegenContext<'ctx> {
     ///
     /// ## Example
     ///
-    /// ```rust,ignore
-    /// let llvm_value = translate_instruction(&mut ctx, &instr)?;
-    /// ctx.set_value(value_id, llvm_value);
+    /// ```rust
+    /// # use inkwell::context::Context;
+    /// # use typhon_codegen_llvm::context::CodegenContext;
+    /// # let llvm = Context::create();
+    /// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
+    /// use typhon_mir::instr::ValueId;
+    /// let value = llvm.bool_type().const_zero().into();
+    /// ctx.set_value(ValueId(0), value);
+    /// assert_eq!(ctx.get_value(ValueId(0))?, value);
+    /// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
     /// ```
     pub fn set_value(&mut self, value_id: ValueId, value: BasicValueEnum<'ctx>) {
         self.values.insert(value_id, value);

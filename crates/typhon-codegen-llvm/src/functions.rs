@@ -54,9 +54,18 @@ use crate::{blocks, types};
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// allocate_locals(&mut ctx, &mir_func)?;
-/// // Now all locals can be accessed via Load/Store instructions
+/// ```rust,no_run
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # use typhon_codegen_llvm::error::CodegenResult;
+/// # use typhon_mir::function::MirFunction;
+/// use typhon_codegen_llvm::functions;
+/// # fn example(ctx: &mut CodegenContext<'_>, mir: &MirFunction) -> CodegenResult<()> {
+/// let function = functions::translate_function_signature(ctx, mir)?;
+/// typhon_codegen_llvm::blocks::create_basic_blocks(ctx, &mir.blocks, function);
+/// ctx.builder.position_at_end(ctx.get_block(mir.blocks[0].id)?);
+/// functions::allocate_locals(ctx, mir)?;
+/// # Ok(())
+/// # }
 /// ```
 pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> CodegenResult<()> {
     for (idx, local) in mir_func.locals.iter().enumerate() {
@@ -117,9 +126,16 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> 
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// let llvm_func = generate_function(&mut ctx, &mir_func)?;
-/// assert!(llvm_func.verify(true));
+/// ```rust,no_run
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # use typhon_codegen_llvm::error::CodegenResult;
+/// # use typhon_mir::function::MirFunction;
+/// use typhon_codegen_llvm::functions;
+/// # fn example(ctx: &mut CodegenContext<'_>, mir: &MirFunction) -> CodegenResult<()> {
+/// let function = functions::generate_function(ctx, mir)?;
+/// assert!(function.verify(true));
+/// # Ok(())
+/// # }
 /// ```
 pub fn generate_function<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
@@ -187,9 +203,19 @@ pub fn generate_function<'ctx>(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// setup_parameters(&mut ctx, &mir_func, llvm_func)?;
-/// // Now parameters can be loaded/stored like any local variable
+/// ```rust,no_run
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # use typhon_codegen_llvm::error::CodegenResult;
+/// # use typhon_mir::function::MirFunction;
+/// use typhon_codegen_llvm::functions;
+/// # fn example(ctx: &mut CodegenContext<'_>, mir: &MirFunction) -> CodegenResult<()> {
+/// let function = functions::translate_function_signature(ctx, mir)?;
+/// typhon_codegen_llvm::blocks::create_basic_blocks(ctx, &mir.blocks, function);
+/// ctx.builder.position_at_end(ctx.get_block(mir.blocks[0].id)?);
+/// functions::allocate_locals(ctx, mir)?;
+/// functions::setup_parameters(ctx, mir, function)?;
+/// # Ok(())
+/// # }
 /// ```
 pub fn setup_parameters<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
@@ -262,10 +288,16 @@ pub fn setup_parameters<'ctx>(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
-/// // def add(a: Int, b: Int) -> Int
-/// let llvm_func = translate_function_signature(&ctx, &mir_func)?;
-/// // Creates: define %TyphonInt* @add(%TyphonInt* %a, %TyphonInt* %b)
+/// ```rust,no_run
+/// # use typhon_codegen_llvm::context::CodegenContext;
+/// # use typhon_codegen_llvm::error::CodegenResult;
+/// # use typhon_mir::function::MirFunction;
+/// use typhon_codegen_llvm::functions;
+/// # fn example(ctx: &mut CodegenContext<'_>, mir: &MirFunction) -> CodegenResult<()> {
+/// let function = functions::translate_function_signature(ctx, mir)?;
+/// assert_eq!(function.count_params() as usize, mir.params.len());
+/// # Ok(())
+/// # }
 /// ```
 pub fn translate_function_signature<'ctx>(
     ctx: &CodegenContext<'ctx>,

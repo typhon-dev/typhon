@@ -26,31 +26,38 @@
 //!
 //! ## Usage Example
 //!
-//! ```ignore
+//! ```rust
 //! use typhon_ast::ast::Ast;
-//! use typhon_ast::modules::{Module};
-//! use typhon_ast::node::NodeId;
+//! use typhon_ast::modules::Module;
+//! use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 //! use typhon_ast::visitor::{AstVisitor, VisitNode, VisitorResult};
+//! use typhon_source::types::Span;
 //!
-//! struct ModulePrinter<'ast> {
-//!     ast: &'ast AST,
-//! }
+//! struct StatementCount<'ast>(&'ast Ast);
 //!
-//! impl AstVisitor for ModulePrinter<'_> {
-//!     type Output = ();
+//! impl AstVisitor for StatementCount<'_> {
+//!     type Output = usize;
 //!
-//!     fn ast(&self) -> &Ast { self.ast }
+//!     fn ast(&self) -> &Ast {
+//!         self.0
+//!     }
 //!
-//!     fn visit_any(&mut self, node_id: NodeId) -> Option<Self::Output> {
-//!         self.visit_as::<Module>(node_id).ok()
+//!     fn visit_any(&mut self, id: NodeId) -> Option<usize> {
+//!         self.visit_as::<Module>(id).ok()
 //!     }
 //! }
 //!
-//! impl VisitNode<Module> for ModulePrinter<'_> {
-//!     fn visit_node(&mut self, _node_id: NodeId, _module: &Module) -> VisitorResult<()> {
-//!         Ok(())
+//! impl VisitNode<Module> for StatementCount<'_> {
+//!     fn visit_node(&mut self, _id: NodeId, module: &Module) -> VisitorResult<usize> {
+//!         Ok(module.statements.len())
 //!     }
 //! }
+//!
+//! let mut ast = Ast::new();
+//! let name = ast.intern("main");
+//! let node = AnyNode::Module(Module::new(name, vec![]));
+//! let root = ast.alloc_node(NodeKind::Module, node, Span::new(0, 0));
+//! assert_eq!(StatementCount(&ast).visit_any(root), Some(0));
 //! ```
 
 use std::{error, fmt};

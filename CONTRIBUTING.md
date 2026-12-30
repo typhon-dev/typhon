@@ -171,13 +171,17 @@ relative to the workspace root, including when you invoke Just inside a crate.
 | `just test::package typhon-parser` | `cargo test --package typhon-parser`                             |
 | `just run`                         | `cargo run --package typhon -- --help`                           |
 | `just repl`                        | `cargo run --package typhon`                                     |
-| `just deps`                        | `cargo tree --workspace`                                         |
+| `just deps`                        | `cargo tree --locked --workspace`                                |
 | `just deps::check`                 | `cargo-deny --locked check --warn banned --hide-inclusion-graph` |
 
 Repeat `-p` or `--package` to select several packages, for example
 `just check -p typhon-source -p typhon-lexer`. For `test::package`, list the names directly:
 `just test::package typhon-source typhon-lexer`. Without a selection, `just check` and `just test`
 target the full workspace.
+
+The [VS Code tasks](.vscode/tasks.json) for build, clean, test, lint, formatting and API docs run
+these Just recipes from the workspace root. Install Just on the editor's PATH. Coverage tasks use
+`cargo llvm-cov` separately.
 
 Run `just format::rust` to apply pinned nightly rustfmt followed by tydi. Add `--check` for a
 read-only check, or repeat `-p` to restrict both steps to the same packages. The first failure stops
@@ -209,7 +213,8 @@ linter.
 
 #### Focused workflows
 
-- `just deps::features -p typhon-parser` shows normal dependencies and enabled features.
+- `just deps::tree`, `just deps::duplicates` and `just deps::features` inspect the locked graph
+  without updating `Cargo.lock`. Use `just deps::features -p typhon-parser` for one package.
   `just deps::fetch` downloads the locked workspace dependencies.
 - `just deps::check` checks all policies. Specify `advisories`, `bans`, `licenses`, or `sources` for
   a focused check. Use `just deps::check bans` in place of the former bans shortcut. It now requires

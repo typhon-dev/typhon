@@ -39,7 +39,7 @@ use crate::{functions, object_layout, runtime};
 ///
 /// ## Example
 ///
-/// ```rust,ignore
+/// ```rust,no_run
 /// use typhon_codegen_llvm::compilation;
 /// use typhon_mir::module::MirModule;
 ///
@@ -100,7 +100,7 @@ pub fn compile_module(mir_module: &MirModule) -> CodegenResult<String> {
 ///
 /// ## Example
 ///
-/// ```rust,ignore
+/// ```rust,no_run
 /// use std::path::Path;
 ///
 /// use typhon_codegen_llvm::compilation;
@@ -186,7 +186,7 @@ pub fn compile_to_executable(
 ///
 /// ## Example
 ///
-/// ```rust,ignore
+/// ```rust,no_run
 /// use typhon_codegen_llvm::compilation;
 /// use typhon_codegen_llvm::target::Target;
 /// use typhon_mir::module::MirModule;

@@ -18,21 +18,23 @@
 //!
 //! ## Example
 //!
-//! ```rust,ignore
-//! use typhon_analyzer::context::SemanticContext;
+//! ```rust
+//! use typhon_analyzer::context::AnalysisContext;
 //! use typhon_ast::ast::Ast;
-//! use std::sync::Arc;
+//! use typhon_ast::modules::Module;
+//! use typhon_ast::node::{AnyNode, NodeKind};
+//! use typhon_source::types::Span;
 //!
-//! // Create AST from parsing...
-//! let ast = Ast::new();
-//! let mut context = SemanticContext::new(Arc::new(ast));
+//! let mut ast = Ast::new();
+//! let name = ast.intern("main");
+//! let node = AnyNode::Module(Module::new(name, vec![]));
+//! let root = ast.alloc_node(NodeKind::Module, node, Span::new(0, 0));
 //!
-//! // Perform semantic analysis
-//! if let Err(errors) = context.analyze(root_node) {
-//!     for error in errors {
-//!         eprintln!("Semantic error: {}", error);
-//!     }
-//! }
+//! let mut context = AnalysisContext::new();
+//! context.collect_symbols(&ast, root).unwrap();
+//! context.resolve_names(&ast, root).unwrap();
+//! context.check_types(&ast, root).unwrap();
+//! context.validate_semantics(&ast, root).unwrap();
 //! ```
 
 pub mod analysis;

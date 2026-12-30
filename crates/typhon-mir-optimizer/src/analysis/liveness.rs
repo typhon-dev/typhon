@@ -3,34 +3,7 @@
 //! This module implements backward dataflow analysis to determine which values are live
 //! (may be used in the future) at each program point. This analysis is essential for
 //! optimizations like dead code elimination and register allocation.
-//!
-//! ## Integration with Dead Code Elimination
-//!
-//! The DCE pass can be enhanced by using liveness analysis to more precisely identify dead code:
-//!
-//! 1. **Current DCE approach** (simple): Marks values as live if they're used by side-effecting
-//!    instructions or terminators. This is conservative and may miss some dead code.
-//!
-//! 2. **Enhanced DCE with liveness** (more precise):
-//!    - Run [`LivenessAnalysis::analyze()`] to compute live-in/live-out sets for all blocks
-//!    - For each instruction producing a value, check if that value appears in the live-out set of
-//!      any successor block
-//!    - Remove instructions whose produced values are not live (unless they have side effects)
-//!    - This catches more dead code, especially in loops and complex control flow
-//!
-//! Example integration:
-//!
-//! ```rust,ignore
-//! let liveness = LivenessAnalysis::analyze(func)?;
-//! for block in &mut func.blocks {
-//!     block.instrs.retain(|instr| {
-//!         let value_id = get_produced_value(instr);
-//!         // Keep if has side effects OR if value is live anywhere
-//!         has_side_effects(instr) ||
-//!         func.blocks.iter().any(|b| liveness.is_live_at(value_id, b.id))
-//!     });
-//! }
-//! ```
+
 use std::collections::VecDeque;
 
 use indexmap::{IndexMap, IndexSet};
@@ -44,6 +17,25 @@ use crate::error::{OptimizerError, OptimizerResult};
 ///
 /// Uses backward dataflow analysis to compute which values are live at each program point.
 /// A value is live at a point if it may be used along some path to the function exit.
+///
+/// ## Block entry liveness
+///
+/// Find the blocks where a value is live on entry. A value defined and consumed within
+/// one block need not be live on entry, so this query alone cannot prove a definition dead.
+///
+/// ```no_run
+/// use typhon_mir::function::MirFunction;
+/// use typhon_mir::instr::{BasicBlockId, ValueId};
+/// use typhon_mir_optimizer::analysis::LivenessAnalysis;
+/// use typhon_mir_optimizer::error::OptimizerResult;
+///
+/// fn live_entries(func: &MirFunction, value: ValueId) -> OptimizerResult<Vec<BasicBlockId>> {
+///     let liveness = LivenessAnalysis::analyze(func)?;
+///     Ok(func.blocks.iter().map(|block| block.id)
+///         .filter(|&id| liveness.is_live_at(value, id))
+///         .collect())
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct LivenessAnalysis {
     /// Values that are live at the entry of each block.

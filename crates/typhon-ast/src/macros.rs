@@ -44,8 +44,17 @@
 ///
 /// ## Example
 ///
-/// ```ignore
-/// for_each_node_variant!(my_callback_macro);
+/// ```rust
+/// use typhon_ast::for_each_node_variant;
+///
+/// macro_rules! variant_names {
+///     ($($variant:ident($payload:ty) => $visit:ident),* $(,)?) => {
+///         [$(stringify!($variant)),*]
+///     };
+/// }
+///
+/// let names = for_each_node_variant!(variant_names);
+/// assert!(names.contains(&"Module"));
 /// ```
 ///
 /// The callback macro will be invoked with all node variants as arguments.
@@ -141,11 +150,16 @@ macro_rules! for_each_node_variant {
 ///
 /// ## Example
 ///
-/// ```ignore
-/// for_each_node_variant!(impl_astnode_for_anynode);
-/// ```
+/// ```rust
+/// use typhon_ast::ast::Ast;
+/// use typhon_ast::modules::Module;
+/// use typhon_ast::node::{AnyNode, AstNode, NodeKind};
 ///
-/// This will generate approximately 490 lines of match arms from ~85 lines of macro code.
+/// let mut ast = Ast::new();
+/// let name = ast.intern("main");
+/// let node = AnyNode::Module(Module::new(name, vec![]));
+/// assert_eq!(node.kind(), NodeKind::Module);
+/// ```
 #[macro_export]
 macro_rules! impl_astnode_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
@@ -176,11 +190,16 @@ macro_rules! impl_astnode_for_anynode {
 ///
 /// ## Example
 ///
-/// ```ignore
-/// for_each_node_variant!(impl_display_for_anynode);
-/// ```
+/// ```rust
+/// use typhon_ast::ast::Ast;
+/// use typhon_ast::modules::Module;
+/// use typhon_ast::node::AnyNode;
 ///
-/// This will generate approximately 80 lines of match arms from ~15 lines of macro code.
+/// let mut ast = Ast::new();
+/// let name = ast.intern("main");
+/// let node = AnyNode::Module(Module::new(name, vec![]));
+/// assert_eq!(node.to_string(), format!("Module({name})"));
+/// ```
 #[macro_export]
 macro_rules! impl_display_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
@@ -201,11 +220,16 @@ macro_rules! impl_display_for_anynode {
 ///
 /// ## Example
 ///
-/// ```ignore
-/// for_each_node_variant!(impl_get_as_for_anynode);
-/// ```
+/// ```rust
+/// use typhon_ast::ast::Ast;
+/// use typhon_ast::modules::Module;
+/// use typhon_ast::node::AnyNode;
 ///
-/// This generates the complete `get_as<T>()` method for `AnyNode`.
+/// let mut ast = Ast::new();
+/// let name = ast.intern("main");
+/// let node = AnyNode::Module(Module::new(name, vec![]));
+/// assert_eq!(node.get_as::<Module>().unwrap().name, name);
+/// ```
 #[macro_export]
 macro_rules! impl_get_as_for_anynode {
     ($($variant:ident($type:ty) => $visit:ident),* $(,)?) => {
@@ -226,9 +250,16 @@ macro_rules! impl_get_as_for_anynode {
             ///
             /// ## Example
             ///
-            /// ```ignore
-            /// let any_node: AnyNode = /* ... */;
-            /// let binary_op: &BinaryOpExpr = any_node.get_as::<BinaryOpExpr>()?;
+            /// ```rust
+            /// use typhon_ast::ast::Ast;
+            /// use typhon_ast::modules::Module;
+            /// use typhon_ast::node::AnyNode;
+            ///
+            /// let mut ast = Ast::new();
+            /// let name = ast.intern("main");
+            /// let node = AnyNode::Module(Module::new(name, vec![]));
+            /// let module = node.get_as::<Module>().unwrap();
+            /// assert_eq!(ast.resolve(module.name), Some("main"));
             /// ```
             ///
             /// ## Errors

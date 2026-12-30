@@ -8,7 +8,7 @@ mod tools "tools.just"
 # ---------------------------------------------------------------------------
 
 [default]
-[doc("Display the workspace dependency graph")]
+[doc("Display the locked workspace dependency graph")]
 [group("deps")]
 _: tree
 
@@ -23,24 +23,24 @@ check category="all": (tools::ensure "cargo-deny")
 
     {{ info(done_msg()) }}
 
-[doc("Display duplicate dependency versions")]
+[doc("Display duplicate versions in the locked graph")]
 [group("deps")]
 [working-directory(root_dir)]
 duplicates:
     {{ info(banner("cargo tree", "duplicate dependencies")) }}
 
-    {{ cargo }} tree --duplicates
+    {{ cargo }} tree --locked --duplicates
 
     {{ info(done_msg()) }}
 
 [arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
-[doc("Display normal dependencies and their enabled features")]
+[doc("Display locked normal dependencies and their enabled features")]
 [group("deps")]
 [working-directory(root_dir)]
 features packages=[]:
     {{ info(banner("cargo tree", f"features for {{ cargo_scope_label(packages) }}")) }}
 
-    {{ cargo }} tree --edges normal,features {{ cargo_scope(packages) }}
+    {{ cargo }} tree --locked --edges normal,features {{ cargo_scope(packages) }}
 
     {{ info(done_msg()) }}
 
@@ -49,12 +49,12 @@ features packages=[]:
 fetch: dependencies
 
 [arg("packages", long="package", short, multiple, help="Select a workspace package (repeatable)")]
-[doc("Display the dependency graph")]
+[doc("Display the locked dependency graph")]
 [group("deps")]
 [working-directory(root_dir)]
 tree packages=[]:
     {{ info(banner("cargo tree", cargo_scope_label(packages))) }}
 
-    {{ cargo }} tree {{ cargo_scope(packages) }}
+    {{ cargo }} tree --locked {{ cargo_scope(packages) }}
 
     {{ info(done_msg()) }}
