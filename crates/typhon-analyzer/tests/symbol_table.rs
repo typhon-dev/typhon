@@ -6,13 +6,14 @@ pub mod fixtures;
 use fixtures::{
     ModuleSymbolFixture,
     ModuleTableFixture,
+    SymbolFlag,
     TableScenario,
     module_symbol,
     module_table,
     symbol_table,
 };
 use typhon_analyzer::context::AnalysisContext;
-use typhon_analyzer::symbol::{ScopeId, ScopeKind, Symbol, SymbolKind, SymbolTable};
+use typhon_analyzer::symbol::{ScopeId, ScopeKind, SymbolKind, SymbolTable};
 use typhon_ast::node::NodeId;
 use typhon_macros::unused_deps;
 
@@ -86,7 +87,7 @@ fn enters_and_exits_scope(module_table: ModuleTableFixture, #[case] scope_kind: 
 fn integrates_symbol_table_with_analysis_context(#[case] symbol_name: &'static str) {
     let mut context = AnalysisContext::new();
     let scope = context.symbol_table().current_scope().expect("module scope should exist");
-    let symbol = fixtures::make_symbol_in_scope(symbol_name, SymbolKind::Variable, 1, scope);
+    let symbol = ModuleSymbolFixture::in_scope(symbol_name, SymbolKind::Variable, 1, scope);
 
     context
         .symbol_table_mut()
@@ -130,7 +131,7 @@ fn rejects_duplicate_symbol(
     #[with(symbol_name, symbol_kind)] module_symbol: ModuleSymbolFixture,
 ) {
     let ModuleSymbolFixture { mut table, symbol: first } = module_symbol;
-    let second = fixtures::make_symbol_in_scope(symbol_name, symbol_kind, 2, first.scope_id);
+    let second = ModuleSymbolFixture::in_scope(symbol_name, symbol_kind, 2, first.scope_id);
 
     assert!(table.define_symbol(symbol_name.to_string(), first).is_ok());
     assert!(table.define_symbol(symbol_name.to_string(), second).is_err());
@@ -203,25 +204,16 @@ fn resolves_symbol_through_scope_chain(
 }
 
 #[rstest::rstest]
-#[case::mutable_flag_can_be_enabled(
-    |symbol: &mut Symbol| symbol.set_mutable(true),
-    |symbol: &Symbol| symbol.is_mutable()
-)]
-#[case::used_flag_can_be_enabled(
-    |symbol: &mut Symbol| symbol.mark_used(),
-    |symbol: &Symbol| symbol.is_used()
-)]
-#[case::defined_flag_can_be_enabled(
-    |symbol: &mut Symbol| symbol.mark_defined(),
-    |symbol: &Symbol| symbol.is_defined()
-)]
-fn updates_symbol_flags(#[case] update: fn(&mut Symbol), #[case] predicate: fn(&Symbol) -> bool) {
+#[case::mutable_flag_can_be_enabled(SymbolFlag::Mutable)]
+#[case::used_flag_can_be_enabled(SymbolFlag::Used)]
+#[case::defined_flag_can_be_enabled(SymbolFlag::Defined)]
+fn updates_symbol_flags(#[case] flag: SymbolFlag) {
     let mut symbol =
-        fixtures::make_symbol_in_scope("value", SymbolKind::Variable, 1, ScopeId::new(0));
+        ModuleSymbolFixture::in_scope("value", SymbolKind::Variable, 1, ScopeId::new(0));
 
-    assert!(!predicate(&symbol));
+    assert!(!flag.is_enabled(&symbol));
 
-    update(&mut symbol);
+    flag.enable(&mut symbol);
 
-    assert!(predicate(&symbol));
+    assert!(flag.is_enabled(&symbol));
 }

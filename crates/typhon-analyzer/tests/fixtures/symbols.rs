@@ -4,6 +4,31 @@ use typhon_analyzer::symbol::{ScopeId, ScopeKind, Symbol, SymbolKind, SymbolTabl
 use typhon_ast::node::NodeId;
 use typhon_source::types::Span;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SymbolFlag {
+    Defined,
+    Mutable,
+    Used,
+}
+
+impl SymbolFlag {
+    pub(crate) fn enable(self, symbol: &mut Symbol) {
+        match self {
+            Self::Defined => symbol.mark_defined(),
+            Self::Mutable => symbol.set_mutable(true),
+            Self::Used => symbol.mark_used(),
+        }
+    }
+
+    pub(crate) const fn is_enabled(self, symbol: &Symbol) -> bool {
+        match self {
+            Self::Defined => symbol.is_defined(),
+            Self::Mutable => symbol.is_mutable(),
+            Self::Used => symbol.is_used(),
+        }
+    }
+}
+
 pub(crate) enum TableScenario {
     Empty,
     GlobalAndLocal,
@@ -15,18 +40,20 @@ pub(crate) struct ModuleSymbolFixture {
     pub(crate) table: SymbolTable,
 }
 
+impl ModuleSymbolFixture {
+    pub(crate) fn in_scope(
+        name: &str,
+        kind: SymbolKind,
+        node_index: u32,
+        scope: ScopeId,
+    ) -> Symbol {
+        Symbol::new(name.to_string(), kind, NodeId::new(node_index, 0), Span::new(0, 10), scope)
+    }
+}
+
 pub(crate) struct ModuleTableFixture {
     pub(crate) module_scope: ScopeId,
     pub(crate) table: SymbolTable,
-}
-
-pub(crate) fn make_symbol_in_scope(
-    name: &str,
-    kind: SymbolKind,
-    node_index: u32,
-    scope: ScopeId,
-) -> Symbol {
-    Symbol::new(name.to_string(), kind, NodeId::new(node_index, 0), Span::new(0, 10), scope)
 }
 
 #[rstest::fixture]
@@ -36,7 +63,7 @@ pub(crate) fn module_symbol(
     module_table: ModuleTableFixture,
 ) -> ModuleSymbolFixture {
     let ModuleTableFixture { table, module_scope: scope } = module_table;
-    let symbol = make_symbol_in_scope(name, kind, 1, scope);
+    let symbol = ModuleSymbolFixture::in_scope(name, kind, 1, scope);
 
     ModuleSymbolFixture { symbol, table }
 }
@@ -64,7 +91,7 @@ pub(crate) fn symbol_table(
         }
         TableScenario::GlobalAndLocal => {
             let mut module_symbol =
-                make_symbol_in_scope("global_var", SymbolKind::Variable, 1, module_scope);
+                ModuleSymbolFixture::in_scope("global_var", SymbolKind::Variable, 1, module_scope);
 
             module_symbol.set_global(true);
             table
@@ -73,7 +100,7 @@ pub(crate) fn symbol_table(
 
             let function_scope = table.create_scope(ScopeKind::Function, Some(module_scope));
             let local_symbol =
-                make_symbol_in_scope("local_var", SymbolKind::Variable, 2, function_scope);
+                ModuleSymbolFixture::in_scope("local_var", SymbolKind::Variable, 2, function_scope);
 
             table.enter_scope(function_scope);
             table
