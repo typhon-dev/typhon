@@ -13,10 +13,18 @@ Call [`Request::compile`](src/pipeline.rs) with one of these targets:
 | `Target::Check`                   | `Artifact::Checked`, without lowering or generating code    |
 | `Target::Mir`                     | Owned, unoptimized MIR lowered with the analysis context    |
 | `Target::LlvmIr { opt_level: 0 }` | Verified LLVM IR without running custom optimization passes |
+| `Target::Native { opt_level: 0 }` | Host object with a platform entry point, ready to link      |
 
 Each request owns its stage contexts for the duration of the call. Successful results include
 analysis warnings. Errors identify the failing stage and include byte spans relative to the input
 when available. The caller owns diagnostic presentation. A failure returns no artifact.
+
+For `Target::Native`, the [analyzer](../typhon-analyzer/src/analysis/entry.rs) selects a local
+`main` after checking the entire module. Native requests currently require a concrete `int` or
+`None` return annotation. The compiler lowers that declaration by identity. No other function can be
+called in the supported native subset. `Artifact::Native` holds an in-memory object; the caller
+selects a destination and invokes `link` on it. `Request::compile` itself does not publish files or
+run a program.
 
 ## Integration tests
 
@@ -27,7 +35,10 @@ and diagnostics, including current limits on classes and nested functions. The
 constructed ASTs. The [logical operator tests](tests/logical.rs) check skipped operands, retained
 values and branch targets, including verified IR at optimization levels zero through three.
 
-## Limits
+The [native request tests](tests/native.rs) distinguish entry validation from ordinary module
+analysis. The [CLI tests](../typhon/tests/cli.rs) link and execute the result.
+
+## Current state
 
 A successful check does not imply the module can be lowered.
 [Module lowering](../typhon-mir-builder/src/modules.rs) currently accepts only function declarations
@@ -43,7 +54,7 @@ and object pointer in one `Phi` instruction.
 The compiler checks for
 [undefined operands and duplicate results](../typhon-mir/README.md#value-identity) before returning
 MIR or running experimental passes. The backend checks its inputs independently, including the
-unoptimized path. Nonzero optimization levels explicitly request experimental MIR passes before IR
-generation. LLVM verification checks IR structure, not correctness of those transformations or
+unoptimized path. Only explicit IR requests at nonzero optimization levels run experimental MIR
+passes. LLVM verification checks IR structure, not correctness of those transformations or
 compatibility with the [runtime ABI](../typhon-runtime/README.md#native-runtime-compatibility). No
 target here links or executes a program.

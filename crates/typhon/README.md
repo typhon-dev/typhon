@@ -1,7 +1,7 @@
 # Typhon CLI
 
-The `typhon` binary checks Typhon source files, emits LLVM IR for supported functions, and starts an
-interactive shell. **It does not yet build native executables or run Typhon programs.**
+The `typhon` binary checks source files, builds native executables, emits LLVM IR, and starts an
+interactive shell.
 
 ## Try the CLI
 
@@ -18,50 +18,67 @@ just run::cli version
 `cargo run --package typhon -- <arguments>`. Use `typhon help <command>` for the exact options
 accepted by the [argument parser](src/cli.rs).
 
-## What works today
+## Current state
 
 - **`typhon check [INPUT]`** parses source and runs semantic analysis without generating code. For a
   directory, `--all` searches recursively for `.ty` files. Otherwise the
   [checker](src/commands/check.rs) looks for `__main__.ty` or `__init__.ty`.
-- **`typhon build [INPUT]`** uses the same [compiler library](../typhon-compiler/README.md) as
-  `check`, then lowers top-level functions to MIR and writes verified LLVM IR. Other top-level
-  statements are rejected. Nonzero `-O` levels opt into experimental MIR optimizations. The default
-  is `0`; `--release` alone does not change it.
+- **`typhon build FILE`** links a native executable from a standalone `.ty` file. The
+  [entry point](../../docs/language/SPECIFICATION.md#87-standalone-executable-entry) must currently
+  be `def main() -> int` returning an integer constant or `def main() -> None`.
+  **`typhon build --emit-llvm [INPUT]`** emits verified module IR without requiring an entry point.
 - **`typhon`** starts the [REPL](../typhon-repl/README.md). The shell supports history and exits on
   `exit` or `quit`, but it does not evaluate expressions.
 - **`typhon version`** prints version information. Add `--detailed` for the extended report.
 
 ## Build inputs and output
 
-`typhon build` selects one source file. With no input, it searches the current directory.
-
-| Input                       | Search order                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| `typhon build example.ty`   | Use the specified file directly.                                                     |
-| `typhon build app/`         | Try `app/__main__.ty`, then `app/__init__.ty`.                                       |
-| `typhon build -m app.tools` | Try `app/tools.ty`, then `app/tools/__init__.ty`, relative to the working directory. |
-
-`-m` (or `--module`) takes precedence over a positional input. It does not use that input as a
-search directory.
-
-To inspect the IR, save this function in `example.ty`:
+Save this program in `example.ty`:
 
 ```python
-def answer() -> int:
+def main() -> int:
     return 42
 ```
 
-`build` includes the frontend checks. Use `check` alone when no output is needed. A checked function
-can still fail during lowering. For example, the
-[statement lowerer](../typhon-mir-builder/src/statements/lowerer.rs) does not handle `pass`.
-
 ```shell
-typhon check example.ty
-typhon build --emit-llvm -o example.ll example.ty
+typhon build example.ty
+./target/debug/example
+echo $?  # 42
 ```
 
-Without `-o`, `--emit-llvm` selects a `.ll` extension. Omitting both flags removes the input
-extension from the selected source path but still writes IR. Neither mode invokes a linker.
+The build exits 0. The executable prints nothing and exits 42. Building needs the host linker and
+startup libraries through `clang` on macOS or `gcc` on Linux. Running the executable needs neither
+the development tools nor a Typhon or Python runtime.
+
+For `def main() -> None`, `return None`, a bare `return`, and reaching the end of the function all
+give exit status 0. Explicit `int | None` annotations are not yet supported for native builds.
+
+Native builds take one explicit `.ty` file, not a package, `__main__.ty`, `__init__.ty` or `-m`.
+Calls, general arithmetic, locals and branching are not yet supported in native code. Unsupported
+builds fail rather than writing IR in place of a program.
+
+| Command                                      | Output                        |
+| -------------------------------------------- | ----------------------------- |
+| `typhon build src/example.ty`                | `src/target/debug/example`    |
+| `typhon build --release src/example.ty`      | `src/target/release/example`  |
+| `typhon build --emit-llvm src/example.ty`    | `src/target/debug/example.ll` |
+| `typhon build --out-dir dist src/example.ty` | `dist/example`                |
+| `typhon build -o app src/example.ty`         | `app`                         |
+
+The default `target/` directory is relative to the source file. `--out-dir` replaces the profile
+directory; `-o` (`--output`) sets the exact path instead. Both work with either output format.
+Relative overrides start at the working directory. The two options conflict. The CLI creates missing
+parent directories and replaces an earlier artifact only after a successful build.
+
+`--release` selects the output profile. `-O` selects optimization level 0–3 (default 0). Native
+builds pass this level to LLVM's target machine without running experimental MIR passes. For
+`--emit-llvm`, nonzero levels opt into those passes. Module IR uses the object runtime conventions,
+not the standalone process wrapper. It can represent more programs than native builds can run.
+
+In IR mode, omitting the input selects the current directory. A directory selects `__main__.ty`,
+then `__init__.ty`. `-m app.tools` takes precedence over a positional file and looks for
+`app/tools.ty`, then `app/tools/__init__.ty`, relative to the working directory. These are module
+lookups, not executable discovery.
 
 ## Incomplete commands
 

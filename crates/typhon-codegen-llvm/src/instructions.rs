@@ -6,7 +6,16 @@
 use inkwell::AddressSpace;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValue, BasicValueEnum, PhiValue, PointerValue};
-use typhon_mir::instr::{BasicBlockId, BinOpKind, LocalId, MirConst, MirOp, Terminator, ValueId};
+use typhon_mir::instr::{
+    BasicBlockId,
+    BinOpKind,
+    LocalId,
+    MirConst,
+    MirOp,
+    Terminator,
+    UnOpKind,
+    ValueId,
+};
 use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
@@ -144,10 +153,10 @@ fn translate_binop<'ctx>(
 /// ## Constant Translation
 ///
 /// - `Bool(b)` → Direct `i1` constant
-/// - `Int(n)` → Call `typhon_int_new(i64)` to create boxed int
+/// - `Int(n)` → Direct `i64` for a proven native entry, otherwise call `typhon_int_new`
 /// - `Float(f)` → Call `typhon_float_new(f64)` to create boxed float
 /// - `Str(s)` → Call `typhon_str_new(ptr, len)` to create boxed string
-/// - `None` → Call `typhon_none_get()` to get singleton None object
+/// - `None` → Empty struct for a native entry, otherwise the runtime singleton
 fn translate_const<'ctx>(
     ctx: &CodegenContext<'ctx>,
     const_val: &MirConst,
@@ -161,6 +170,11 @@ fn translate_const<'ctx>(
 
         MirConst::Int(n) => {
             let i64_val = ctx.context.i64_type().const_int((*n).cast_unsigned(), true);
+
+            if ctx.uses_unboxed_integers() {
+                return Ok(i64_val.into());
+            }
+
             let fn_val = ctx.get_runtime_function("typhon_int_new")?;
             let call_site = ctx
                 .builder
@@ -214,6 +228,10 @@ fn translate_const<'ctx>(
         }
 
         MirConst::None => {
+            if let Some(BasicTypeEnum::StructType(unit)) = ctx.type_cache.get(&MirType::None) {
+                return Ok(unit.const_zero().into());
+            }
+
             let fn_val = ctx.get_runtime_function("typhon_none_get")?;
             let call_site = ctx
                 .builder
@@ -282,10 +300,11 @@ pub fn translate_instruction<'ctx>(
     instr: &MirOp,
 ) -> CodegenResult<Option<BasicValueEnum<'ctx>>> {
     match instr {
-        MirOp::Const(const_val) => {
-            let value = translate_const(ctx, const_val)?;
-
-            Ok(Some(value))
+        MirOp::Const(const_val) => translate_const(ctx, const_val).map(Some),
+        MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int }
+            if ctx.uses_unboxed_integers() =>
+        {
+            translate_negation(ctx, *operand).map(Some)
         }
         MirOp::Load { local, ty } => {
             let alloca = ctx.get_local(*local)?;
@@ -312,11 +331,7 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None)
         }
-        MirOp::BinOp { op, lhs, rhs, ty: _ } => {
-            let value = translate_binop(ctx, *op, *lhs, *rhs)?;
-
-            Ok(Some(value))
-        }
+        MirOp::BinOp { op, lhs, rhs, .. } => translate_binop(ctx, *op, *lhs, *rhs).map(Some),
         MirOp::IncRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_incref")?;
@@ -528,6 +543,23 @@ pub fn translate_instruction<'ctx>(
             "Unsupported instruction: {instr:?}"
         ))),
     }
+}
+
+fn translate_negation<'ctx>(
+    ctx: &CodegenContext<'ctx>,
+    operand: ValueId,
+) -> CodegenResult<BasicValueEnum<'ctx>> {
+    let BasicValueEnum::IntValue(integer) = ctx.get_value(operand)? else {
+        return Err(CodegenError::InvalidFunction("expected an integer operand".to_owned()));
+    };
+    let value =
+        integer.get_sign_extended_constant().and_then(i64::checked_neg).ok_or_else(|| {
+            CodegenError::InstructionTranslationError(
+                "cannot rule out native integer overflow in negation".to_owned(),
+            )
+        })?;
+
+    Ok(ctx.context.i64_type().const_int(value.cast_unsigned(), true).into())
 }
 
 /// Translate a MIR terminator to LLVM IR.

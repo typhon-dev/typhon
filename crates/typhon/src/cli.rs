@@ -11,7 +11,7 @@ use crate::commands;
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Build a Typhon project or file
+    /// Build a native executable from an ordinary .ty file or emit LLVM IR
     Build {
         /// Input file or directory to build
         #[clap(value_parser)]
@@ -19,13 +19,16 @@ enum Command {
         /// Output file
         #[clap(short, long, value_parser)]
         output: Option<PathBuf>,
-        /// Emit LLVM IR
+        /// Place the generated file in DIR instead of target/debug or target/release
+        #[clap(long, value_name = "DIR", conflicts_with = "output")]
+        out_dir: Option<PathBuf>,
+        /// Emit LLVM IR instead of a native executable
         #[clap(long)]
         emit_llvm: bool,
         /// Optimization level (0-3)
-        #[clap(short = 'O', long, default_value = "0")]
+        #[clap(short = 'O', long, default_value = "0", value_parser = clap::value_parser!(u8).range(0..=3))]
         opt_level: u8,
-        /// Build in release mode
+        /// Select the release output directory without changing the optimization level
         #[clap(short, long)]
         release: bool,
     },
@@ -158,8 +161,8 @@ struct Cli {
 
 fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Result<()> {
     match command {
-        Command::Build { input, output, emit_llvm, opt_level, release } => {
-            commands::build(input, output, emit_llvm, opt_level, release, verbose, module)
+        Command::Build { input, output, out_dir, emit_llvm, opt_level, release } => {
+            commands::build(input, output, out_dir, emit_llvm, opt_level, release, module)
         }
         Command::Check { input, all } => commands::check(input, all, verbose),
         Command::Doc { open, no_deps } => commands::doc(open, no_deps, verbose),

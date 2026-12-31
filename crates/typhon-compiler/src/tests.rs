@@ -71,7 +71,13 @@ fn frontend_failure_precedes_requested_output(
     #[case] source: &str,
     #[case] stage: Stage,
     #[case] message: &str,
-    #[values(Target::Check, Target::Mir, Target::LlvmIr {opt_level: 0})] target: Target,
+    #[values(
+        Target::Check,
+        Target::Mir,
+        Target::LlvmIr { opt_level: 0 },
+        Target::Native { opt_level: 0 }
+    )]
+    target: Target,
 ) {
     let request = Request { path: Path::new("bad.ty"), source, target };
     let errors = request.compile().unwrap_err();
@@ -79,4 +85,23 @@ fn frontend_failure_precedes_requested_output(
     assert_eq!(errors[0].stage, stage);
     assert!(errors[0].span.is_some());
     assert!(errors[0].message.contains(message), "{:?}", errors[0]);
+}
+
+#[rstest::rstest]
+#[case::package_body("__main__.ty")]
+#[case::package_initializer("__init__.ty")]
+fn package_modules_are_not_standalone_entries(#[case] path: &str) {
+    let request = Request {
+        path: Path::new(path),
+        source: "def main() -> int:\n    return 42\n",
+        target: Target::Native { opt_level: 0 },
+    };
+    let result = request.compile();
+
+    assert!(result.is_err(), "{path} should not compile as a standalone entry");
+
+    let errors = result.unwrap_err();
+
+    assert_eq!(errors[0].stage, Stage::Analysis);
+    assert!(errors[0].message.contains("ordinary .ty file"));
 }

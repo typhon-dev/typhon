@@ -52,7 +52,7 @@ type_list: expression (',' expression)*
 
 ### 2.3 Type Annotations
 
-Type annotations in Typhon are required for function parameters and non-void function return types.
+Type annotations are required for all function parameters and return types, including `None`.
 Variable declarations require type annotations unless their type can be inferred from an
 initializer.
 
@@ -449,15 +449,39 @@ The typed AST is transformed for optimization and code generation.
 
 ### 8.4 LLVM IR Generation
 
-The transformed AST is converted to LLVM Intermediate Representation.
+The compiler lowers the typed AST to Typhon MIR and translates supported MIR to verified LLVM IR.
 
 ### 8.5 Optimization
 
-LLVM optimizations are applied to the IR.
+Native builds select an LLVM target machine optimization level. They do not run experimental Typhon
+MIR passes.
 
 ### 8.6 Code Generation
 
 LLVM generates native machine code for the target platform.
+
+### 8.7 Standalone Executable Entry
+
+Building an ordinary module as an executable requires one locally declared, synchronous, undecorated
+`main` with no parameters. It cannot be a generator. The entry contract is `() -> int | None`.
+Declare the most precise return type: `int` for an explicit exit status, `None` for success on
+normal completion, or `int | None` when either result is possible. The annotation is required.
+
+Startup invokes the function exactly once, unlike a Python script where defining `main` alone does
+not invoke it. Do not add a trailing `main()` call. Checking a module does not require or invoke an
+entry point.
+
+- An integer supplies the process status. On macOS and Linux the parent observes the low eight bits:
+  `42` gives status 42 and `-1` gives 255. This conversion applies only at process exit; it does not
+  limit the precision of `int` in the language.
+- `None` gives status 0, whether the function executes `return None`, executes a bare `return`, or
+  reaches the end of its body.
+
+The [current native implementation](../../crates/typhon/README.md#build-inputs-and-output) accepts
+the concrete annotations `int` and `None`, but cannot yet lower an explicit `int | None` result.
+Integer returns must be constants representable in signed 64-bit storage, including checked
+negation. Native builds reject module initialization, including executable statements, decorators
+and parameter defaults, rather than skipping their effects.
 
 ## 9. Standard Library
 

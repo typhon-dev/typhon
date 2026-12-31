@@ -25,9 +25,10 @@ fn help_only_advertises_available_commands() {
 
 #[rstest::rstest]
 #[case::check(&["check", "answer.ty"], None)]
-#[case::default_build(&["build", "answer.ty"], Some("answer"))]
-#[case::explicit_ir(&["build", "--emit-llvm", "answer.ty"], Some("answer.ll"))]
-#[case::custom_output(&["build", "-o", "result with spaces.ll", "answer.ty"], Some("result with spaces.ll"))]
+#[case::release_ir(&["build", "--release", "--emit-llvm", "answer.ty"], Some("target/release/answer.ll"))]
+#[case::ir_directory(&["build", "--emit-llvm", "--out-dir", "nested dir/ir", "answer.ty"], Some("nested dir/ir/answer.ll"))]
+#[case::explicit_ir(&["build", "--emit-llvm", "answer.ty"], Some("target/debug/answer.ll"))]
+#[case::custom_output(&["build", "--emit-llvm", "-o", "result with spaces.ll", "answer.ty"], Some("result with spaces.ll"))]
 fn commands_honor_output_selection(
     #[with("answer.ty")] project: ProjectFixture,
     #[case] args: &[&str],
@@ -126,9 +127,9 @@ fn default_command_preserves_repl_output_and_history(project: ProjectFixture) {
     "./bad.ty",
     "would overwrite the input"
 )]
-#[case::missing_parent(
+#[case::blocked_parent(
     "def answer() -> int:\n    return 42\n",
-    "missing/out.ll",
+    "bad.ll/out.ll",
     "Failed to create output"
 )]
 #[case::directory_destination(
@@ -196,4 +197,153 @@ fn unfinished_commands_report_failure(
     );
     assert_eq!(fs::read_to_string(project.input).unwrap(), "print(1)\n");
     assert!(!project.directory.path().join("sample").exists());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[rstest::rstest]
+#[case::default_profile(&[], "target/debug/example", "int:\n    return 42", 42)]
+#[case::low_byte(&["-O2"], "target/debug/example", "int:\n    return 257", 1)]
+#[case::release(&["--release", "-O3"], "target/release/example", "int:\n    return 7", 7)]
+#[case::exact(&["-o", "my app"], "my app", "int:\n    return 0", 0)]
+#[case::directory(&["--out-dir", "my builds"], "my builds/example", "int:\n    return -1", 255)]
+#[case::explicit_none(&[], "target/debug/example", "None:\n    return None", 0)]
+#[case::bare_return(&[], "target/debug/example", "None:\n    return", 0)]
+#[case::fallthrough(&["-O3"], "target/debug/example", "None:\n    pass", 0)]
+fn native_build_runs_without_intermediates(
+    #[with("example.ty")] project: ProjectFixture,
+    #[case] flags: &[&str],
+    #[case] destination: &str,
+    #[case] entry: &str,
+    #[case] status: i32,
+) {
+    let source = format!("def main() -> {entry}\n");
+
+    fs::write(&project.input, &source).unwrap();
+
+    let build = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["build", "example.ty"])
+        .args(flags)
+        .current_dir(project.directory.path())
+        .output()
+        .unwrap();
+
+    assert_eq!(build.status.code(), Some(0), "{build:?}");
+
+    let binary = project.directory.path().join(destination);
+    let run = Command::new(&binary).current_dir(project.directory.path()).output().unwrap();
+
+    assert_eq!(run.status.code(), Some(status));
+    assert_eq!(run.stdout, b"");
+    assert_eq!(run.stderr, b"");
+    assert_eq!(fs::read_to_string(project.input).unwrap(), source);
+    assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 2);
+
+    for directory in
+        binary.parent().unwrap().ancestors().take_while(|path| *path != project.directory.path())
+    {
+        assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
+    }
+}
+
+#[rstest::rstest]
+#[case::implicit_package(&[])]
+#[case::directory(&["."])]
+#[case::module(&["-m", "program"])]
+#[case::primary(&["__main__.ty"])]
+#[case::initializer(&["__init__.ty"])]
+fn native_build_requires_ordinary_file(project: ProjectFixture, #[case] args: &[&str]) {
+    for name in ["program.ty", "__main__.ty", "__init__.ty"] {
+        fs::write(project.directory.path().join(name), "def main() -> int:\n    return 42\n")
+            .unwrap();
+    }
+
+    let build = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .arg("build")
+        .args(args)
+        .current_dir(project.directory.path())
+        .output()
+        .unwrap();
+
+    assert_eq!(build.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&build.stderr).contains("explicit ordinary .ty file"));
+    assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 3);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[rstest::rstest]
+#[case::missing_linker(&["--output", "app"], "Failed to link")]
+#[case::source_alias(&["-o", "./program.ty"], "would overwrite the input")]
+#[case::conflicting_outputs(&["-o", "app", "--out-dir", "dir"], "cannot be used")]
+#[case::invalid_level(&["-O4"], "invalid value")]
+fn native_failure_preserves_files(
+    project: ProjectFixture,
+    #[case] flags: &[&str],
+    #[case] message: &str,
+) {
+    let source = "def main() -> int:\n    return 42\n";
+
+    fs::write(&project.input, source).unwrap();
+    fs::write(project.directory.path().join("app"), "previous").unwrap();
+
+    let build = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["build", "program.ty"])
+        .args(flags)
+        .env("PATH", project.directory.path())
+        .current_dir(project.directory.path())
+        .output()
+        .unwrap();
+
+    assert!(!build.status.success());
+    assert!(String::from_utf8_lossy(&build.stderr).contains(message), "{build:?}");
+    assert_eq!(fs::read_to_string(project.input).unwrap(), source);
+    assert_eq!(fs::read_to_string(project.directory.path().join("app")).unwrap(), "previous");
+    assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 2);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[rstest::rstest]
+fn source_relative_output_preserves_dotted_stem(project: ProjectFixture) {
+    let root = project.directory.path();
+    let source = root.join("source dir/example.test.ty");
+
+    fs::create_dir(root.join("source dir")).unwrap();
+    fs::write(&source, "def other() -> int:\n    return 7\n\ndef main() -> int:\n    return 42\n")
+        .unwrap();
+
+    let build = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["build", "source dir/example.test.ty"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+
+    assert!(build.status.success(), "{build:?}");
+
+    let binary = root.join("source dir/target/debug/example.test");
+    let run = Command::new(binary).env_clear().output().unwrap();
+
+    assert_eq!(run.status.code(), Some(42));
+    assert_eq!(run.stdout, b"");
+    assert_eq!(run.stderr, b"");
+    assert!(!root.join("target").exists());
+}
+
+#[rstest::rstest]
+#[case::library("def answer() -> int:\n    return 42\n")]
+#[case::nonconstant("def main() -> int:\n    return 1 + 2\n")]
+fn unsupported_native_program_never_falls_back_to_ir(
+    project: ProjectFixture,
+    #[case] source: &str,
+) {
+    fs::write(&project.input, source).unwrap();
+
+    let build = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["build", "program.ty"])
+        .current_dir(project.directory.path())
+        .output()
+        .unwrap();
+
+    assert_eq!(build.status.code(), Some(1), "{build:?}");
+    assert_ne!(build.stderr, b"");
+    assert_eq!(fs::read_to_string(project.input).unwrap(), source);
+    assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 1);
 }

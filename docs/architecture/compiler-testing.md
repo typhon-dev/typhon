@@ -21,8 +21,11 @@ diagnostics for skipped operands, short-circuit branches in MIR and operand sele
 LLVM IR at optimization levels 0 through 3.
 
 Do not recreate stage sequencing in a test fixture. CLI tests own project discovery, file handling
-and command behavior. Neither verified IR nor a standalone link probe proves that a Typhon program
-runs.
+and command behavior. The [native request suite](../../crates/typhon-compiler/tests/native.rs)
+covers entry validation and object generation. The [CLI suite](../../crates/typhon/tests/cli.rs)
+builds in fresh directories, executes the resulting binaries and checks process status, output
+streams and artifact placement. Neither verified IR nor a standalone link probe alone proves that a
+Typhon program runs.
 
 The [MIR builder](../../crates/typhon-mir-builder/tests/) tests class and closure lowering from
 constructed ASTs. The [LLVM backend suite](../../crates/typhon-codegen-llvm/tests/end_to_end.rs)

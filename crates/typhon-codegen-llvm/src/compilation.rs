@@ -4,7 +4,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use inkwell::OptimizationLevel;
 use inkwell::context::Context;
+use inkwell::module::Module;
 use inkwell::targets::{
     CodeModel,
     FileType,
@@ -14,12 +16,36 @@ use inkwell::targets::{
     TargetMachine,
     TargetTriple,
 };
+use typhon_mir::function::MirFunction;
 use typhon_mir::module::MirModule;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
 use crate::target::Target;
 use crate::{functions, object_layout, runtime};
+
+#[derive(Clone, Copy)]
+enum Translation<'mir> {
+    Entry(&'mir MirFunction),
+    Library(&'mir MirModule),
+}
+
+/// Verified host object code with a process entry point, ready for atomic publication.
+#[derive(Debug)]
+pub struct NativeObject {
+    bytes: Vec<u8>,
+}
+
+impl NativeObject {
+    /// Link the object beside the destination and replace the output only on success.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if the host driver, temporary storage or final rename fails.
+    pub fn link(&self, destination: &Path) -> CodegenResult<()> {
+        link_object(&self.bytes, host_driver(), &[], destination)
+    }
+}
 
 /// Compiles a MIR module to LLVM IR.
 ///
@@ -55,30 +81,39 @@ pub fn compile_module(mir_module: &MirModule) -> CodegenResult<String> {
 
     // Create LLVM context and module
     let context = Context::create();
-    let module = context.create_module(&mir_module.name);
-    let builder = context.create_builder();
+    let module = translate_module(&context, Translation::Library(mir_module))?;
 
-    // Create codegen context
-    let mut ctx = CodegenContext::new(&context, module, builder);
+    Ok(module.print_to_string().to_string())
+}
 
-    // Declare object types
-    object_layout::declare_object_types(&mut ctx);
-
-    // Declare runtime functions
-    runtime::declare_runtime_functions(&mut ctx)?;
-
-    // Compile each function
-    for mir_func in &mir_module.functions {
-        functions::generate_function(&mut ctx, mir_func)?;
+/// Compile an analyzed standalone entry into a host object without the Typhon runtime.
+///
+/// ## Errors
+///
+/// Rejects unsupported hosts, optimization levels outside 0–3, unsupported entry MIR,
+/// and failures in LLVM verification or object emission.
+pub fn compile_native(entry: &MirFunction, opt_level: u8) -> CodegenResult<NativeObject> {
+    if !cfg!(any(target_os = "macos", target_os = "linux")) {
+        return Err(CodegenError::TargetError("native builds require macOS or Linux".to_owned()));
     }
 
-    // Verify module
-    if let Err(err) = ctx.module.verify() {
-        return Err(CodegenError::InvalidModule(err.to_string()));
-    }
+    let opt_level = match opt_level {
+        0 => OptimizationLevel::None,
+        1 => OptimizationLevel::Less,
+        2 => OptimizationLevel::Default,
+        3 => OptimizationLevel::Aggressive,
+        _ => return Err(CodegenError::TargetError("expected optimization level 0–3".to_owned())),
+    };
+    let target = Target { opt_level, ..Target::default() };
 
-    // Return LLVM IR as string
-    Ok(ctx.module.print_to_string().to_string())
+    LlvmTarget::initialize_native(&InitializationConfig::default())
+        .map_err(CodegenError::LlvmInitError)?;
+
+    let context = Context::create();
+    let module = translate_module(&context, Translation::Entry(entry))?;
+    let bytes = emit_object(&module, &target)?;
+
+    Ok(NativeObject { bytes })
 }
 
 /// Compiles a MIR module to an executable file.
@@ -119,17 +154,8 @@ pub fn compile_to_executable(
 ) -> CodegenResult<()> {
     // Compile to object file in memory
     let object_data = compile_to_object_file(mir_module, target)?;
-    let linker = if cfg!(target_os = "macos") {
-        "clang"
-    } else if cfg!(target_os = "linux") {
-        "gcc"
-    } else if cfg!(target_os = "windows") {
-        "link.exe"
-    } else {
-        "ld"
-    };
 
-    link_object(&object_data, Path::new(linker), &target.linker_args, output_path)
+    link_object(&object_data, host_driver(), &target.linker_args, output_path)
 }
 
 /// Compiles a MIR module to an object file.
@@ -168,26 +194,12 @@ pub fn compile_to_object_file(mir_module: &MirModule, target: &Target) -> Codege
 
     // Create LLVM context and module
     let context = Context::create();
-    let module = context.create_module(&mir_module.name);
-    let builder = context.create_builder();
+    let module = translate_module(&context, Translation::Library(mir_module))?;
 
-    // Create codegen context
-    let mut ctx = CodegenContext::new(&context, module, builder);
+    emit_object(&module, target)
+}
 
-    // Declare object types and runtime
-    object_layout::declare_object_types(&mut ctx);
-    runtime::declare_runtime_functions(&mut ctx)?;
-
-    // Compile functions
-    for mir_func in &mir_module.functions {
-        functions::generate_function(&mut ctx, mir_func)?;
-    }
-
-    // Verify module
-    if let Err(err) = ctx.module.verify() {
-        return Err(CodegenError::InvalidModule(err.to_string()));
-    }
-
+fn emit_object(module: &Module<'_>, target: &Target) -> CodegenResult<Vec<u8>> {
     // Get target triple
     let target_triple = target
         .triple
@@ -212,10 +224,24 @@ pub fn compile_to_object_file(mir_module: &MirModule, target: &Target) -> Codege
 
     // Emit object file to memory buffer and return as Vec<u8>
     let buffer = target_machine
-        .write_to_memory_buffer(&ctx.module, FileType::Object)
+        .write_to_memory_buffer(module, FileType::Object)
         .map_err(|e| CodegenError::ObjectEmission(e.to_string()))?;
 
     Ok(buffer.as_slice().to_vec())
+}
+
+fn host_driver() -> &'static Path {
+    let linker = if cfg!(target_os = "macos") {
+        "clang"
+    } else if cfg!(target_os = "linux") {
+        "gcc"
+    } else if cfg!(target_os = "windows") {
+        "link.exe"
+    } else {
+        "ld"
+    };
+
+    Path::new(linker)
 }
 
 /// Isolate both intermediate files on the destination filesystem for a single final rename.
@@ -255,6 +281,34 @@ fn link_object(
     fs::rename(executable, destination).map_err(|error| {
         CodegenError::LinkingError(format!("Failed to publish {}: {error}", destination.display()))
     })
+}
+
+fn translate_module<'ctx>(
+    context: &'ctx Context,
+    unit: Translation<'_>,
+) -> CodegenResult<Module<'ctx>> {
+    let name = match unit {
+        Translation::Library(module) => &module.name,
+        Translation::Entry(entry) => &entry.name,
+    };
+    let mut ctx =
+        CodegenContext::new(context, context.create_module(name), context.create_builder());
+
+    match unit {
+        Translation::Entry(entry) => functions::generate_entry(&mut ctx, entry)?,
+        Translation::Library(module) => {
+            object_layout::declare_object_types(&mut ctx);
+            runtime::declare_runtime_functions(&mut ctx)?;
+
+            for function in &module.functions {
+                functions::generate_function(&mut ctx, function)?;
+            }
+        }
+    }
+
+    ctx.module.verify().map_err(|err| CodegenError::InvalidModule(err.to_string()))?;
+
+    Ok(ctx.module)
 }
 
 #[cfg(test)]

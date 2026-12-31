@@ -98,9 +98,9 @@ ownership, lifetime, and safety contracts remain incomplete. This design status 
 | Reusable compilation coordinator (`typhon-compiler`) | 🟡 In Progress |
 
 The [compiler library](crates/typhon-compiler/README.md) coordinates single-module requests through
-semantic analysis, MIR or LLVM IR. `typhon check` and `typhon build` share the same frontend. The
-CLI owns input discovery, diagnostic presentation and file output. The library does not yet request
-native artifacts or linking.
+semantic analysis, MIR, LLVM IR or a native object. `typhon check` and `typhon build` share the same
+frontend. The CLI owns input discovery, diagnostic presentation and file output. The CLI asks the
+backend to link native objects.
 
 ## Frontend
 
@@ -350,13 +350,11 @@ expressions that would combine an unboxed boolean (`i1`) and an object pointer (
 | Object file emission            | 🟡 In Progress |
 | Native executable linking       | 🟡 In Progress |
 
-[Function IR generation](crates/typhon-codegen-llvm/src/functions.rs), object emission, and a
-[system-linker invocation API](crates/typhon-codegen-llvm/src/compilation.rs) exist. The executable
-helper writes an object and invokes a platform-selected linker, but does not automatically link the
-runtime or establish a tested native entry-point contract.
-[CLI builds](crates/typhon/src/commands/build.rs) still write LLVM IR even when executable output is
-requested. Global access and exception-aware invocation are not supported by the current LLVM
-instruction translator. Library linking code is not an integrated or verified native CLI workflow.
+The [LLVM backend](crates/typhon-codegen-llvm/README.md#standalone-executables) emits a host object
+and links a standalone entry returning an integer constant or `None` without the Typhon runtime.
+Native builds accept either concrete annotation but cannot yet lower an explicit `int | None`.
+General arithmetic, function calls, global access and exception handling are not supported by this
+native path. The [runtime ABI](#native-runtime-abi-integration) remains unresolved.
 
 ### Platform-specific optimizations
 
@@ -530,14 +528,14 @@ establish working language-level collection support.
 | Project management            | ⚪ Not Started |
 | Build configuration           | ⚪ Not Started |
 | Semantic validation in builds | 🟢 Complete    |
-| Native executable output      | ⚪ Not Started |
+| Native executable output      | 🟡 In Progress |
 | Program execution             | ⚪ Not Started |
 
 The [build command](crates/typhon/src/commands/build.rs) runs the same validation as
-[check](crates/typhon/src/commands/check.rs) before lowering and emitting IR, not a linked
-executable. The command [run](crates/typhon/src/commands/run.rs) reports unimplemented execution and
-returns a nonzero status. The [CLI README](crates/typhon/README.md) describes the available
-commands. The [CLI specification](docs/cli/SPEC.md) describes the proposed interface, not
+[check](crates/typhon/src/commands/check.rs) before validating a standalone entry or emitting module
+IR with `--emit-llvm`. The command [run](crates/typhon/src/commands/run.rs) reports unimplemented
+execution and returns a nonzero status. The [CLI README](crates/typhon/README.md) describes the
+available commands. The [CLI specification](docs/cli/SPEC.md) describes the proposed interface, not
 implementation status.
 
 ## Language server protocol implementation
@@ -662,15 +660,15 @@ native applications while executable output and execution remain incomplete.
 | Frontend tests                     | 🟡 In Progress |
 | Middle-end tests                   | 🟡 In Progress |
 | Backend tests                      | 🟡 In Progress |
-| Native executable acceptance tests | ⚪ Not Started |
+| Native executable acceptance tests | 🟡 In Progress |
 
 Tracked suites cover [frontend behavior](crates/typhon-parser/tests/),
 [lowering](crates/typhon-mir-builder/tests/), [optimization](crates/typhon-mir-optimizer/tests/),
 and [LLVM IR/object generation](crates/typhon-codegen-llvm/tests/).
 [Cross-stage tests](crates/typhon-compiler/tests/pipeline.rs) compile source through semantic
-analysis to MIR or verified LLVM IR and check which stage rejects unsupported programs. They do not
-establish linked executable behavior. Authored assertions are not a current passing result or
-complete language-conformance suite.
+analysis to MIR or verified LLVM IR and check which stage rejects unsupported programs.
+[CLI tests](crates/typhon/tests/cli.rs) also build standalone programs and check executable output,
+exit status and cleanup. These tests do not establish full runtime or language conformance.
 
 ## Runtime test suite
 

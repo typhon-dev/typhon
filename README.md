@@ -6,19 +6,19 @@ Typhon is an experimental, statically typed programming language based on Python
 implemented in Rust with an LLVM backend. The project focuses on learning, compiler design, and a
 small, testable native compiler before expanding the language or toolchain.
 
-> [!WARNING] Typhon is not a production-ready Python replacement. The frontend, MIR pipeline, and
-> partial LLVM backend exist, but the CLI does not yet provide an end-to-end native build-and-run
-> workflow. Language design documents describe intended behavior, not a guarantee of implemented
-> support.
+> [!WARNING] Typhon is not a production-ready Python replacement. Language design documents describe
+> intended behavior, not a guarantee of implemented support.
 
-## Current Status
+## Current state
 
 - Lexing, arena-backed AST construction, parsing, semantic analysis, MIR lowering, optimization
   infrastructure, and LLVM IR generation have implementations and tests. Their presence does not
   mean every accepted language construct is correctly compiled.
 - `typhon check` and `typhon build` share
-  [parsing and semantic analysis](crates/typhon-compiler/README.md). Builds lower supported
-  top-level functions and write LLVM IR, not linked native executables.
+  [parsing and semantic analysis](crates/typhon-compiler/README.md).
+  [Standalone builds](crates/typhon/README.md#build-inputs-and-output) currently link a native
+  executable for a zero-argument `main` returning an integer constant or `None`. Use `--emit-llvm`
+  to inspect module IR instead.
 - `typhon run` does not execute Typhon programs yet. Unimplemented subcommands return a nonzero
   status rather than reporting success.
 - Runtime ABI integration, executable linking, the supported language subset, and end-to-end

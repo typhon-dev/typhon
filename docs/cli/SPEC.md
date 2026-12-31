@@ -1,10 +1,10 @@
 # Proposed Typhon command-line interface
 
 This is a design reference, not a guide to the installed binary. The examples, flags, defaults, exit
-codes, and performance targets below describe the proposed interface. In particular, native builds,
-program execution, and `typhon clean` are not available today. See the
-[CLI README](../../crates/typhon/README.md) for current behavior and `typhon help <command>` for
-accepted arguments.
+codes, and performance targets below describe the proposed interface. Standalone native builds
+support a limited subset. Package builds, `typhon run` and `typhon clean` are not available today.
+See the [CLI README](../../crates/typhon/README.md) for current behavior and `typhon help <command>`
+for accepted arguments.
 
 ## Contents
 
@@ -138,9 +138,10 @@ typhon build [OPTIONS] [FILE]
 **Options:**
 
 ```shell
--o, --output <FILE>        Output file path
--O, --opt-level <LEVEL>    Optimization level: 0, 1, 2, 3 [default: 2]
---release                  Build with optimizations (alias for -O 3)
+-o, --output <FILE>        Exact output path (conflicts with --out-dir)
+--out-dir <DIR>            Replace the default profile directory
+-O, --opt-level <LEVEL>    Optimization level: 0, 1, 2, 3 [default: 0]
+--release                  Select target/release instead of target/debug
 --debug                    Include debug information
 --emit-llvm                Emit LLVM IR instead of executable
 --target <TRIPLE>          Target triple for cross-compilation
@@ -156,7 +157,7 @@ typhon build [OPTIONS] [FILE]
 typhon build hello.ty
 
 # Compile with optimizations
-typhon build --release main.ty -o myapp
+typhon build --release -O3 main.ty -o myapp
 
 # Emit LLVM IR for inspection
 typhon build --emit-llvm program.ty
@@ -316,7 +317,7 @@ typhon clean --dry-run
 
 **Removes:**
 
-- `target/` or `build/` directory (compiled executables)
+- Typhon-generated artifacts in `target/debug/` and `target/release/`
 - `.typhon_cache/` (incremental compilation cache)
 - `target/doc/` (generated documentation, with `--doc`)
 

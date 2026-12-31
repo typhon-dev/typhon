@@ -54,6 +54,7 @@ This proposal does not assert that today's pipeline satisfies those contracts:
   module, not its agreement with the
   [C runtime definitions](../../crates/typhon-runtime/README.md#native-runtime-compatibility). The
   current signatures disagree. A successful link would not resolve that mismatch.
-- The [CLI](../../crates/typhon/README.md#what-works-today) emits LLVM IR, not a runnable
-  executable. The [compiler](../../crates/typhon-compiler/README.md) shares semantic validation
-  between `check` and `build`.
+- The [CLI](../../crates/typhon/README.md#current-state) can link a standalone entry returning an
+  integer constant or `None` without the runtime. This does not establish runtime compatibility. The
+  [compiler](../../crates/typhon-compiler/README.md) shares semantic validation between `check` and
+  `build`.

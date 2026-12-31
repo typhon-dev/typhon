@@ -59,6 +59,15 @@ pub enum SemanticError {
         duplicate_span: Span,
     },
 
+    /// Invalid standalone executable entry or module initialization.
+    #[error("Invalid executable entry: {message}")]
+    InvalidEntry {
+        /// Reason the module cannot be used as an executable.
+        message: String,
+        /// Offending declaration, statement or module.
+        span: Span,
+    },
+
     /// Invalid operator error - operator not supported for the given operand types.
     #[error("Invalid operator '{operator}' for types {left_type} and {right_type}")]
     InvalidOperator {
@@ -159,6 +168,7 @@ impl SemanticError {
             | Self::BreakOutsideLoop { span, .. }
             | Self::ContinueOutsideLoop { span, .. }
             | Self::DuplicateSymbol { duplicate_span: span, .. }
+            | Self::InvalidEntry { span, .. }
             | Self::InvalidOperator { span, .. }
             | Self::InvalidScope { span, .. }
             | Self::MissingReturn { span, .. }

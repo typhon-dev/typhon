@@ -1,0 +1,112 @@
+//! Standalone executable requests through the same compiler interface as the CLI.
+
+#[path = "fixtures/program.rs"]
+pub mod fixtures;
+
+use fixtures::{ProgramFixture, program};
+use typhon_compiler::pipeline::{Artifact, Stage, Target};
+
+#[rstest::rstest]
+fn entry_is_an_ordinary_function_for_module_requests(
+    #[with("def main() -> int:\n    return 42\n")] program: ProgramFixture,
+) {
+    program.assert_module_root();
+
+    let module = program.mir();
+    let ir = program.llvm_ir();
+
+    assert_eq!(module.functions.len(), 1);
+    assert_eq!(module.functions[0].name, "main");
+    assert!(ir.contains("define ptr @main("), "{ir}");
+    assert!(!ir.contains("@typhon_main("));
+}
+
+#[rstest::rstest]
+#[case::library("def answer() -> int:\n    return 42\n")]
+#[case::parameters("def main(x: int) -> int:\n    return x\n")]
+#[case::wrong_result("def main() -> bool:\n    return True\n")]
+#[case::invocation("def main() -> int:\n    return 42\n\nmain()\n")]
+fn entry_required_only_for_native_output(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    program.compile(Target::Check).expect("valid module");
+
+    let errors = program.compile(Target::Native { opt_level: 0 }).unwrap_err();
+
+    assert_eq!(errors[0].stage, Stage::Analysis, "{source}: {errors:?}");
+    assert!(errors[0].span.is_some());
+}
+
+#[rstest::rstest]
+#[case::integer_from_none("def main() -> None:\n    return 1\n")]
+#[case::none_from_integer("def main() -> int:\n    return None\n")]
+#[case::async_entry("async def main() -> int:\n    return 42\n")]
+#[case::decorated_entry("@decorate\ndef main() -> int:\n    return 42\n")]
+#[case::decorated_helper(
+    "@decorate\ndef other() -> int:\n    return 1\n\ndef main() -> int:\n    return 42\n"
+)]
+#[case::generator("def main() -> int:\n    return 42\n    yield 1\n")]
+fn invalid_entries_never_emit_objects(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let errors = program.compile(Target::Native { opt_level: 0 }).unwrap_err();
+
+    assert!(matches!(errors[0].stage, Stage::Parsing | Stage::Analysis), "{source}: {errors:?}");
+    assert!(errors[0].span.is_some());
+}
+
+#[rstest::rstest]
+#[case::bare_return("def main() -> None:\n    return\n")]
+#[case::explicit_none("def main() -> None:\n    return None\n")]
+#[case::fallthrough("def main() -> None:\n    pass\n")]
+#[case::positive("def main() -> int:\n    return 42\n")]
+#[case::unary_plus("def main() -> int:\n    return +42\n")]
+#[case::negative("def main() -> int:\n    return -1\n")]
+#[case::second_function("def other() -> int:\n    return 7\n\ndef main() -> int:\n    return 8\n")]
+fn native_object(#[case] source: &'static str, #[with(source)] program: ProgramFixture) {
+    for opt_level in 0..=3 {
+        let artifact = program.compile(Target::Native { opt_level }).unwrap();
+
+        assert!(matches!(artifact, Artifact::Native(_)), "{source}");
+    }
+}
+
+#[rstest::rstest]
+#[case::bare_return("def main() -> None:\n    return\n")]
+#[case::explicit_none("def main() -> None:\n    return None\n")]
+#[case::fallthrough("def main() -> None:\n    pass\n")]
+fn none_remains_a_value_in_module_ir(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let ir = program.llvm_ir();
+
+    assert!(ir.contains("define ptr @main("), "{source}: {ir}");
+    assert!(ir.contains("call ptr @typhon_none_get("), "{ir}");
+    assert!(!ir.contains("@typhon_main("));
+}
+
+#[rstest::rstest]
+fn union_entry_reports_unsupported_native_result(
+    #[with("def main() -> int | None:\n    return 42\n")] program: ProgramFixture,
+) {
+    program.compile(Target::Check).expect("valid union annotation");
+
+    let errors = program.compile(Target::Native { opt_level: 0 }).unwrap_err();
+
+    assert!(errors[0].message.contains("union"), "{errors:?}");
+    assert!(errors[0].span.is_some());
+}
+
+#[rstest::rstest]
+fn unsupported_arithmetic_is_not_wrapped(
+    #[with("def main() -> int:\n    return 9223372036854775807 + 1\n")] program: ProgramFixture,
+) {
+    let errors = program.compile(Target::Native { opt_level: 3 }).unwrap_err();
+
+    assert_eq!(errors[0].stage, Stage::Codegen, "{errors:?}");
+    assert!(errors[0].message.contains("native"));
+    assert!(errors[0].span.is_some());
+}
