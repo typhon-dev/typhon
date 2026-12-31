@@ -44,6 +44,17 @@ An invalid token stops module parsing with a located error, even when encountere
 Numeric spellings such as `0x_FF`, `2e3`, `1.5J` and `1e2j` are currently diagnosed as unsupported
 rather than interpreted as two statements.
 
+## Literal values
+
+The parser keeps the source spelling in `LiteralExpr::raw_value` and stores the decoded value
+separately. For example, `b"\xff"` contains one byte, while `rb"\xff"` contains four. Adjacent
+ordinary strings or adjacent bytes literals on the same logical line form one value. Mixing bytes
+and text is an error. Joining formatted or template strings is not yet supported.
+
+Malformed hexadecimal and Unicode escapes produce errors at the escape. Unrecognized escapes retain
+their backslash and produce a warning. Named Unicode escapes and surrogate code points are not
+supported. Parsing a bytes literal does not imply native code generation for bytes.
+
 ## Interpolated strings
 
 The [string parser](src/expressions/strings.rs) parses each field in an f-string or template string

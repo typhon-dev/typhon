@@ -7,6 +7,8 @@ use std::{fmt, ops};
 
 use logos::Logos;
 
+use crate::rules;
+
 /// Represents a bracket type for tracking open/close brackets
 /// Used for implicit line continuation
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -134,59 +136,37 @@ pub enum TokenKind {
     #[regex(r"[0-9]+j")]
     ImaginaryLiteral,
 
-    #[regex(r#""([^\\"]|\\.)*""#)]
-    #[regex(r#"'([^\\']|\\.)*'"#)]
+    // A backslash protects the next quote even in a raw literal. Keep the source bytes intact.
+    #[regex(r#""([^\\"]|\\(.|\n))*""#)]
+    #[regex(r#"'([^\\']|\\(.|\n))*'"#)]
     StringLiteral,
 
-    #[regex(r#""{3}[^"]*"{3}"#)]
-    #[regex(r#"'{3}[^']*'{3}"#)]
+    #[regex(r#"(?i)r?("{3}|'{3})"#, multiline)]
     MultilineStringLiteral,
 
-    // Properly handle format strings, allowing for raw format strings
-    #[regex(r#"(?i)f"([^\\"]|\\.)*""#)]
-    #[regex(r#"(?i)f'([^\\']|\\.)*'"#)]
-    #[regex(r#"(?i)(rf|fr)"([^"])*""#)]
-    #[regex(r#"(?i)(rf|fr)'([^'])*'"#)]
+    #[regex(r#"(?i)(f|rf|fr)"([^\\"]|\\(.|\n))*""#)]
+    #[regex(r#"(?i)(f|rf|fr)'([^\\']|\\(.|\n))*'"#)]
     FmtStringLiteral,
 
-    // Properly handle template strings, allowing for raw template strings
-    #[regex(r#"(?i)t"([^\\"]|\\.)*""#)]
-    #[regex(r#"(?i)t'([^\\']|\\.)*'"#)]
-    #[regex(r#"(?i)(rt|tr)"([^"])*""#)]
-    #[regex(r#"(?i)(rt|tr)'([^'])*'"#)]
+    #[regex(r#"(?i)(t|rt|tr)"([^\\"]|\\(.|\n))*""#)]
+    #[regex(r#"(?i)(t|rt|tr)'([^\\']|\\(.|\n))*'"#)]
     TmplStringLiteral,
 
-    // Multiline format strings - allow quotes as long as not 3 in a row
-    #[regex(r#"(?i)f"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)f'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
-    #[regex(r#"(?i)(rf|fr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)(rf|fr)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(f|rf|fr)("{3}|'{3})"#, multiline)]
     MultilineFmtStringLiteral,
 
-    // Multiline template strings - allow quotes as long as not 3 in a row
-    #[regex(r#"(?i)t"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)t'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
-    #[regex(r#"(?i)(rt|tr)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)(rt|tr)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(t|rt|tr)("{3}|'{3})"#, multiline)]
     MultilineTmplStringLiteral,
 
-    // Raw string literals
-    #[regex(r#"(?i)r"([^"])*""#)]
-    #[regex(r#"(?i)r'([^'])*'"#)]
+    #[regex(r#"(?i)r"([^\\"]|\\(.|\n))*""#)]
+    #[regex(r#"(?i)r'([^\\']|\\(.|\n))*'"#)]
     RawStringLiteral,
 
-    // Bytes literals, with and without raw prefix
-    #[regex(r#"(?i)b"([^\\"]|\\.)*""#)]
-    #[regex(r#"(?i)b'([^\\']|\\.)*'"#)]
-    #[regex(r#"(?i)(rb|br)"([^"])*""#)]
-    #[regex(r#"(?i)(rb|br)'([^'])*'"#)]
+    #[regex(r#"(?i)(b|rb|br)"([^\\"]|\\(.|\n))*""#)]
+    #[regex(r#"(?i)(b|rb|br)'([^\\']|\\(.|\n))*'"#)]
     BytesLiteral,
 
-    // Multiline bytes literals - allow quotes as long as not 3 in a row
-    #[regex(r#"(?i)b"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)b'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
-    #[regex(r#"(?i)(rb|br)"{3}(([^"]|"[^"]|""[^"])*)"{3}"#)]
-    #[regex(r#"(?i)(rb|br)'{3}(([^']|'[^']|''[^'])*)'{3}"#)]
+    #[regex(r#"(?i)(b|rb|br)("{3}|'{3})"#, multiline)]
     MultilineBytesLiteral,
 
     // Identifiers - single unified token type
@@ -500,48 +480,25 @@ impl<'src> Token<'src> {
         self.lexeme
     }
 
-    /// Get the lexeme of the string literals token without surrounding quotes
+    /// Return the undecoded body without the prefix or surrounding quotes.
     #[must_use]
-    pub fn lexeme_unquote(&self) -> &str {
-        let (mut start, end) = match self.kind {
-            TokenKind::StringLiteral => (1, self.lexeme.len() - 1),
-            TokenKind::MultilineStringLiteral => (3, self.lexeme.len() - 3),
-
-            TokenKind::RawStringLiteral
-            | TokenKind::BytesLiteral
-            | TokenKind::FmtStringLiteral
-            | TokenKind::TmplStringLiteral => (2, self.lexeme.len() - 1),
-
-            TokenKind::MultilineFmtStringLiteral
-            | TokenKind::MultilineBytesLiteral
-            | TokenKind::MultilineTmplStringLiteral => (4, self.lexeme.len() - 3),
-
-            _ => (0, self.lexeme.len()),
-        };
-
-        // Slice an extra character from lexeme start if contains multiple
-        // string modifiers (e.g. `rf"raw format string: {value}"`)
-        if [
-            TokenKind::BytesLiteral,
-            TokenKind::FmtStringLiteral,
-            TokenKind::MultilineBytesLiteral,
-            TokenKind::MultilineFmtStringLiteral,
-            TokenKind::MultilineTmplStringLiteral,
-            TokenKind::RawStringLiteral,
-            TokenKind::TmplStringLiteral,
-        ]
-        .contains(&self.kind)
-            && self.kind.to_string().get(..2).is_some_and(|prefix| {
-                prefix.eq_ignore_ascii_case("rf")
-                    || prefix.eq_ignore_ascii_case("fr")
-                    || prefix.eq_ignore_ascii_case("rt")
-                    || prefix.eq_ignore_ascii_case("tr")
-            })
-        {
-            start += 1;
+    pub fn lexeme_unquote(&self) -> &'src str {
+        if !rules::is_string_literal(self.kind) {
+            return self.lexeme;
         }
 
-        &self.lexeme[start..end]
+        let Some(prefix) = self.lexeme.find(['\'', '"']) else { return self.lexeme };
+        let quotes = match self.kind {
+            TokenKind::MultilineStringLiteral
+            | TokenKind::MultilineBytesLiteral
+            | TokenKind::MultilineFmtStringLiteral
+            | TokenKind::MultilineTmplStringLiteral => 3,
+            _ => 1,
+        };
+
+        self.lexeme
+            .get(prefix + quotes..self.lexeme.len().saturating_sub(quotes))
+            .unwrap_or(self.lexeme)
     }
 
     /// Returns the span.
@@ -555,4 +512,26 @@ impl fmt::Display for Token<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} at {}..{}", self.kind, self.span.start, self.span.end)
     }
+}
+
+/// Stop at the first unescaped triple delimiter. Embedded single and double quotes are data.
+fn multiline(lexer: &mut logos::Lexer<'_, TokenKind>) -> bool {
+    let opening = lexer.slice();
+    let delimiter = &opening[opening.len() - 3..];
+    let remainder = lexer.remainder();
+    let mut chars = remainder.char_indices();
+
+    while let Some((index, character)) = chars.next() {
+        if character == '\\' {
+            let _ = chars.next();
+        } else if remainder[index..].starts_with(delimiter) {
+            lexer.bump(index + 3);
+
+            return true;
+        }
+    }
+
+    lexer.bump(remainder.len());
+
+    false
 }

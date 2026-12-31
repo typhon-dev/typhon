@@ -39,45 +39,7 @@ pub fn check_soft_keyword(lexeme: &str) -> Option<TokenKind> {
 /// This function removes the quotes and any prefixes from a string literal.
 #[must_use]
 pub fn extract_string_content<'src>(token: &Token<'src>) -> &'src str {
-    match token.kind {
-        TokenKind::StringLiteral => {
-            // For normal string literals, remove the quotes
-            &token.lexeme[1..token.lexeme.len() - 1]
-        }
-        TokenKind::RawStringLiteral => {
-            // For raw string literals, remove the 'r' prefix and quotes
-            &token.lexeme[2..token.lexeme.len() - 1]
-        }
-        TokenKind::FmtStringLiteral => {
-            // For formatted string literals, remove the 'f' prefix and quotes
-            &token.lexeme[2..token.lexeme.len() - 1]
-        }
-        TokenKind::TmplStringLiteral => {
-            // For template string literals, remove the 't' prefix and quotes
-            &token.lexeme[2..token.lexeme.len() - 1]
-        }
-        TokenKind::BytesLiteral => {
-            // For bytes literals, remove the 'b' prefix and quotes
-            &token.lexeme[2..token.lexeme.len() - 1]
-        }
-        TokenKind::MultilineStringLiteral => {
-            // For multiline string literals, remove the triple quotes
-            &token.lexeme[3..token.lexeme.len() - 3]
-        }
-        TokenKind::MultilineFmtStringLiteral => {
-            // For multiline formatted string literals, remove the 'f' prefix and triple quotes
-            &token.lexeme[4..token.lexeme.len() - 3]
-        }
-        TokenKind::MultilineTmplStringLiteral => {
-            // For multiline template string literals, remove the 't' prefix and triple quotes
-            &token.lexeme[4..token.lexeme.len() - 3]
-        }
-        TokenKind::MultilineBytesLiteral => {
-            // For multiline bytes literals, remove the 'b' prefix and triple quotes
-            &token.lexeme[4..token.lexeme.len() - 3]
-        }
-        _ => token.lexeme, // Default case should not happen for string literals
-    }
+    token.lexeme_unquote()
 }
 
 /// Determines if a token is in template string interpolation context
@@ -130,10 +92,8 @@ pub const fn is_string_literal(kind: TokenKind) -> bool {
     )
 }
 
-/// Join two string literals together
-///
-/// This function joins two string literals together, handling the different
-/// types of string literals.
+/// Return the source range covering both literals, tagged with the first token's kind.
+/// This does not decode or concatenate their values.
 #[must_use]
 pub fn join_string_literals<'src>(
     token1: &Token<'src>,

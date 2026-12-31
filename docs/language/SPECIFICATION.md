@@ -84,6 +84,15 @@ Typhon includes the following basic types:
 - `bytes`: Byte sequence
 - `None`: Null type (similar to `None` in Python)
 
+Text and bytes are distinct. A bytes literal permits only ASCII source characters; escapes such as
+`\xff` can represent other byte values. Decode each adjacent literal separately before joining
+values of the same kind. A raw prefix preserves backslashes, so `b"\xff"` is one byte and `rb"\xff"`
+is four. Bytes and text cannot be joined implicitly.
+
+In non-raw literals, `\x` requires two hexadecimal digits. In text, `\u` and `\U` require four and
+eight respectively. Physical line endings normalize to LF. A backslash followed by a physical line
+ending removes both in a non-raw literal and preserves both in a raw literal.
+
 ### 3.2 Container Types
 
 Container types in Typhon are generic and parameterized:

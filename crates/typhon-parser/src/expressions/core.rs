@@ -72,6 +72,7 @@ impl Parser<'_> {
             | TokenKind::RawStringLiteral
             | TokenKind::MultilineStringLiteral
             | TokenKind::BytesLiteral
+            | TokenKind::MultilineBytesLiteral
             | TokenKind::True
             | TokenKind::False
             | TokenKind::None

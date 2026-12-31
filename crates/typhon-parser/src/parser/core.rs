@@ -580,6 +580,13 @@ impl<'src> Parser<'src> {
         ParseErrorBuilder::new().token(token).expected(expected).span(span).build()
     }
 
+    /// Report an escape that retains a value but is discouraged by the language reference.
+    pub(crate) fn warn_escape(&mut self, message: &str, start: usize, end: usize) {
+        let span = self.create_source_span(start, end);
+
+        self.diagnostics.warning(message.to_owned(), span);
+    }
+
     /// Convert a token's span to a source span
     #[inline]
     #[must_use]

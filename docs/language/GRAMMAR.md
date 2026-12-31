@@ -276,13 +276,16 @@ atom ::= identifier | literal | enclosure
 literal ::= string_literal | bytes_literal | numeric_literal | boolean_literal | none_literal
 
 # String literals
-string_literal ::= [STRING | MULTILINE_STRING | FORMATTED_STRING | MULTILINE_FORMATTED_STRING | TEMPLATE_STRING | MULTILINE_TEMPLATE_STRING]
+string_literal ::= text_part {text_part} | FORMATTED_STRING | MULTILINE_FORMATTED_STRING
+                  | TEMPLATE_STRING | MULTILINE_TEMPLATE_STRING
+text_part ::= STRING | RAW_STRING | MULTILINE_STRING
 
 # Bytes literals
-bytes_literal ::= [BYTES | MULTILINE_BYTES]
+bytes_literal ::= bytes_part {bytes_part}
+bytes_part ::= BYTES | MULTILINE_BYTES
 
 # Numeric literals
-numeric_literal ::= [INT | FLOAT | IMAGINARY | HEX | BINARY | OCTAL]
+numeric_literal ::= INT | FLOAT | IMAGINARY | HEX | BINARY | OCTAL
 
 # Boolean literals
 boolean_literal ::= 'True' | 'False'
@@ -350,6 +353,13 @@ negated operand, as in `a == (not b)`.
 The grammar describes chained comparisons, but the parser currently reports an error at the second
 operator. `a < f() <= c` must evaluate `f()` only once and skip `c` if the first comparison fails.
 An explicitly grouped comparison such as `(a < f()) <= c` has a different meaning.
+
+Decimal integers may have multiple leading zeros only when the entire value is zero. `00` is valid,
+but `01` is not. This restriction does not apply to floating-point literals.
+
+Adjacent ordinary text literals or adjacent bytes literals must share a logical line. A physical
+newline inside a short literal requires a preceding unescaped backslash. Triple-quoted literals can
+span physical lines. See [literal values](SPECIFICATION.md#31-basic-types) for escape handling.
 
 ## 7. Patterns (for match statements)
 
