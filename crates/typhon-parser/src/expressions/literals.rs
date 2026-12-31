@@ -8,6 +8,7 @@ use typhon_source::types::Span;
 use super::escapes::{LiteralBody, Output};
 use crate::diagnostics::{ParseError, ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for LiteralExpr {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;

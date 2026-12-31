@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse an attribute access expression with a given object expression
     pub(crate) fn parse_attribute_expr_with_lhs(&mut self, object: NodeId) -> ParseResult<NodeId> {

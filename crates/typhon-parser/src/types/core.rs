@@ -6,6 +6,7 @@ use typhon_lexer::token::TokenKind;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse a type expression (any type annotation).
     ///

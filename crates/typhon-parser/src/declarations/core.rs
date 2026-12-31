@@ -13,6 +13,7 @@ use typhon_source::types::Span;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::Parser;
+
 impl Parser<'_> {
     fn mark_parameter_positional_only(&mut self, param_id: NodeId) -> ParseResult<()> {
         let Some(node) = self.ast.get_node_mut(param_id) else {

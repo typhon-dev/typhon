@@ -8,6 +8,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for ClassPattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
@@ -61,9 +62,7 @@ impl Parse for ClassPattern {
             parser.skip();
         }
 
-        parser.expect(TokenKind::RightParen)?;
-
-        let end_pos = parser.current_token().span().end;
+        let end_pos = parser.consume(TokenKind::RightParen)?.span.end;
         let span = Span::new(start_pos, end_pos);
         let class_pattern = Self::new(class_name, patterns.clone(), keywords.clone());
         let node_id =

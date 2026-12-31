@@ -7,6 +7,7 @@ use typhon_lexer::token::TokenKind;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
+
 impl Parse for ParameterIdent {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Parse the parameter name

@@ -16,6 +16,7 @@ use typhon_source::types::Span;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
+
 impl Parse for AsyncForStmt {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;

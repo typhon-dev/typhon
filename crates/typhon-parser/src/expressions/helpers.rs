@@ -15,6 +15,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Link the direct children of a variable-length expression to its arena node.
     pub(super) fn alloc_linked_expr(&mut self, data: AnyNode, span: Span) -> NodeId {

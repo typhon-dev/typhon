@@ -19,6 +19,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for AssertStmt {
     /// Parse an assert statement (e.g. `assert condition [, message]`).
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {

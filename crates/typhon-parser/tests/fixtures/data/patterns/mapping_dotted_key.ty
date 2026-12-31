@@ -1,0 +1,3 @@
+match v:
+    case {pkg.Keys.item: x, **rest}:
+        pass

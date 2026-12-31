@@ -30,6 +30,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
+
 impl Parser<'_> {
     /// Parse a block of statements.
     ///

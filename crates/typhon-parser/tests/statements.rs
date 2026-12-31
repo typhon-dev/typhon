@@ -215,3 +215,16 @@ fn rejects_invalid_delete_targets(
     assert_eq!(&source.text[error.span.byte_range()], target);
     assert!(error.message.contains("delete"), "{error:?}");
 }
+
+#[rstest::rstest]
+fn reports_unsupported_exception_groups_at_the_star(
+    #[from(parser_source)]
+    #[with("statements", "exception_group")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let diagnostic = Diagnostic::from(parser.parse_statement().expect_err(source.text));
+
+    assert!(diagnostic.message.contains("except*"));
+    assert_eq!(&source.text[diagnostic.span.byte_range()], "*");
+}

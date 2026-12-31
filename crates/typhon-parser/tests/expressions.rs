@@ -371,3 +371,20 @@ fn rejects_invalid_interpolations(
     assert_eq!(diagnostic.span.start.offset, offset, "{source}: {diagnostic:?}");
     assert!(diagnostic.span.end.offset <= source.len());
 }
+
+#[rstest::rstest]
+#[case::mapping_comprehension("{**m for m in maps}", "**")]
+#[case::mapping_list("[**d for d in ds]", "**")]
+#[case::starred_key("{*k: v for k in ks}", "*")]
+#[case::starred_value("{k: *v for k in ks}", "*")]
+#[case::second_key("{a: b, *k: v}", "*")]
+#[case::second_value("{a: b, k: *v}", "*")]
+fn rejects_unrepresentable_spreads(
+    #[case] source: &'static str,
+    #[case] marker: &str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let diagnostic = Diagnostic::from(parser.parse_expression().expect_err(source));
+
+    assert_eq!(&source[diagnostic.span.byte_range()], marker);
+}

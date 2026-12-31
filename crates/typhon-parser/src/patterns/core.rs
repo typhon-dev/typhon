@@ -1,5 +1,6 @@
 //! Core pattern parsing for the Typhon programming language.
 
+use typhon_ast::expressions::{LiteralExpr, UnaryOpExpr, UnaryOpKind};
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::patterns::{
     AsPattern,
@@ -7,6 +8,7 @@ use typhon_ast::patterns::{
     IdentifierPattern,
     LiteralPattern,
     MappingPattern,
+    OrPattern,
     SequencePattern,
     WildcardPattern,
 };
@@ -15,9 +17,15 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for IdentifierPattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
+
+        if parser.check(TokenKind::Underscore) {
+            return Err(parser.error("A capture cannot bind the wildcard '_'"));
+        }
+
         let name = parser.parse_identifier()?;
         let end_pos = parser.get_node_span(name)?.end;
         let span = Span::new(start_pos, end_pos);
@@ -37,7 +45,7 @@ impl Parse for IdentifierPattern {
 impl Parse for LiteralPattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
-        let value = parser.parse_expression()?;
+        let value = parser.parse_pattern_literal()?;
         let end_pos = parser.get_node_span(value)?.end;
         let span = Span::new(start_pos, end_pos);
         let literal_pattern = Self::new(value);
@@ -54,35 +62,98 @@ impl Parse for LiteralPattern {
 }
 
 impl Parser<'_> {
-    pub(super) fn parse_pattern(&mut self) -> ParseResult<NodeId> {
-        let pattern = self.parse_primary_pattern()?;
+    fn parse_alternatives(&mut self) -> ParseResult<NodeId> {
+        let start = self.current_token().span.start;
+        let (first, mut end) = self.parse_primary_pattern()?;
 
-        if self.check(TokenKind::As) {
-            let start_pos = self.get_node_span(pattern)?.start;
+        if !self.check(TokenKind::Pipe) {
+            return Ok(first);
+        }
 
+        let mut patterns = vec![first];
+
+        while self.check(TokenKind::Pipe) {
             self.skip();
 
-            let name = self.parse_identifier()?;
-            let end_pos = self.get_node_span(name)?.end;
-            let span = Span::new(start_pos, end_pos);
-            let as_pattern = AsPattern::new(pattern, name);
-            let node_id =
-                self.ast.alloc_node(NodeKind::Pattern, AnyNode::AsPattern(as_pattern), span);
+            let (next, next_end) = self.parse_primary_pattern()?;
 
-            self.set_parent(pattern, node_id);
-            self.set_parent(name, node_id);
-
-            Ok(node_id)
-        } else {
-            Ok(pattern)
+            patterns.push(next);
+            end = next_end;
         }
+
+        let span = Span::new(start, end);
+        let node = AnyNode::OrPattern(OrPattern::new(patterns.clone()));
+        let id = self.alloc_node(NodeKind::Pattern, node, span);
+
+        for pattern in patterns {
+            self.set_parent(pattern, id);
+        }
+
+        Ok(id)
     }
 
-    fn parse_primary_pattern(&mut self) -> ParseResult<NodeId> {
-        match self.current_token().kind {
-            TokenKind::IntLiteral
+    pub(super) fn parse_pattern(&mut self) -> ParseResult<NodeId> {
+        let start = self.current_token().span.start;
+        let pattern = self.parse_alternatives()?;
+
+        if !self.check(TokenKind::As) {
+            return Ok(pattern);
+        }
+
+        self.skip();
+
+        if self.check(TokenKind::Underscore) {
+            return Err(self.error("A pattern capture cannot bind the wildcard '_'"));
+        }
+
+        let name = self.parse_identifier()?;
+        let span = Span::new(start, self.get_node_span(name)?.end);
+        let capture = AnyNode::AsPattern(AsPattern::new(pattern, name));
+        let id = self.alloc_node(NodeKind::Pattern, capture, span);
+
+        self.set_parent(pattern, id);
+        self.set_parent(name, id);
+
+        Ok(id)
+    }
+
+    /// A literal ends before the next pattern alternative or case guard.
+    pub(super) fn parse_pattern_literal(&mut self) -> ParseResult<NodeId> {
+        let operator = match self.current_token().kind {
+            TokenKind::Minus => UnaryOpKind::Neg,
+            TokenKind::Plus => UnaryOpKind::Pos,
+            TokenKind::Ellipsis => return Err(self.error("Expected a pattern literal")),
+            _ => return self.parse::<LiteralExpr>(),
+        };
+        let start = self.current_token().span.start;
+
+        self.skip();
+
+        if !self.matches(&[TokenKind::IntLiteral, TokenKind::FloatLiteral]) {
+            return Err(self.error("Expected a numeric literal after the sign"));
+        }
+
+        let operand = self.parse::<LiteralExpr>()?;
+        let span = Span::new(start, self.get_node_span(operand)?.end);
+        let unary = AnyNode::UnaryOpExpr(UnaryOpExpr::new(operator, operand));
+        let id = self.alloc_node(NodeKind::Expression, unary, span);
+
+        self.set_parent(operand, id);
+
+        Ok(id)
+    }
+
+    fn parse_primary_pattern(&mut self) -> ParseResult<(NodeId, usize)> {
+        let id = match self.current_token().kind {
+            TokenKind::Plus
+            | TokenKind::Minus
+            | TokenKind::IntLiteral
             | TokenKind::FloatLiteral
             | TokenKind::StringLiteral
+            | TokenKind::RawStringLiteral
+            | TokenKind::MultilineStringLiteral
+            | TokenKind::BytesLiteral
+            | TokenKind::MultilineBytesLiteral
             | TokenKind::None
             | TokenKind::True
             | TokenKind::False => self.parse::<LiteralPattern>(),
@@ -94,7 +165,8 @@ impl Parser<'_> {
                     self.parse::<IdentifierPattern>()
                 }
             }
-            TokenKind::LeftBracket | TokenKind::LeftParen => self.parse::<SequencePattern>(),
+            TokenKind::LeftBracket => self.parse::<SequencePattern>(),
+            TokenKind::LeftParen => return self.parse_sequence_or_group(),
             TokenKind::LeftBrace => self.parse::<MappingPattern>(),
             _ => {
                 let token = self.current_token();
@@ -114,7 +186,9 @@ impl Parser<'_> {
                     span,
                 ))
             }
-        }
+        }?;
+
+        Ok((id, self.get_node_span(id)?.end))
     }
 }
 
