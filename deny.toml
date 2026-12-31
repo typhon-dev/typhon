@@ -132,7 +132,7 @@
 
 [licenses]
   # SPDX allow-list: additions require review, not per-crate blanket exemptions.
-  allow                = ["Apache-2.0", "BSL-1.0", "MIT", "MPL-2.0", "Unicode-3.0", "Zlib"]
+  allow                = ["Apache-2.0", "BSL-1.0", "MIT", "Unicode-3.0", "Zlib"]
   confidence-threshold = 0.9
   version              = 2
 

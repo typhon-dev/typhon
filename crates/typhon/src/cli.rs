@@ -2,10 +2,14 @@
 //!
 //! Command-line interface for the Typhon programming language.
 
+use std::env;
+use std::io::{self, IsTerminal as _};
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{ColorChoice, Parser, Subcommand};
+use env_logger::WriteStyle;
 
 use crate::commands;
 
@@ -145,6 +149,9 @@ enum Command {
     long_about = None
 )]
 struct Cli {
+    /// Color compiler diagnostics on stderr
+    #[clap(long, global = true, value_enum, default_value_t)]
+    color: ColorChoice,
     /// Subcommand to execute (defaults to REPL if none provided)
     #[clap(subcommand)]
     command: Option<Command>,
@@ -159,12 +166,19 @@ struct Cli {
     verbose: bool,
 }
 
-fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Result<()> {
+fn execute_command(
+    command: Command,
+    verbose: bool,
+    module: Option<&str>,
+    color: bool,
+) -> Result<ExitCode> {
     match command {
         Command::Build { input, output, out_dir, emit_llvm, opt_level, release } => {
-            commands::build(input, output, out_dir, emit_llvm, opt_level, release, module)
+            return commands::build(
+                input, output, out_dir, emit_llvm, opt_level, release, module, color,
+            );
         }
-        Command::Check { input, all } => commands::check(input, all, verbose),
+        Command::Check { input, all } => return commands::check(input, all, verbose, color),
         Command::Doc { open, no_deps } => commands::doc(open, no_deps, verbose),
         Command::Fmt { paths, check } => commands::fmt(paths, check, verbose),
         Command::Init { name } => commands::init(name, verbose),
@@ -180,7 +194,9 @@ fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Res
             Ok(())
         }
         Command::Watch { command } => commands::watch(&command, verbose),
-    }
+    }?;
+
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Runs the selected CLI command.
@@ -192,27 +208,30 @@ fn execute_command(command: Command, verbose: bool, module: Option<&str>) -> Res
     clippy::redundant_pub_crate,
     reason = "The routing-only binary root imports this entry point without exposing it publicly."
 )]
-pub(crate) fn main() -> Result<()> {
-    // Initialize logging
-    env_logger::init();
-
-    // Parse command-line arguments
+pub(crate) fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
-
-    // Determine what action to take
-    match (cli.command, cli.file) {
-        // Explicit subcommand provided
-        (Some(command), None) => execute_command(command, cli.verbose, cli.module.as_deref()),
-
-        // File argument provided without subcommand - run it
-        (None, Some(file)) => commands::run(&file, &[], cli.verbose),
-
-        // No subcommand or file - launch REPL
-        (None, None) => commands::repl(cli.verbose),
-
-        // Both subcommand and file argument provided - error
-        (Some(_), Some(_)) => {
-            anyhow::bail!("Cannot specify both a subcommand and a file argument")
+    let color = match cli.color {
+        ColorChoice::Always => true,
+        ColorChoice::Auto => {
+            io::stderr().is_terminal()
+                && env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+                && env::var_os("TERM").is_none_or(|value| value != "dumb")
         }
+        ColorChoice::Never => false,
+    };
+
+    env_logger::Builder::from_default_env()
+        .write_style(if color { WriteStyle::Always } else { WriteStyle::Never })
+        .init();
+
+    match (cli.command, cli.file) {
+        (Some(command), None) => {
+            return execute_command(command, cli.verbose, cli.module.as_deref(), color);
+        }
+        (None, Some(file)) => commands::run(&file, &[], cli.verbose)?,
+        (None, None) => commands::repl(cli.verbose)?,
+        (Some(_), Some(_)) => anyhow::bail!("Cannot specify both a subcommand and a file argument"),
     }
+
+    Ok(ExitCode::SUCCESS)
 }

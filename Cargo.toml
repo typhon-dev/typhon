@@ -31,7 +31,6 @@
 
     # External dependencies
     bitflags = "2.4.1"
-    colored  = "3.1.1"
     heck     = "0.5.0"
     log      = "0.4"
     walkdir  = "2.5.0"
@@ -147,6 +146,10 @@
     [workspace.dependencies.tower-lsp]
       default-features = false
       version          = "0.20"
+
+    [workspace.dependencies.unicode-width]
+      default-features = false
+      version          = "0.2.3"
 
     [workspace.dependencies.url]
       default-features = false

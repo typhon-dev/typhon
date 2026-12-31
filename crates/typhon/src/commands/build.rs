@@ -3,13 +3,14 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use log::{debug, info};
 use tempfile::NamedTempFile;
 use typhon_compiler::pipeline::{Artifact, Request, Target};
 
-use super::diagnostics;
+use super::diagnostics::Diagnostics;
 
 /// Preserve the complete source stem, including dots before the final extension.
 fn determine_output_path(
@@ -38,8 +39,8 @@ fn determine_output_path(
 ///
 /// ## Errors
 ///
-/// Returns an error if input resolution, source reading, compilation, optimization, or output
-/// writing fails.
+/// Returns an error if input resolution, source reading, or writing output fails. Reported compiler
+/// diagnostics return a failure exit status.
 #[expect(
     clippy::too_many_arguments,
     reason = "The handler preserves the build command option contract."
@@ -56,7 +57,9 @@ pub(crate) fn execute(
     opt_level: u8,
     release: bool,
     module: Option<&str>,
-) -> Result<()> {
+    color: bool,
+) -> Result<ExitCode> {
+    let diagnostics = Diagnostics::new(color);
     let input_path = input.unwrap_or_else(|| PathBuf::from("."));
 
     if !emit_llvm
@@ -89,9 +92,9 @@ pub(crate) fn execute(
     let compilation = match request.compile() {
         Ok(result) => result,
         Err(errors) => {
-            diagnostics::report(&source_file, &source, &errors)?;
+            diagnostics.report(&source_file, &source, &errors)?;
 
-            anyhow::bail!("Compilation failed with {} error(s)", errors.len());
+            return Ok(diagnostics.failure(errors.len(), 1)?);
         }
     };
     let output_path = determine_output_path(&source_file, output, out_dir, emit_llvm, release);
@@ -126,7 +129,7 @@ pub(crate) fn execute(
 
     info!("Output written to: {}", output_path.display());
 
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Resolve the input file from a path and optional module specifier

@@ -5,68 +5,24 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use colored::Colorize;
 use log::{info, warn};
-use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity};
 use typhon_compiler::pipeline::{Request, Target};
 use walkdir::WalkDir;
 
-use super::diagnostics;
+use super::diagnostics::Diagnostics;
 
-/// Checks files in a directory for semantic errors
-fn check_directory(dir_path: &Path, all: bool, verbose: bool) -> Result<(bool, usize, usize)> {
-    let files_to_check = resolve_input(dir_path, all)?;
-
-    if files_to_check.is_empty() {
-        if all {
-            warn!("No .ty files found in directory: {}", dir_path.display());
-        } else {
-            anyhow::bail!(
-                "Directory '{}' does not contain __main__.ty or __init__.ty",
-                dir_path.display()
-            );
-        }
-
-        return Ok((true, 0, 0));
-    }
-
-    let mut overall_success = true;
-    let mut total_errors = 0;
-    let file_count = files_to_check.len();
-
-    if verbose {
-        info!("Found {file_count} file(s) to check");
-    }
-
-    for file in &files_to_check {
-        if verbose {
-            info!("\nChecking file: {}", file.display());
-        } else {
-            info!("Checking: {}", file.display());
-        }
-
-        let (success, error_count) = check_single_file(file, verbose)?;
-
-        overall_success &= success;
-        total_errors += error_count;
-    }
-
-    Ok((overall_success, total_errors, file_count))
-}
-
-/// Checks a single file for semantic errors
-fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
-    // Read the source file
+/// Check one file and report errors independently of the logging filter.
+fn check_single_file(file_path: &Path, verbose: bool, diagnostics: &Diagnostics) -> Result<usize> {
     let source = fs::read_to_string(file_path)
         .with_context(|| format!("Failed to read input file: {}", file_path.display()))?;
+    let request = Request { path: file_path, source: &source, target: Target::Check };
 
     if verbose {
         info!("Parsing file: {}", file_path.display());
     }
-
-    let request = Request { path: file_path, source: &source, target: Target::Check };
 
     match request.compile() {
         Ok(compilation) => {
@@ -74,84 +30,78 @@ fn check_single_file(file_path: &Path, verbose: bool) -> Result<(bool, usize)> {
                 info!("✓ Type checking completed successfully");
 
                 for warning in &compilation.warnings {
-                    warn!("{}", format_warning(warning));
+                    warn!("{}", diagnostics.format_warning(warning));
                 }
             }
 
-            Ok((true, 0))
+            Ok(0)
         }
         Err(errors) => {
-            diagnostics::report(file_path, &source, &errors)?;
+            diagnostics.report(file_path, &source, &errors)?;
 
-            Ok((false, errors.len()))
+            Ok(errors.len())
         }
     }
 }
 
-/// Type check a Typhon project or file without building
+/// Check a single source file or directory without building.
 ///
 /// ## Errors
 ///
-/// Returns an error if input resolution or reading fails, or if parsing or semantic checks fail.
+/// Returns an error if input resolution, reading or diagnostic output fails.
 #[expect(
     clippy::redundant_pub_crate,
     reason = "The private command facade re-exports this handler only within the binary crate."
 )]
-pub(crate) fn execute(input: Option<PathBuf>, all: bool, verbose: bool) -> Result<()> {
-    let input_path = input.unwrap_or_else(|| PathBuf::from("."));
+pub(crate) fn execute(
+    input: Option<PathBuf>,
+    all: bool,
+    verbose: bool,
+    color: bool,
+) -> Result<ExitCode> {
+    let diagnostics = Diagnostics::new(color);
+    let path = input.unwrap_or_else(|| PathBuf::from("."));
+
+    if !path.is_file() && !path.is_dir() {
+        anyhow::bail!("Input path '{}' is not a valid file or directory", path.display());
+    }
+
+    let files = resolve_input(&path, all)?;
+
+    if files.is_empty() {
+        if !all {
+            anyhow::bail!(
+                "Directory '{}' does not contain __main__.ty or __init__.ty",
+                path.display()
+            );
+        }
+
+        warn!("No .ty files found in directory: {}", path.display());
+    }
 
     if verbose {
-        info!("Type checking: {}", input_path.display());
-
-        if all {
-            info!("Checking all files in workspace");
-        }
+        info!("Found {} file(s) to check", files.len());
     }
 
-    // Track overall success and error count
-    let (success, error_count, file_count) = if input_path.is_file() {
-        // Single file check
-        let (success, errors) = check_single_file(&input_path, verbose)?;
+    let mut errors = 0;
+    let mut failed_files = 0;
 
-        (success, errors, 1)
-    } else if input_path.is_dir() {
-        // Directory check
-        check_directory(&input_path, all, verbose)?
-    } else {
-        anyhow::bail!("Input path '{}' is not a valid file or directory", input_path.display());
-    };
+    for file in &files {
+        info!("Checking: {}", file.display());
 
-    // Print summary
-    print_error_summary(error_count, file_count, success);
+        let count = check_single_file(file, verbose, &diagnostics)?;
 
-    // Return error if any errors were found
-    if !success {
-        anyhow::bail!("Type checking failed with {error_count} errors");
+        errors += count;
+        failed_files += usize::from(count > 0);
     }
 
-    Ok(())
-}
-
-/// Format a dead code warning for display
-fn format_warning(warning: &DeadCodeWarning) -> String {
-    let severity = match warning.severity {
-        WarningSeverity::Info => "info".blue(),
-        WarningSeverity::Warning => "warning".yellow(),
-    };
-
-    format!("{severity}: {}", warning.message)
-}
-
-/// Prints a summary of the type checking results
-fn print_error_summary(error_count: usize, file_count: usize, success: bool) {
-    info!("\n{} summary:", "Type checking".bold());
-    info!("  Files checked: {file_count}");
-
-    if success {
-        info!("  {}  No errors found", "✓".green().bold());
-    } else {
-        info!("  {}  {error_count} error(s) found", "✗".red().bold());
+    if errors > 0 {
+        return Ok(diagnostics.failure(errors, failed_files)?);
     }
+
+    info!("Files checked: {}. No errors found", files.len());
+
+    Ok(ExitCode::SUCCESS)
 }
 
 /// Resolves which files to check based on input path and flags

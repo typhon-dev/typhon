@@ -31,6 +31,35 @@ accepted by the [argument parser](src/cli.rs).
   `exit` or `quit`, but it does not evaluate expressions.
 - **`typhon version`** prints version information. Add `--detailed` for the extended report.
 
+## Compiler diagnostics
+
+`check` and `build` write compiler errors to stderr and exit with status 1. Each diagnostic starts
+with the file and, when available, a one-based line and column. The summary counts only files with
+errors. For example, a block that switches from a tab to eight spaces produces:
+
+```text
+example.ty:3:1  error T1001
+Tabs and spaces disagree on the block depth
+
+  2   →       pass  1 tab
+  3   ········pass  8 spaces
+
+  fix  Use consistent indentation throughout the block.
+
+1 error in 1 file
+```
+
+Columns count Unicode characters. Excerpts align markers by display width, with tab stops every
+eight columns. Indentation errors use `→` for a tab and `·` for a space.
+
+`--color auto` (the default) uses color when stderr is a terminal, unless `NO_COLOR` is nonempty or
+`TERM=dumb`. `--color always` and `--color never` override automatic detection. For example,
+`typhon check --color never example.ty` prints plain text even in a terminal.
+
+The CLI uses `T1001` for ambiguous indentation, `T1002` for unmatched dedents, `T2001` for return
+type mismatches and `T2002` for undefined names. Other errors identify the stage: parsing (`T1000`),
+analysis (`T2000`), lowering (`T3000`), optimization (`T4000`) or code generation (`T5000`).
+
 ## Build inputs and output
 
 Save this program in `example.ty`:
