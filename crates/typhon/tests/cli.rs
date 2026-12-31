@@ -59,14 +59,15 @@ fn commands_honor_output_selection(
 }
 
 #[rstest::rstest]
-#[case::syntax("def bad() -> int:\n    return (\n", "parsing")]
+#[case::syntax("def bad() -> int:\n    return (\n", "error T1000")]
+#[case::dedent("if x:\n    pass\n  pass\n", "bad.ty:3:1  error T1002\nInconsistent indentation")]
 #[case::unknown_name(
     "def bad() -> int:\n    return missing\n",
-    "bad.ty:2:12: analysis error: Undefined name"
+    "bad.ty:2:12  error T2002\nUndefined name"
 )]
 #[case::wrong_type(
     "def bad() -> int:\n    return \"bad\"\n",
-    "bad.ty:2:12: analysis error: Return type mismatch"
+    "bad.ty:2:12  error T2001\nReturn type mismatch: expected int, found str"
 )]
 fn commands_reject_invalid_source(
     #[with("bad.ty")] project: ProjectFixture,
@@ -87,8 +88,63 @@ fn commands_reject_invalid_source(
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains(message), "{stderr}");
     assert!(stderr.contains("bad.ty:"), "{stderr}");
+    assert!(!stderr.contains('\x1b'), "{stderr}");
+    assert!(!stderr.contains("Error:"), "{stderr}");
+    assert!(stderr.ends_with("1 error in 1 file\n"), "{stderr}");
+    assert_eq!(output.stdout, b"");
     assert_eq!(fs::read_to_string(&project.input).unwrap(), source);
     assert_eq!(fs::read_dir(project.directory.path()).unwrap().count(), 1);
+}
+
+#[rstest::rstest]
+#[case::redirected(&["check", "program.ty"], false)]
+#[case::automatic(&["build", "--color", "auto", "program.ty"], false)]
+#[case::plain(&["--color=never", "check", "program.ty"], false)]
+#[case::forced(&["build", "program.ty", "--color", "always"], true)]
+fn compiler_color_policy(project: ProjectFixture, #[case] args: &[&str], #[case] color: bool) {
+    fs::write(&project.input, "def bad() -> int:\n    return \"bad\"\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(args)
+        .current_dir(project.directory.path())
+        .env("NO_COLOR", "1")
+        .env("RUST_LOG", "off")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert_eq!(stderr.contains("\x1b["), color, "{stderr:?}");
+    assert!(stderr.contains("error T2001"));
+    assert!(stderr.contains("expected int, found str"));
+    assert!(stderr.contains("^^^^^"));
+    assert!(stderr.contains("Return an int or change the return annotation."));
+    assert_eq!(output.stdout, b"");
+}
+
+#[rstest::rstest]
+fn context_for_ambiguous_indentation(project: ProjectFixture) {
+    fs::write(&project.input, "if x:\n\tpass\n        pass\nz = 2\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["check", "program.ty"])
+        .current_dir(project.directory.path())
+        .env("RUST_LOG", "off")
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        concat!(
+            "program.ty:3:1  error T1001\n",
+            "Tabs and spaces disagree on the block depth\n\n",
+            "  2   →       pass  1 tab\n",
+            "  3   ········pass  8 spaces\n\n",
+            "  fix  Use consistent indentation throughout the block.\n\n",
+            "1 error in 1 file\n",
+        )
+    );
 }
 
 #[rstest::rstest]
@@ -120,8 +176,31 @@ fn default_command_preserves_repl_output_and_history(project: ProjectFixture) {
 }
 
 #[rstest::rstest]
-#[case::prior_output("def bad() -> int:\n    return \"bad\"\n", "bad.ll", "analysis error")]
-#[case::unsupported_top_level("x = 1\n", "bad.ll", "lowering error")]
+fn directory_summary_counts_failing_files(project: ProjectFixture) {
+    let root = project.directory.path();
+
+    fs::write(&project.input, "def bad() -> int:\n    return missing\n").unwrap();
+    fs::write(root.join("second.ty"), "def bad() -> int:\n    return \"bad\"\n").unwrap();
+    fs::write(root.join("valid.ty"), "def good() -> int:\n    return 1\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_typhon"))
+        .args(["check", "--all", "."])
+        .current_dir(root)
+        .env("RUST_LOG", "off")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr.contains("error T2002"), "{stderr}");
+    assert!(stderr.contains("error T2001"), "{stderr}");
+    assert!(stderr.ends_with("2 errors in 2 files\n"), "{stderr}");
+    assert!(!stderr.contains("Type checking failed"));
+}
+
+#[rstest::rstest]
+#[case::prior_output("def bad() -> int:\n    return \"bad\"\n", "bad.ll", "error T2001")]
+#[case::unsupported_top_level("x = 1\n", "bad.ll", "error T3000")]
 #[case::source_alias(
     "def answer() -> int:\n    return 42\n",
     "./bad.ty",

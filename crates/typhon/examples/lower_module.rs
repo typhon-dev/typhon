@@ -12,13 +12,13 @@ use typhon_source::types::SourceManager;
 unused_deps![
     anyhow,
     clap,
-    colored,
     env_logger,
     log,
     typhon_analyzer,
     typhon_compiler,
     typhon_repl,
     typhon_runtime,
+    unicode_width,
     walkdir,
 ];
 

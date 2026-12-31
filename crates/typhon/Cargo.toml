@@ -2,9 +2,9 @@ lints.workspace = true
 
 [dependencies]
   # CLI-specific dependencies
-  colored.workspace = true # Terminal output colorization
-  log.workspace     = true
-  walkdir.workspace = true # Directory traversal utility
+  log.workspace           = true
+  unicode-width.workspace = true
+  walkdir.workspace       = true # Directory traversal utility
 
   # Internal crates
   typhon-analyzer.workspace = true
