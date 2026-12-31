@@ -6,8 +6,30 @@ pub mod fixtures;
 use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::modules::Module;
 use typhon_ast::node::{AnyNode, NodeKind};
-use typhon_ast::statements::{IfStmt, PassStmt};
+use typhon_ast::statements::{DeleteStmt, IfStmt, PassStmt};
+use typhon_parser::diagnostics::Diagnostic;
 use typhon_parser::parser::Parser;
+
+#[rstest::rstest]
+fn deletion_preserves_valid_targets_and_trailing_comma(
+    #[from(parser_source)]
+    #[with("statements", "delete_targets")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_statement().unwrap();
+    let ast = parser.ast();
+    let delete = ast.get_as::<DeleteStmt>(root).unwrap();
+    let [name, attr, item, nested] = delete.targets[..] else { panic!("expected four targets") };
+
+    assert!(matches!(ast.get_node(name).unwrap().data, AnyNode::VariableExpr(_)));
+    assert!(matches!(ast.get_node(attr).unwrap().data, AnyNode::AttributeExpr(_)));
+    assert!(matches!(ast.get_node(item).unwrap().data, AnyNode::SubscriptionExpr(_)));
+    assert!(matches!(ast.get_node(nested).unwrap().data, AnyNode::ListExpr(_)));
+    assert!(delete.targets.iter().all(|&id| ast.get_parent(id) == Some(root)));
+    assert_eq!(parser.get_node_span(root).unwrap().end, source.text.trim_end().len());
+    assert!(parser.diagnostics().is_empty());
+}
 
 // Each suite consumes one dedent. The next clause belongs to the matching indentation level.
 #[rstest::rstest]
@@ -171,4 +193,25 @@ fn preserves_statement_node_spans(
 
     assert_eq!(node.span.start, expected_start);
     assert_eq!(node.span.end, expected_end);
+}
+
+#[rstest::rstest]
+#[case::call("delete_call", "f()")]
+#[case::grouped_call("delete_grouped_call", "f()")]
+#[case::nested_call("delete_nested_call", "f()")]
+#[case::starred("delete_starred", "*b")]
+#[case::literal("delete_literal", "1")]
+#[case::operation("delete_operation", "a + b")]
+fn rejects_invalid_delete_targets(
+    #[case] name: &'static str,
+    #[case] target: &str,
+    #[from(parser_source)]
+    #[with("statements", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_statement().expect_err(name));
+
+    assert_eq!(&source.text[error.span.byte_range()], target);
+    assert!(error.message.contains("delete"), "{error:?}");
 }

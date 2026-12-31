@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::expressions::{BinaryOpExpr, BinaryOpKind, VariableExpr};
-use typhon_ast::modules::Module;
+use typhon_ast::modules::{FromImportStmt, Module};
 use typhon_ast::node::{AnyNode, AstNode, NodeKind};
 use typhon_ast::statements::{AssignmentStmt, ExpressionStmt, IfStmt};
 use typhon_parser::diagnostics::{Diagnostic, ParseError};
@@ -208,6 +208,29 @@ fn parses_module(
 }
 
 #[rstest::rstest]
+fn preserves_wildcard_and_parenthesized_import_names(
+    #[from(parser_source)]
+    #[with("modules", "import_lists")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().expect(source.text);
+    let ast = parser.ast();
+    let module = ast.get_as::<Module>(root).unwrap();
+    let [first, second] = module.statements[..] else { panic!("expected two imports") };
+    let wildcard = ast.get_as::<FromImportStmt>(first).unwrap();
+    let named = ast.get_as::<FromImportStmt>(second).unwrap();
+
+    assert_eq!(wildcard.names.len(), 1);
+    assert_eq!(ast.resolve(wildcard.names[0].0), Some("*"));
+    assert_eq!(named.names.len(), 2);
+    assert_eq!(ast.resolve(named.names[0].0), Some("x"));
+    assert_eq!(ast.resolve(named.names[0].1.unwrap()), Some("y"));
+    assert_eq!(ast.resolve(named.names[1].0), Some("z"));
+    assert!(parser.diagnostics().is_empty());
+}
+
+#[rstest::rstest]
 #[case::module("unexpected_indent", 2)]
 #[case::block("unexpected_suite_indent", 3)]
 fn rejects_an_indent_without_a_suite(
@@ -222,6 +245,19 @@ fn rejects_an_indent_without_a_suite(
 
     assert!(error.message.contains("indentation"), "{}", source.file_path);
     assert_eq!(error.span.start.line, line);
+}
+
+#[rstest::rstest]
+fn rejects_parenthesized_wildcard_import(
+    #[from(parser_source)]
+    #[with("modules", "parenthesized_wildcard")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_statement().expect_err("parenthesized wildcard"));
+
+    assert_eq!(&source.text[error.span.byte_range()], "*");
+    assert!(error.message.contains("wildcard"), "{error:?}");
 }
 
 // A numeric spelling that is not supported yet must never become two statements.

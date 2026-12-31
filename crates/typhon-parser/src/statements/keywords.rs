@@ -71,59 +71,44 @@ impl Parse for AssertStmt {
 impl Parse for DeleteStmt {
     /// Parse a delete statement (e.g. `del target`).
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
-        // Get the start position
-        let start_pos = parser.current_token().span.start;
-
-        // Consume the 'del' token
-        parser.skip();
-
-        // Parse one or more targets
+        let start = parser.consume(TokenKind::Del)?.span.start;
         let mut targets = vec![];
-
-        loop {
-            // Parse the target expression
+        let end = loop {
             let target = parser.parse_expression()?;
 
+            parser.validate_delete_target(target)?;
             targets.push(target);
 
-            // Check if there are more targets
-            if parser.check(TokenKind::Comma) {
-                parser.skip(); // consume ','
-
-                continue;
+            if !parser.check(TokenKind::Comma) {
+                break parser.get_node_span(target)?.end;
             }
 
-            break;
-        }
+            let comma = parser.consume(TokenKind::Comma)?;
 
-        // Get the end position
-        let end_pos = if targets.is_empty() {
-            // Fallback to current token position
-            parser.current_token().span.start
-        } else {
-            let last_target = targets.last().unwrap();
-
-            parser.get_node_span(*last_target)?.end
+            if parser.matches(&[
+                TokenKind::Newline,
+                TokenKind::Semicolon,
+                TokenKind::Dedent,
+                TokenKind::EndOfFile,
+            ]) {
+                break comma.span.end;
+            }
         };
 
-        // Create a span
-        let span = Span::new(start_pos, end_pos);
-
-        // Create a DeleteStmt node
-        let delete = Self::new(targets.clone());
-
-        // Allocate the node in the AST
-        let node_id = parser.ast.alloc_node(NodeKind::Statement, AnyNode::DeleteStmt(delete), span);
-
-        // Set parent-child relationships
-        for target in &targets {
-            parser.set_parent(*target, node_id);
-        }
-
-        // Expect a newline or semicolon after the statement
         parser.expect_statement_end()?;
 
-        Ok(node_id)
+        let delete = Self::new(targets.clone());
+        let id = parser.alloc_node(
+            NodeKind::Statement,
+            AnyNode::DeleteStmt(delete),
+            Span::new(start, end),
+        );
+
+        for target in targets {
+            parser.set_parent(target, id);
+        }
+
+        Ok(id)
     }
 }
 
@@ -310,6 +295,34 @@ impl Parse for NonlocalStmt {
         parser.expect_statement_end()?;
 
         Ok(node_id)
+    }
+}
+
+impl Parser<'_> {
+    /// Only the final target must be deletable. A receiver such as `f()` in `del f().x` is a value.
+    fn validate_delete_target(&self, target: NodeId) -> ParseResult<()> {
+        let node =
+            self.ast.get_node(target).ok_or_else(|| self.error("Expected a delete target"))?;
+        let elements = match &node.data {
+            AnyNode::VariableExpr(_) | AnyNode::AttributeExpr(_) | AnyNode::SubscriptionExpr(_) => {
+                return Ok(());
+            }
+            AnyNode::GroupingExpr(group) => return self.validate_delete_target(group.expression),
+            AnyNode::ListExpr(list) => &list.elements,
+            AnyNode::TupleExpr(tuple) => &tuple.elements,
+            _ => {
+                return Err(ParseError::invalid_syntax(
+                    "Cannot delete this expression",
+                    self.create_source_span(node.span.start, node.span.end),
+                ));
+            }
+        };
+
+        for &element in elements {
+            self.validate_delete_target(element)?;
+        }
+
+        Ok(())
     }
 }
 
