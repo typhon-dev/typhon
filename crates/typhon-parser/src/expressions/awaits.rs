@@ -12,7 +12,7 @@ impl Parse for AwaitExpr {
 
         parser.skip();
 
-        let value = parser.parse_expression()?;
+        let value = parser.parse_primary()?;
         let end = parser
             .ast
             .get_node(value)
@@ -20,6 +20,8 @@ impl Parse for AwaitExpr {
         let span = Span::new(start, end);
         let await_expr = Self::new(value);
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::AwaitExpr(await_expr), span);
+
+        parser.set_parent(value, node_id);
 
         Ok(node_id)
     }

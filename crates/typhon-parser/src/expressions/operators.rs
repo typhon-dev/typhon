@@ -14,6 +14,12 @@ use typhon_source::types::Span;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::Parser;
+
+pub(super) const COMPARISON_BP: u8 = 7;
+pub(super) const OR_BP: u8 = 3;
+pub(super) const POSTFIX_BP: u8 = 30;
+pub(super) const POWER_BP: u8 = 22;
+
 impl Parser<'_> {
     /// Parse a binary operator expression
     #[inline]
@@ -28,32 +34,6 @@ impl Parser<'_> {
 
         // Parse right-hand side with right binding power
         let rhs = self.parse_expression_bp(right_bp)?;
-
-        // Create binary operation node
-        Ok(self.create_binary_op_node(bin_op, lhs, rhs, start))
-    }
-
-    /// Parse a binary operator expression for comprehensions (excludes ternary in RHS)
-    ///
-    /// This is like `parse_binary_expr` but recursively uses `parse_comprehension_condition`
-    /// for the RHS instead of `parse_expression_bp`, ensuring ternary expressions are
-    /// excluded throughout the entire expression tree.
-    pub(super) fn parse_comprehension_binary_expr(
-        &mut self,
-        lhs: NodeId,
-        right_bp: u8,
-    ) -> ParseResult<NodeId> {
-        let start = self
-            .ast
-            .get_node(lhs)
-            .map_or_else(|| self.current_token().span().start, |node| node.span.start);
-
-        // Convert token to binary operator kind and advance
-        let bin_op = self.token_to_binary_op()?;
-
-        // Parse right-hand side using parse_comprehension_condition_bp
-        // to exclude ternary expressions
-        let rhs = self.parse_comprehension_condition_bp(right_bp)?;
 
         // Create binary operation node
         Ok(self.create_binary_op_node(bin_op, lhs, rhs, start))
@@ -115,7 +95,7 @@ impl Parser<'_> {
 
     /// Parse unary arithmetic operators: `+expr`, `-expr`, `~expr`
     ///
-    /// These operators have high binding power (23).
+    /// Include powers in the operand, but leave products to the enclosing expression.
     pub(super) fn parse_unary_arithmetic(&mut self) -> ParseResult<NodeId> {
         let start = self.current_token().span().start;
         let op = match self.current_token().kind() {
@@ -127,8 +107,7 @@ impl Parser<'_> {
 
         self.skip();
 
-        // Parse operand with high binding power (23)
-        let operand = self.parse_expression_bp(23)?;
+        let operand = self.parse_expression_bp(POWER_BP)?;
         let end = self
             .ast
             .get_node(operand)
@@ -147,7 +126,7 @@ impl Parser<'_> {
 
     /// Parse `not` operator: `not expr`
     ///
-    /// The `not` operator has lower binding power (8) than arithmetic unary operators.
+    /// Comparisons belong to the operand; `and` and `or` do not.
     pub(super) fn parse_unary_not(&mut self) -> ParseResult<NodeId> {
         // Check if this is "not in" (handled in infix)
         if self.peek_token().kind == TokenKind::In {
@@ -164,8 +143,7 @@ impl Parser<'_> {
 
         self.skip();
 
-        // Parse operand with binding power just above comparisons (8)
-        let operand = self.parse_expression_bp(8)?;
+        let operand = self.parse_expression_bp(COMPARISON_BP)?;
         let end = self
             .ast
             .get_node(operand)
@@ -212,12 +190,12 @@ pub(super) const fn infix_binding_power(op: TokenKind) -> Option<(u8, u8)> {
         TokenKind::If => (2, 1),
 
         // Logical OR
-        TokenKind::Or => (3, 4),
+        TokenKind::Or => (OR_BP, OR_BP + 1),
 
         // Logical AND
         TokenKind::And => (5, 6),
 
-        // Comparisons (can chain: a < b < c)
+        // A second comparison at the same level needs a chain, not another binary node.
         // Note: TokenKind::Not is included here for "not in" operator
         TokenKind::Equal
         | TokenKind::NotEqual
@@ -227,7 +205,7 @@ pub(super) const fn infix_binding_power(op: TokenKind) -> Option<(u8, u8)> {
         | TokenKind::GreaterEqual
         | TokenKind::In
         | TokenKind::Is
-        | TokenKind::Not => (7, 8),
+        | TokenKind::Not => (COMPARISON_BP, COMPARISON_BP + 1),
 
         // Bitwise OR
         TokenKind::Pipe => (9, 10),
@@ -250,10 +228,12 @@ pub(super) const fn infix_binding_power(op: TokenKind) -> Option<(u8, u8)> {
         }
 
         // Power - RIGHT-ASSOCIATIVE!
-        TokenKind::DoubleStar => (22, 21),
+        TokenKind::DoubleStar => (POWER_BP, POWER_BP - 1),
 
         // Postfix operators (highest precedence)
-        TokenKind::Dot | TokenKind::LeftParen | TokenKind::LeftBracket => (30, 31),
+        TokenKind::Dot | TokenKind::LeftParen | TokenKind::LeftBracket => {
+            (POSTFIX_BP, POSTFIX_BP + 1)
+        }
 
         _ => return None,
     })
