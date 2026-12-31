@@ -24,6 +24,7 @@ use typhon_source::types::Span;
 pub(crate) enum ArgumentForm {
     Expanded,
     Keyword,
+    Mapping,
     Positional,
 }
 
@@ -95,6 +96,9 @@ pub(crate) fn guarded_call(
         }
         ArgumentForm::Keyword => {
             (vec![], vec![expression(AnyNode::ArgumentExpr(ArgumentExpr::new(argument, value)))])
+        }
+        ArgumentForm::Mapping => {
+            (vec![], vec![expression(AnyNode::StarredExpr(StarredExpr::new(value)))])
         }
         ArgumentForm::Positional => (vec![value], vec![]),
     };

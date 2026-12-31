@@ -5,122 +5,80 @@ use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
-use crate::diagnostics::{ParseErrorBuilder, ParseResult};
+use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
-    /// Parse the nonempty sequence of positional and keyword call arguments.
-    fn parse_call_arguments(
-        &mut self,
-        start: usize,
-        args: &mut Vec<NodeId>,
-        keywords: &mut Vec<NodeId>,
-    ) -> ParseResult<()> {
-        let arg = self.parse_expression()?;
-        let arg_node = self.ast.get_node_mut(arg).unwrap().clone();
-
-        if self.check(TokenKind::Assign) {
-            self.skip();
-
-            let value = self.parse_expression()?;
-            let Some(node) = self.ast.get_node(arg) else {
-                return Err(ParseErrorBuilder::new()
-                    .message("Expected identifier for keyword argument")
-                    .span(self.create_source_span(start, self.current_token().span().end))
-                    .build());
-            };
-            let AnyNode::VariableExpr(var) = &node.data else {
-                return Err(ParseErrorBuilder::new()
-                    .message("Expected identifier for keyword argument")
-                    .span(node.span.into())
-                    .build());
-            };
-            let name = var.name;
-            let span = Span::new(
-                arg_node.span.start,
-                self.ast
-                    .get_node(value)
-                    .map_or_else(|| self.current_token().span().end, |node| node.span.end),
-            );
-            let argument = ArgumentExpr::new(name, value);
-            let arg_id =
-                self.alloc_node(NodeKind::Expression, AnyNode::ArgumentExpr(argument), span);
-
-            keywords.push(arg_id);
-        } else {
-            args.push(arg);
-        }
-
-        while self.check(TokenKind::Comma) {
-            self.skip();
-
-            if self.check(TokenKind::RightParen) {
-                break;
-            }
-
-            let arg = self.parse_expression()?;
-
-            if self.check(TokenKind::Assign) {
-                keywords.push(self.parse_keyword_argument(arg, start)?);
-            } else {
-                args.push(arg);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Parse a function call expression with a given function expression.
-    pub(crate) fn parse_call_expr_with_lhs(&mut self, func: NodeId) -> ParseResult<NodeId> {
-        let start = self
-            .ast
-            .get_node(func)
-            .map_or_else(|| self.current_token().span().start, |node| node.span.start);
-
-        self.expect(TokenKind::LeftParen)?;
-
+    /// Keep sequence unpacking in `args` and mapping unpacking in `keywords`.
+    pub(super) fn parse_call_expr_with_lhs(&mut self, func: NodeId) -> ParseResult<NodeId> {
+        let start = self.get_node_span(func)?.start;
+        let opening = self.consume(TokenKind::LeftParen)?;
         let mut args = vec![];
         let mut keywords = vec![];
+        let mut saw_mapping = false;
+        let end = loop {
+            match self.current_token().kind {
+                TokenKind::RightParen => break self.consume(TokenKind::RightParen)?.span().end,
+                TokenKind::DoubleStar => {
+                    keywords.push(self.parse_starred_expr(TokenKind::DoubleStar)?);
+                    saw_mapping = true;
+                }
+                TokenKind::Identifier
+                | TokenKind::Underscore
+                | TokenKind::Type
+                | TokenKind::Match
+                | TokenKind::Case
+                    if self.peek_token().kind == TokenKind::Assign =>
+                {
+                    keywords.push(self.parse_keyword_argument()?);
+                }
+                TokenKind::Star if saw_mapping => {
+                    return Err(self.error("Iterable unpacking cannot follow keyword unpacking"));
+                }
+                TokenKind::Star => args.push(self.parse_starred_expr(TokenKind::Star)?),
+                _ if !keywords.is_empty() => {
+                    return Err(self.error("Positional argument cannot follow a keyword argument"));
+                }
+                _ => args.push(self.parse_expression()?),
+            }
 
-        if !self.check(TokenKind::RightParen) {
-            self.parse_call_arguments(start, &mut args, &mut keywords)?;
-        }
+            if self.check(TokenKind::For) && args.len() == 1 && keywords.is_empty() {
+                // The generator consumes the call's closing parenthesis.
+                args[0] = self.parse_generator_expr(args[0], opening.span().start)?;
 
-        let closing_paren = self.consume(TokenKind::RightParen)?;
-        let span = Span::new(start, closing_paren.span().end);
+                break self.get_node_span(args[0])?.end;
+            }
+
+            if !self.check(TokenKind::Comma) {
+                break self.consume(TokenKind::RightParen)?.span().end;
+            }
+
+            self.skip();
+        };
         let call = CallExpr::new(func, args, keywords);
-        let node_id = self.alloc_node(NodeKind::Expression, AnyNode::CallExpr(call), span);
 
-        Ok(node_id)
+        Ok(self.alloc_linked_expr(AnyNode::CallExpr(call), Span::new(start, end)))
     }
 
-    /// Parse a keyword argument after its name expression.
-    fn parse_keyword_argument(&mut self, arg: NodeId, start: usize) -> ParseResult<NodeId> {
+    /// Read the keyword directly, without allocating an unreachable variable expression.
+    fn parse_keyword_argument(&mut self) -> ParseResult<NodeId> {
+        let start = self.current_token().span().start;
+        let name = self.ast.intern(self.current_token().lexeme());
+
         self.skip();
+        self.expect(TokenKind::Assign)?;
+
+        if self.check(TokenKind::Star) {
+            return Err(self.error("Cannot unpack a keyword argument value"));
+        }
 
         let value = self.parse_expression()?;
-        let arg_node = self.ast.get_node(arg).ok_or_else(|| {
-            ParseErrorBuilder::new()
-                .message("Expected identifier for keyword argument")
-                .span(self.create_source_span(start, self.current_token().span().end))
-                .build()
-        })?;
-        let name = if let AnyNode::VariableExpr(var) = arg_node.data.clone() {
-            var.name
-        } else {
-            return Err(ParseErrorBuilder::new()
-                .message("Expected identifier for keyword argument")
-                .span(arg_node.span.into())
-                .build());
-        };
-        let span = Span::new(
-            arg_node.span.start,
-            self.ast
-                .get_node(value)
-                .map_or_else(|| self.current_token().span().end, |node| node.span.end),
-        );
+        let span = Span::new(start, self.get_node_span(value)?.end);
         let argument = ArgumentExpr::new(name, value);
-        let arg_id = self.alloc_node(NodeKind::Expression, AnyNode::ArgumentExpr(argument), span);
+        let id = self.alloc_node(NodeKind::Expression, AnyNode::ArgumentExpr(argument), span);
 
-        Ok(arg_id)
+        self.set_parent(value, id);
+
+        Ok(id)
     }
 }

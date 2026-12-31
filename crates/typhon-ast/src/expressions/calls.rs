@@ -41,11 +41,11 @@ impl fmt::Display for ArgumentExpr {
 /// Represents a function call in the AST (e.g. `func(a, b)`).
 #[derive(Debug, Clone)]
 pub struct CallExpr {
-    /// The arguments passed to the function
+    /// Positional arguments, including `StarredExpr` for `*items`.
     pub args: Vec<NodeId>,
     /// The function being called (expression)
     pub func: NodeId,
-    /// The keyword arguments passed to the function
+    /// Named `ArgumentExpr` entries and `StarredExpr` entries for `**mapping`.
     pub keywords: Vec<NodeId>,
 }
 

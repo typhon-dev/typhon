@@ -44,6 +44,16 @@ An invalid token stops module parsing with a located error, even when encountere
 Numeric spellings such as `0x_FF`, `2e3`, `1.5J` and `1e2j` are currently diagnosed as unsupported
 rather than interpreted as two statements.
 
+## Calls and subscripts
+
+`CallExpr::args` holds positional values and `*items`; `CallExpr::keywords` holds named arguments
+and `**options`. Both expansions use `StarredExpr`. The containing list distinguishes their meaning,
+and source spans preserve their positions when the two groups interleave. A sole generator can use
+the call's parentheses, as in `sum(value for value in values)`.
+
+Each subscript dimension can be an index, a slice or a starred index. A comma or a lone starred
+index creates a tuple, so `data[*indices]` and `data[indices]` have different trees.
+
 ## Literal values
 
 The parser keeps the source spelling in `LiteralExpr::raw_value` and stores the decoded value

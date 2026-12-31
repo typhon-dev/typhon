@@ -16,6 +16,7 @@ unused_deps![bitflags, rustc_hash, thiserror];
 #[case::matching_positional(ArgumentForm::Positional, ArgumentValue::Integer)]
 #[case::matching_keyword(ArgumentForm::Keyword, ArgumentValue::Integer)]
 #[case::expansion_not_bound_as_one_string(ArgumentForm::Expanded, ArgumentValue::String)]
+#[case::mapping_not_bound_as_named_value(ArgumentForm::Mapping, ArgumentValue::Integer)]
 fn accepts_compatible_or_unbound_argument(
     #[case] form: ArgumentForm,
     #[case] value: ArgumentValue,
@@ -30,6 +31,7 @@ fn accepts_compatible_or_unbound_argument(
 #[case::positional_shift(ArgumentForm::Positional)]
 #[case::keyword_shift(ArgumentForm::Keyword)]
 #[case::expanded_shift(ArgumentForm::Expanded)]
+#[case::mapping_shift(ArgumentForm::Mapping)]
 fn propagates_invalid_argument_expression(
     #[case] form: ArgumentForm,
     #[with(form, ArgumentValue::InvalidShift)] guarded_call: GuardedCallFixture,

@@ -144,7 +144,7 @@ assignment_statement ::= (target_list '=' )+ expression
 
 target_list ::= target {',' target} [',']
 
-target ::= identifier | attributeref | subscription | slicing
+target ::= identifier | attributeref | subscription
 
 # Augmented assignment
 augmented_assignment_statement ::= target augop expression
@@ -267,7 +267,7 @@ factor ::= ('+'|'-'|'~') factor | power
 power ::= (primary | await_expr) ['**' factor]
 
 # Primary expressions
-primary ::= atom | attributeref | subscription | slicing | call
+primary ::= atom | attributeref | subscription | call
 
 # Atoms (basic elements)
 atom ::= identifier | literal | enclosure
@@ -322,25 +322,29 @@ comp_if ::= 'if' or_expression [comp_iter]
 
 # Attribute reference, subscription, slicing
 attributeref ::= primary '.' identifier
-subscription ::= primary '[' expression_list ']'
-slicing ::= primary '[' [expression] ':' [expression] [':' [expression]] ']'
+subscription ::= primary '[' subscript {',' subscript} [','] ']'
+subscript ::= expression | '*' expression | slice
+slice ::= [expression] ':' [expression] [':' [expression]]
 
 # Function calls
-call ::= primary '(' [argument_list] ')'
-argument_list ::= positional_arguments [',' keyword_arguments] [',' starred_arguments]
-                | keyword_arguments [',' starred_arguments]
-                | starred_arguments
-positional_arguments ::= expression {',' expression}
-keyword_arguments ::= keyword_item {',' keyword_item}
-keyword_item ::= identifier '=' expression
-starred_arguments ::= '*' expression {',' '*' expression} [',' '**' expression]
-                     | '**' expression
+call ::= primary '(' [argument_list | generator_argument] ')'
+argument_list ::= argument {',' argument} [',']
+argument ::= expression | '*' expression | identifier '=' expression | '**' expression
+generator_argument ::= ['*'] expression comp_for
 
 # Special expressions
 lambda_expr ::= 'lambda' [parameter_list] ':' expression
 await_expr ::= 'await' primary
 yield_expr ::= 'yield' [expression_list | 'from' expression]
 ```
+
+A comma or a starred index makes the subscript a tuple. For example, `a[i]` uses `i` directly, while
+`a[i,]` and `a[*indices]` use tuples. Each dimension may be a slice, as in `a[:, 1:4:2]`.
+
+Ordinary positional arguments must precede named arguments and `**` unpacking. Iterable unpacking
+with `*` can follow a named argument but not `**`. For example, `f(x=1, *items, **options, y=2)` is
+valid; `f(x=1, 2)` and `f(**options, *items)` are not. A generator without its own parentheses must
+be the only argument, as in `sum(value for value in values)`.
 
 `**` associates to the right. A unary sign on its left applies to the entire power (`-a ** b` means
 `-(a ** b)`), while its exponent can itself be signed (`a ** -b`). In an async function,
