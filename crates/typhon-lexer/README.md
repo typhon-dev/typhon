@@ -5,10 +5,14 @@ Lexer for the Typhon programming language.
 This crate converts Typhon source code into a stream of tokens. It uses the
 [`logos`](https://crates.io/crates/logos) crate for fast tokenization and adds Python-style
 indentation handling on top: tracking `INDENT`/`DEDENT` tokens, implicit and explicit line
-continuations, implicit string concatenation, soft keywords, and tab/space warnings.
+continuations, soft keywords, and tab/space warnings.
 
 LF, CRLF and CR each count as one physical line ending. Newline tokens retain their original bytes,
 including both bytes of CRLF. Comments stop before the line ending.
+
+Adjacent string literals produce separate tokens. Each retains its original prefix, quotes, and byte
+range so the parser can decode and combine compatible values. `Token::lexeme_unquote` removes the
+prefix and delimiters without interpreting escapes.
 
 Tabs advance to the next eight-column stop. Tab-only blocks are valid. Mixed prefixes warn unless
 interpreting tabs as one column changes the block structure. That ambiguity and dedents to unknown
@@ -35,7 +39,7 @@ The crate is organized into the following modules:
   - [`BracketType`](src/token.rs): Open/close bracket classification
 - **[`rules`](src/rules.rs)**: Helper rules used by the lexer
   - Soft keyword recognition (`match`, `case`, `type`, `_`)
-  - String literal classification and implicit-concatenation joining
+  - String literal classification and content extraction
   - Line continuation and template-string interpolation detection
 - **[`error`](src/error.rs)**: Lexer diagnostic types
   - [`LexError`](src/error.rs) and [`LexErrorKind`](src/error.rs)

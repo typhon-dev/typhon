@@ -6,7 +6,7 @@
 //! [`logos`](https://crates.io/crates/logos) crate for fast tokenization and adds Python-style
 //! indentation handling on top: [`TokenKind::Indent`](token::TokenKind::Indent) /
 //! [`TokenKind::Dedent`](token::TokenKind::Dedent) generation, implicit and explicit line
-//! continuations, implicit string concatenation, soft keywords, and tab/space warnings.
+//! continuations, soft keywords, and tab/space warnings.
 //!
 //! Diagnostics ([`LexError`](error::LexError), [`LexWarning`](error::LexWarning)) are accumulated
 //! locally on the [`Lexer`](lexer::Lexer) and drained by the consumer (typically the parser)

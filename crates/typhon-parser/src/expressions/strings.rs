@@ -12,6 +12,7 @@ use typhon_ast::node::{AnyNode, AstNode, NodeId, NodeKind};
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::TokenKind;
 
+use super::escapes::{LiteralBody, Output};
 use crate::diagnostics::{Diagnostic, ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
 
@@ -79,16 +80,8 @@ impl<'src> Parser<'src> {
             token.kind,
             TokenKind::TmplStringLiteral | TokenKind::MultilineTmplStringLiteral
         );
-        let quotes = match token.kind {
-            TokenKind::MultilineFmtStringLiteral | TokenKind::MultilineTmplStringLiteral => 3,
-            _ => 1,
-        };
-        let prefix = token
-            .lexeme
-            .find(['\'', '"'])
-            .ok_or_else(|| self.error("Expected string delimiter"))?;
-        let body_start = prefix + quotes;
-        let body = &token.lexeme[body_start..token.lexeme.len() - quotes];
+        let content = LiteralBody::new(token);
+        let body = content.text;
         let mut parts = vec![];
         let mut literal = String::new();
         let mut cursor = 0;
@@ -97,7 +90,7 @@ impl<'src> Parser<'src> {
             let brace = cursor + relative;
             let tail = &body[brace..];
 
-            literal.push_str(&body[cursor..brace]);
+            content.decode(self, &body[cursor..brace], cursor, Output::Text(&mut literal))?;
 
             if tail.starts_with("{{") || tail.starts_with("}}") {
                 literal.push_str(&tail[..1]);
@@ -106,7 +99,7 @@ impl<'src> Parser<'src> {
                 continue;
             }
 
-            let start = span.start + body_start + brace;
+            let start = content.start + brace;
 
             if tail.starts_with('}') {
                 return Err(ParseError::invalid_syntax(
@@ -125,7 +118,7 @@ impl<'src> Parser<'src> {
             cursor = brace + consumed;
         }
 
-        literal.push_str(&body[cursor..]);
+        content.decode(self, &body[cursor..], cursor, Output::Text(&mut literal))?;
 
         if !literal.is_empty() {
             parts.push(FmtStringPart::Literal(literal));
@@ -142,7 +135,7 @@ impl<'src> Parser<'src> {
 
             AnyNode::TemplateStringExpr(TemplateStringExpr::new(parts))
         } else {
-            AnyNode::FmtStringExpr(FmtStringExpr::new(parts, prefix == 2))
+            AnyNode::FmtStringExpr(FmtStringExpr::new(parts, content.raw))
         };
         let children = data.children();
         let id = self.alloc_node(NodeKind::Expression, data, span);

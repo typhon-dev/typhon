@@ -5,6 +5,7 @@ use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
+use super::escapes::{LiteralBody, Output};
 use crate::diagnostics::{ParseError, ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for LiteralExpr {
@@ -27,12 +28,15 @@ impl Parse for LiteralExpr {
 
         let literal_value = match parser.current_token().kind() {
             TokenKind::IntLiteral => {
-                let value_str = lexeme
-                    .trim_start_matches("0x")
-                    .trim_start_matches("0b")
-                    .trim_start_matches("0o");
+                if lexeme.starts_with('0') && lexeme.bytes().any(|byte| matches!(byte, b'1'..=b'9'))
+                {
+                    return Err(ParseError::invalid_literal(
+                        "leading zeros are not permitted in nonzero decimal integers",
+                        parser.create_source_span(start, end),
+                    ));
+                }
 
-                if let Ok(v) = value_str.parse::<i64>() {
+                if let Ok(v) = lexeme.parse::<i64>() {
                     LiteralValue::Int(v)
                 } else {
                     return Err(ParseErrorBuilder::new()
@@ -54,12 +58,8 @@ impl Parse for LiteralExpr {
             TokenKind::StringLiteral
             | TokenKind::RawStringLiteral
             | TokenKind::MultilineStringLiteral
-            | TokenKind::BytesLiteral => {
-                let content = parser.current_token().lexeme_unquote().to_string();
-                let content = parser.ast.intern(content);
-
-                LiteralValue::String(content)
-            }
+            | TokenKind::BytesLiteral
+            | TokenKind::MultilineBytesLiteral => return parser.parse_quoted_literal(),
             TokenKind::True => LiteralValue::Bool(true),
             TokenKind::False => LiteralValue::Bool(false),
             TokenKind::None => LiteralValue::None,
@@ -82,5 +82,52 @@ impl Parse for LiteralExpr {
         let node_id = parser.alloc_node(NodeKind::Expression, AnyNode::LiteralExpr(literal), span);
 
         Ok(node_id)
+    }
+}
+
+impl Parser<'_> {
+    /// Keep the original spelling across adjacent tokens, but decode each prefix separately.
+    fn parse_quoted_literal(&mut self) -> ParseResult<NodeId> {
+        let start = self.current_token().span.start;
+        let is_bytes = self.matches(&[TokenKind::BytesLiteral, TokenKind::MultilineBytesLiteral]);
+        let mut text = String::new();
+        let mut bytes = vec![];
+        let mut end;
+
+        loop {
+            let token = self.current_token();
+            let body = LiteralBody::new(token);
+            let output = if is_bytes { Output::Bytes(&mut bytes) } else { Output::Text(&mut text) };
+
+            end = token.span.end;
+            body.decode(self, body.text, 0, output)?;
+            self.skip();
+
+            let next_bytes = match self.current_token().kind {
+                TokenKind::BytesLiteral | TokenKind::MultilineBytesLiteral => true,
+                TokenKind::StringLiteral
+                | TokenKind::MultilineStringLiteral
+                | TokenKind::RawStringLiteral => false,
+                _ => break,
+            };
+
+            if is_bytes != next_bytes {
+                return Err(self.error("Cannot mix bytes and text literals"));
+            }
+        }
+
+        let value = if is_bytes {
+            LiteralValue::Bytes(bytes)
+        } else {
+            LiteralValue::String(self.ast.intern(text))
+        };
+        let raw = self.ast.intern(&self.source[start..end]);
+        let literal = LiteralExpr::new(value, raw);
+
+        Ok(self.alloc_node(
+            NodeKind::Expression,
+            AnyNode::LiteralExpr(literal),
+            Span::new(start, end),
+        ))
     }
 }

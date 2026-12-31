@@ -14,54 +14,41 @@
 //! - [`BytesLiteral`](typhon_lexer::token::TokenKind::BytesLiteral) and
 //!   [`MultilineBytesLiteral`](typhon_lexer::token::TokenKind::MultilineBytesLiteral) (including
 //!   `rb` / `br` raw-bytes prefixes)
-//!
-//! Implicit string concatenation (the
-//! [`is_string_literal`](typhon_lexer::rules::is_string_literal) /
-//! [`join_string_literals`](typhon_lexer::rules::join_string_literals) flow) is also
-//! exercised.
 
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{IMPLICIT_STRING_CONCAT, KindsFixture, TokensFixture, kinds, token, tokens};
+use std::ops::Range;
+
+use fixtures::{IMPLICIT_STRING_CONCAT, KindsFixture, TokensFixture, kinds, lexer, token, tokens};
+use typhon_lexer::lexer::Lexer;
 use typhon_lexer::rules;
 use typhon_lexer::token::{Token, TokenKind};
 
-//
-// The lexer flags adjacent string-shaped tokens and emits a *combined* token
-// (kind taken from the first string, span widened to cover both lexemes) on
-// the second `next()` call. The first string token is still surfaced
-// individually, so the resulting stream is `[s1, joined(s1+s2)]` rather than a
-// single token. Tests below assert this exact shape so future refactors
-// cannot silently drop or duplicate the join.
-
 #[rstest::rstest]
-fn adjacent_string_literals_emit_first_then_combined(
+fn adjacent_string_literals_keep_separate_tokens(
     #[with(IMPLICIT_STRING_CONCAT)] kinds: KindsFixture,
 ) {
-    let kinds = kinds.kinds;
-
-    assert_eq!(
-        kinds,
-        vec![TokenKind::StringLiteral, TokenKind::StringLiteral],
-        "expected first StringLiteral followed by a combined StringLiteral"
-    );
+    assert_eq!(kinds.kinds, vec![TokenKind::StringLiteral, TokenKind::StringLiteral]);
 }
 
 #[rstest::rstest]
-#[case::original_first_literal(0, 3)]
-#[case::joined_literal_covers_both_originals(1, 7)]
-fn concatenated_string_token_spans(
+#[case::first(0, 0..3, "'a'", TokenKind::StringLiteral)]
+#[case::second(1, 4..7, "'b'", TokenKind::StringLiteral)]
+#[case::third(2, 8..13, "rb'c'", TokenKind::BytesLiteral)]
+fn adjacent_token_spans(
     #[case] index: usize,
-    #[case] expected_end: usize,
-    #[with("\"a\" \"b\"")] tokens: TokensFixture<'_>,
+    #[case] span: Range<usize>,
+    #[case] spelling: &str,
+    #[case] kind: TokenKind,
+    #[with("'a' 'b' rb'c'")] tokens: TokensFixture<'_>,
 ) {
-    let toks = tokens.tokens;
+    let tokens = tokens.tokens;
 
-    assert_eq!(toks.len(), 2, "expected two tokens, got {toks:?}");
-    assert_eq!(toks[index].kind, TokenKind::StringLiteral);
-    assert_eq!(toks[index].span.start, 0);
-    assert_eq!(toks[index].span.end, expected_end);
+    assert_eq!(tokens.len(), 3);
+    assert_eq!(tokens[index].kind, kind);
+    assert_eq!(tokens[index].span, span);
+    assert_eq!(tokens[index].lexeme, spelling);
 }
 
 #[rstest::rstest]
@@ -133,6 +120,8 @@ fn lexes_multiline_format_string_literal(#[case] source: &str, #[with(source)] t
 #[rstest::rstest]
 #[case::triple_double("\"\"\"hello\"\"\"")]
 #[case::triple_single("'''hello'''")]
+#[case::raw_triple(r#"r"""a\n""""#)]
+#[case::embedded_quotes(r#""""one"two""three""""#)]
 #[case::with_newlines("\"\"\"line1\nline2\"\"\"")]
 fn lexes_multiline_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
     assert_eq!(token.kind, TokenKind::MultilineStringLiteral, "{source:?}");
@@ -177,4 +166,28 @@ fn lexes_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) 
 fn lexes_template_string_literal(#[case] source: &str, #[with(source)] token: Token<'_>) {
     assert_eq!(token.kind, TokenKind::TmplStringLiteral, "{source:?}");
     assert_eq!(token.lexeme, source);
+}
+
+#[rstest::rstest]
+#[case::odd_backslash(r"r'odd\'")]
+#[case::unclosed_triple("b\"\"\"unfinished")]
+fn rejects_unterminated_literals(#[case] text: &str, #[with(text)] mut lexer: Lexer<'_>) {
+    assert!(lexer.next().is_none(), "{text:?}");
+    assert_eq!(lexer.take_errors().len(), 1);
+}
+
+#[rstest::rstest]
+#[case::raw_bytes(r"Br'\x21'", r"\x21")]
+#[case::raw_format(r"rf'\n{x}'", r"\n{x}")]
+#[case::raw_template(r"tr'\n{x}'", r"\n{x}")]
+#[case::raw_triple("rb\"\"\"abc\"\"\"", "abc")]
+#[case::escaped_quote(r"r'it\'s'", r"it\'s")]
+fn unquotes_the_complete_prefix(
+    #[case] text: &str,
+    #[case] body: &str,
+    #[with(text)] token: Token<'_>,
+) {
+    assert_eq!(token.lexeme, text);
+    assert_eq!(token.lexeme_unquote(), body);
+    assert_eq!(rules::extract_string_content(&token), body);
 }

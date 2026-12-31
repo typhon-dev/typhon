@@ -16,9 +16,7 @@ pub const IF_TRUE_PASS: &str = "if True:\n    pass";
 /// A function call split across lines via implicit bracket continuation.
 pub const IMPLICIT_BRACKET_CONTINUATION: &str = "f(\n    1,\n    2,\n)";
 
-/// Two adjacent string literals that should be lexed as a single combined
-/// [`StringLiteral`](typhon_lexer::token::TokenKind::StringLiteral) token via
-/// implicit string concatenation.
+/// Adjacent literals retain independent spans until the parser combines their values.
 pub const IMPLICIT_STRING_CONCAT: &str = "\"hello \" \"world\"";
 
 /// A nested two-level indented block.

@@ -7,7 +7,7 @@
 //! The lexer handles:
 //! - Indentation tracking to generate INDENT/DEDENT tokens
 //! - Line continuation handling with backslashes and inside brackets
-//! - Implicit string concatenation
+//! - Separate tokens for adjacent string literals
 //! - Error reporting and recovery
 //! - Tab vs. spaces warnings
 
@@ -51,8 +51,6 @@ pub struct Lexer<'src> {
     line: usize,
     /// Queue of pending tokens to return
     pending_tokens: collections::VecDeque<Token<'src>>,
-    /// Track the previous token for implicit string concatenation
-    prev_token: Option<Token<'src>>,
     /// Source code
     source: &'src str,
     /// Warnings accumulated during tokenization, drained by the consumer.
@@ -83,7 +81,6 @@ impl<'src> Lexer<'src> {
             inner,
             line: 1,
             pending_tokens: collections::VecDeque::new(),
-            prev_token: None,
             source,
             warnings: vec![],
         }
@@ -157,11 +154,7 @@ impl<'src> Lexer<'src> {
                 .push_back(Token::with_empty_lexeme(TokenKind::Indent, start.offset..start.offset));
         }
 
-        let token = self.pending_tokens.pop_front()?;
-
-        self.prev_token = Some(token.clone());
-
-        Some(token)
+        self.pending_tokens.pop_front()
     }
 
     /// Returns the number of open brackets
@@ -291,8 +284,6 @@ impl<'src> Iterator for Lexer<'src> {
     fn next(&mut self) -> Option<Self::Item> {
         // Return pending tokens first
         if let Some(token) = self.pending_tokens.pop_front() {
-            self.prev_token = Some(token.clone());
-
             return Some(token);
         }
 
@@ -305,8 +296,7 @@ impl<'src> Iterator for Lexer<'src> {
         }
 
         // Get the next token from the logos lexer
-        let token_result = self.next_logos_token();
-        let token = token_result.as_ref()?;
+        let token = self.next_logos_token()?;
 
         // Handle brackets (for tracking implicit line continuation)
         match token.kind {
@@ -326,21 +316,7 @@ impl<'src> Iterator for Lexer<'src> {
             _ => {}
         }
 
-        // Handle implicit string concatenation
-        if let Some(prev) = &self.prev_token
-            && rules::is_string_literal(prev.kind)
-            && rules::is_string_literal(token.kind)
-        {
-            // Combine the two string literals and adjust span
-            let combined_token = rules::join_string_literals(prev, token, self.source);
-
-            self.prev_token = Some(combined_token.clone());
-
-            return Some(combined_token);
-        }
-
-        self.prev_token = token_result.clone();
-
-        token_result
+        // Each literal retains its own prefix, delimiters and source range.
+        Some(token)
     }
 }
