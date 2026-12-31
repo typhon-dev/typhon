@@ -8,7 +8,7 @@ use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::expressions::VariableExpr;
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AstNode, NodeId};
-use typhon_ast::statements::AssignmentStmt;
+use typhon_ast::statements::{AnnotatedAssignmentStmt, AssignmentStmt};
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::function::MirCapture;
 use typhon_mir::instr::{LocalId, MirConst, MirOp, Terminator, ValueId};
@@ -80,6 +80,24 @@ impl LoweringContext<'_, '_> {
             }
 
             return Ok(()); // Variable nodes don't have children to recurse on
+        }
+
+        if let Ok(assign) = node.data.get_as::<AnnotatedAssignmentStmt>() {
+            let target = self.ast().ungrouped(assign.target);
+
+            if let Ok(variable) = self.ast().get_as::<VariableExpr>(target)
+                && let Some(name) = self.ast().resolve(variable.name)
+            {
+                let _ = defined.insert(name.to_string());
+            } else {
+                self.collect_variables(target, referenced, defined)?;
+            }
+
+            if let Some(value) = assign.value {
+                self.collect_variables(value, referenced, defined)?;
+            }
+
+            return Ok(());
         }
 
         // Check if this is an assignment (definition)

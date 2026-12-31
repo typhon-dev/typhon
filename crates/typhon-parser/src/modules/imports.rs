@@ -33,6 +33,10 @@ impl Parse for FromImportStmt {
             false
         };
         let names = if parser.check(TokenKind::Star) {
+            if has_parens {
+                return Err(parser.error("A wildcard import cannot be parenthesized"));
+            }
+
             parser.skip();
 
             vec![(parser.ast.intern("*"), None)]

@@ -3,8 +3,7 @@
 use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{AttributeExpr, VariableExpr};
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::NodeId;
-use typhon_ast::statements::AssignmentStmt;
+use typhon_ast::node::{AnyNode, NodeId};
 use typhon_mir::builder::FunctionBuilder;
 use typhon_mir::instr::{LocalId, MirConst, MirOp, Terminator};
 use typhon_mir::module::{MethodInfo, MirField, MirTypeDef};
@@ -126,11 +125,12 @@ impl LoweringContext<'_, '_> {
     }
 
     fn extract_fields_from_init(&self, init_func: &FunctionDecl) -> LoweringResult<Vec<MirField>> {
-        let mut fields = vec![];
-        let mut field_offset = 0;
+        let mut fields: Vec<MirField> = vec![];
 
         for stmt_id in &init_func.body {
-            if let Some(field) = self.try_extract_field_assignment(*stmt_id, &mut field_offset)? {
+            if let Some(field) = self.try_extract_field_assignment(*stmt_id, fields.len())?
+                && !fields.iter().any(|existing| existing.name == field.name)
+            {
                 fields.push(field);
             }
         }
@@ -243,18 +243,22 @@ impl LoweringContext<'_, '_> {
     fn try_extract_field_assignment(
         &self,
         stmt_id: NodeId,
-        offset: &mut usize,
+        offset: usize,
     ) -> LoweringResult<Option<MirField>> {
         let node = self.ast().get_node(stmt_id).ok_or_else(|| LoweringError::InternalError {
             message: format!("Statement node {stmt_id:?} not found"),
             span: Span::default(),
         })?;
-        let Ok(assign) = node.data.get_as::<AssignmentStmt>() else {
-            return Ok(None);
+        let (target, field_type) = match &node.data {
+            AnyNode::AssignmentStmt(assign) => (assign.target, assign.value),
+            AnyNode::AnnotatedAssignmentStmt(assign) => {
+                (self.ast().ungrouped(assign.target), assign.type_annotation)
+            }
+            _ => return Ok(None),
         };
         let target_node =
-            self.ast().get_node(assign.target).ok_or_else(|| LoweringError::InternalError {
-                message: format!("Target node {:?} not found", assign.target),
+            self.ast().get_node(target).ok_or_else(|| LoweringError::InternalError {
+                message: format!("Target node {target:?} not found"),
                 span: Span::default(),
             })?;
         let Ok(attr) = target_node.data.get_as::<AttributeExpr>() else {
@@ -271,10 +275,8 @@ impl LoweringContext<'_, '_> {
             && var_name == "self"
             && let Some(attr_name) = self.ast().resolve(attr.name)
         {
-            let field_ty = self.get_type(assign.value);
-            let field = MirField { name: attr_name.to_string(), ty: field_ty, offset: *offset };
-
-            *offset += 1;
+            let field_ty = self.get_type(field_type);
+            let field = MirField { name: attr_name.to_string(), ty: field_ty, offset };
 
             return Ok(Some(field));
         }

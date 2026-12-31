@@ -4,6 +4,27 @@
 pub mod fixtures;
 
 use fixtures::{ClassAstFixture, class_ast};
+use typhon_mir::instr::MirOp;
+
+#[rstest::rstest]
+fn lowers_annotated_field_once(mut class_ast: ClassAstFixture) {
+    let module = class_ast.annotated_field().unwrap();
+    let fields = &module.types[0].fields;
+    let instructions = &module.functions[0].blocks[0].instrs;
+    let stores = instructions
+        .iter()
+        .filter(|inst| matches!(inst.op(), MirOp::SetAttr { attr, .. } if attr == "value"))
+        .count();
+
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].name, "value");
+    assert_eq!(stores, 1);
+    assert!(
+        !instructions
+            .iter()
+            .any(|inst| matches!(inst.op(), MirOp::LoadGlobal { name, .. } if name == "int"))
+    );
+}
 
 #[rstest::rstest]
 #[case::initializer("__init__")]

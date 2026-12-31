@@ -1,0 +1,7 @@
+class Point:
+    x: int
+
+    def __init__(self: Point, x: int, y: int, z: int) -> None:
+        self.x = x
+        self.y: int = y
+        self.z = z

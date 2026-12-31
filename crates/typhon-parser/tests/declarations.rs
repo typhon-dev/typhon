@@ -7,6 +7,7 @@ use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::declarations::FunctionDecl;
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeKind};
+use typhon_parser::diagnostics::Diagnostic;
 use typhon_parser::parser::Parser;
 
 trait DeclarationAssertions {
@@ -172,6 +173,44 @@ fn parses_variable_declarations(
     });
 }
 
+#[rstest::rstest]
+fn preserves_parameter_boundaries_and_defaults(
+    #[from(parser_source)]
+    #[with("declarations", "parameter_boundaries")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_declaration().unwrap();
+    let ast = parser.ast();
+    let function = ast.get_as::<FunctionDecl>(root).unwrap();
+    let parameters: Vec<_> = function
+        .parameters
+        .iter()
+        .map(|&id| {
+            let param = ast.get_as::<ParameterIdent>(id).unwrap();
+            let span = ast.get_node(id).unwrap().span;
+
+            (
+                &source.text[span.start..span.end],
+                param.positional_only,
+                param.keyword_only,
+                param.var_keyword,
+                param.default_value.is_some(),
+            )
+        })
+        .collect();
+
+    assert_eq!(parameters, [
+        ("a: int = 1", true, false, false, true),
+        ("b: int = 2", false, false, false, true),
+        ("c: int = 3", false, true, false, true),
+        ("d: int", false, true, false, false),
+        ("**kw: int", false, false, true, false),
+    ]);
+    assert!(function.parameters.iter().all(|&id| ast.get_parent(id) == Some(root)));
+    assert!(parser.diagnostics().is_empty());
+}
+
 // Grammar: a terminal `/` in `parameter_list` does not require a following comma.
 #[rstest::rstest]
 #[case::without_comma("function_terminal_positional_only")]
@@ -265,6 +304,31 @@ fn preserves_variadic_parameter_mode(
     assert!(!parameters[2].var_positional);
     assert!(parameters[2].keyword_only);
     assert!(!parameters[2].var_keyword);
+}
+
+#[rstest::rstest]
+#[case::required_after_default("positional_after_default", "b", "default")]
+#[case::default_across_slash("default_before_slash", "b", "default")]
+#[case::bare_star_alone("bare_star_only", "*", "keyword-only")]
+#[case::bare_star_with_comma("bare_star_trailing_comma", "*", "keyword-only")]
+#[case::bare_star_before_capture("bare_star_before_kwargs", "*", "keyword-only")]
+#[case::second_varargs("duplicate_varargs", "*", "only one")]
+#[case::varargs_after_bare_star("varargs_after_separator", "*", "only one")]
+#[case::after_keyword_capture("parameter_after_kwargs", "b", "last")]
+#[case::second_keyword_capture("duplicate_kwargs", "**", "last")]
+fn rejects_invalid_parameter_order(
+    #[case] name: &'static str,
+    #[case] token: &str,
+    #[case] reason: &str,
+    #[from(parser_source)]
+    #[with("declarations", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_declaration().expect_err(name));
+
+    assert_eq!(&source.text[error.span.byte_range()], token);
+    assert!(error.message.contains(reason), "{error:?}");
 }
 
 // Grammar: `function_declaration` requires parameter and return annotations.

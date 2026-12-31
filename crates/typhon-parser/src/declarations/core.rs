@@ -11,7 +11,7 @@ use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::context::{Context, ContextType};
-use crate::diagnostics::ParseResult;
+use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::Parser;
 impl Parser<'_> {
     fn mark_parameter_positional_only(&mut self, param_id: NodeId) -> ParseResult<()> {
@@ -299,21 +299,29 @@ impl Parser<'_> {
         Ok(decorator)
     }
 
-    /// Consume a bare star after checking that keyword-only mode is not already active.
-    fn parse_keyword_only_separator(&mut self, keyword_only: bool) -> ParseResult<()> {
-        if keyword_only {
-            return Err(self.error("Duplicate keyword-only separator"));
+    /// A bare star introduces at least one named keyword-only parameter, not just `**kwargs`.
+    fn parse_keyword_only_separator(&mut self) -> ParseResult<()> {
+        let star = self.consume(TokenKind::Star)?;
+
+        if self.check(TokenKind::Comma)
+            && matches!(self.peek_token().kind, TokenKind::Identifier | TokenKind::Underscore)
+        {
+            return Ok(());
         }
 
-        self.skip();
-
-        Ok(())
+        Err(ParseError::invalid_syntax(
+            "Expected a named keyword-only parameter after '*'",
+            self.create_source_span(star.span.start, star.span.end),
+        ))
     }
 
     /// Parse a named, typed parameter and attach its annotation and optional default.
-    fn parse_named_parameter(&mut self, keyword_only: bool) -> ParseResult<NodeId> {
-        // Get the start position of the parameter
-        let start_pos = self.current_token().span.start;
+    fn parse_named_parameter(
+        &mut self,
+        keyword_only: bool,
+        require_default: bool,
+    ) -> ParseResult<(NodeId, bool)> {
+        let name_span = self.current_token().span().clone();
 
         // Parse parameter name
         let name = if self.matches(&[TokenKind::Identifier, TokenKind::Underscore]) {
@@ -358,6 +366,11 @@ impl Parser<'_> {
             self.context_stack.current_mut().flags.in_default_arg = old_in_default_arg;
 
             Some(default_expr)
+        } else if require_default {
+            return Err(ParseError::invalid_syntax(
+                "A positional parameter after a default must also have a default",
+                self.create_source_span(name_span.start, name_span.end),
+            ));
         } else {
             None
         };
@@ -367,7 +380,7 @@ impl Parser<'_> {
             Some(def) => self.get_node_span(def)?.end,
             None => self.get_node_span(type_annotation)?.end,
         };
-        let span = Span::new(start_pos, end_pos);
+        let span = Span::new(name_span.start, end_pos);
 
         // Create the parameter node
         let name = self.ast.intern(name);
@@ -392,14 +405,16 @@ impl Parser<'_> {
             self.set_parent(def, param_id);
         }
 
-        Ok(param_id)
+        Ok((param_id, default_value.is_some()))
     }
 
     /// Parse a parameter list for a function declaration.
     ///
     /// Function parameters can include positional, keyword-only (after `*`),
     /// variable positional (`*args`), and variable keyword (`**kwargs`) parameters.
-    /// Each actual parameter requires a type annotation and may have a default value.
+    /// All parameters require type annotations. Positional defaults carry across `/`;
+    /// keyword-only parameters may be required even after a default. Variadic parameters
+    /// cannot have defaults.
     ///
     /// ## Grammar
     ///
@@ -475,74 +490,53 @@ impl Parser<'_> {
     pub(super) fn parse_parameter_list(&mut self) -> ParseResult<Vec<NodeId>> {
         let mut parameters = vec![];
         let mut keyword_only = false;
-        let mut positional_only_separator_seen = false;
-        let mut finished = false;
+        let mut positional_default = false;
+        let mut saw_slash = false;
 
         self.skip_newlines();
 
-        if self.check(TokenKind::RightParen) {
-            return Ok(parameters);
-        }
+        while !self.matches(&[TokenKind::RightParen, TokenKind::DoubleStar]) {
+            match self.current_token().kind {
+                TokenKind::Slash => {
+                    self.parse_positional_only_separator(&parameters, keyword_only, saw_slash)?;
+                    saw_slash = true;
+                }
+                TokenKind::Star if keyword_only => {
+                    return Err(self.error("A parameter list can have only one '*' boundary"));
+                }
+                TokenKind::Star if self.peek_token().kind == TokenKind::Identifier => {
+                    parameters.push(self.parse_var_positional_parameter()?);
+                    keyword_only = true;
+                }
+                TokenKind::Star => {
+                    self.parse_keyword_only_separator()?;
+                    keyword_only = true;
+                }
+                _ => {
+                    let (parameter, has_default) = self
+                        .parse_named_parameter(keyword_only, positional_default && !keyword_only)?;
 
-        while !finished {
-            self.skip_newlines();
-
-            if self.check(TokenKind::Slash) {
-                finished = self.parse_positional_only_separator(
-                    &parameters,
-                    keyword_only,
-                    positional_only_separator_seen,
-                )?;
-                positional_only_separator_seen = true;
-
-                continue;
+                    positional_default = !keyword_only && has_default;
+                    parameters.push(parameter);
+                }
             }
-
-            if self.check(TokenKind::Star) && self.peek_token().kind == TokenKind::Identifier {
-                parameters.push(self.parse_var_positional_parameter()?);
-                keyword_only = true;
-                finished =
-                    self.expect(TokenKind::Comma).is_err() || self.check(TokenKind::RightParen);
-
-                continue;
-            }
-
-            if self.check(TokenKind::DoubleStar) && self.peek_token().kind == TokenKind::Identifier
-            {
-                parameters.push(self.parse_var_keyword_parameter()?);
-                self.skip_newlines();
-                finished =
-                    self.expect(TokenKind::Comma).is_err() || self.check(TokenKind::RightParen);
-
-                continue;
-            }
-
-            let bare_star = self.check(TokenKind::Star);
-
-            if bare_star {
-                self.parse_keyword_only_separator(keyword_only)?;
-                keyword_only = true;
-            }
-
-            if bare_star && self.check(TokenKind::Comma) {
-                self.skip();
-                finished = self.check(TokenKind::RightParen);
-
-                continue;
-            }
-
-            if bare_star && self.check(TokenKind::RightParen) {
-                break;
-            }
-
-            parameters.push(self.parse_named_parameter(keyword_only)?);
 
             if !self.check(TokenKind::Comma) {
-                break;
+                return Ok(parameters);
             }
 
             self.skip();
-            finished = self.check(TokenKind::RightParen);
+            self.skip_newlines();
+        }
+
+        if self.check(TokenKind::DoubleStar) {
+            parameters.push(self.parse_var_keyword_parameter()?);
+            self.skip_if(&[TokenKind::Comma]);
+            self.skip_newlines();
+
+            if !self.check(TokenKind::RightParen) {
+                return Err(self.error("The '**' parameter must come last"));
+            }
         }
 
         Ok(parameters)
@@ -554,7 +548,7 @@ impl Parser<'_> {
         parameters: &[NodeId],
         keyword_only: bool,
         positional_only_separator_seen: bool,
-    ) -> ParseResult<bool> {
+    ) -> ParseResult<()> {
         if positional_only_separator_seen {
             return Err(self.error("Duplicate positional-only separator"));
         }
@@ -569,24 +563,7 @@ impl Parser<'_> {
             self.mark_parameter_positional_only(param_id)?;
         }
 
-        self.skip_newlines();
-
-        if self.check(TokenKind::RightParen) {
-            return Ok(true);
-        }
-
-        if self.check(TokenKind::Comma) {
-            self.skip();
-            self.skip_newlines();
-
-            if self.check(TokenKind::RightParen) {
-                return Ok(true);
-            }
-        } else {
-            return Err(self.error("Expected comma after positional-only separator"));
-        }
-
-        Ok(false)
+        Ok(())
     }
 
     /// Parse a `**kwargs` parameter (variable keyword arguments).

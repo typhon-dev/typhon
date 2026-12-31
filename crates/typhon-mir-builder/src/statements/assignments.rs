@@ -1,13 +1,49 @@
 //! Assignment statement lowering.
 
 use typhon_ast::node::{AnyNode, NodeId};
-use typhon_ast::statements::AssignmentStmt;
+use typhon_ast::statements::{AnnotatedAssignmentStmt, AssignmentStmt};
 use typhon_mir::instr::MirOp;
 use typhon_source::types::Span;
 
 use crate::context::LoweringContext;
 use crate::error::{LoweringError, LoweringResult};
 use crate::lower::Lower;
+
+impl Lower<AnnotatedAssignmentStmt> for LoweringContext<'_, '_> {
+    type Output = ();
+
+    fn lower(
+        &mut self,
+        node_id: NodeId,
+        assignment: &AnnotatedAssignmentStmt,
+    ) -> LoweringResult<()> {
+        let target = self.ast().ungrouped(assignment.target);
+
+        if let Some(value) = assignment.value {
+            return self.lower(node_id, &AssignmentStmt::new(target, value));
+        }
+
+        // A bare annotation evaluates the receiver and index, but not the final lookup.
+        match self.ast().get_node(target).map(|node| &node.data) {
+            Some(AnyNode::VariableExpr(_)) => {}
+            Some(AnyNode::AttributeExpr(attribute)) => {
+                self.lower_expr(attribute.value)?;
+            }
+            Some(AnyNode::SubscriptionExpr(subscription)) => {
+                self.lower_expr(subscription.value)?;
+                self.lower_expr(subscription.index)?;
+            }
+            _ => {
+                let span =
+                    self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
+
+                return Err(LoweringError::InvalidAssignmentTarget { span });
+            }
+        }
+
+        Ok(())
+    }
+}
 
 impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
     type Output = ();

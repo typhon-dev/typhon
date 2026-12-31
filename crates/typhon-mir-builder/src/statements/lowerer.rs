@@ -2,6 +2,7 @@
 
 use typhon_ast::node::{AnyNode, NodeId};
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     BreakStmt,
     ContinueStmt,
@@ -45,6 +46,9 @@ impl LoweringContext<'_, '_> {
         })?;
 
         match &node.data {
+            AnyNode::AnnotatedAssignmentStmt(_) => {
+                self.lower_as::<AnnotatedAssignmentStmt>(node_id)
+            }
             AnyNode::AssignmentStmt(_) => self.lower_as::<AssignmentStmt>(node_id),
             AnyNode::BreakStmt(_) => self.lower_as::<BreakStmt>(node_id),
             AnyNode::ContinueStmt(_) => self.lower_as::<ContinueStmt>(node_id),

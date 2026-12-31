@@ -119,17 +119,33 @@ Processor = Callable[[list[int], float], list[float]]
 
 ### 3.4 Class Types
 
-Classes in Typhon define new types:
+Instance fields must be statically known. Prefer declaring them in the class body so readers can see
+the instance layout in one place. A declaration without an initializer does not assign a value:
 
 ```python
 class Point:
-    def __init__(self, x: int, y: int):
-        self.x: int = x
-        self.y: int = y
+    x: int
+    y: int
 
-    def distance(self, other: 'Point') -> float:
+    def __init__(self: Point, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+    def distance(self: Point, other: Point) -> float:
         return ((self.x - other.x) ** 2 + (self.y - other.y) ** 2) ** 0.5
 ```
+
+A constructor may also introduce a field with `self.x: int = x` or with `self.x = x` when the
+compiler can infer the type statically. All writes must be compatible with the field's type. Every
+path that finishes construction successfully must initialize all required fields.
+
+Other methods and callers may update existing fields but cannot add new ones. In particular,
+`obj.value: int = 42` cannot introduce `value` on an arbitrary object. Class variables are shared by
+the class and are distinct from these per-instance fields.
+
+**Current state:** The parser preserves all three forms. The analyzer checks annotated initializers,
+but does not yet enforce the complete field set or initialization across constructor paths. Native
+module compilation does not yet support classes.
 
 ### 3.5 Type Inference
 
@@ -255,7 +271,7 @@ value = unsafe_cast(str, obj)  # Assumes obj is a str without checking
 Some Python features are restricted in Typhon for type safety:
 
 - No `eval()` or `exec()` (use compile-time metaprogramming instead)
-- No arbitrary attribute creation at runtime (must be defined in class)
+- No arbitrary attribute creation at runtime (see [class types](#34-class-types))
 - No arbitrary monkey-patching of classes or modules
 - No dynamic code generation at runtime (use code generation at compile time)
 - No dynamic class creation at runtime (use metaclasses at compile time)

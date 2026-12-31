@@ -15,7 +15,7 @@ use typhon_ast::expressions::{
 };
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
-use typhon_ast::statements::{AssignmentStmt, PassStmt, ReturnStmt};
+use typhon_ast::statements::{AnnotatedAssignmentStmt, AssignmentStmt, PassStmt, ReturnStmt};
 use typhon_mir::module::MirModule;
 use typhon_mir_builder::context::LoweringContext;
 use typhon_mir_builder::error::LoweringResult;
@@ -27,6 +27,25 @@ pub(crate) struct ClassAstFixture {
 }
 
 impl ClassAstFixture {
+    /// Annotate the same field twice, with only the second annotation carrying an initializer.
+    pub(crate) fn annotated_field(&mut self) -> LoweringResult<MirModule> {
+        let value = self.variable("initial");
+        let body = [None, Some(value)].map(|initializer| {
+            let target = self.attribute("value");
+            let ty = self.variable("int");
+            let stmt = AnnotatedAssignmentStmt::new(target, ty, initializer);
+
+            self.ast.alloc_node(
+                NodeKind::Statement,
+                AnyNode::AnnotatedAssignmentStmt(stmt),
+                Span::default(),
+            )
+        });
+        let init = self.method("Counter", "__init__", &[("initial", "int")], None, body.to_vec());
+
+        self.lower("Counter", vec![init])
+    }
+
     fn assign(&mut self, field: &str, value: NodeId) -> NodeId {
         let target = self.attribute(field);
         let assignment = AssignmentStmt::new(target, value);

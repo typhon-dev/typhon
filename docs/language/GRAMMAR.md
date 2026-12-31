@@ -28,6 +28,7 @@ statement ::= simple_statement | compound_statement | declaration
 simple_statement ::= (
     expression_statement |
     assignment_statement |
+    annotated_assignment_statement |
     augmented_assignment_statement |
     import_statement |
     from_import_statement |
@@ -73,8 +74,9 @@ suite ::= NEWLINE INDENT {statement} DEDENT
 import_statement ::= 'import' dotted_as_names
 
 # Import with 'from' prefix
-from_import_statement ::= 'from' (dotted_name | '.' {'.'}
-                         'import' ('*' | '(' import_as_names ')' | import_as_names)
+from_import_statement ::= 'from' (dotted_name | relative_module) 'import' import_selection
+relative_module ::= '.' {'.'} [dotted_name]
+import_selection ::= '*' | '(' import_as_names [','] ')' | import_as_names
 
 # One or more dotted names with optional aliases
 dotted_as_names ::= dotted_as_name {',' dotted_as_name}
@@ -83,7 +85,7 @@ dotted_as_names ::= dotted_as_name {',' dotted_as_name}
 dotted_as_name ::= dotted_name ['as' identifier]
 
 # One or more import names with optional aliases
-import_as_names ::= import_as_name {',' import_as_name} [',']
+import_as_names ::= import_as_name {',' import_as_name}
 
 # An import name with an optional alias
 import_as_name ::= identifier ['as' identifier]
@@ -92,6 +94,11 @@ import_as_name ::= identifier ['as' identifier]
 dotted_name ::= identifier {'.' identifier}
 ```
 
+A wildcard stands alone: `from pkg import *` is valid, but `from pkg import (*)` is not. Only a
+parenthesized list of names may end in a comma, as in `from pkg import (x as y, z,)`. The parser
+currently requires a module name after relative dots and does not yet handle `...` as three relative
+levels.
+
 ## 3. Declarations
 
 ```ebnf
@@ -99,23 +106,23 @@ dotted_name ::= identifier {'.' identifier}
 function_declaration ::= ['async'] 'def' identifier parameters '->' type_annotation ':' suite
 
 # Parameters for functions
-parameters ::= '(' [parameter_list] ')'
+parameters ::= '(' [parameter_list [',']] ')'
 
 # Parameter list
-parameter_list ::= positional_parameters [',' '/']
-                   [',' [keyword_boundary]] [',' [kwargs]] |
-                   keyword_boundary [',' [kwargs]] |
+parameter_list ::= positional_parameters [',' keyword_boundary] [',' kwargs] |
+                   keyword_boundary [',' kwargs] |
                    kwargs
 
-# Positional or positional-or-keyword parameters
-positional_parameters ::= defparameter {',' defparameter}
+# A slash marks all preceding parameters as positional-only
+positional_parameters ::= named_parameters [',' '/' [',' named_parameters]]
+named_parameters ::= defparameter {',' defparameter}
 
 # Keyword-only boundary
 keyword_boundary ::= varargs [',' keyword_only_parameters] |
                      '*' ',' keyword_only_parameters
 
 # Keyword-only parameters
-keyword_only_parameters ::= defparameter {',' defparameter}
+keyword_only_parameters ::= named_parameters
 
 # Default parameter
 defparameter ::= identifier ':' type_annotation ['=' expression]
@@ -133,6 +140,15 @@ class_declaration ::= 'class' identifier ['(' [expression_list] ')'] ':' suite
 type_declaration ::= 'type' identifier '=' type_expression
 ```
 
+After the first positional parameter with a default, all later positional parameters need defaults,
+even across `/`. A bare `*` must introduce at least one named keyword-only parameter. Keyword-only
+parameters can be required even after a default. A `**kwargs` parameter must be last.
+
+```python
+def collect(a: int = 1, /, b: int = 2, *, c: int = 3, d: int, **kw: int) -> None:
+    pass
+```
+
 ## 4. Simple Statements
 
 ```ebnf
@@ -146,6 +162,10 @@ target_list ::= target {',' target} [',']
 
 target ::= identifier | attributeref | subscription
 
+# One annotated target, optionally initialized
+annotated_assignment_statement ::= annotated_target ':' type_annotation ['=' expression]
+annotated_target ::= target | '(' annotated_target ')'
+
 # Augmented assignment
 augmented_assignment_statement ::= target augop expression
 
@@ -156,7 +176,9 @@ augop ::= '+=' | '-=' | '*=' | '/=' | '//=' | '%=' | '**=' |
 pass_statement ::= 'pass'
 
 # Delete statement
-del_statement ::= 'del' target_list
+del_statement ::= 'del' deletion_targets
+deletion_targets ::= deletion_target {',' deletion_target} [',']
+deletion_target ::= target | '(' [deletion_targets] ')' | '[' [deletion_targets] ']'
 
 # Assert statement
 assert_statement ::= 'assert' expression [',' expression]
@@ -180,6 +202,14 @@ raise_statement ::= 'raise' [expression ['from' expression]]
 # Yield statement
 yield_statement ::= yield_expression
 ```
+
+An annotation applies to one name, attribute or subscription, not an unpacking pattern. For example,
+`obj.value: int = 42` and `items[index]: int` are valid syntax. The latter does not store a value.
+Whether an attribute exists is a [class typing rule](SPECIFICATION.md#34-class-types).
+
+Each `del` target must be a name, attribute or subscription, possibly inside a tuple or list.
+`del f().value` deletes an attribute, while `del f()` attempts to delete a call result and is
+invalid. Starred deletion targets are not allowed.
 
 ## 5. Compound Statements
 
