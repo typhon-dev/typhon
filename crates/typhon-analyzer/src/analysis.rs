@@ -9,8 +9,10 @@ mod control_flow;
 mod core;
 mod dead_code;
 mod definite_assignment;
+mod entry;
 
 pub use control_flow::{BasicBlock, ControlFlowGraph};
 pub use r#core::analyze_module;
 pub use dead_code::{DeadCodeDetector, DeadCodeWarning, WarningSeverity};
 pub use definite_assignment::DefiniteAssignmentAnalyzer;
+pub use entry::validate_entry;

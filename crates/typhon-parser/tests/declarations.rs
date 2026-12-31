@@ -59,6 +59,29 @@ impl DeclarationAssertions for Parser<'static> {
     }
 }
 
+#[rstest::rstest]
+fn function_owns_decorators_in_source_order(
+    #[from(parser_source)]
+    #[with("declarations", "function_stacked_decorators")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let id = parser.parse_declaration().unwrap();
+    let ast = parser.ast();
+    let function = ast.get_as::<FunctionDecl>(id).unwrap();
+    let decorators: Vec<_> = function
+        .decorators
+        .iter()
+        .map(|&decorator| {
+            let span = ast.get_node(decorator).unwrap().span;
+
+            (&source.text[span.start..span.end], ast.get_parent(decorator))
+        })
+        .collect();
+
+    assert_eq!(decorators, [("decorator_one", Some(id)), ("decorator_two", Some(id))]);
+}
+
 // Grammar: optional `async` prefix in `function_declaration`.
 #[rstest::rstest]
 #[case::awaiting_body("async_function_awaiting_body")]

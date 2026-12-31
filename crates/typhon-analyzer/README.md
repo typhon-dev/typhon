@@ -87,6 +87,12 @@ flowchart TD
 - Validates context rules (break/continue/return)
 - Validates method/attribute existence
 
+### Standalone entry validation
+
+After the four passes, executable requests call [`validate_entry`](src/analysis/entry.rs). It
+returns the declaration ID of an eligible local `main` or a diagnostic with a source span. This
+additional check does not require libraries or ordinary module IR requests to define an entry point.
+
 ## Local Invariants
 
 This crate owns semantic analysis infrastructure: symbols, type environment, name resolution, type

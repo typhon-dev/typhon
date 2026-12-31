@@ -27,6 +27,9 @@ impl Parse for FunctionDecl {
         // Expect the 'def' keyword
         parser.expect(TokenKind::Def)?;
 
+        // Decorators belong to the declaration, not the function body's fresh scope.
+        let decorators = mem::take(&mut parser.context_stack.current_mut().decorator_stack);
+
         // Create a context for the function declaration
         let function_modifiers = FunctionModifiers { is_async, ..Default::default() };
         let context_flags = ContextFlags { fn_modifiers: function_modifiers, ..Default::default() };
@@ -77,9 +80,6 @@ impl Parse for FunctionDecl {
 
         // Create the span for the function declaration
         let span = Span::new(start_pos, end_pos);
-
-        // Get any pending decorators
-        let decorators = mem::take(&mut parser.context_stack.current_mut().decorator_stack);
 
         // Create the appropriate function node based on the async flag
         let node_id = if is_async {
