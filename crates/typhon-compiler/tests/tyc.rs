@@ -117,11 +117,13 @@ fn ir_without_entry(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[rstest::rstest]
-#[case::default_name(&[], "example")]
-#[case::exact(&["-o", "app"], "app")]
-#[case::directory(&["--out-dir", "dist"], "dist/example")]
+#[case::default_name(include_str!("fixtures/data/main.ty"), &[], "example")]
+#[case::arithmetic(include_str!("fixtures/data/integer_locals.ty"), &[], "example")]
+#[case::exact(include_str!("fixtures/data/main.ty"), &["-o", "app"], "app")]
+#[case::directory(include_str!("fixtures/data/main.ty"), &["--out-dir", "dist"], "dist/example")]
 fn native_build_does_not_run_program(
-    invocation: InvocationFixture,
+    #[case] source: &str,
+    #[with("example.ty", source)] invocation: InvocationFixture,
     #[case] flags: &[&str],
     #[case] destination: &str,
 ) {
@@ -130,6 +132,7 @@ fn native_build_does_not_run_program(
     assert_eq!(build.status.code(), Some(0), "{build:?}");
     assert_eq!(build.stdout, b"");
     assert_eq!(build.stderr, b"");
+    assert_eq!(fs::read_to_string(invocation.root().join("example.ty")).unwrap(), source);
 
     let binary = invocation.root().join(destination);
     let run = Command::new(&binary).current_dir(invocation.root()).env_clear().output().unwrap();
@@ -146,6 +149,7 @@ fn native_build_does_not_run_program(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[rstest::rstest]
+#[case::overflow("def main() -> int:\n    return 9223372036854775807 + 1 - 1\n", "T5000")]
 #[case::linker(include_str!("fixtures/data/main.ty"), "Failed to link")]
 #[case::frontend("def main() -> int:\n    return missing\n", "T2002")]
 fn prior_artifact_survives_failure(

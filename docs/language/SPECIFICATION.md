@@ -503,10 +503,14 @@ entry point.
   reaches the end of its body.
 
 The [current native implementation](../../crates/typhon/README.md#build-inputs-and-output) accepts
-the concrete annotations `int` and `None`, but cannot yet lower an explicit `int | None` result.
-Integer returns must be constants representable in signed 64-bit storage, including checked
-negation. Native builds reject module initialization, including executable statements, decorators
-and parameter defaults, rather than skipping their effects.
+the concrete annotations `int` and `None`, but cannot yet lower an explicit `int | None` result. It
+supports straight-line integer locals, reassignment, addition, subtraction and negation. Every
+intermediate value must provably fit in signed 64-bit storage. For example, the compiler rejects
+`9223372036854775807 + 1 - 1` because the addition overflows that representation, even though the
+final result fits. This is a backend restriction, not an overflow rule for `int`.
+
+Native builds reject module initialization, including executable statements, decorators and
+parameter defaults, rather than skipping their effects.
 
 ## 9. Standard Library
 

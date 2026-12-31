@@ -7,6 +7,17 @@ use fixtures::{ProgramFixture, program};
 use typhon_compiler::pipeline::{Artifact, Stage, Target};
 
 #[rstest::rstest]
+fn arithmetic_in_module_ir_still_calls_the_runtime(
+    #[with(include_str!("fixtures/data/integer_locals.ty"))] program: ProgramFixture,
+) {
+    let ir = program.llvm_ir();
+
+    assert!(ir.contains("call ptr @typhon_add("), "{ir}");
+    assert!(ir.contains("call ptr @typhon_sub("), "{ir}");
+    assert!(!ir.contains("@typhon_main("));
+}
+
+#[rstest::rstest]
 fn entry_is_an_ordinary_function_for_module_requests(
     #[with("def main() -> int:\n    return 42\n")] program: ProgramFixture,
 ) {
@@ -64,6 +75,10 @@ fn invalid_entries_never_emit_objects(
 #[case::positive("def main() -> int:\n    return 42\n")]
 #[case::unary_plus("def main() -> int:\n    return +42\n")]
 #[case::negative("def main() -> int:\n    return -1\n")]
+#[case::none_with_local("def main() -> None:\n    x: int = 3\n    x = x - 1\n")]
+#[case::typed_locals(include_str!("fixtures/data/integer_locals.ty"))]
+#[case::inferred("def main() -> int:\n    x = 40\n    x = x + 2\n    return x\n")]
+#[case::delayed("def main() -> int:\n    x: int\n    x = -42\n    return -x\n")]
 #[case::second_function("def other() -> int:\n    return 7\n\ndef main() -> int:\n    return 8\n")]
 fn native_object(#[case] source: &'static str, #[with(source)] program: ProgramFixture) {
     for opt_level in 0..=3 {
@@ -101,12 +116,21 @@ fn union_entry_reports_unsupported_native_result(
 }
 
 #[rstest::rstest]
+#[case::addition("def main() -> int:\n    return 9223372036854775807 + 1\n")]
+#[case::compensated("def main() -> int:\n    return 9223372036854775807 + 1 - 1\n")]
+#[case::subtraction("def main() -> int:\n    return -9223372036854775807 - 1 - 1\n")]
+#[case::negation("def main() -> int:\n    x = -9223372036854775807 - 1\n    return -x\n")]
+#[case::overwritten(
+    "def main() -> int:\n    x: int = 9223372036854775807\n    x = x + 1\n    x = 42\n    return x\n"
+)]
 fn unsupported_arithmetic_is_not_wrapped(
-    #[with("def main() -> int:\n    return 9223372036854775807 + 1\n")] program: ProgramFixture,
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
 ) {
     let errors = program.compile(Target::Native { opt_level: 3 }).unwrap_err();
 
-    assert_eq!(errors[0].stage, Stage::Codegen, "{errors:?}");
+    assert_eq!(errors[0].stage, Stage::Codegen, "{source}: {errors:?}");
     assert!(errors[0].message.contains("native"));
+    assert!(errors[0].message.contains("overflow"), "{errors:?}");
     assert!(errors[0].span.is_some());
 }

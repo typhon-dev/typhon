@@ -57,11 +57,13 @@ or consume structured diagnostics without rendering them.
 
 For `Target::Native`, the [analyzer](../typhon-analyzer/src/analysis/entry.rs) selects a local
 `main` after checking the entire module. Native requests currently require a concrete `int` or
-`None` return annotation. The compiler lowers that declaration by identity. No other function can be
-called in the supported native subset. `Artifact::Native` holds an in-memory object.
-`Request::compile` accepts source text and never publishes files or runs a program. Both binaries
-select a destination and call [`output::publish`](src/output.rs) separately. It protects the input,
-creates parent directories and replaces an earlier artifact only after the new file is ready.
+`None` return annotation. The compiler lowers that declaration by identity. The
+[native backend](../typhon-codegen-llvm/README.md#standalone-executables) supports straight-line
+[integer locals and arithmetic](tests/fixtures/data/integer_locals.ty), but not calls to other
+functions. `Artifact::Native` holds an in-memory object. `Request::compile` accepts source text and
+never publishes files or runs a program. Both binaries select a destination and call
+[`output::publish`](src/output.rs) separately. It protects the input, creates parent directories and
+replaces an earlier artifact only after the new file is ready.
 
 ## Integration tests
 

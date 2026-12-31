@@ -289,19 +289,19 @@ remain incomplete. For example, the backend rejects exception-aware `Invoke` ins
 
 Core functionality implemented in [`typhon-mir-builder`](crates/typhon-mir-builder) crate:
 
-| Feature                       | Status         | Notes                                                                                                          |
-| ----------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| Expression lowering           | 🟡 In Progress | Selected literals, variable/access expressions, operations, and calls; other AST forms are rejected.           |
-| Statement lowering            | 🟡 In Progress | Selected assignments, returns, expression statements, functions, and control flow; not every statement family. |
-| Function lowering             | 🟢 Complete    | Parameters, body, recursive functions                                                                          |
-| Control flow (if/while)       | 🟢 Complete    | Conditional branches, loops                                                                                    |
-| Break/continue support        | 🟢 Complete    | Loop control flow                                                                                              |
-| Class lowering                | 🟡 In Progress | Method mangling and field-discovery routines exist; complete class execution is not established.               |
-| Closure lowering              | 🟡 In Progress | Capture/environment lowering routines exist; complete native closure support is not established.               |
-| Field extraction              | 🟢 Complete    | Analyze `__init__` for `self.x` patterns                                                                       |
-| Semantic analysis integration | 🟡 In Progress | CLI builds supply semantic results; some type queries still default to `Object`.                               |
-| Name classification           | 🟢 Complete    | Local/captured/global/builtin resolution                                                                       |
-| Type queries                  | 🟢 Complete    | Query expression and variable types from type environment                                                      |
+| Feature                       | Status         | Notes                                                                                                |
+| ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| Expression lowering           | 🟡 In Progress | Selected literals, variable/access expressions, operations, and calls; other AST forms are rejected. |
+| Statement lowering            | 🟡 In Progress | Typed locals, assignments, returns, expression statements, functions and selected control flow.      |
+| Function lowering             | 🟢 Complete    | Parameters, body, recursive functions                                                                |
+| Control flow (if/while)       | 🟢 Complete    | Conditional branches, loops                                                                          |
+| Break/continue support        | 🟢 Complete    | Loop control flow                                                                                    |
+| Class lowering                | 🟡 In Progress | Method mangling and field-discovery routines exist; complete class execution is not established.     |
+| Closure lowering              | 🟡 In Progress | Capture/environment lowering routines exist; complete native closure support is not established.     |
+| Field extraction              | 🟢 Complete    | Analyze `__init__` for `self.x` patterns                                                             |
+| Semantic analysis integration | 🟡 In Progress | CLI builds supply semantic results; some type queries still default to `Object`.                     |
+| Name classification           | 🟢 Complete    | Local/captured/global/builtin resolution                                                             |
+| Type queries                  | 🟢 Complete    | Query expression and variable types from type environment                                            |
 
 **Future Enhancements:**
 
@@ -351,10 +351,11 @@ expressions that would combine an unboxed boolean (`i1`) and an object pointer (
 | Native executable linking       | 🟡 In Progress |
 
 The [LLVM backend](crates/typhon-codegen-llvm/README.md#standalone-executables) emits a host object
-and links a standalone entry returning an integer constant or `None` without the Typhon runtime.
-Native builds accept either concrete annotation but cannot yet lower an explicit `int | None`.
-General arithmetic, function calls, global access and exception handling are not supported by this
-native path. The [runtime ABI](#native-runtime-abi-integration) remains unresolved.
+and links a standalone entry returning `int` or `None` without the Typhon runtime. Native builds
+support straight-line integer locals and reassignment. Addition, subtraction and negation require
+proof that every intermediate fits in signed 64-bit storage. Explicit `int | None` results, general
+arithmetic, branches, calls, global access and exception handling remain unsupported on this path.
+The [runtime ABI](#native-runtime-abi-integration) remains unresolved.
 
 ### Platform-specific optimizations
 
