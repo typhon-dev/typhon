@@ -1,9 +1,21 @@
 # typhon-codegen-llvm
 
 This crate translates supported Typhon mid-level intermediate representation (MIR) to verified LLVM
-IR. It can also emit native object bytes and invoke a system linker. The
-[CLI build command](../typhon/src/commands/build.rs) uses only the IR path. It does not produce a
-native executable.
+IR. It can also emit object bytes and invoke a system linker.
+
+## Standalone executables
+
+[`compile_native`](src/compilation.rs) accepts one validated MIR entry function. For a single block
+returning an integer constant, it selects an unboxed `i64` representation. Negation must be provably
+safe. For a `None` result, it uses an empty LLVM struct: the value has no payload and needs no
+runtime singleton. Other operations that need general integer arithmetic or runtime support are
+rejected. This does not change the language's `int` type or the boxed representation used for
+ordinary module IR.
+
+The [entry wrapper](src/functions.rs) calls the internal Typhon function once and converts the
+integer result to the host's `i32` process status or returns 0 for `None`. `NativeObject::link` uses
+the same temporary workspace and final rename as `compile_to_executable`. This path does not call
+the Typhon runtime.
 
 ## Architecture
 
@@ -112,7 +124,7 @@ Specific types extend this base structure with additional fields:
 
 ## Code Generation Pipeline
 
-The code generation process follows these steps:
+Ordinary module translation follows these steps:
 
 1. **Type Setup**: Declare the supported object layouts in LLVM
 2. **Runtime Setup**: Declare the runtime functions used by generated code

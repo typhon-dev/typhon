@@ -8,10 +8,12 @@
 //! - Basic block creation and instruction translation
 //! - Function verification
 
+use inkwell::builder::BuilderError;
+use inkwell::module::Linkage;
 use inkwell::types::{BasicMetadataTypeEnum, BasicType};
 use inkwell::values::FunctionValue;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{BasicBlockId, LocalId};
+use typhon_mir::instr::{BasicBlockId, LocalId, MirConst, MirOp, Terminator, UnOpKind};
 use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
@@ -89,6 +91,52 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> 
 
         ctx.locals.insert(local_id, alloca);
     }
+
+    Ok(())
+}
+
+/// Keep the language function distinct from the symbol called by the host startup code.
+pub(crate) fn generate_entry(
+    ctx: &mut CodegenContext<'_>,
+    entry: &MirFunction,
+) -> CodegenResult<()> {
+    validate_entry(entry)?;
+
+    // The private entry needs no runtime objects. None has one possible value and no payload.
+    if entry.return_type == MirType::None {
+        ctx.cache_type(MirType::None, ctx.context.struct_type(&[], false).into());
+    } else {
+        ctx.cache_type(MirType::Int, ctx.context.i64_type().into());
+    }
+
+    let function = generate_function(ctx, entry)?;
+
+    function.as_global_value().set_name("typhon_main");
+    function.set_linkage(Linkage::Internal);
+
+    let status_type = ctx.context.i32_type();
+    let wrapper = ctx.module.add_function("main", status_type.fn_type(&[], false), None);
+    let block = ctx.context.append_basic_block(wrapper, "entry");
+
+    ctx.builder.position_at_end(block);
+
+    let translation_error =
+        |error: BuilderError| CodegenError::InstructionTranslationError(error.to_string());
+    let call = ctx.builder.build_call(function, &[], "result").map_err(translation_error)?;
+    let status = if entry.return_type == MirType::None {
+        status_type.const_zero()
+    } else {
+        let result = call.try_as_basic_value().basic().ok_or_else(|| {
+            CodegenError::InvalidFunction("native entry returned no value".to_owned())
+        })?;
+
+        // Narrow only at the C ABI boundary. The host observes the low eight status bits.
+        ctx.builder
+            .build_int_truncate(result.into_int_value(), status_type, "status")
+            .map_err(translation_error)?
+    };
+
+    ctx.builder.build_return(Some(&status)).map_err(translation_error)?;
 
     Ok(())
 }
@@ -325,4 +373,43 @@ pub fn translate_function_signature<'ctx>(
     let fn_val = ctx.module.add_function(&mir_func.name, fn_type, None);
 
     Ok(fn_val)
+}
+
+/// Never send an unboxed value to the object runtime or assume arithmetic cannot overflow.
+fn validate_entry(entry: &MirFunction) -> CodegenResult<()> {
+    if !entry.params.is_empty()
+        || !entry.captures.is_empty()
+        || !matches!(entry.return_type, MirType::Int | MirType::None)
+    {
+        return Err(CodegenError::InvalidFunction(
+            "native entry must take no arguments and return int or None".to_owned(),
+        ));
+    }
+
+    let [block] = entry.blocks.as_slice() else {
+        return Err(CodegenError::InvalidFunction(
+            "native control flow is not supported yet".to_owned(),
+        ));
+    };
+
+    if !entry.locals.is_empty()
+        || !matches!(block.terminator, Terminator::Return(Some(_)))
+        || !block.instrs.iter().all(|instr| {
+            matches!(
+                (&entry.return_type, instr.op()),
+                (MirType::None, MirOp::Const(MirConst::None))
+                    | (
+                        MirType::Int,
+                        MirOp::Const(MirConst::Int(_))
+                            | MirOp::UnOp { op: UnOpKind::Neg, ty: MirType::Int, .. }
+                    )
+            )
+        })
+    {
+        return Err(CodegenError::InvalidFunction(
+            "native builds currently support only integer constant or None returns".to_owned(),
+        ));
+    }
+
+    Ok(())
 }

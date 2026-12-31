@@ -5,11 +5,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use typhon_analyzer::analysis::{self, DeadCodeWarning};
+use typhon_analyzer::error::SemanticError;
 use typhon_ast::modules::Module;
-use typhon_codegen_llvm::compilation;
+use typhon_codegen_llvm::compilation::{self, NativeObject};
 use typhon_mir::module::MirModule;
 use typhon_mir::validation;
 use typhon_mir_builder::context::LoweringContext;
+use typhon_mir_builder::error::LoweringError;
 use typhon_mir_optimizer::config::OptimizerConfig;
 use typhon_mir_optimizer::optimization;
 use typhon_parser::diagnostics::{Diagnostic as ParseDiagnostic, DiagnosticLevel};
@@ -25,6 +27,8 @@ pub enum Artifact {
     LlvmIr(String),
     /// Unoptimized MIR with semantic analysis available during lowering.
     Mir(Box<MirModule>),
+    /// Runtime-independent host object. The caller chooses where to link it.
+    Native(NativeObject),
 }
 
 /// Stage that rejected a compilation request.
@@ -54,6 +58,11 @@ pub enum Target {
     },
     /// Stop after lowering, before optimization.
     Mir,
+    /// Compile a standalone function entry without running experimental MIR passes.
+    Native {
+        /// LLVM host machine optimization level, from zero through three.
+        opt_level: u8,
+    },
 }
 
 /// Successful output and nonfatal analysis findings.
@@ -83,6 +92,12 @@ impl From<&ParseDiagnostic> for Diagnostic {
             span: Some(error.span.into()),
             stage: Stage::Parsing,
         }
+    }
+}
+
+impl From<&SemanticError> for Diagnostic {
+    fn from(error: &SemanticError) -> Self {
+        Self { message: error.to_string(), span: error.span(), stage: Stage::Analysis }
     }
 }
 
@@ -126,16 +141,8 @@ impl Request<'_> {
         }
 
         let ast = parser.ast();
-        let analysis = analysis::analyze_module(ast, root).map_err(|errors| {
-            errors
-                .iter()
-                .map(|error| Diagnostic {
-                    message: error.to_string(),
-                    span: error.span(),
-                    stage: Stage::Analysis,
-                })
-                .collect::<Vec<_>>()
-        })?;
+        let analysis = analysis::analyze_module(ast, root)
+            .map_err(|errors| errors.iter().map(Diagnostic::from).collect::<Vec<_>>())?;
         let warnings = analysis.warnings().to_vec();
 
         if matches!(self.target, Target::Check) {
@@ -145,13 +152,29 @@ impl Request<'_> {
         let name = self.path.file_stem().and_then(OsStr::to_str).unwrap_or("module");
         let mut lowering = LoweringContext::new_with_semantics(ast, name.to_owned(), &analysis);
 
-        lowering.lower_as::<Module>(root).map_err(|error| {
-            vec![Diagnostic {
-                message: error.to_string(),
-                span: Some(error.span()),
-                stage: Stage::Lowering,
-            }]
-        })?;
+        if let Target::Native { opt_level } = self.target {
+            let entry = analysis::validate_entry(ast, root, &analysis)
+                .map_err(|error| vec![Diagnostic::from(&error)])?;
+            let span = ast.get_node(entry).map(|node| node.span);
+
+            // With no module initialization or native calls, only this declaration is reachable.
+            lowering.lower_function(entry).map_err(|error| lowering_failure(&error))?;
+
+            let [function] = lowering.module().functions.as_slice() else {
+                return Err(vec![Diagnostic {
+                    message: "Expected one standalone entry function".to_owned(),
+                    span,
+                    stage: Stage::Lowering,
+                }]);
+            };
+            let object = compilation::compile_native(function, opt_level).map_err(|error| {
+                vec![Diagnostic { message: error.to_string(), span, stage: Stage::Codegen }]
+            })?;
+
+            return Ok(Compilation { artifact: Artifact::Native(object), warnings });
+        }
+
+        lowering.lower_as::<Module>(root).map_err(|error| lowering_failure(&error))?;
 
         let mut module = lowering.build();
         let Target::LlvmIr { opt_level } = self.target else {
@@ -185,6 +208,14 @@ impl Request<'_> {
 
         Ok(Compilation { artifact: Artifact::LlvmIr(ir), warnings })
     }
+}
+
+fn lowering_failure(error: &LoweringError) -> Vec<Diagnostic> {
+    vec![Diagnostic {
+        message: error.to_string(),
+        span: Some(error.span()),
+        stage: Stage::Lowering,
+    }]
 }
 
 /// Validate MIR leaving lowering for consumers other than the self-validating LLVM backend.

@@ -2,7 +2,7 @@
 
 use typhon_ast::node::NodeId;
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
-use typhon_mir::instr::{BasicBlockId, Terminator};
+use typhon_mir::instr::{BasicBlockId, MirConst, MirOp, Terminator};
 use typhon_source::types::Span;
 
 use crate::context::{LoopContext, LoweringContext};
@@ -119,14 +119,13 @@ impl Lower<ReturnStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
     fn lower(&mut self, _node_id: NodeId, statement: &ReturnStmt) -> LoweringResult<()> {
-        let value = if let Some(value_id) = statement.value {
-            Some(self.lower_expr(value_id)?)
-        } else {
-            None
+        // A bare return produces the same Typhon value as falling off the end of a function.
+        let value = match statement.value {
+            Some(value_id) => self.lower_expr(value_id)?,
+            None => self.current_function()?.emit_value(MirOp::Const(MirConst::None)),
         };
-        let builder = self.current_function()?;
 
-        builder.set_terminator(Terminator::Return(value));
+        self.current_function()?.set_terminator(Terminator::Return(Some(value)));
 
         Ok(())
     }

@@ -233,4 +233,9 @@ impl<'ctx> CodegenContext<'ctx> {
     pub fn set_value(&mut self, value_id: ValueId, value: BasicValueEnum<'ctx>) {
         self.values.insert(value_id, value);
     }
+
+    /// Only a proven native entry selects unboxed integers before translating its signature.
+    pub(crate) fn uses_unboxed_integers(&self) -> bool {
+        self.type_cache.get(&MirType::Int) == Some(&self.context.i64_type().into())
+    }
 }

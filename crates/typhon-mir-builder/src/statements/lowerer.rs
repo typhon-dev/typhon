@@ -52,6 +52,7 @@ impl LoweringContext<'_, '_> {
             AnyNode::ForStmt(_) => self.lower_as::<ForStmt>(node_id),
             AnyNode::FunctionDecl(_) => self.lower_nested_function(node_id),
             AnyNode::IfStmt(_) => self.lower_as::<IfStmt>(node_id),
+            AnyNode::PassStmt(_) => Ok(()),
             AnyNode::ReturnStmt(_) => self.lower_as::<ReturnStmt>(node_id),
             AnyNode::WhileStmt(_) => self.lower_as::<WhileStmt>(node_id),
             _ => Err(LoweringError::UnsupportedNode {

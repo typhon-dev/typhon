@@ -73,23 +73,24 @@ fn control_flow_blocks(
 
 #[rstest::rstest]
 fn empty_function(#[with(include_str!("fixtures/data/empty.ty"))] program: ProgramFixture) {
-    match program.compile(Target::Mir) {
-        Err(errors) => {
-            assert_eq!(errors.len(), 1);
-            assert_eq!(errors[0].stage, Stage::Lowering);
-            assert!(errors[0].message.contains("Statement"), "{errors:?}");
-        }
-        Ok(Artifact::Mir(module)) => {
-            assert_eq!(module.functions.len(), 1);
+    let module = program.mir();
 
-            let func = &module.functions[0];
+    assert_eq!(module.functions.len(), 1);
 
-            assert_eq!(func.name, "empty");
-            assert_eq!(func.params.len(), 0);
-            assert!(!func.blocks.is_empty());
-        }
-        Ok(other) => panic!("expected MIR, got {other:?}"),
-    }
+    let func = &module.functions[0];
+
+    assert_eq!(func.name, "empty");
+    assert_eq!(func.params.len(), 0);
+    assert_eq!(func.blocks.len(), 1);
+
+    let block = &func.blocks[0];
+
+    assert_eq!(block.instrs.len(), 1);
+    assert!(matches!(block.instrs[0].op(), MirOp::Const(MirConst::None)));
+
+    let result = block.instrs[0].result();
+
+    assert!(matches!(block.terminator, Terminator::Return(Some(id)) if Some(id) == result));
 }
 
 #[rstest::rstest]
