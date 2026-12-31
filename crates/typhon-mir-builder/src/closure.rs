@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::declarations::{FunctionDecl, VariableDecl};
 use typhon_ast::expressions::VariableExpr;
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AstNode, NodeId};
@@ -80,6 +80,18 @@ impl LoweringContext<'_, '_> {
             }
 
             return Ok(()); // Variable nodes don't have children to recurse on
+        }
+
+        if let Ok(declaration) = node.data.get_as::<VariableDecl>() {
+            if let Some(name) = self.ast().resolve(declaration.name) {
+                let _ = defined.insert(name.to_owned());
+            }
+
+            if let Some(value) = declaration.value {
+                self.collect_variables(value, referenced, defined)?;
+            }
+
+            return Ok(());
         }
 
         if let Ok(assign) = node.data.get_as::<AnnotatedAssignmentStmt>() {
