@@ -5,7 +5,7 @@ use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
-use crate::diagnostics::{ParseErrorBuilder, ParseResult};
+use crate::diagnostics::{ParseError, ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
 impl Parse for LiteralExpr {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
@@ -13,6 +13,18 @@ impl Parse for LiteralExpr {
         let end = parser.current_token().span().end;
         let span = Span::new(start, end);
         let lexeme = parser.current_token().lexeme();
+        let next = parser.peek_token();
+
+        if parser.matches(&[TokenKind::IntLiteral, TokenKind::FloatLiteral])
+            && next.kind == TokenKind::Identifier
+            && next.span.start == end
+        {
+            return Err(ParseError::invalid_literal(
+                "Invalid or unsupported numeric literal",
+                parser.create_source_span(start, next.span.end),
+            ));
+        }
+
         let literal_value = match parser.current_token().kind() {
             TokenKind::IntLiteral => {
                 let value_str = lexeme

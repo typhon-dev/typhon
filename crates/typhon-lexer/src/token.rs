@@ -292,9 +292,9 @@ pub enum TokenKind {
     Semicolon,
 
     // Whitespace and comments
-    #[regex(r"\n")]
+    #[regex(r"\r\n|\r|\n")]
     Newline,
-    #[regex(r"#[^\n]*", logos::skip)]
+    #[regex(r"#[^\r\n]*", logos::skip)]
     Comment,
 
     // Synthetic tokens

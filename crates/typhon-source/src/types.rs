@@ -106,7 +106,7 @@ impl<'source> Source<'source> {
     /// Create a new source from a string
     #[must_use]
     pub fn new(code: &'source str) -> Self {
-        let line_starts = Self::compute_line_starts(code);
+        let line_starts = compute_line_starts(code);
 
         Self { code, line_starts }
     }
@@ -152,14 +152,7 @@ impl<'source> Source<'source> {
 
         assert!(line_idx < self.line_starts.len(), "Line index out of bounds");
 
-        let start_offset = self.line_starts[line_idx];
-        let end_offset = if line_idx + 1 < self.line_starts.len() {
-            self.line_starts[line_idx + 1] - 1 // Exclude the newline
-        } else {
-            self.code.len()
-        };
-
-        &self.code[start_offset..end_offset]
+        source_line(self.code, &self.line_starts, line_idx)
     }
 
     /// Get a position from a byte offset
@@ -196,19 +189,6 @@ impl<'source> Source<'source> {
 
         SourceSpan::new(start, end, file_id)
     }
-
-    /// Computes the byte offsets of all line starts in the content.
-    fn compute_line_starts(content: &str) -> Vec<usize> {
-        let mut line_starts = vec![0]; // First line always starts at byte 0
-
-        for (i, c) in content.char_indices() {
-            if c == '\n' {
-                line_starts.push(i + 1);
-            }
-        }
-
-        line_starts
-    }
 }
 
 /// A source file representation.
@@ -233,7 +213,7 @@ impl SourceFile {
     /// Creates a new source file with the given ID, name, and content.
     #[must_use]
     pub fn new(id: FileId, name: String, content: String) -> Self {
-        let line_starts = Self::compute_line_starts(&content);
+        let line_starts = compute_line_starts(&content);
 
         Self { content, id, line_starts, name, path: None }
     }
@@ -241,7 +221,7 @@ impl SourceFile {
     /// Creates a new source file with the given ID, name, path, and content.
     #[must_use]
     pub fn with_path(id: FileId, name: String, path: PathBuf, content: String) -> Self {
-        let line_starts = Self::compute_line_starts(&content);
+        let line_starts = compute_line_starts(&content);
 
         Self { id, name, path: Some(path), content, line_starts }
     }
@@ -254,14 +234,8 @@ impl SourceFile {
     #[must_use]
     pub fn line_at_position(&self, position: Position) -> &str {
         let line_idx = position.line - 1;
-        let start_offset = self.line_starts[line_idx];
-        let end_offset = if line_idx + 1 < self.line_starts.len() {
-            self.line_starts[line_idx + 1] - 1 // Exclude the newline
-        } else {
-            self.content.len()
-        };
 
-        &self.content[start_offset..end_offset]
+        source_line(self.content.as_str(), &self.line_starts, line_idx)
     }
 
     /// Converts a byte offset to a Position.
@@ -317,19 +291,6 @@ impl SourceFile {
         assert_eq!(span.file_id, self.id, "Span is from a different file");
 
         &self.content[span.byte_range()]
-    }
-
-    /// Computes the byte offsets of all line starts in the content.
-    fn compute_line_starts(content: &str) -> Vec<usize> {
-        let mut line_starts = vec![0]; // First line always starts at byte 0
-
-        for (i, c) in content.char_indices() {
-            if c == '\n' {
-                line_starts.push(i + 1);
-            }
-        }
-
-        line_starts
     }
 }
 
@@ -573,4 +534,24 @@ impl From<Span> for Range<usize> {
     fn from(span: Span) -> Self {
         span.start..span.end
     }
+}
+
+/// Count CRLF as one physical break without normalizing the buffer or its byte offsets.
+fn compute_line_starts(content: &str) -> Vec<usize> {
+    let mut starts = vec![0];
+    let bytes = content.as_bytes();
+
+    for (index, byte) in content.bytes().enumerate() {
+        if byte == b'\n' || (byte == b'\r' && bytes.get(index + 1) != Some(&b'\n')) {
+            starts.push(index + 1);
+        }
+    }
+
+    starts
+}
+
+fn source_line<'source>(text: &'source str, starts: &[usize], index: usize) -> &'source str {
+    let end = starts.get(index + 1).copied().unwrap_or(text.len());
+
+    text[starts[index]..end].trim_end_matches(['\r', '\n'])
 }

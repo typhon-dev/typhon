@@ -24,8 +24,6 @@ impl Parse for Module {
                 break;
             }
 
-            parser.handle_indentation();
-
             if parser.check(TokenKind::At)
                 || parser.check(TokenKind::Def)
                 || parser.check(TokenKind::Class)
@@ -35,7 +33,6 @@ impl Parse for Module {
                 let decl = parser.parse_declaration()?;
 
                 statements.push(decl);
-                parser.skip_while(&[TokenKind::Dedent]);
             } else {
                 let stmt = parser.parse_statement()?;
 

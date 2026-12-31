@@ -223,8 +223,9 @@ impl<'src> Lexer<'src> {
         let lexeme = &self.source[start_offset..end_offset];
 
         // Update line/column information for the current token
-        for byte in lexeme.bytes() {
-            if byte == b'\n' {
+        for (index, byte) in lexeme.bytes().enumerate() {
+            if byte == b'\n' || (byte == b'\r' && lexeme.as_bytes().get(index + 1) != Some(&b'\n'))
+            {
                 self.line += 1;
                 self.column = 1;
             } else {

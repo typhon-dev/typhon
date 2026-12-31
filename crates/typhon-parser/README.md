@@ -34,6 +34,16 @@ in the private [`expressions`](src/expressions.rs) family. Syntax families live 
 [`parser`](src/parser.rs) API rather than inside it. The [`context`](src/context.rs) module exposes
 parser context, flags, and syntax categories.
 
+## Statement boundaries
+
+Simple statements on the same logical line require a semicolon. A trailing semicolon is allowed, but
+a compound statement must start a new logical line. Each indented suite consumes its own dedent.
+Annotations stop at a logical newline; line breaks inside delimiters still allow continuation.
+
+An invalid token stops module parsing with a located error, even when encountered during lookahead.
+Numeric spellings such as `0x_FF`, `2e3`, `1.5J` and `1e2j` are currently diagnosed as unsupported
+rather than interpreted as two statements.
+
 ## Interpolated strings
 
 The [string parser](src/expressions/strings.rs) parses each field in an f-string or template string

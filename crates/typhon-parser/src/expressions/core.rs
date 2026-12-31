@@ -286,21 +286,12 @@ impl Parser<'_> {
     /// - Ternary operator missing 'else' keyword or malformed condition/values
     /// - Postfix operators (call, subscript, attribute) fail to parse their arguments
     pub(super) fn parse_expression_bp(&mut self, min_bp: u8) -> ParseResult<NodeId> {
-        // In type annotations, skip newlines (implicit line continuation)
-        if self.context_stack.in_type_annotation() {
-            self.skip_newlines();
-        }
-
-        // Parse prefix expression (literals, unary ops, grouping, etc.)
+        // The lexer already suppresses physical newlines inside delimiters. A remaining
+        // newline ends the logical line, including after an annotation without a value.
         let mut lhs = self.parse_prefix_expr()?;
 
         // Loop while current token is an infix/postfix operator with sufficient binding power
         loop {
-            // In type annotations, skip newlines before checking for next operator
-            if self.context_stack.in_type_annotation() {
-                self.skip_newlines();
-            }
-
             let op = self.current_token().kind();
 
             // If we're in a ForTarget context, stop at 'in' keyword
@@ -510,6 +501,8 @@ impl Parser<'_> {
             // Starred expressions
             TokenKind::Star => self.parse_starred_expr(false),
             TokenKind::DoubleStar => self.parse_starred_expr(true),
+
+            TokenKind::Error => Err(self.invalid_token_error()),
 
             // F-strings and template strings
             TokenKind::FmtStringLiteral | TokenKind::MultilineFmtStringLiteral => {
