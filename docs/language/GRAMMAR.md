@@ -235,7 +235,7 @@ or_expression ::= and_expression {'or' and_expression}
 and_expression ::= not_expression {'and' not_expression}
 
 # Logical NOT
-not_expression ::= ['not'] comparison
+not_expression ::= 'not' not_expression | comparison
 
 # Comparison operators
 comparison ::= bitwise_or {comp_operator bitwise_or}
@@ -264,7 +264,7 @@ term ::= factor {('*'|'/'|'%'|'//') factor}
 factor ::= ('+'|'-'|'~') factor | power
 
 # Exponentiation
-power ::= primary ['**' factor]
+power ::= (primary | await_expr) ['**' factor]
 
 # Primary expressions
 primary ::= atom | attributeref | subscription | slicing | call
@@ -315,7 +315,7 @@ comprehension ::= expression comp_for
 dict_comprehension ::= key_datum comp_for
 comp_for ::= ['async'] 'for' target_list 'in' or_expression [comp_iter]
 comp_iter ::= comp_for | comp_if
-comp_if ::= 'if' expression [comp_iter]
+comp_if ::= 'if' or_expression [comp_iter]
 
 # Attribute reference, subscription, slicing
 attributeref ::= primary '.' identifier
@@ -338,6 +338,18 @@ lambda_expr ::= 'lambda' [parameter_list] ':' expression
 await_expr ::= 'await' primary
 yield_expr ::= 'yield' [expression_list | 'from' expression]
 ```
+
+`**` associates to the right. A unary sign on its left applies to the entire power (`-a ** b` means
+`-(a ** b)`), while its exponent can itself be signed (`a ** -b`). In an async function,
+`await f().x ** n` means `(await f().x) ** n`.
+
+`not` applies to a comparison before `and` or `or` combines operands. For example,
+`not a in b and c` means `(not (a in b)) and c`. A tighter operator requires parentheses around a
+negated operand, as in `a == (not b)`.
+
+The grammar describes chained comparisons, but the parser currently reports an error at the second
+operator. `a < f() <= c` must evaluate `f()` only once and skip `c` if the first comparison fails.
+An explicitly grouped comparison such as `(a < f()) <= c` has a different meaning.
 
 ## 7. Patterns (for match statements)
 

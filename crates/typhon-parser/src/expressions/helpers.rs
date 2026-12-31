@@ -70,8 +70,11 @@ impl Parser<'_> {
     ) -> NodeId {
         let span = Span::new(start, end);
         let grouping = GroupingExpr::new(expr);
+        let node_id = self.alloc_node(NodeKind::Expression, AnyNode::GroupingExpr(grouping), span);
 
-        self.alloc_node(NodeKind::Expression, AnyNode::GroupingExpr(grouping), span)
+        self.set_parent(expr, node_id);
+
+        node_id
     }
 
     /// Create a list literal expression
