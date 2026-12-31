@@ -29,8 +29,8 @@ accepted by the [argument parser](src/cli.rs).
   [checker](src/commands/check.rs) looks for `__main__.ty` or `__init__.ty`.
 - **`typhon build FILE`** links a native executable from a standalone `.ty` file. The
   [entry point](../../docs/language/SPECIFICATION.md#87-standalone-executable-entry) must currently
-  be `def main() -> int` returning an integer constant or `def main() -> None`.
-  **`typhon build --emit-llvm [INPUT]`** emits verified module IR without requiring an entry point.
+  be `def main() -> int` or `def main() -> None`. **`typhon build --emit-llvm [INPUT]`** emits
+  verified module IR without requiring an entry point.
 - **`typhon`** starts the [REPL](../typhon-repl/README.md). The shell supports history and exits on
   `exit` or `quit`, but it does not evaluate expressions.
 - **`typhon version`** prints version information. Add `--detailed` for the extended report.
@@ -70,7 +70,10 @@ Save this program in `example.ty`:
 
 ```python
 def main() -> int:
-    return 42
+    x: int = 40
+    y: int = 5
+    x = x + y
+    return x - 3
 ```
 
 ```shell
@@ -87,8 +90,10 @@ For `def main() -> None`, `return None`, a bare `return`, and reaching the end o
 give exit status 0. Explicit `int | None` annotations are not yet supported for native builds.
 
 Native builds take one explicit `.ty` file, not a package, `__main__.ty`, `__init__.ty` or `-m`.
-Calls, general arithmetic, locals and branching are not yet supported in native code. Unsupported
-builds fail rather than writing IR in place of a program.
+They support integer locals, reassignment, addition, subtraction and negation in straight-line code.
+The compiler rejects arithmetic if it cannot prove every intermediate fits in a signed 64-bit
+integer. Calls, branching and other arithmetic remain unsupported. A failed build does not write IR
+in place of a program.
 
 | Command                                      | Output                        |
 | -------------------------------------------- | ----------------------------- |

@@ -281,6 +281,9 @@ fn unfinished_commands_report_failure(
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[rstest::rstest]
 #[case::default_profile(&[], "target/debug/example", "int:\n    return 42", 42)]
+#[case::addition(&[], "target/debug/example", "int:\n    return 1 + 2", 3)]
+#[case::locals(&[], "target/debug/example", "int:\n    x: int = 40\n    y: int = 5\n    x = x + y\n    return x - 3", 42)]
+#[case::negate_local(&["-O3"], "target/debug/example", "int:\n    x = 2 - 44\n    return -x", 42)]
 #[case::low_byte(&["-O2"], "target/debug/example", "int:\n    return 257", 1)]
 #[case::release(&["--release", "-O3"], "target/release/example", "int:\n    return 7", 7)]
 #[case::exact(&["-o", "my app"], "my app", "int:\n    return 0", 0)]
@@ -307,6 +310,8 @@ fn native_build_runs_without_intermediates(
         .unwrap();
 
     assert_eq!(build.status.code(), Some(0), "{build:?}");
+    assert_eq!(build.stdout, b"");
+    assert_eq!(build.stderr, b"");
 
     let binary = project.directory.path().join(destination);
     let run = Command::new(&binary).current_dir(project.directory.path()).output().unwrap();
@@ -408,7 +413,8 @@ fn source_relative_output_preserves_dotted_stem(project: ProjectFixture) {
 
 #[rstest::rstest]
 #[case::library("def answer() -> int:\n    return 42\n")]
-#[case::nonconstant("def main() -> int:\n    return 1 + 2\n")]
+#[case::multiply("def main() -> int:\n    return 1 * 2\n")]
+#[case::overflow("def main() -> int:\n    return 9223372036854775807 + 1 - 1\n")]
 fn unsupported_native_program_never_falls_back_to_ir(
     project: ProjectFixture,
     #[case] source: &str,

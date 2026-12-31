@@ -1,5 +1,6 @@
 //! Statement lowering dispatcher.
 
+use typhon_ast::declarations::VariableDecl;
 use typhon_ast::node::{AnyNode, NodeId};
 use typhon_ast::statements::{
     AnnotatedAssignmentStmt,
@@ -58,6 +59,7 @@ impl LoweringContext<'_, '_> {
             AnyNode::IfStmt(_) => self.lower_as::<IfStmt>(node_id),
             AnyNode::PassStmt(_) => Ok(()),
             AnyNode::ReturnStmt(_) => self.lower_as::<ReturnStmt>(node_id),
+            AnyNode::VariableDecl(_) => self.lower_as::<VariableDecl>(node_id),
             AnyNode::WhileStmt(_) => self.lower_as::<WhileStmt>(node_id),
             _ => Err(LoweringError::UnsupportedNode {
                 node_kind: format!("{:?}", node.kind),

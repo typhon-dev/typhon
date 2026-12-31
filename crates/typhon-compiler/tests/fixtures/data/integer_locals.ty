@@ -1,0 +1,5 @@
+def main() -> int:
+    x: int = 40
+    y: int = 5
+    x = x + y
+    return x - 3

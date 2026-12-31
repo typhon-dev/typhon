@@ -7,8 +7,17 @@ use std::process::Command;
 
 use mir::mir_function;
 use typhon_codegen_llvm::compilation;
-use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{MirConst, MirInstr, MirOp, Terminator, UnOpKind, ValueId};
+use typhon_mir::function::{MirFunction, MirLocal};
+use typhon_mir::instr::{
+    BinOpKind,
+    LocalId,
+    MirConst,
+    MirInstr,
+    MirOp,
+    Terminator,
+    UnOpKind,
+    ValueId,
+};
 use typhon_mir::types::MirType;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -38,8 +47,100 @@ fn entry_calls_selected_function(
 }
 
 #[rstest::rstest]
+#[case::add(i64::MAX - 1, BinOpKind::Add, true)]
+#[case::overflow(i64::MAX, BinOpKind::Add, false)]
+#[case::subtract(i64::MIN + 1, BinOpKind::Sub, true)]
+#[case::underflow(i64::MIN, BinOpKind::Sub, false)]
+fn integer_bounds_in_unused_operations(
+    #[case] initial: i64,
+    #[case] op: BinOpKind,
+    #[case] supported: bool,
+    #[from(mir_function)]
+    #[with("bounds", Some(initial))]
+    mut function: MirFunction,
+) {
+    let block = &mut function.blocks[0];
+
+    block.instrs.push(MirInstr::value(ValueId(5), MirOp::Const(MirConst::Int(1))));
+    block.instrs.push(MirInstr::value(ValueId(9), MirOp::BinOp {
+        lhs: ValueId(0),
+        op,
+        rhs: ValueId(5),
+        ty: MirType::Int,
+    }));
+
+    // The function still returns the initial value, not the arithmetic result.
+    let object = compilation::compile_native(&function, 3);
+
+    assert_eq!(object.is_ok(), supported, "{initial} {op:?} 1: {object:?}");
+
+    if let Err(error) = object {
+        assert!(error.to_string().contains("overflow"), "{error}");
+    }
+}
+
+#[rstest::rstest]
 fn invalid_entry_signature(#[from(mir_function)] function: MirFunction) {
     assert!(compilation::compile_native(&function, 0).is_err());
+}
+
+#[rstest::rstest]
+#[case::uninitialized(0, MirType::Int, MirType::Int, None)]
+#[case::missing_slot(1, MirType::Int, MirType::Int, Some(0))]
+#[case::wrong_slot_type(0, MirType::Bool, MirType::Int, Some(0))]
+#[case::wrong_load_type(0, MirType::Int, MirType::Bool, Some(0))]
+#[case::forward_reference(0, MirType::Int, MirType::Int, Some(2))]
+fn invalid_local_access(
+    #[case] index: u32,
+    #[case] ty: MirType,
+    #[case] load_type: MirType,
+    #[case] stored: Option<u32>,
+    #[from(mir_function)]
+    #[with("invalid", Some(1))]
+    mut function: MirFunction,
+) {
+    function.locals.push(MirLocal { mutable: true, name: None, ty });
+
+    let local = LocalId(index);
+    let block = &mut function.blocks[0];
+
+    if let Some(id) = stored {
+        block.instrs.push(MirInstr::effect(MirOp::Store { local, value: ValueId(id) }));
+    }
+
+    block.instrs.push(MirInstr::value(ValueId(2), MirOp::Load { local, ty: load_type }));
+    block.terminator = Terminator::Return(Some(ValueId(2)));
+
+    assert!(compilation::compile_native(&function, 0).is_err());
+}
+
+#[rstest::rstest]
+fn load_keeps_its_value_after_a_store(
+    #[from(mir_function)]
+    #[with("snapshot", Some(41))]
+    mut function: MirFunction,
+) {
+    function.locals.push(MirLocal { mutable: true, name: None, ty: MirType::Int });
+
+    let local = LocalId(0);
+    let block = &mut function.blocks[0];
+
+    block.instrs.extend([
+        MirInstr::effect(MirOp::Store { local, value: ValueId(0) }),
+        MirInstr::value(ValueId(8), MirOp::Load { local, ty: MirType::Int }),
+        MirInstr::value(ValueId(4), MirOp::Const(MirConst::Int(i64::MAX))),
+        MirInstr::effect(MirOp::Store { local, value: ValueId(4) }),
+        MirInstr::value(ValueId(3), MirOp::Const(MirConst::Int(1))),
+        MirInstr::value(ValueId(5), MirOp::BinOp {
+            lhs: ValueId(8),
+            op: BinOpKind::Add,
+            rhs: ValueId(3),
+            ty: MirType::Int,
+        }),
+    ]);
+    block.terminator = Terminator::Return(Some(ValueId(5)));
+
+    compilation::compile_native(&function, 0).unwrap();
 }
 
 #[rstest::rstest]

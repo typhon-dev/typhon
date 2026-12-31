@@ -33,6 +33,10 @@ The crate is organized into the following modules:
   - Handles assignments, if/else, while loops, break/continue
   - Note: For loops require iterator protocol (planned enhancement)
 
+- **[`declarations/variables`](src/declarations/variables.rs)**: Typed local declarations
+  - Reserve a local of the analyzed type, even without an initializer
+  - Store the initializer once when present; later assignments reuse the same local
+
 - **[`declarations/functions`](src/declarations/functions.rs)**: Function lowering
   - Lowers function definitions to MIR functions
   - Handles parameters, return statements, and function bodies

@@ -301,10 +301,8 @@ pub fn translate_instruction<'ctx>(
 ) -> CodegenResult<Option<BasicValueEnum<'ctx>>> {
     match instr {
         MirOp::Const(const_val) => translate_const(ctx, const_val).map(Some),
-        MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int }
-            if ctx.uses_unboxed_integers() =>
-        {
-            translate_negation(ctx, *operand).map(Some)
+        MirOp::BinOp { .. } | MirOp::UnOp { .. } if ctx.uses_unboxed_integers() => {
+            translate_native_arithmetic(ctx, instr).map(Some)
         }
         MirOp::Load { local, ty } => {
             let alloca = ctx.get_local(*local)?;
@@ -545,21 +543,29 @@ pub fn translate_instruction<'ctx>(
     }
 }
 
-fn translate_negation<'ctx>(
+/// Use the ordinary instruction stream, including real loads and stores, after validation.
+fn translate_native_arithmetic<'ctx>(
     ctx: &CodegenContext<'ctx>,
-    operand: ValueId,
+    operation: &MirOp,
 ) -> CodegenResult<BasicValueEnum<'ctx>> {
-    let BasicValueEnum::IntValue(integer) = ctx.get_value(operand)? else {
-        return Err(CodegenError::InvalidFunction("expected an integer operand".to_owned()));
+    let integer = |id: ValueId| match ctx.get_value(id)? {
+        BasicValueEnum::IntValue(value) if value.get_type() == ctx.context.i64_type() => Ok(value),
+        _ => Err(CodegenError::InvalidFunction("invalid native arithmetic".to_owned())),
     };
-    let value =
-        integer.get_sign_extended_constant().and_then(i64::checked_neg).ok_or_else(|| {
-            CodegenError::InstructionTranslationError(
-                "cannot rule out native integer overflow in negation".to_owned(),
-            )
-        })?;
+    let result = match *operation {
+        MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int } => {
+            ctx.builder.build_int_neg(integer(operand)?, "neg")
+        }
+        MirOp::BinOp { lhs, op: BinOpKind::Add, rhs, ty: MirType::Int } => {
+            ctx.builder.build_int_add(integer(lhs)?, integer(rhs)?, "add")
+        }
+        MirOp::BinOp { lhs, op: BinOpKind::Sub, rhs, ty: MirType::Int } => {
+            ctx.builder.build_int_sub(integer(lhs)?, integer(rhs)?, "sub")
+        }
+        _ => return Err(CodegenError::InvalidFunction("invalid native arithmetic".to_owned())),
+    };
 
-    Ok(ctx.context.i64_type().const_int(value.cast_unsigned(), true).into())
+    result.map(Into::into).map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))
 }
 
 /// Translate a MIR terminator to LLVM IR.
