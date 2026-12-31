@@ -1902,7 +1902,6 @@ dependencies = [
  "log",
  "rstest",
  "tempfile",
- "typhon-analyzer",
  "typhon-ast",
  "typhon-compiler",
  "typhon-macros",
@@ -1911,7 +1910,6 @@ dependencies = [
  "typhon-repl",
  "typhon-runtime",
  "typhon-source",
- "unicode-width",
  "walkdir",
 ]
 
@@ -1953,7 +1951,9 @@ dependencies = [
 name = "typhon-compiler"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "rstest",
+ "tempfile",
  "typhon-analyzer",
  "typhon-ast",
  "typhon-codegen-llvm",
@@ -1962,6 +1962,7 @@ dependencies = [
  "typhon-mir-optimizer",
  "typhon-parser",
  "typhon-source",
+ "unicode-width",
 ]
 
 [[package]]

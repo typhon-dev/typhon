@@ -3,6 +3,10 @@
 The `typhon` binary checks source files, builds native executables, emits LLVM IR, and starts an
 interactive shell.
 
+For one explicit file, the [direct compiler `tyc`](../typhon-compiler/README.md#direct-compiler)
+uses the same compiler library and diagnostic renderer. Unlike `typhon build`, `tyc` defaults to the
+working directory rather than a source-relative profile directory.
+
 ## Try the CLI
 
 After [setting up the workspace](../../CONTRIBUTING.md#development-setup), run these commands from

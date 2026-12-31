@@ -21,9 +21,13 @@ compiler output.
 - Begin each authored Rust source file with inner module documentation (`//!`), including tests,
   examples, and benchmarks. Describe the file's responsibility rather than repeating its name.
 - Use named parent files with corresponding child directories, not `mod.rs`.
-- Keep crate entry files and module facades as routing tables: documentation, attributes, module
+- Keep library roots and module facades as routing tables: documentation, attributes, module
   declarations, imports, and exports. Put implementations in leaf modules. Required procedural-macro
   entry points are exempt from the routing-only requirement.
+- Binary entry files such as `src/main.rs` and `src/bin/<name>.rs` may contain the implementation
+  directly. If a binary needs to split into submodules to meet the
+  [file-length policy](#file-length), keep its entry file as a routing-only facade and put the
+  implementation in the child modules.
 - Keep facade implementation modules private and prefer explicit named member re-exports. Do not
   re-export module namespaces, including through transitive globs. The documented exhaustive-member
   wildcard exception and library-root restrictions are defined in

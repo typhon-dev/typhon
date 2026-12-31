@@ -3,16 +3,15 @@
 //! This module implements the type checking functionality without building:
 //! Source → Parser → AST → Analyzer (Symbol Collection, Name Resolution, Type Checking)
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::{fs, io};
 
 use anyhow::{Context, Result};
 use log::{info, warn};
+use typhon_compiler::diagnostics::Diagnostics;
 use typhon_compiler::pipeline::{Request, Target};
 use walkdir::WalkDir;
-
-use super::diagnostics::Diagnostics;
 
 /// Check one file and report errors independently of the logging filter.
 fn check_single_file(file_path: &Path, verbose: bool, diagnostics: &Diagnostics) -> Result<usize> {
@@ -37,7 +36,7 @@ fn check_single_file(file_path: &Path, verbose: bool, diagnostics: &Diagnostics)
             Ok(0)
         }
         Err(errors) => {
-            diagnostics.report(file_path, &source, &errors)?;
+            diagnostics.report(&mut io::stderr().lock(), file_path, &source, &errors)?;
 
             Ok(errors.len())
         }
@@ -96,7 +95,9 @@ pub(crate) fn execute(
     }
 
     if errors > 0 {
-        return Ok(diagnostics.failure(errors, failed_files)?);
+        diagnostics.summary(&mut io::stderr().lock(), errors, failed_files)?;
+
+        return Ok(ExitCode::FAILURE);
     }
 
     info!("Files checked: {}. No errors found", files.len());

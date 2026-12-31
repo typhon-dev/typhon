@@ -20,6 +20,17 @@ cli *args:
 
     {{ info(done_msg()) }}
 
+[arg("args", help="Forward arguments to tyc")]
+[doc("Run the single-file Typhon compiler")]
+[group("run")]
+[working-directory(root_dir)]
+compiler *args:
+    {{ info(banner("the compiler", "tyc")) }}
+
+    {{ cargo }} run --package typhon-compiler --bin tyc -- {{ quote(args) }}
+
+    {{ info(done_msg()) }}
+
 [doc("Display Typhon CLI help")]
 [group("run")]
 help: (cli "--help")
