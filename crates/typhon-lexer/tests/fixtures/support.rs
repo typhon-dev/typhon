@@ -32,6 +32,7 @@ mod runners;
 #[path = "sources.rs"]
 mod sources;
 
+pub use lexers::lexer;
 pub use runners::{
     DiagnosticsFixture,
     KindsFixture,

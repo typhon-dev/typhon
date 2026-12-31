@@ -1,16 +1,18 @@
 //! Tests for [`Token::span`](typhon_lexer::token::Token::span) start/end byte
 //! offsets, parametrised over every token category.
 //!
-//! Span tests assert only on `start` and `end` to avoid coupling to the
-//! lexer's internal arithmetic (line/column tracking). The byte offsets are
+//! Token byte offsets are
 //! the same offsets [`logos::Lexer::span`] would report for the underlying
 //! byte slice plus the lexer's own synthetic-token bookkeeping.
 
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
-use fixtures::{IF_TRUE_PASS, TokenSelection, TokensFixture, token, tokens};
+use fixtures::{IF_TRUE_PASS, TokenSelection, TokensFixture, lexer, token, tokens};
+use typhon_lexer::error::LexError;
+use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::{Token, TokenKind};
+use typhon_source::types::Source;
 
 #[rstest::rstest]
 #[case::spaced_assignment("x = 42 + y", 5)]
@@ -58,6 +60,30 @@ fn first_token_span_matches_source_bounds(
 }
 
 #[rstest::rstest]
+#[case::multibyte_name("cafés", "é")]
+#[case::skipped_spaces("x   $next", "$")]
+#[case::multiline("'''a\né'''  $next", "$")]
+fn invalid_token_ends_at_original_byte_boundary(
+    #[case] source: &str,
+    #[case] offending: &str,
+    #[with(source)] mut lexer: Lexer<'_>,
+) {
+    let _ = lexer.by_ref().count();
+    let end = lexer.byte_offset();
+    let start = end - offending.len();
+
+    assert_eq!(&source[start..end], offending);
+
+    let expected = Source::new(source).get_line_column(start);
+    let errors = lexer.take_errors();
+    let [LexError::InvalidToken { line, column, .. }] = errors.as_slice() else {
+        panic!("expected a single invalid token: {errors:?}");
+    };
+
+    assert_eq!((*line, *column), expected);
+}
+
+#[rstest::rstest]
 #[case::assignment("x = 1")]
 #[case::before_eof_dedent(IF_TRUE_PASS)]
 fn last_real_token_span_end_equals_source_length(
@@ -81,6 +107,22 @@ fn multiline_string_span_covers_all_lines(
     assert_eq!(token.kind, expected);
     assert_eq!(token.span.start, 0);
     assert_eq!(token.span.end, source.len());
+}
+
+#[rstest::rstest]
+fn nested_tabs_unwind_at_eof(#[with("\tx\n\t\ty")] tokens: TokensFixture<'_>) {
+    let actual: Vec<_> =
+        tokens.tokens.iter().map(|token| (token.kind, token.span.start, token.span.end)).collect();
+
+    assert_eq!(actual, [
+        (TokenKind::Indent, 0, 0),
+        (TokenKind::Identifier, 1, 2),
+        (TokenKind::Newline, 2, 3),
+        (TokenKind::Indent, 3, 3),
+        (TokenKind::Identifier, 5, 6),
+        (TokenKind::Dedent, 6, 6),
+        (TokenKind::Dedent, 6, 6)
+    ]);
 }
 
 #[rstest::rstest]

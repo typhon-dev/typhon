@@ -1,6 +1,6 @@
 //! Parser core state, cursor helpers, and typed parse entry point.
 
-use std::{mem, sync};
+use std::{collections, mem, sync};
 
 use typhon_ast::ast::Ast;
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
@@ -47,7 +47,7 @@ pub struct Parser<'src> {
     /// Lexer providing tokens
     lexer: Lexer<'src>,
     /// Additional lookahead buffer for `peek_nth()`
-    lookahead_buffer: Vec<Token<'src>>,
+    lookahead_buffer: collections::VecDeque<Token<'src>>,
     /// Lookahead token
     peek: Token<'src>,
     /// Source code being parsed
@@ -64,12 +64,22 @@ impl<'src> Parser<'src> {
         file_id: FileId,
         source_manager: sync::Arc<SourceManager>,
     ) -> Self {
-        // Create diagnostic reporter
-        let diagnostics = DiagnosticReporter::new(source_manager.clone());
+        Self::with_input(
+            source,
+            source_manager,
+            Lexer::new(source, file_id),
+            collections::VecDeque::new(),
+        )
+    }
 
-        // Create lexer. The lexer accumulates its own diagnostics internally;
-        // they are drained in `Parser::advance()` after each token.
-        let lexer = Lexer::new(source, file_id);
+    fn with_input(
+        source: &'src str,
+        source_manager: sync::Arc<SourceManager>,
+        lexer: Lexer<'src>,
+        lookahead_buffer: collections::VecDeque<Token<'src>>,
+    ) -> Self {
+        let file_id = lexer.file_id();
+        let diagnostics = DiagnosticReporter::new(source_manager.clone());
 
         // Create default tokens to initialize current and peek
         let default_token = Token::with_empty_lexeme(TokenKind::Error, 0..0);
@@ -83,7 +93,7 @@ impl<'src> Parser<'src> {
             file_id,
             indent_stack: vec![0],
             lexer,
-            lookahead_buffer: vec![],
+            lookahead_buffer,
             peek: default_token,
             source,
             source_manager,
@@ -106,7 +116,9 @@ impl<'src> Parser<'src> {
         let previous = mem::replace(&mut self.current, self.peek.clone());
 
         // Get the next token - either from buffer or lexer
-        self.peek = if self.lookahead_buffer.is_empty() {
+        self.peek = if let Some(token) = self.lookahead_buffer.pop_front() {
+            token
+        } else {
             match self.lexer.next() {
                 Some(token) => token,
                 None => Token::with_empty_lexeme(
@@ -114,8 +126,6 @@ impl<'src> Parser<'src> {
                     self.source.len()..self.source.len(),
                 ),
             }
-        } else {
-            self.lookahead_buffer.remove(0)
         };
 
         // Drain any diagnostics the lexer produced while emitting that token
@@ -355,6 +365,44 @@ impl<'src> Parser<'src> {
         T::parse(self)
     }
 
+    /// Parse a bounded token stream in file coordinates. Only the cursor and syntax context
+    /// are local to the field; its nodes, symbols and diagnostics belong to the enclosing parse.
+    pub(crate) fn parse_field_tokens(
+        &mut self,
+        tokens: collections::VecDeque<Token<'src>>,
+        end: usize,
+    ) -> ParseResult<NodeId> {
+        // The buffered field ends at its closing brace, not at the end of the file.
+        let mut field = Self::with_input(
+            &self.source[..end],
+            self.source_manager.clone(),
+            Lexer::new("", self.file_id),
+            tokens,
+        );
+
+        mem::swap(&mut field.ast, &mut self.ast);
+        mem::swap(&mut field.diagnostics, &mut self.diagnostics);
+
+        // Restore ownership before propagating any error, even for a nested field.
+        let result = field.parse_expression();
+
+        mem::swap(&mut field.ast, &mut self.ast);
+        mem::swap(&mut field.diagnostics, &mut self.diagnostics);
+
+        let id = result?;
+
+        if !field.check(TokenKind::EndOfFile) {
+            return Err(field.error(match field.current.kind {
+                TokenKind::Exclamation | TokenKind::Colon => {
+                    "String conversions and format specifications are not supported"
+                }
+                _ => "Unexpected token after interpolation expression",
+            }));
+        }
+
+        Ok(id)
+    }
+
     /// Look ahead n tokens without consuming them
     ///
     /// Returns a reference to the token at position n ahead of the current token:
@@ -381,7 +429,7 @@ impl<'src> Parser<'src> {
                         ),
                     };
 
-                    self.lookahead_buffer.push(token);
+                    self.lookahead_buffer.push_back(token);
                 }
 
                 self.lookahead_buffer.get(buffer_index)

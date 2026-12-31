@@ -7,14 +7,19 @@ use fixtures::parser;
 use typhon_ast::expressions::{
     BinaryOpExpr,
     BinaryOpKind,
+    FmtStringExpr,
+    FmtStringPart,
     LambdaExpr,
     LiteralExpr,
     LiteralValue,
+    TemplateStringExpr,
+    TemplateStringPart,
     VariableExpr,
 };
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::node::{AnyNode, NodeKind};
 use typhon_lexer::token::TokenKind;
+use typhon_parser::diagnostics::Diagnostic;
 use typhon_parser::parser::Parser;
 
 trait ExpressionAssertions {
@@ -31,6 +36,52 @@ impl ExpressionAssertions for Parser<'static> {
         assert_eq!(node.kind, NodeKind::Expression);
         assert!(expected(&node.data), "unexpected expression node for {source:?}");
     }
+}
+
+#[rstest::rstest]
+fn field_lex_error_uses_file_coordinates(
+    #[with("f\"\"\"first line\n{a $}\"\"\"")] mut parser: Parser<'static>,
+) {
+    let error = parser.parse_expression().expect_err("invalid interpolation token");
+    let diagnostic = Diagnostic::from(error);
+
+    assert_eq!(diagnostic.span.start.line, 2);
+    assert_eq!(diagnostic.span.start.column, 4);
+    assert!(diagnostic.message.contains('$'));
+    assert!(!diagnostic.message.contains("line 1"), "{diagnostic:?}");
+}
+
+#[rstest::rstest]
+fn nested_interpolation_preserves_the_outer_cursor(
+    #[with(r#"t"before {f'{name}'} after" + other"#)] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_expression().unwrap();
+    let ast = parser.ast();
+    let sum = ast.get_as::<BinaryOpExpr>(root).unwrap();
+    let outer = ast.get_as::<TemplateStringExpr>(sum.left).unwrap();
+    let [
+        TemplateStringPart::Literal(before),
+        TemplateStringPart::Expression(child),
+        TemplateStringPart::Literal(after),
+    ] = outer.parts.as_slice()
+    else {
+        panic!("unexpected template parts: {:?}", outer.parts);
+    };
+    let inner = ast.get_as::<FmtStringExpr>(*child).unwrap();
+    let [FmtStringPart::Expression(field)] = inner.parts.as_slice() else {
+        panic!("unexpected formatted parts: {:?}", inner.parts);
+    };
+    let name = ast.get_as::<VariableExpr>(*field).unwrap();
+    let other = ast.get_as::<VariableExpr>(sum.right).unwrap();
+
+    assert_eq!(before, "before ");
+    assert_eq!(after, " after");
+    assert_eq!(ast.get_parent(*child), Some(sum.left));
+    assert_eq!(ast.get_parent(*field), Some(*child));
+    assert_eq!(ast.resolve(name.name), Some("name"));
+    assert_eq!(ast.resolve(other.name), Some("other"));
+    assert_eq!(ast.get_node(*field).unwrap().span.start, 13);
+    assert!(parser.check(TokenKind::EndOfFile));
 }
 
 // Grammar: expression precedence productions from comparison through power.
@@ -245,6 +296,33 @@ fn preserves_expression_node_spans(
 }
 
 #[rstest::rstest]
+#[case::raw_multiline("rF\"\"\"é {{x}} { a }!\"\"\"")]
+#[case::raw_single_line("Fr'é {{x}} { a }!'")]
+fn preserves_interpolated_literals(
+    #[case] source: &'static str,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let id = parser.parse_expression().unwrap();
+    let ast = parser.ast();
+    let string = ast.get_as::<FmtStringExpr>(id).unwrap();
+    let [
+        FmtStringPart::Literal(before),
+        FmtStringPart::Expression(field),
+        FmtStringPart::Literal(after),
+    ] = string.parts.as_slice()
+    else {
+        panic!("unexpected parts: {:?}", string.parts);
+    };
+    let span = ast.get_node(*field).unwrap().span;
+
+    assert!(string.is_raw);
+    assert_eq!(before, "é {x} ");
+    assert_eq!(after, "!");
+    assert_eq!(&source[span.start..span.end], "a");
+    assert_eq!(ast.get_parent(*field), Some(id));
+}
+
+#[rstest::rstest]
 #[case::single_parameter("lambda value: value + 1", "value", "1")]
 #[case::multiple_parameters("lambda left, right: left + right", "left", "right")]
 fn preserves_lambda_binary_body(
@@ -268,4 +346,28 @@ fn preserves_lambda_binary_body(
     assert_eq!(&source[left.span.start..left.span.end], expected_left);
     assert_eq!(&source[right.span.start..right.span.end], expected_right);
     assert!(parser.check(TokenKind::EndOfFile));
+}
+
+// The string nodes have no representation for conversions or format specifications.
+#[rstest::rstest]
+#[case::conversion_and_nested_width(r#"f"{a!r:>{w}}""#, 4)]
+#[case::format_specification(r#"t"{a + b:04}""#, 8)]
+#[case::trailing_token(r#"f"{a b}""#, 5)]
+#[case::missing_operand(r#"t"{a +}""#, 6)]
+#[case::template_conversion(r#"t"{a!r:>{w}}""#, 4)]
+#[case::debug_conversion(r#"f"{a=!:}""#, 4)]
+#[case::empty_field(r#"f"{}""#, 3)]
+#[case::invalid_character(r#"f"{a $}""#, 5)]
+#[case::missing_closing_brace(r#"t"{a""#, 2)]
+#[case::unmatched_closing_brace(r#"f"é}""#, 4)]
+fn rejects_invalid_interpolations(
+    #[case] source: &'static str,
+    #[case] offset: usize,
+    #[with(source)] mut parser: Parser<'static>,
+) {
+    let error = parser.parse_expression().expect_err(source);
+    let diagnostic = Diagnostic::from(error);
+
+    assert_eq!(diagnostic.span.start.offset, offset, "{source}: {diagnostic:?}");
+    assert!(diagnostic.span.end.offset <= source.len());
 }

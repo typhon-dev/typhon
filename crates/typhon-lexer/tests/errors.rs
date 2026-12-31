@@ -5,14 +5,14 @@
 //! | Variant              | Source / trigger                                                           |
 //! |----------------------|----------------------------------------------------------------------------|
 //! | `InvalidToken`       | A character outside the Typhon lexicon (e.g. `$`).                         |
-//! | `IndentationError`   | An indent that does not match any level on the stack (mid-block dedent).   |
+//! | `IndentationError`   | Constructed by `LexErrorBuilder` for indentation errors.                   |
 //! | `Other`              | Constructed by [`LexError::other`] (free-form messages).                   |
 //! | `UnexpectedEof`      | Constructed by [`LexError::unexpected_eof`].                               |
 //! | `InvalidCharacter`   | Constructed by [`LexError::invalid_character`] / `LexErrorBuilder`.        |
 //! | `InvalidIndentation` | Constructed by [`LexError::invalid_indentation`] / `LexErrorBuilder`.      |
-//! | `InvalidSyntax`      | Constructed by [`LexError::invalid_syntax`].                               |
+//! | `InvalidSyntax`      | Located indentation failures and [`LexError::invalid_syntax`].             |
 //!
-//! The lexer's *runtime* produces only the first two variants directly; the
+//! The lexer's *runtime* produces `InvalidToken` and `InvalidSyntax` directly; the
 //! remaining variants are part of the public error API used by the
 //! `LexErrorBuilder` and by parsers/analysers that wrap lexer output. Every
 //! variant is exercised here either via the lexer or via the constructor
@@ -134,15 +134,13 @@ fn builder_kinds_collapse_to_other_or_indentation_variant(#[case] kind: LexError
 fn dedent_to_unknown_level_records_indentation_error(
     #[with("if True:\n    if True:\n        pass\n  x = 1")] diagnostics: DiagnosticsFixture,
 ) {
-    // Outer level 0, inner level 4, attempt to dedent to level 2 (which is
-    // not on the stack).
-    let DiagnosticsFixture { errors, .. } = diagnostics;
+    let [LexError::InvalidSyntax { message, span }] = diagnostics.errors.as_slice() else {
+        panic!("expected one located dedent error: {diagnostics:?}");
+    };
 
-    assert!(
-        errors.iter().any(|err| matches!(err, LexError::IndentationError { .. })),
-        "dedent to a level not on the indent stack should record an \
-         IndentationError, got {errors:?}"
-    );
+    assert!(message.contains("dedent"));
+    assert_eq!(span.start, Position::new(4, 1, 35));
+    assert_eq!(span.end, Position::new(4, 3, 37));
 }
 
 #[rstest::rstest]
