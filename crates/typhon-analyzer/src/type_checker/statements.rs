@@ -43,10 +43,6 @@ impl VisitNode<ForStmt> for TypeChecker<'_> {
 
 impl VisitNode<ReturnStmt> for TypeChecker<'_> {
     fn visit_node(&mut self, _node_id: NodeId, return_stmt: &ReturnStmt) -> VisitorResult<()> {
-        let Some(expected_type_id) = self.current_function_return_type else {
-            return Ok(());
-        };
-        let expected_type = self.type_env.get_type(expected_type_id).cloned().unwrap_or(Type::Any);
         let actual_type = if let Some(value_id) = return_stmt.value {
             match self.infer_expr_type(value_id) {
                 Ok(type_id) => self.type_env.get_type(type_id).cloned().unwrap_or(Type::Any),
@@ -59,12 +55,12 @@ impl VisitNode<ReturnStmt> for TypeChecker<'_> {
         } else {
             Type::None
         };
-
-        if expected_type == Type::None {
+        let Some(expected_type_id) = self.current_function_return_type else {
             return Ok(());
-        }
+        };
+        let expected_type = self.type_env.get_type(expected_type_id).cloned().unwrap_or(Type::Any);
 
-        if !actual_type.is_compatible_with(&expected_type) {
+        if !actual_type.is_assignable_to(&expected_type) {
             let span = if let Some(value_id) = return_stmt.value {
                 self.ast.get_node(value_id).map_or_else(Span::default, |node| node.span)
             } else {

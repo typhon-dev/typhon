@@ -2,12 +2,25 @@
 
 use typhon_ast::node::NodeId;
 use typhon_ast::statements::{BreakStmt, ContinueStmt, ForStmt, IfStmt, ReturnStmt, WhileStmt};
-use typhon_mir::instr::Terminator;
+use typhon_mir::instr::{BasicBlockId, Terminator};
 use typhon_source::types::Span;
 
 use crate::context::{LoopContext, LoweringContext};
 use crate::error::{LoweringError, LoweringResult};
 use crate::lower::Lower;
+
+impl LoweringContext<'_, '_> {
+    /// Do not synthesize a fallthrough (and implicit None return) when every arm terminates.
+    fn join_fallthrough(&mut self, continuation: &mut Option<BasicBlockId>) -> LoweringResult<()> {
+        if !self.is_current_block_terminated() {
+            let target = *continuation.get_or_insert_with(|| self.new_block());
+
+            self.current_function()?.set_terminator(Terminator::Branch(target));
+        }
+
+        Ok(())
+    }
+}
 
 impl Lower<BreakStmt> for LoweringContext<'_, '_> {
     type Output = ();
@@ -57,51 +70,31 @@ impl Lower<IfStmt> for LoweringContext<'_, '_> {
     type Output = ();
 
     fn lower(&mut self, _node_id: NodeId, statement: &IfStmt) -> LoweringResult<()> {
-        let condition = self.lower_expr(statement.condition)?;
         let then_block = self.new_block();
         let else_block = self.new_block();
-        let continue_block = self.new_block();
-        let builder = self.current_function()?;
+        let mut continuation = None;
 
-        builder.set_terminator(Terminator::CondBranch { condition, then_block, else_block });
-        builder.switch_to_block(then_block);
+        self.lower_condition(statement.condition, then_block, else_block)?;
+        self.current_function()?.switch_to_block(then_block);
 
-        for stmt_id in &statement.body {
-            self.lower_stmt(*stmt_id)?;
-        }
+        self.lower_body(&statement.body)?;
 
-        if !self.is_current_block_terminated() {
-            let builder = self.current_function()?;
-
-            builder.set_terminator(Terminator::Branch(continue_block));
-        }
+        self.join_fallthrough(&mut continuation)?;
 
         let builder = self.current_function()?;
 
         builder.switch_to_block(else_block);
 
         for (elif_cond, elif_body) in &statement.elif_branches {
-            let elif_cond_val = self.lower_expr(*elif_cond)?;
             let elif_then = self.new_block();
             let next_elif_or_else = self.new_block();
-            let builder = self.current_function()?;
 
-            builder.set_terminator(Terminator::CondBranch {
-                condition: elif_cond_val,
-                then_block: elif_then,
-                else_block: next_elif_or_else,
-            });
-            builder.switch_to_block(elif_then);
+            self.lower_condition(*elif_cond, elif_then, next_elif_or_else)?;
+            self.current_function()?.switch_to_block(elif_then);
 
-            for stmt_id in elif_body {
-                self.lower_stmt(*stmt_id)?;
-            }
+            self.lower_body(elif_body)?;
 
-            if !self.is_current_block_terminated() {
-                let builder = self.current_function()?;
-
-                builder.set_terminator(Terminator::Branch(continue_block));
-            }
+            self.join_fallthrough(&mut continuation)?;
 
             let builder = self.current_function()?;
 
@@ -109,20 +102,14 @@ impl Lower<IfStmt> for LoweringContext<'_, '_> {
         }
 
         if let Some(else_body) = &statement.else_body {
-            for stmt_id in else_body {
-                self.lower_stmt(*stmt_id)?;
-            }
+            self.lower_body(else_body)?;
         }
 
-        if !self.is_current_block_terminated() {
-            let builder = self.current_function()?;
+        self.join_fallthrough(&mut continuation)?;
 
-            builder.set_terminator(Terminator::Branch(continue_block));
+        if let Some(block) = continuation {
+            self.current_function()?.switch_to_block(block);
         }
-
-        let builder = self.current_function()?;
-
-        builder.switch_to_block(continue_block);
 
         Ok(())
     }
@@ -163,19 +150,10 @@ impl Lower<WhileStmt> for LoweringContext<'_, '_> {
         builder.set_terminator(Terminator::Branch(header_block));
         builder.switch_to_block(header_block);
 
-        let condition = self.lower_expr(statement.test)?;
-        let builder = self.current_function()?;
+        self.lower_condition(statement.test, body_block, exit_block)?;
+        self.current_function()?.switch_to_block(body_block);
 
-        builder.set_terminator(Terminator::CondBranch {
-            condition,
-            then_block: body_block,
-            else_block: exit_block,
-        });
-        builder.switch_to_block(body_block);
-
-        for stmt_id in &statement.body {
-            self.lower_stmt(*stmt_id)?;
-        }
+        self.lower_body(&statement.body)?;
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;

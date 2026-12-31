@@ -164,7 +164,7 @@ Integrated recovery is therefore incomplete.
 | Method lookup (hardcoded built-ins)    | 🟢 Complete    |
 | Method lookup (metadata-driven system) | ⚪ Not Started |
 | Subtyping relationships                | 🟡 In Progress |
-| Type narrowing                         | ⚪ Not Started |
+| Type narrowing                         | 🟡 In Progress |
 | Generic type instantiation             | ⚪ Not Started |
 
 The [type checker](crates/typhon-analyzer/src/type_checker/checker.rs) performs expression inference
@@ -173,6 +173,10 @@ and validation, but some non-callable and invalid-operand cases fall back to `An
 checks; attribute/method constraints and inference integration are unfinished. The
 [type environment](crates/typhon-analyzer/src/types/environment.rs) reserves substitution state
 without a complete inference implementation.
+
+[Logical expressions](crates/typhon-analyzer/src/type_checker/selection.rs) narrow the set of
+possible result types. For example, if `x` is `int | None`, `x or 0` has type `int`. This does not
+narrow `x` throughout the surrounding control flow.
 
 [Basic subtyping](crates/typhon-analyzer/src/types/type.rs) and
 [subtyping tests](crates/typhon-analyzer/tests/type_system.rs) cover reflexivity, optional/union
@@ -313,6 +317,11 @@ subset. [Module lowering](crates/typhon-mir-builder/src/modules.rs) rejects top-
 than function declarations. Individual lowering routines can support forms that module builds do
 not.
 
+[Short-circuit lowering](crates/typhon-mir-builder/src/expressions/logical.rs) evaluates the right
+operand of `and` or `or` only when needed. Conditions branch directly to their destinations. When
+multiple operands can supply the result, a `Phi` instruction selects the value from the branch
+taken.
+
 ### LLVM integration
 
 | Feature                    | Status         |
@@ -325,6 +334,10 @@ not.
 [LLVM module generation](crates/typhon-codegen-llvm/src/compilation.rs) are implemented for a
 subset, including module verification. Unsupported instructions still produce errors. Target-machine
 optimization-level settings alone do not establish an explicit LLVM optimization-pass pipeline.
+
+The [backend](crates/typhon-codegen-llvm/README.md#object-representation) rejects logical
+expressions that would combine an unboxed boolean (`i1`) and an object pointer (`ptr`) in a single
+`Phi`.
 
 ### Code generation
 

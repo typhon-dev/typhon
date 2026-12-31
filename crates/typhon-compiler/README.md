@@ -24,7 +24,8 @@ Run `just test::package --locked typhon-compiler`. The [pipeline tests](tests/pi
 [Typhon programs](tests/fixtures/data/) through the public request API. They check MIR, verified IR
 and diagnostics, including current limits on classes and nested functions. The
 [builder tests](../typhon-mir-builder/tests/) separately exercise those lowering routines with
-constructed ASTs.
+constructed ASTs. The [logical operator tests](tests/logical.rs) check skipped operands, retained
+values and branch targets, including verified IR at optimization levels zero through three.
 
 ## Limits
 
@@ -33,6 +34,11 @@ A successful check does not imply the module can be lowered.
 at the top level. Other statements, including calls, are errors rather than silently omitted code.
 Passing analysis results to the builder does not eliminate its
 [type fallbacks](../typhon-mir-builder/README.md#usage-modes).
+
+Even when lowering succeeds, code generation can fail. For example, `x or y` with `x: bool` and
+`y: int` can pass type checking as `bool | int`, but the
+[LLVM backend](../typhon-codegen-llvm/README.md#object-representation) cannot combine the boolean
+and object pointer in one `Phi` instruction.
 
 The compiler checks for
 [undefined operands and duplicate results](../typhon-mir/README.md#value-identity) before returning

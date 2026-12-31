@@ -1,0 +1,3 @@
+def choose(x: bool, y: bool, z: bool) -> bool:
+    result = x and y or z
+    return result

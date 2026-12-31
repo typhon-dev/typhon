@@ -23,19 +23,18 @@ The crate is organized into the following modules:
   - `SemanticError`: Enumeration of all semantic errors with associated data
 
 - **`context`**: Unified semantic analysis context
-  - `SemanticContext`: Combines symbol table and type environment
+  - [`AnalysisContext`](src/context.rs): Combines the symbol table and type environment
 
 - **`analysis`**: Control flow and dataflow analysis
   - `control_flow`: Control Flow Graph (CFG) construction with basic blocks
   - `definite_assignment`: Forward dataflow analysis tracking variable initialization
   - `dead_code`: Unreachability analysis and unused variable detection
 
-- **`visitors`**: Multi-pass analysis visitors
-  - `SymbolCollectorVisitor`: First pass - collects symbol definitions
-  - `NameResolverVisitor`: Second pass - resolves references and analyzes closures
-  - `TypeCheckerVisitor`: Third pass - performs type checking and inference
-  - `SemanticValidatorVisitor`: Fourth pass - validates control flow, definite assignment, and
-    context rules
+- **[`visitors`](src/visitors.rs)**: Re-exports the four analysis passes
+  - `SymbolCollector`: Collects symbol definitions
+  - `NameResolver`: Resolves references and analyzes closures
+  - `TypeChecker`: Checks and infers types
+  - `SemanticValidator`: Validates control flow, definite assignment, and context rules
 
 ## Analysis Pipeline
 
@@ -71,8 +70,13 @@ flowchart TD
 ### Pass 3: Type Checking
 
 - Infers types for expressions
+- Checks both operands of `and` and `or`, even when one cannot execute. In `flag and x or y`, only
+  `x` and `y` can supply the result. This narrowing applies to the expression, not to variable types
+  in subsequent statements.
 - Validates operator usage
-- Checks function calls and assignments
+- Checks assignments and direct calls to known functions. For fixed positional and named arguments,
+  the checker compares known primitive types and their unions. It does not fully bind calls with
+  unpacked arguments or validate all nonprimitive argument types.
 - Solves type constraints
 
 ### Pass 4: Semantic Validation

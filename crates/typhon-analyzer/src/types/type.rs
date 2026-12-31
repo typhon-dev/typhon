@@ -55,6 +55,20 @@ pub enum Type {
 }
 
 impl Type {
+    /// Combines possible values without applying arithmetic promotion or dropping `None`.
+    pub(crate) fn alternatives(left: Self, right: Self) -> Self {
+        let mut members = vec![];
+
+        left.append_alternatives(&mut members);
+        right.append_alternatives(&mut members);
+
+        if members.len() == 1 {
+            return members.remove(0);
+        }
+
+        Self::Union(members)
+    }
+
     /// Gets a dict method by name.
     fn get_dict_method(name: &str, key_type: &Self, val_type: &Self) -> Option<Self> {
         match name {
@@ -210,6 +224,16 @@ impl Type {
         }
     }
 
+    fn append_alternatives(self, members: &mut Vec<Self>) {
+        if let Self::Union(nested) = self {
+            for member in nested {
+                member.append_alternatives(members);
+            }
+        } else if !members.contains(&self) {
+            members.push(self);
+        }
+    }
+
     /// Gets the attribute with the given name from this type.
     ///
     /// Returns the attribute's type if it exists.
@@ -266,6 +290,17 @@ impl Type {
         }
     }
 
+    /// Every possible selected value must fit the destination, not just one union member.
+    pub(crate) fn is_assignable_to(&self, expected: &Self) -> bool {
+        match self {
+            Self::Union(members) => members.iter().all(|member| member.is_assignable_to(expected)),
+            Self::Optional(inner) => {
+                Self::None.is_subtype_of(expected) && inner.is_assignable_to(expected)
+            }
+            _ => self == &Self::Any || self.is_subtype_of(expected),
+        }
+    }
+
     /// Returns true if this type is compatible with the other type.
     ///
     /// Two types are compatible if either is a subtype of the other.
@@ -278,6 +313,16 @@ impl Type {
     #[must_use]
     pub const fn is_numeric(&self) -> bool {
         matches!(self, Self::Int | Self::Float)
+    }
+
+    /// Whether direct argument checking can compare all alternatives without resolving overloads.
+    pub(crate) fn is_primitive_or_union(&self) -> bool {
+        match self {
+            Self::Bool | Self::Bytes | Self::Float | Self::Int | Self::None | Self::Str => true,
+            Self::Union(members) => members.iter().all(Self::is_primitive_or_union),
+            Self::Optional(inner) => inner.is_primitive_or_union(),
+            _ => false,
+        }
     }
 
     /// Returns true if this is a subtype of the other type.

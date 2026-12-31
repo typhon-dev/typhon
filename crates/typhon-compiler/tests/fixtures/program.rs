@@ -1,6 +1,7 @@
 //! Source inputs compiled through the same request boundary as the CLI.
 
-use std::{path, sync};
+use std::path::Path;
+use std::sync::Arc;
 
 use typhon_ast::node::AnyNode;
 use typhon_compiler::pipeline::{Artifact, Diagnostic, Request, Target};
@@ -18,7 +19,7 @@ impl ProgramFixture {
     pub(crate) fn assert_module_root(&self) {
         let mut sources = SourceManager::new();
         let file = sources.add_file("test_module.ty".to_owned(), self.source.to_owned());
-        let mut parser = Parser::new(self.source, file, sync::Arc::new(sources));
+        let mut parser = Parser::new(self.source, file, Arc::new(sources));
         let root = parser.parse_module().expect("valid module");
 
         assert!(!parser.diagnostics().has_errors());
@@ -29,7 +30,7 @@ impl ProgramFixture {
     }
 
     pub(crate) fn compile(&self, target: Target) -> Result<Artifact, Vec<Diagnostic>> {
-        Request { path: path::Path::new("test_module.ty"), source: self.source, target }
+        Request { path: Path::new("test_module.ty"), source: self.source, target }
             .compile()
             .map(|result| result.artifact)
     }

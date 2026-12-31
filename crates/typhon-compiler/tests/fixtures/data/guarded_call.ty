@@ -1,0 +1,14 @@
+def probe() -> int:
+    return 42
+
+def choose(x: int) -> int:
+    return x and probe()
+
+def fallback(x: int) -> int:
+    return x or probe()
+
+def first_and(x: int) -> int:
+    return probe() and x
+
+def first_or(x: int) -> int:
+    return probe() or x

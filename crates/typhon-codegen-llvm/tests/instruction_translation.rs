@@ -9,7 +9,7 @@ use std::io::{self, Write as _};
 use fixtures::{TestContext, context};
 use inkwell::AddressSpace;
 use inkwell::context::Context;
-use typhon_codegen_llvm::instructions;
+use typhon_codegen_llvm::{instructions, object_layout};
 use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, ValueId};
 use typhon_mir::types::MirType;
 
@@ -253,9 +253,13 @@ fn test_translate_load(#[by_ref] context: &Context) {
     ctx.locals.insert(local_id, alloca);
 
     // Store a value
-    let int_val = ctx.context.i64_type().const_int(42, false);
+    let int_val = instructions::translate_instruction(&mut ctx, &MirOp::Const(MirConst::Int(42)))
+        .unwrap()
+        .unwrap();
 
     ctx.builder.build_store(alloca, int_val).unwrap();
+
+    object_layout::declare_object_types(&mut ctx);
 
     // Translate load instruction
     let instr = MirOp::Load { local: local_id, ty: MirType::Int };
@@ -281,9 +285,11 @@ fn test_translate_store(#[by_ref] context: &Context) {
 
     // Create a value to store
     let value_id = ValueId(0);
-    let int_val = ctx.context.i64_type().const_int(42, false);
+    let int_val = instructions::translate_instruction(&mut ctx, &MirOp::Const(MirConst::Int(42)))
+        .unwrap()
+        .unwrap();
 
-    ctx.set_value(value_id, int_val.into());
+    ctx.set_value(value_id, int_val);
 
     // Translate store instruction
     let instr = MirOp::Store { local: local_id, value: value_id };

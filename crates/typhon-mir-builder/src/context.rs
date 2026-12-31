@@ -267,6 +267,11 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         self.current_class = None;
     }
 
+    /// Local IDs are scoped to a single function, not the entire source module.
+    pub(crate) fn clear_locals(&mut self) {
+        self.locals.clear();
+    }
+
     /// Clears the type cache (useful for testing)
     pub fn clear_type_cache(&mut self) {
         self.type_cache.clear();
@@ -343,54 +348,22 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         })
     }
 
-    /// Gets the type for a node
-    ///
-    /// ## Type Information
-    ///
-    /// Returns [`MirType::Object`] with `type_id: None` as the default type.
-    /// This is appropriate for the MIR lowering phase as a fallback when type
-    /// information is unavailable.
-    ///
-    /// For precise type information, use [`query_expr_type`](Self::query_expr_type()) which
-    /// connects to the type environment from the semantic analysis phase when available.
-    ///
-    /// The type environment provides:
-    ///
-    /// - Inferred types from type checker
-    /// - Annotated types from source code
-    /// - Class and function signature types
-    ///
-    /// Note: Semantic integration is implemented via [`query_expr_type`](Self::query_expr_type()) and
-    /// [`query_name_type`](Self::query_name_type()) methods which query the analysis context.
+    /// Gets the analyzed node type, falling back to an object without semantic information.
     #[must_use]
-    #[expect(
-        clippy::unused_self,
-        reason = "Node IDs belong to this context; node type lookup currently returns only the fallback."
-    )]
-    pub const fn get_type(&self, _node_id: NodeId) -> MirType {
-        // Use Object type as safe default - actual type determined at runtime
-        MirType::Object { type_id: None }
+    pub fn get_type(&self, node_id: NodeId) -> MirType {
+        self.analysis_context
+            .and_then(|ctx| ctx.type_env.get_type(ctx.type_env.get_node_type(node_id)?))
+            .map_or(MirType::Object { type_id: None }, ToMirType::to_mir_type)
     }
 
-    /// Gets the type for a local variable by ID
-    ///
-    /// ## Local Type Tracking
-    ///
-    /// Currently returns [`MirType::Object`] as the default type for all local variables.
-    /// Local types could be tracked more precisely by:
-    /// - Storing type information in the local variable registry
-    /// - Querying the function builder's local metadata
-    /// - Propagating type information from assignments
-    ///
-    /// Local type tracking now supported via `query_name_type()` method.
+    /// Gets the storage type of a local in the current function.
     #[must_use]
-    #[expect(
-        clippy::unused_self,
-        reason = "Local IDs belong to this function; local type lookup currently returns only the fallback."
-    )]
-    pub const fn get_type_for_local(&self, _local_id: LocalId) -> MirType {
-        // Use Object type as safe default - actual type determined at runtime
-        MirType::Object { type_id: None }
+    pub fn get_type_for_local(&self, local_id: LocalId) -> MirType {
+        self.current_function
+            .as_ref()
+            .and_then(|builder| builder.local_type(local_id))
+            .cloned()
+            .unwrap_or(MirType::Object { type_id: None })
     }
 
     /// Gets the type for a variable by name

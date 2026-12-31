@@ -89,8 +89,8 @@ The builder supports two modes:
 1. **With semantic context**:
    `LoweringContext::new_with_semantics(ast, module_name, semantic_context)`
    - Query available type and symbol information during lowering.
-   - The ID-based `get_type()` and `get_type_for_local()` helpers still return the generic `Object`
-     type, even with a semantic context.
+   - `get_type()` uses analyzed node types and `get_type_for_local()` uses the active function's
+     storage types. Missing information falls back to `Object`.
 
 2. **Without semantic context**: `LoweringContext::new(ast, module_name)`
    - Uses generic `Object` type as default
@@ -125,7 +125,10 @@ coverage.
 
 ## Lowering Strategy
 
-- **Bottom-up for expressions**: Lower operands first, then the operation
+- **Eager expressions**: Lower operands first, then the operation
+- **Logical expressions**: [Route each operand](src/expressions/logical.rs) to the next test or
+  destination. Conditions branch directly; value expressions join the selected operands with a `Phi`
+  when necessary. A known literal can eliminate an unreachable operand after analysis.
 - **Top-down for statements**: Create blocks first, then fill with lowered code
 - **Single-pass lowering**: AST→MIR in one pass with semantic queries
 - **Type-directed**: Uses type information to generate appropriate MIR instructions

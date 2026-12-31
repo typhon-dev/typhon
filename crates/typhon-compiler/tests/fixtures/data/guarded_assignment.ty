@@ -1,0 +1,3 @@
+def choose(value: int, flag: bool, text: str) -> int:
+    value = flag and text
+    return value

@@ -144,6 +144,8 @@ pub fn generate_function<'ctx>(
     // 1. Translate signature and create function
     let llvm_func = translate_function_signature(ctx, mir_func)?;
 
+    // MIR local IDs restart in each function; never reuse another function's allocas.
+    ctx.locals.clear();
     ctx.current_function = Some(llvm_func);
 
     // 2. Create basic blocks FIRST so we can position in them

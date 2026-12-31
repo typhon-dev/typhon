@@ -1,0 +1,12 @@
+def choose(x: bool, y: bool) -> bool:
+    if x and y:
+        return True
+    elif x or y:
+        return False
+    else:
+        return x
+
+def repeat(x: bool, y: bool) -> bool:
+    while x and y:
+        x = False
+    return x

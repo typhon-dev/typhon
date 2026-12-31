@@ -56,6 +56,14 @@ The backend's [boxed object layouts](src/object_layout.rs) share a reference cou
 The following examples describe the LLVM declarations, not a verified runtime ABI. Primitive values
 can also be represented directly.
 
+Boolean parameters, locals and results use `i1`. Conditional branches test `i1` directly. For object
+pointers, the backend [declares](src/runtime.rs) and calls `typhon_is_truthy`, but the
+[native runtime](../typhon-runtime/README.md#native-runtime-compatibility) does not implement it.
+
+A logical expression can select between two pointers of different source types, but a join between
+`i1` and `ptr` requires a representation the backend does not yet provide. Code generation rejects
+that join rather than changing the selected value.
+
 ```llvm
 %TyphonObject = type {
     i64,    ; ref_count

@@ -36,6 +36,7 @@ impl LoweringContext<'_, '_> {
             AnyNode::AttributeExpr(_) => self.lower_as::<AttributeExpr>(node_id),
             AnyNode::BinaryOpExpr(_) => self.lower_as::<BinaryOpExpr>(node_id),
             AnyNode::CallExpr(_) => self.lower_as::<CallExpr>(node_id),
+            AnyNode::GroupingExpr(group) => self.lower_expr(group.expression),
             AnyNode::LiteralExpr(_) => self.lower_as::<LiteralExpr>(node_id),
             AnyNode::UnaryOpExpr(_) => self.lower_as::<UnaryOpExpr>(node_id),
             AnyNode::VariableExpr(_) => self.lower_as::<VariableExpr>(node_id),

@@ -12,8 +12,12 @@ use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{
     AttributeExpr,
+    BinaryOpExpr,
+    BinaryOpKind,
     CallExpr,
     LambdaExpr,
+    LiteralExpr,
+    LiteralValue,
     SubscriptionExpr,
     VariableExpr,
 };
@@ -130,6 +134,21 @@ impl<'ast> NameResolver<'ast> {
             && let Some(name) = self.ast.resolve(var_expr.name)
         {
             return Ok(Self::type_name_to_type(name));
+        }
+
+        if let Ok(literal) = self.ast.get_as::<LiteralExpr>(node_id)
+            && matches!(literal.kind, LiteralValue::None)
+        {
+            return Ok(Type::None);
+        }
+
+        if let Ok(binary) = self.ast.get_as::<BinaryOpExpr>(node_id)
+            && binary.op == BinaryOpKind::BitOr
+        {
+            let left = self.resolve_type_annotation(binary.left)?;
+            let right = self.resolve_type_annotation(binary.right)?;
+
+            return Ok(Type::alternatives(left, right));
         }
 
         let Ok(subscript) = self.ast.get_as::<SubscriptionExpr>(node_id) else {
