@@ -34,6 +34,15 @@ in the private [`expressions`](src/expressions.rs) family. Syntax families live 
 [`parser`](src/parser.rs) API rather than inside it. The [`context`](src/context.rs) module exposes
 parser context, flags, and syntax categories.
 
+## Interpolated strings
+
+The [string parser](src/expressions/strings.rs) parses each field in an f-string or template string
+as one complete expression. Field nodes share the surrounding module's arena and symbol interner.
+Their spans refer to the original file, including for fields nested inside other strings.
+
+Doubled braces in literal text represent single braces. The current AST cannot retain conversions or
+format specifications, so the parser reports them rather than dropping part of a field.
+
 ## Parser Test Fixtures
 
 Parser fixture providers and static Typhon source fixtures live under

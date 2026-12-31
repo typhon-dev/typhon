@@ -8,12 +8,19 @@ pub mod visitors;
 use std::any;
 
 use slots::{ReusedSlotFixture, reused_slot};
+use typhon_ast::expressions::{
+    FmtStringExpr,
+    FmtStringPart,
+    TemplateStringExpr,
+    TemplateStringPart,
+    VariableExpr,
+};
 use typhon_ast::modules::Module as AstModule;
-use typhon_ast::node::{AnyNode, NodeId, NodeKind};
+use typhon_ast::node::{AnyNode, AstNode, NodeId, NodeKind};
 use typhon_ast::statements::PassStmt;
 use typhon_ast::visitor::VisitorError;
 use typhon_source::types::Span;
-use visitors::{ModuleArenaFixture, module_arena};
+use visitors::{ArenaFixture, ModuleArenaFixture, arena, module_arena};
 
 #[rstest::rstest]
 fn get_as_rejects_unrelated_types_with_the_same_name(module_arena: ModuleArenaFixture) {
@@ -30,6 +37,35 @@ fn get_as_rejects_unrelated_types_with_the_same_name(module_arena: ModuleArenaFi
         expected: any::type_name::<Module>().to_owned(),
         node_id: module_id,
     });
+}
+
+#[rstest::rstest]
+fn interpolations_visit_only_their_fields_in_source_order(arena: ArenaFixture) {
+    let ArenaFixture { mut ast, span } = arena;
+    let [first, second] = ["a", "b"].map(|name| {
+        let variable = VariableExpr::new(ast.intern(name));
+
+        ast.alloc_node(NodeKind::Expression, AnyNode::VariableExpr(variable), span)
+    });
+    let template = TemplateStringExpr::new(vec![
+        TemplateStringPart::Literal("prefix".to_owned()),
+        TemplateStringPart::Expression(first),
+    ]);
+    let inner = ast.alloc_node(NodeKind::Expression, AnyNode::TemplateStringExpr(template), span);
+    let formatted = FmtStringExpr::new(
+        vec![
+            FmtStringPart::Expression(inner),
+            FmtStringPart::Literal("separator".to_owned()),
+            FmtStringPart::Expression(second),
+        ],
+        false,
+    );
+
+    assert_eq!(formatted.children(), [inner, second]);
+
+    let root = ast.alloc_node(NodeKind::Expression, AnyNode::FmtStringExpr(formatted), span);
+
+    assert_eq!(ast.collect_nodes_pre_order(root), [root, inner, first, second]);
 }
 
 #[rstest::rstest]
