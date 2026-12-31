@@ -16,6 +16,8 @@
 #[path = "fixtures/support.rs"]
 mod fixtures;
 
+use std::iter;
+
 use fixtures::{
     EOF_TERMINATED_DEDENT,
     IMPLICIT_BRACKET_CONTINUATION,
@@ -28,15 +30,8 @@ use fixtures::{
 use typhon_lexer::rules;
 use typhon_lexer::token::TokenKind;
 
-//
-// The current lexer treats blank and comment-only lines as `is_blank_or_comment`
-// for *indent processing on that line*, but the empty-line newline still flips
-// `at_line_start = true`, so the *next* non-blank line re-runs the indent
-// comparison. The block continues uninterrupted: every token of the indented
-// content reappears after the blank/comment line. The tests below pin that
-// behaviour: the `pass` body and the `x = 1` body are both inside the same
-// `INDENT` level and produce the same identifier/keyword tokens.
-
+// Blank and comment-only lines do not change the indentation stack. Both statements stay
+// inside the original block, even though the lexer emits intervening newlines.
 #[rstest::rstest]
 fn blank_line_inside_block_preserves_inner_tokens(
     #[with("if True:\n    pass\n\n    x = 1")] kinds: KindsFixture,
@@ -55,7 +50,8 @@ fn blank_line_inside_block_preserves_inner_tokens(
 
 #[rstest::rstest]
 #[case::four_spaces("    foo", 4, false)]
-#[case::tab_counts_as_eight_spaces("\tfoo", 8, true)]
+#[case::tab_counts_as_eight_spaces("\tfoo", 8, false)]
+#[case::next_tab_stop(" \tfoo", 8, true)]
 #[case::empty_line("", 0, false)]
 fn calculate_indentation_reports_level_and_mixing(
     #[case] line: &str,
@@ -192,4 +188,36 @@ fn newline_inside_brackets_does_not_emit_indent(
         "newlines inside `(`…`)` are implicit continuations: \
          no INDENT/DEDENT/Newline tokens should be emitted. got {kinds:?}"
     );
+}
+
+#[rstest::rstest]
+#[case::single_character("if x:\n    y\nz = 2\n", TokenKind::Identifier, 1)]
+#[case::blank_line("if x:\n    pass\n\nz = 2\n", TokenKind::Pass, 2)]
+#[case::comment("if x:\n\ty\n# comment\nz = 2\n", TokenKind::Identifier, 2)]
+#[case::formfeed("if x:\n\x0c    y\nz = 2\n", TokenKind::Identifier, 1)]
+fn suite_preserves_outer_assignment(
+    #[case] source: &str,
+    #[case] body: TokenKind,
+    #[case] newlines: usize,
+    #[with(source)] kinds: KindsFixture,
+) {
+    let mut expected = vec![
+        TokenKind::If,
+        TokenKind::Identifier,
+        TokenKind::Colon,
+        TokenKind::Newline,
+        TokenKind::Indent,
+        body,
+    ];
+
+    expected.extend(iter::repeat_n(TokenKind::Newline, newlines));
+    expected.extend([
+        TokenKind::Dedent,
+        TokenKind::Identifier,
+        TokenKind::Assign,
+        TokenKind::IntLiteral,
+        TokenKind::Newline,
+    ]);
+
+    assert_eq!(kinds.kinds, expected, "{source:?}");
 }

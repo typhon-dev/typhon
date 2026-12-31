@@ -11,7 +11,7 @@
 //! - Error reporting and recovery
 //! - Tab vs. spaces warnings
 
-use std::{cmp, collections, mem};
+use std::{collections, mem};
 
 use logos::Lexer as LogosLexer;
 use typhon_source::types::{FileId, Position, SourceSpan, Span};
@@ -29,6 +29,8 @@ use crate::token::{Token, TokenKind};
 /// into its own crate without inducing a dependency cycle.
 #[derive(Debug)]
 pub struct Lexer<'src> {
+    /// Parallel levels with tabs counted as one byte to detect ambiguous indentation.
+    alternate_indents: Vec<usize>,
     /// Whether currently at the beginning of the line
     at_line_start: bool,
     /// Current byte offset
@@ -70,6 +72,7 @@ impl<'src> Lexer<'src> {
         let inner = LogosLexer::new(source);
 
         Self {
+            alternate_indents: vec![0],
             at_line_start: true,
             byte_offset: 0,
             column: 1,
@@ -86,62 +89,16 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    /// Returns the current byte offset
+    /// Returns the current byte offset, including the full invalid token after a lexical failure.
     #[must_use]
     pub const fn byte_offset(&self) -> usize {
         self.byte_offset
     }
 
-    /// Returns the current column number
+    /// Returns the one-based byte column, independent of visual tab stops.
     #[must_use]
     pub const fn column(&self) -> usize {
         self.column
-    }
-
-    /// Creates one or more dedentation tokens for decreased indentation.
-    fn create_dedent_token(&mut self, space_count: usize) -> Option<Token<'src>> {
-        let mut dedent_tokens = vec![];
-
-        while self.indent_stack.last().is_some_and(|&level| space_count < level) {
-            let _ = self.indent_stack.pop();
-
-            self.push_inconsistent_indentation_error(space_count);
-
-            let pos = Position::new(self.line, 1, self.byte_offset - space_count);
-            let source_span = SourceSpan::new(pos, pos, self.file_id);
-            let span: Span = source_span.into();
-
-            dedent_tokens.push(Token::with_empty_lexeme(TokenKind::Dedent, span.into()));
-        }
-
-        if dedent_tokens.is_empty() {
-            return None;
-        }
-
-        dedent_tokens.reverse();
-        self.pending_tokens.extend(dedent_tokens);
-
-        let token = self.pending_tokens.pop_front().unwrap();
-
-        self.prev_token = Some(token.clone());
-        self.at_line_start = false;
-
-        Some(token)
-    }
-
-    /// Creates an indentation token for an increased indentation level.
-    fn create_indent_token(&mut self, space_count: usize) -> Token<'src> {
-        self.indent_stack.push(space_count);
-
-        let pos = Position::new(self.line, 1, self.byte_offset - space_count);
-        let source_span = SourceSpan::new(pos, pos, self.file_id);
-        let span: Span = source_span.into();
-        let token = Token::with_empty_lexeme(TokenKind::Indent, span.into());
-
-        self.prev_token = Some(token.clone());
-        self.at_line_start = false;
-
-        token
     }
 
     /// Returns the file ID.
@@ -152,25 +109,59 @@ impl<'src> Lexer<'src> {
 
     /// Handles indentation when the lexer is at the start of a logical line.
     fn handle_line_start_indentation(&mut self) -> Option<Token<'src>> {
-        let (space_count, is_blank_or_comment) = self.read_line_indentation();
+        self.at_line_start = false;
 
-        if is_blank_or_comment {
-            self.at_line_start = false;
+        let start = Position::new(self.line, 1, self.byte_offset);
+        let line = &self.source[self.byte_offset..];
+        let (bytes, width, alternate, mixed) = rules::scan_indentation(line);
+        let content = &line[bytes..];
 
+        if matches!(content.as_bytes().first(), None | Some(b'\n' | b'\r' | b'#')) {
             return None;
         }
 
-        let current_indent = *self.indent_stack.last().unwrap();
+        let end = Position::new(self.line, 1 + bytes, self.byte_offset + bytes);
+        let prefix = SourceSpan::new(start, end, self.file_id);
+        let current = *self.indent_stack.last().unwrap();
+        let increasing = width > current;
 
-        match space_count.cmp(&current_indent) {
-            cmp::Ordering::Greater => Some(self.create_indent_token(space_count)),
-            cmp::Ordering::Less => self.create_dedent_token(space_count),
-            cmp::Ordering::Equal => {
-                self.at_line_start = false;
+        while self.indent_stack.last().is_some_and(|&level| level > width) {
+            let _ = self.indent_stack.pop();
+            let _ = self.alternate_indents.pop();
 
-                None
-            }
+            self.pending_tokens
+                .push_back(Token::with_empty_lexeme(TokenKind::Dedent, start.offset..start.offset));
         }
+
+        let expected = *self.indent_stack.last().unwrap();
+        let previous = *self.alternate_indents.last().unwrap();
+
+        if !increasing && width != expected {
+            self.errors.push(LexError::invalid_syntax(
+                format!("Inconsistent indentation: dedent to column {width} does not match any outer level"),
+                prefix,
+            ));
+        } else if width.cmp(&expected) != alternate.cmp(&previous) {
+            self.errors.push(LexError::invalid_syntax(
+                "Ambiguous indentation: inconsistent use of tabs and spaces",
+                prefix,
+            ));
+        } else if mixed {
+            self.warnings.push(LexWarning::message("Indentation: mixing tabs and spaces", prefix));
+        }
+
+        if increasing {
+            self.indent_stack.push(width);
+            self.alternate_indents.push(alternate);
+            self.pending_tokens
+                .push_back(Token::with_empty_lexeme(TokenKind::Indent, start.offset..start.offset));
+        }
+
+        let token = self.pending_tokens.pop_front()?;
+
+        self.prev_token = Some(token.clone());
+
+        Some(token)
     }
 
     /// Returns the number of open brackets
@@ -200,12 +191,16 @@ impl<'src> Lexer<'src> {
     /// Get the next token from the logos lexer
     fn next_logos_token(&mut self) -> Option<Token<'src>> {
         let Some(kind) = self.inner.next() else {
+            self.column += self.source.len() - self.byte_offset;
+            self.byte_offset = self.source.len();
+
             if self.indent_stack.len() <= 1 {
                 return None;
             }
 
             // End of file - generate necessary DEDENT tokens
             let _ = self.indent_stack.pop();
+            let _ = self.alternate_indents.pop();
             let pos = Position::new(self.line, self.column, self.byte_offset);
             let source_span = SourceSpan::new(pos, pos, self.file_id);
             let span: Span = source_span.into();
@@ -219,12 +214,17 @@ impl<'src> Lexer<'src> {
 
         // Update position info
         let start_line = self.line;
+
+        // Logos skips horizontal whitespace and comments. Source columns count bytes.
+        self.column += start_offset - self.byte_offset;
+        self.byte_offset = end_offset;
+
         let start_col = self.column;
         let lexeme = &self.source[start_offset..end_offset];
 
         // Update line/column information for the current token
-        for char in lexeme.chars() {
-            if char == '\n' {
+        for byte in lexeme.bytes() {
+            if byte == b'\n' {
                 self.line += 1;
                 self.column = 1;
             } else {
@@ -257,60 +257,7 @@ impl<'src> Lexer<'src> {
         };
         let token = Token::new(token_kind, lexeme, span.into());
 
-        self.byte_offset = end_offset;
-
         Some(token)
-    }
-
-    /// Pushes an indentation error if the current indentation level is inconsistent.
-    fn push_inconsistent_indentation_error(&mut self, space_count: usize) {
-        let Some(expected) = self.indent_stack.last().copied() else {
-            return;
-        };
-
-        if self.indent_stack.contains(&space_count) {
-            return;
-        }
-
-        self.errors.push(LexError::IndentationError {
-            message: "Inconsistent indentation level".to_string(),
-            expected,
-            found: space_count,
-        });
-    }
-
-    /// Reads indentation at the start of the current source line.
-    fn read_line_indentation(&mut self) -> (usize, bool) {
-        let mut space_count = 0;
-        let mut chars = self.source[self.byte_offset..].chars();
-
-        for char in chars.by_ref() {
-            match char {
-                ' ' => {
-                    space_count += 1;
-                    self.byte_offset += 1;
-                    self.column += 1;
-                }
-                '\t' => {
-                    space_count += 8;
-                    self.byte_offset += 1;
-                    self.column += 1;
-
-                    let pos = Position::new(self.line, self.column, self.byte_offset - 1);
-                    let source_span = SourceSpan::new(pos, pos, self.file_id);
-
-                    self.warnings.push(LexWarning::message(
-                        "Inconsistent indentation: mixing tabs and spaces",
-                        source_span,
-                    ));
-                }
-                _ => break,
-            }
-        }
-
-        let is_blank_or_comment = matches!(chars.next(), None | Some('\n' | '#'));
-
-        (space_count, is_blank_or_comment)
     }
 
     /// Returns the current source code being lexed.

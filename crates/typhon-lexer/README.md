@@ -7,6 +7,12 @@ This crate converts Typhon source code into a stream of tokens. It uses the
 indentation handling on top: tracking `INDENT`/`DEDENT` tokens, implicit and explicit line
 continuations, implicit string concatenation, soft keywords, and tab/space warnings.
 
+Tabs advance to the next eight-column stop. Tab-only blocks are valid. Mixed prefixes warn unless
+interpreting tabs as one column changes the block structure. That ambiguity and dedents to unknown
+levels produce `LexError::InvalidSyntax` with the full indentation prefix as the span. Source
+columns count bytes from one, not visual columns. After an invalid token, `Lexer::byte_offset()`
+points just past its last byte even though `next()` returned `None`.
+
 The lexer is intentionally free of any dependency on the parser's diagnostics module: diagnostics
 are accumulated locally on the lexer and drained by the consumer (typically the parser) between
 tokens. This keeps the dependency graph acyclic so the lexer can be reused by tools (LSP, formatter,

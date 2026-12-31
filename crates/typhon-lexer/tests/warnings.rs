@@ -7,8 +7,8 @@
 //!
 //! The tests here cover:
 //!
-//! - The `Message` variant fires for tab characters in indentation.
-//! - Multiple offending tabs accumulate independent warnings.
+//! - The `Message` variant fires for mixed tabs and spaces in indentation.
+//! - Multiple mixed lines accumulate independent warnings.
 //! - A tab used *outside* of indentation (for example, between tokens) does not produce a warning
 //!   because logos skips it as whitespace.
 //! - The constructor [`LexWarning::message`] preserves its inputs.
@@ -17,7 +17,7 @@
 mod fixtures;
 
 use fixtures::{DiagnosticsFixture, diagnostics};
-use typhon_lexer::error::LexWarning;
+use typhon_lexer::error::{LexError, LexWarning};
 use typhon_source::types::{FileId, Position, SourceSpan};
 
 #[test]
@@ -34,11 +34,45 @@ fn message_constructor_preserves_message_and_span() {
 }
 
 #[rstest::rstest]
-fn multiple_tab_characters_accumulate_separate_warnings(
-    #[with("if True:\n\tpass\n\tx = 1")] diagnostics: DiagnosticsFixture,
+#[case::equal_width("if x:\n\tpass\n        pass", 3, 12, "        ")]
+#[case::increase("if x:\n    if y:\n\tpass", 3, 16, "\t")]
+#[case::dedent("if x:\n\tif y:\n\t\tpass\n        pass", 4, 20, "        ")]
+fn ambiguous_indentation_is_located(
+    #[case] source: &str,
+    #[case] line: usize,
+    #[case] start: usize,
+    #[case] prefix: &str,
+    #[with(source)] diagnostics: DiagnosticsFixture,
 ) {
-    // Two indented lines, each starting with a tab, should produce two
-    // distinct warnings (one per offending tab).
+    let [LexError::InvalidSyntax { message, span }] = diagnostics.errors.as_slice() else {
+        panic!("expected one located error: {diagnostics:?}");
+    };
+
+    assert!(message.contains("indentation"));
+    assert_eq!(span.start, Position::new(line, 1, start));
+    assert_eq!(span.end, Position::new(line, 1 + prefix.len(), start + prefix.len()));
+    assert_eq!(&source[span.start.offset..span.end.offset], prefix);
+}
+
+#[rstest::rstest]
+fn mixed_indentation_produces_message_warning(
+    #[with("if True:\n \tpass")] diagnostics: DiagnosticsFixture,
+) {
+    // Mixed indentation triggers the mixed-indent warning.
+    let DiagnosticsFixture { warnings, .. } = diagnostics;
+
+    assert!(
+        warnings.iter().any(|w| matches!(w, LexWarning::Message { message, .. } if message.contains("mixing tabs and spaces"))),
+        "expected at least one mixed-indent warning, got {warnings:?}"
+    );
+}
+
+#[rstest::rstest]
+fn multiple_mixed_prefixes_accumulate_separate_warnings(
+    #[with("if True:\n \tpass\n \tx = 1")] diagnostics: DiagnosticsFixture,
+) {
+    // Two indented lines, each mixing spaces and tabs, should produce two
+    // distinct warnings (one per mixed prefix).
     let DiagnosticsFixture { warnings, .. } = diagnostics;
 
     assert_eq!(
@@ -70,14 +104,9 @@ fn tab_between_tokens_is_not_warned_about(#[with("x\t=\t1")] diagnostics: Diagno
 }
 
 #[rstest::rstest]
-fn tab_in_indentation_produces_message_warning(
-    #[with("if True:\n\tpass")] diagnostics: DiagnosticsFixture,
-) {
-    // Tab character in indentation triggers the mixed-indent warning.
-    let DiagnosticsFixture { warnings, .. } = diagnostics;
-
-    assert!(
-        warnings.iter().any(|w| matches!(w, LexWarning::Message { message, .. } if message.contains("mixing tabs and spaces"))),
-        "expected at least one mixed-indent warning, got {warnings:?}"
-    );
+#[case::tabs("if True:\n\tpass\n\tx = 1")]
+#[case::ignored_lines("if x:\n\ty\n \t# comment\n \t\n\tz")]
+fn valid_tabs_are_clean(#[case] source: &str, #[with(source)] diagnostics: DiagnosticsFixture) {
+    assert!(diagnostics.errors.is_empty(), "{source:?}");
+    assert!(diagnostics.warnings.is_empty());
 }

@@ -20,23 +20,9 @@ use crate::token::{Token, TokenKind};
 /// account Python's rules for tabs vs spaces.
 #[must_use]
 pub fn calculate_indentation(line: &str) -> (usize, bool) {
-    let mut indent_level = 0;
-    let mut mixed_indentation = false;
+    let (_, width, _, mixed) = scan_indentation(line);
 
-    // Count the number of spaces and tabs at the beginning of the line
-    for ch in line.chars() {
-        match ch {
-            ' ' => indent_level += 1,
-            '\t' => {
-                // Tab counts as 8 spaces in Python
-                indent_level += 8;
-                mixed_indentation = true;
-            }
-            _ => break,
-        }
-    }
-
-    (indent_level, mixed_indentation)
+    (width, mixed)
 }
 
 /// Check if an identifier is a soft keyword in the current context
@@ -162,6 +148,41 @@ pub fn join_string_literals<'src>(
 
     // Create a new token with the same kind as the first token
     Token::new(token1.kind, combined_lexeme, combined_span)
+}
+
+/// Return prefix bytes, visual width, width with one-column tabs, and whether both occur.
+pub(crate) fn scan_indentation(line: &str) -> (usize, usize, usize, bool) {
+    let mut bytes = 0;
+    let mut width = 0;
+    let mut alternate = 0;
+    let mut spaces = false;
+    let mut tabs = false;
+
+    for byte in line.bytes() {
+        match byte {
+            b' ' => {
+                spaces = true;
+                width += 1;
+                alternate += 1;
+            }
+            b'\t' => {
+                tabs = true;
+                width += 8 - width % 8;
+                alternate += 1;
+            }
+            b'\x0c' => {
+                width = 0;
+                alternate = 0;
+                spaces = false;
+                tabs = false;
+            }
+            _ => break,
+        }
+
+        bytes += 1;
+    }
+
+    (bytes, width, alternate, spaces && tabs)
 }
 
 /// Get a global map of soft keywords for efficient lookups
