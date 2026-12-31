@@ -3,7 +3,7 @@
 use std::cmp;
 
 use typhon_macros::unused_deps;
-use typhon_source::types::Position;
+use typhon_source::types::{FileId, Position, Source, SourceFile};
 
 unused_deps![rustc_hash];
 
@@ -16,6 +16,26 @@ fn test_identical_positions_compare_equal() {
     assert_eq!(position.cmp(&identical), cmp::Ordering::Equal);
     assert_eq!(position.partial_cmp(&identical), Some(cmp::Ordering::Equal));
     assert!(!position.precedes(&identical));
+}
+
+#[rstest::rstest]
+#[case::lf("é\nx", 3)]
+#[case::crlf("é\r\nx", 4)]
+#[case::cr("é\rx", 3)]
+fn physical_lines_keep_original_offsets(#[case] text: &str, #[case] second: usize) {
+    let source = Source::new(text);
+    let file = SourceFile::new(FileId::new(1), "lines.ty".to_owned(), text.to_owned());
+    let first = Position::new(1, 1, 0);
+    let next = Position::new(2, 1, second);
+
+    assert_eq!(source.line_starts, [0, second]);
+    assert_eq!(file.line_starts, source.line_starts);
+    assert_eq!(source.position_from_offset(second), next);
+    assert_eq!(file.position_from_offset(second), next);
+    assert_eq!(source.line_at_position(first), "é");
+    assert_eq!(file.line_at_position(first), "é");
+    assert_eq!(source.line_at_position(next), "x");
+    assert_eq!(file.line_at_position(next), "x");
 }
 
 // Public coordinates need not agree with byte offsets. Ord compares (line, column, offset),

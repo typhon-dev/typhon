@@ -1,0 +1,4 @@
+x: int
+y: int
+def f() -> None:
+    pass

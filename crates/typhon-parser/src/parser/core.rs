@@ -4,12 +4,19 @@ use std::{collections, mem, sync};
 
 use typhon_ast::ast::Ast;
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
+use typhon_lexer::error::LexError;
 use typhon_lexer::lexer::Lexer;
 use typhon_lexer::token::{Token, TokenKind};
 use typhon_source::types::{FileId, Position, SourceManager, SourceSpan, Span};
 
 use crate::context::ContextStack;
-use crate::diagnostics::{DiagnosticReporter, ParseError, ParseErrorBuilder, ParseResult};
+use crate::diagnostics::{
+    Diagnostic,
+    DiagnosticReporter,
+    ParseError,
+    ParseErrorBuilder,
+    ParseResult,
+};
 /// Parses one AST grammar production from a [`Parser`].
 ///
 /// This mirrors `syn::parse::Parse`: each grammar production implements the
@@ -108,37 +115,12 @@ impl<'src> Parser<'src> {
 
     /// Advance to the next token and return the current token.
     ///
-    /// After pulling a token from the lexer, this method drains any
-    /// diagnostics the lexer accumulated for that token (errors and
-    /// warnings) and forwards them to the parser's [`DiagnosticReporter`].
+    /// Buffered tokens have already forwarded their lexer diagnostics.
     fn advance(&mut self) -> Token<'src> {
         // Save the current token
         let previous = mem::replace(&mut self.current, self.peek.clone());
 
-        // Get the next token - either from buffer or lexer
-        self.peek = if let Some(token) = self.lookahead_buffer.pop_front() {
-            token
-        } else {
-            match self.lexer.next() {
-                Some(token) => token,
-                None => Token::with_empty_lexeme(
-                    TokenKind::EndOfFile,
-                    self.source.len()..self.source.len(),
-                ),
-            }
-        };
-
-        // Drain any diagnostics the lexer produced while emitting that token
-        // and forward them to the parser-level reporter. This is the
-        // consumer-side bridge between the lexer's accumulator and the
-        // shared `DiagnosticReporter`.
-        for err in self.lexer.take_errors() {
-            self.diagnostics.add_diagnostic(err.into());
-        }
-
-        for warning in self.lexer.take_warnings() {
-            self.diagnostics.add_diagnostic(warning.into());
-        }
+        self.peek = self.lookahead_buffer.pop_front().unwrap_or_else(|| self.read_token());
 
         previous
     }
@@ -264,36 +246,43 @@ impl<'src> Parser<'src> {
         }
     }
 
-    /// Expect a statement end (newline or semicolon)
+    /// Consume a simple statement separator, leaving EOF and dedents for their owners.
     ///
     /// ## Errors
     ///
-    /// Returns an error if the current token is not a valid statement terminator.
-    /// Valid terminators include: newline, semicolon, EOF, dedent, or the start of a new statement.
+    /// Reject adjacent statements without a separator and compound statements after `;`.
     pub fn expect_statement_end(&mut self) -> ParseResult<()> {
-        // Check for explicit statement terminators that should be consumed
-        if self.matches(&[TokenKind::Newline, TokenKind::Semicolon]) {
-            self.skip();
+        match self.current.kind {
+            TokenKind::Dedent | TokenKind::EndOfFile => Ok(()),
+            TokenKind::Newline => {
+                self.skip();
 
-            return Ok(());
+                Ok(())
+            }
+            TokenKind::Semicolon => {
+                self.skip();
+
+                if self.matches(&[
+                    TokenKind::Async,
+                    TokenKind::At,
+                    TokenKind::Class,
+                    TokenKind::Def,
+                    TokenKind::For,
+                    TokenKind::If,
+                    TokenKind::Match,
+                    TokenKind::Semicolon,
+                    TokenKind::Try,
+                    TokenKind::While,
+                    TokenKind::With,
+                ]) {
+                    return Err(self.error("Expected a simple statement or end of line after ';'"));
+                }
+
+                Ok(())
+            }
+            TokenKind::Error => Err(self.invalid_token_error()),
+            _ => Err(self.error("Expected newline or semicolon after statement")),
         }
-
-        // Check for implicit terminators that should NOT be consumed
-        // These indicate the start of a new statement or end of a block
-        if self.matches(&[
-            TokenKind::Dedent,
-            TokenKind::EndOfFile,
-            TokenKind::Identifier, // Start of next statement (e.g., next variable declaration)
-            TokenKind::Def,        // Start of method definition
-            TokenKind::Class,      // Start of class definition
-            TokenKind::Async,      // Start of async statement
-            TokenKind::At,         // Start of decorated statement
-        ]) {
-            // Don't consume - let the next parse_statement() handle it
-            return Ok(());
-        }
-
-        Err(self.error("Expected newline or semicolon after statement"))
     }
 
     /// Find the next valid expression token during error recovery
@@ -340,6 +329,12 @@ impl<'src> Parser<'src> {
                 self.error(&format!("Internal error: invalid node ID {}", node_id.index()))
             })
             .map(|node| node.span)
+    }
+
+    pub(crate) fn invalid_token_error(&self) -> ParseError {
+        let span = self.create_source_span(self.current.span.start, self.current.span.end);
+
+        ParseError::lexical_error(format!("Invalid token: '{}'", self.current.lexeme), span)
     }
 
     /// Returns the lexer's current line number.
@@ -421,13 +416,7 @@ impl<'src> Parser<'src> {
 
                 // Fill the buffer up to the requested position
                 while self.lookahead_buffer.len() <= buffer_index {
-                    let token = match self.lexer.next() {
-                        Some(t) => t,
-                        None => Token::with_empty_lexeme(
-                            TokenKind::EndOfFile,
-                            self.source.len()..self.source.len(),
-                        ),
-                    };
+                    let token = self.read_token();
 
                     self.lookahead_buffer.push_back(token);
                 }
@@ -442,6 +431,43 @@ impl<'src> Parser<'src> {
     #[must_use]
     pub const fn peek_token(&self) -> &Token<'src> {
         &self.peek
+    }
+
+    /// Drain lexer diagnostics at the point of reading, including speculative lookahead.
+    /// The lexer also returns `None` on invalid input, which must not end a module early.
+    fn read_token(&mut self) -> Token<'src> {
+        let mut token = self.lexer.next();
+
+        for error in self.lexer.take_errors() {
+            let LexError::InvalidToken { line, column, .. } = error else {
+                self.diagnostics.add_diagnostic(error.into());
+
+                continue;
+            };
+            let end = self.lexer.byte_offset();
+            let start = self
+                .source_manager
+                .get_file(self.file_id)
+                .and_then(|file| file.line_starts.get(line - 1))
+                .map(|offset| offset + column - 1)
+                .filter(|&start| start < end && self.source.is_char_boundary(start))
+                .unwrap_or_else(|| {
+                    self.source[..end].char_indices().next_back().map_or(0, |(start, _)| start)
+                });
+            let mut diagnostic = Diagnostic::from(error);
+
+            diagnostic.span = self.create_source_span(start, end);
+            self.diagnostics.add_diagnostic(diagnostic);
+            token = Some(Token::new(TokenKind::Error, &self.source[start..end], start..end));
+        }
+
+        for warning in self.lexer.take_warnings() {
+            self.diagnostics.add_diagnostic(warning.into());
+        }
+
+        token.unwrap_or_else(|| {
+            Token::with_empty_lexeme(TokenKind::EndOfFile, self.source.len()..self.source.len())
+        })
     }
 
     /// Report an error to the diagnostic reporter
@@ -539,6 +565,10 @@ impl<'src> Parser<'src> {
     /// Create an unexpected token error
     #[must_use]
     pub fn unexpected_token(&self, expected: TokenKind) -> ParseError {
+        if self.check(TokenKind::Error) {
+            return self.invalid_token_error();
+        }
+
         let span = self.create_source_span(self.current.span.start, self.current.span.end);
 
         // Create a token that doesn't have a lifetime tied to 'src

@@ -1,0 +1,2 @@
+x = 1 def f() -> None:
+    pass

@@ -7,6 +7,9 @@ This crate converts Typhon source code into a stream of tokens. It uses the
 indentation handling on top: tracking `INDENT`/`DEDENT` tokens, implicit and explicit line
 continuations, implicit string concatenation, soft keywords, and tab/space warnings.
 
+LF, CRLF and CR each count as one physical line ending. Newline tokens retain their original bytes,
+including both bytes of CRLF. Comments stop before the line ending.
+
 Tabs advance to the next eight-column stop. Tab-only blocks are valid. Mixed prefixes warn unless
 interpreting tabs as one column changes the block structure. That ambiguity and dedents to unknown
 levels produce `LexError::InvalidSyntax` with the full indentation prefix as the span. Source

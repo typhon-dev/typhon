@@ -60,6 +60,28 @@ fn first_token_span_matches_source_bounds(
 }
 
 #[rstest::rstest]
+#[case::lf("# note\nx", "\n")]
+#[case::crlf("# note\r\nx", "\r\n")]
+#[case::cr("# note\rx", "\r")]
+fn increments_line_once_after_comment(
+    #[case] source: &str,
+    #[case] ending: &str,
+    #[with(source)] mut lexer: Lexer<'_>,
+) {
+    let newline = lexer.next().unwrap();
+    let name = lexer.next().unwrap();
+
+    assert_eq!(newline.kind, TokenKind::Newline);
+    assert_eq!(newline.lexeme, ending);
+    assert_eq!(newline.span, 6..6 + ending.len());
+    assert_eq!(name.lexeme, "x");
+    assert_eq!(name.span, source.len() - 1..source.len());
+    assert_eq!(lexer.line(), 2);
+    assert_eq!(lexer.column(), 2);
+    assert_eq!(lexer.take_errors().len(), 0);
+}
+
+#[rstest::rstest]
 #[case::multibyte_name("cafés", "é")]
 #[case::skipped_spaces("x   $next", "$")]
 #[case::multiline("'''a\né'''  $next", "$")]

@@ -143,15 +143,11 @@ impl Parser<'_> {
     /// - Required tokens (like `:`, `=`, keywords) are missing
     /// - Indentation is incorrect
     pub fn parse_statement(&mut self) -> ParseResult<NodeId> {
-        // Check for indentation changes
-        self.handle_indentation();
-
-        // Skip any leading newlines (e.g., from comment-only lines)
         self.skip_newlines();
 
-        // Skip any stray indent/dedent tokens that might appear due to indentation tracking issues
-        // This can happen when transitioning between different indentation contexts
-        self.skip_while(&[TokenKind::Indent, TokenKind::Dedent]);
+        if self.matches(&[TokenKind::Indent, TokenKind::Dedent]) {
+            return Err(self.error("Unexpected indentation at the start of a statement"));
+        }
 
         let token_kind = self.current_token().kind;
 
@@ -225,56 +221,19 @@ impl Parser<'_> {
     pub fn parse_statement_list(&mut self) -> ParseResult<Vec<NodeId>> {
         let mut statements = vec![];
 
-        // Track the indentation level when we start
-        let start_indent = self.context_stack.current_indent_level();
+        self.skip_newlines();
 
-        // Continue parsing statements until we reach a dedent or EOF
-        while !self.check(TokenKind::EndOfFile) {
-            // Check if we've reached the end of the block (dedent)
-            let transition = if self.check(TokenKind::Dedent) {
-                self.resume_after_dedent(start_indent)
-            } else {
-                None
-            };
-
-            if transition == Some(true) {
-                continue;
-            }
-
-            if transition == Some(false) {
-                break;
-            }
-
-            // Parse a statement and add it to the list
-            let stmt = self.parse_statement()?;
-
-            statements.push(stmt);
-
-            // Skip newlines between statements
+        while !self.matches(&[TokenKind::Dedent, TokenKind::EndOfFile]) {
+            statements.push(self.parse_statement()?);
             self.skip_newlines();
         }
 
-        Ok(statements)
-    }
-
-    /// Process a dedent transition, including a blank-line re-indent inside the current block.
-    fn resume_after_dedent(&mut self, start_indent: usize) -> Option<bool> {
-        self.handle_indentation();
-        self.skip_newlines();
-
-        if self.check(TokenKind::Indent) {
+        // A nested suite consumes exactly its own dedent, never the enclosing suite's.
+        if self.check(TokenKind::Dedent) {
             self.handle_indentation();
-
-            if self.context_stack.current_indent_level() >= start_indent {
-                return Some(true);
-            }
         }
 
-        if self.context_stack.current_indent_level() <= start_indent {
-            return Some(false);
-        }
-
-        None
+        Ok(statements)
     }
 }
 

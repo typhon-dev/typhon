@@ -50,9 +50,7 @@ impl Parse for FromImportStmt {
         let node_id =
             parser.ast.alloc_node(NodeKind::Statement, AnyNode::FromImportStmt(from_import), span);
 
-        if !has_parens {
-            parser.expect_statement_end()?;
-        }
+        parser.expect_statement_end()?;
 
         Ok(node_id)
     }

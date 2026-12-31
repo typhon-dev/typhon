@@ -3,11 +3,14 @@
 #[path = "fixtures/support.rs"]
 pub mod fixtures;
 
+use std::ops::Range;
+
 use fixtures::{ParserSourceFixture, parser, parser_source};
 use typhon_ast::expressions::{BinaryOpExpr, BinaryOpKind, VariableExpr};
 use typhon_ast::modules::Module;
 use typhon_ast::node::{AnyNode, AstNode, NodeKind};
 use typhon_ast::statements::{AssignmentStmt, ExpressionStmt, IfStmt};
+use typhon_parser::diagnostics::{Diagnostic, ParseError};
 use typhon_parser::parser::Parser;
 
 #[rstest::rstest]
@@ -26,6 +29,27 @@ fn ambiguous_indent_preserves_source_location(
     assert!(error.message.contains("indentation"));
     assert_eq!(error.span.start.line, 3);
     assert_eq!(&source.text[error.span.start.offset..error.span.end.offset], "        ");
+}
+
+#[rstest::rstest]
+fn annotations_leave_the_next_declaration_intact(
+    #[from(parser_source)]
+    #[with("modules", "annotation_boundaries")]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().unwrap();
+    let ast = parser.ast();
+    let module = ast.get_as::<Module>(root).unwrap();
+    let [first, second, function] = module.statements[..] else {
+        panic!("expected three declarations")
+    };
+
+    assert!(parser.diagnostics().is_empty());
+    assert_eq!(&source.text[Range::from(parser.get_node_span(first).unwrap())], "x: int");
+    assert_eq!(&source.text[Range::from(parser.get_node_span(second).unwrap())], "y: int");
+    assert!(matches!(ast.get_node(function).unwrap().data, AnyNode::FunctionDecl(_)));
+    assert!(module.statements.iter().all(|&id| ast.get_parent(id) == Some(root)));
 }
 
 // Check ownership before recursive traversal: a foreign ID can alias an ancestor or a sibling.
@@ -95,6 +119,50 @@ fn interpolation_owns_field_nodes(
     assert_eq!(ast.collect_nodes_pre_order(root).len(), seen.len());
 }
 
+#[rstest::rstest]
+#[case::first("invalid_first_token", 0)]
+#[case::between_assignments("invalid_between_assignments", 6)]
+#[case::buffered("invalid_after_attribute", 10)]
+#[case::before_delimiter("invalid_before_closing_paren", 7)]
+fn invalid_token_never_acts_as_eof(
+    #[case] name: &'static str,
+    #[case] offset: usize,
+    #[from(parser_source)]
+    #[with("modules", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = parser.parse_module().expect_err(name);
+    let ParseError::LexicalError { span, message } = error else { panic!("{error}") };
+    let [diagnostic] = parser.diagnostics().diagnostics() else {
+        panic!("expected one lexer error")
+    };
+
+    assert!(message.contains('$'));
+    assert_eq!(span.byte_range(), offset..offset + 1);
+    assert_eq!(&source.text[span.byte_range()], "$");
+    assert_eq!(diagnostic.span, span);
+    assert!(diagnostic.message.contains('$'));
+}
+
+// Keep physical line endings explicit so checkout normalization cannot change the input bytes.
+#[rstest::rstest]
+#[case::mixed("x = 1\r\ny = 2\r", 7)]
+#[case::carriage_returns("x = 1\ry = 2\r", 6)]
+fn line_endings_preserve_both_assignments(
+    #[case] text: &'static str,
+    #[case] offset: usize,
+    #[with(text)] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().unwrap();
+    let module = parser.ast().get_as::<Module>(root).unwrap();
+
+    assert!(parser.diagnostics().is_empty(), "{text:?}");
+    assert_eq!(module.statements.len(), 2);
+    assert_eq!(parser.get_node_span(module.statements[1]).unwrap().start, offset);
+    assert!(module.statements.iter().all(|&id| parser.ast().get_as::<AssignmentStmt>(id).is_ok()));
+}
+
 // Grammar: `module ::= {statement}` admits an empty source.
 #[rstest::rstest]
 fn parses_empty_module(#[with("")] mut parser: Parser<'static>) {
@@ -137,6 +205,86 @@ fn parses_module(
 
     assert_eq!(node.kind, NodeKind::Module, "unexpected node kind for {fixture_name:?}");
     assert!(matches!(node.data, AnyNode::Module(_)), "unexpected node for {fixture_name:?}");
+}
+
+#[rstest::rstest]
+#[case::module("unexpected_indent", 2)]
+#[case::block("unexpected_suite_indent", 3)]
+fn rejects_an_indent_without_a_suite(
+    #[case] name: &'static str,
+    #[case] line: usize,
+    #[from(parser_source)]
+    #[with("modules", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_module().expect_err(name));
+
+    assert!(error.message.contains("indentation"), "{}", source.file_path);
+    assert_eq!(error.span.start.line, line);
+}
+
+// A numeric spelling that is not supported yet must never become two statements.
+#[rstest::rstest]
+#[case::hex_separator("x = 0x_FF")]
+#[case::exponent("x = 2e3")]
+#[case::upper_imaginary("x = 1.5J")]
+#[case::imaginary_exponent("x = 1e2j")]
+fn rejects_split_numeric_tokens(
+    #[case] text: &'static str,
+    #[with(text)] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_module().expect_err(text));
+
+    assert_eq!(&text[error.span.byte_range()], &text[4..]);
+    assert!(error.message.contains("numeric literal"), "{}", error.message);
+}
+
+#[rstest::rstest]
+#[case::missing_separator("adjacent_assignments", "y")]
+#[case::declaration("adjacent_declaration", "def")]
+#[case::parenthesized_import("adjacent_import", "value")]
+#[case::compound("compound_after_semicolon", "if")]
+#[case::nested_compound("compound_in_suite", "while")]
+#[case::double_separator("double_semicolon", ";")]
+fn requires_statement_boundaries(
+    #[case] name: &'static str,
+    #[case] token: &str,
+    #[from(parser_source)]
+    #[with("modules", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let error = Diagnostic::from(parser.parse_module().expect_err(name));
+
+    assert_eq!(&source.text[error.span.byte_range()], token);
+    assert!(error.message.contains("statement"), "{}", error.message);
+}
+
+#[rstest::rstest]
+#[case::semicolon("semicolon_assignments", 7, false)]
+#[case::newline("newline_assignments", 6, false)]
+#[case::trailing_semicolon("semicolon_before_newline", 7, true)]
+fn separators_preserve_statements(
+    #[case] name: &'static str,
+    #[case] offset: usize,
+    #[case] compound: bool,
+    #[from(parser_source)]
+    #[with("modules", name)]
+    source: ParserSourceFixture,
+    #[with(source.text, source.file_path.clone())] mut parser: Parser<'static>,
+) {
+    let root = parser.parse_module().expect(name);
+    let ast = parser.ast();
+    let module = ast.get_as::<Module>(root).unwrap();
+
+    assert!(parser.diagnostics().is_empty(), "{}", source.file_path);
+    assert_eq!(module.statements.len(), 2);
+    assert!(ast.get_as::<AssignmentStmt>(module.statements[0]).is_ok());
+    assert_eq!(parser.get_node_span(module.statements[1]).unwrap().start, offset);
+    assert_eq!(ast.get_as::<IfStmt>(module.statements[1]).is_ok(), compound);
+    assert_eq!(ast.get_as::<AssignmentStmt>(module.statements[1]).is_ok(), !compound);
+    assert!(module.statements.iter().all(|&id| ast.get_parent(id) == Some(root)));
 }
 
 #[rstest::rstest]
