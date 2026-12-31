@@ -1,33 +1,37 @@
-//! Resolve a source file and write the compiler's verified LLVM IR.
+//! Build an executable or explicitly requested LLVM IR.
 
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use log::{debug, info, warn};
+use log::{debug, info};
 use tempfile::NamedTempFile;
 use typhon_compiler::pipeline::{Artifact, Request, Target};
 
 use super::diagnostics;
 
-/// Determine the output path based on input, explicit output, and `emit_llvm` flag
-fn determine_output_path(input: &Path, output: Option<PathBuf>, emit_llvm: bool) -> PathBuf {
-    if let Some(path) = output {
-        return path;
-    }
+/// Preserve the complete source stem, including dots before the final extension.
+fn determine_output_path(
+    input: &Path,
+    output: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
+    emit_llvm: bool,
+    release: bool,
+) -> PathBuf {
+    output.unwrap_or_else(|| {
+        let directory = out_dir.unwrap_or_else(|| {
+            let profile = if release { "release" } else { "debug" };
 
-    // Generate default output path based on input
-    let mut output_path = input.to_path_buf();
+            input.with_file_name("target").join(profile)
+        });
 
-    if emit_llvm {
-        output_path.set_extension("ll");
-    } else {
-        // For executable, remove extension
-        output_path.set_extension("");
-    }
-
-    output_path
+        directory.join(input.file_name().unwrap_or_default()).with_extension(if emit_llvm {
+            "ll"
+        } else {
+            ""
+        })
+    })
 }
 
 /// Build a Typhon project or file
@@ -47,15 +51,24 @@ fn determine_output_path(input: &Path, output: Option<PathBuf>, emit_llvm: bool)
 pub(crate) fn execute(
     input: Option<PathBuf>,
     output: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
     emit_llvm: bool,
     opt_level: u8,
     release: bool,
-    _verbose: bool,
     module: Option<&str>,
 ) -> Result<()> {
     let input_path = input.unwrap_or_else(|| PathBuf::from("."));
 
-    // Resolve the actual file to compile
+    if !emit_llvm
+        && (module.is_some()
+            || input_path.is_dir()
+            || input_path.extension().is_none_or(|ext| ext != "ty"))
+    {
+        anyhow::bail!(
+            "Native builds require an explicit ordinary .ty file; package and module discovery is not supported"
+        );
+    }
+
     let source_file = resolve_input_file(&input_path, module)?;
 
     info!("Building: {}", source_file.display());
@@ -70,8 +83,9 @@ pub(crate) fn execute(
 
     let source = fs::read_to_string(&source_file)
         .with_context(|| format!("Failed to read input file: {}", source_file.display()))?;
-    let request =
-        Request { path: &source_file, source: &source, target: Target::LlvmIr { opt_level } };
+    let target =
+        if emit_llvm { Target::LlvmIr { opt_level } } else { Target::Native { opt_level } };
+    let request = Request { path: &source_file, source: &source, target };
     let compilation = match request.compile() {
         Ok(result) => result,
         Err(errors) => {
@@ -80,32 +94,37 @@ pub(crate) fn execute(
             anyhow::bail!("Compilation failed with {} error(s)", errors.len());
         }
     };
-    let Artifact::LlvmIr(ir) = compilation.artifact else {
-        anyhow::bail!("Compiler returned no LLVM IR");
-    };
-    let output_path = determine_output_path(&source_file, output, emit_llvm);
+    let output_path = determine_output_path(&source_file, output, out_dir, emit_llvm, release);
+    let directory = output_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
 
-    if output_path.try_exists()? && source_file.canonicalize()? == output_path.canonicalize()? {
-        anyhow::bail!("Output would overwrite the input file: {}", source_file.display());
+    fs::create_dir_all(directory)
+        .with_context(|| format!("Failed to create output directory: {}", directory.display()))?;
+
+    if output_path.try_exists()? {
+        if source_file.canonicalize()? == output_path.canonicalize()? {
+            anyhow::bail!("Output would overwrite the input file: {}", source_file.display());
+        }
+
+        if !output_path.is_file() {
+            anyhow::bail!(
+                "Failed to write output file: {} is not a regular file",
+                output_path.display()
+            );
+        }
     }
 
-    // Publish only complete IR. A failed write must leave an earlier successful build intact.
-    let directory = output_path.parent().unwrap_or_else(|| Path::new("."));
-    let mut temporary = NamedTempFile::new_in(directory)
-        .with_context(|| format!("Failed to create output for {}", output_path.display()))?;
-
-    temporary.write_all(ir.as_bytes())?;
-    drop(
-        temporary
-            .persist(&output_path)
-            .with_context(|| format!("Failed to write output file: {}", output_path.display()))?,
-    );
-
-    if !emit_llvm {
-        warn!("Full executable generation not yet implemented; emitted LLVM IR instead");
+    match compilation.artifact {
+        Artifact::Native(object) if !emit_llvm => object
+            .link(&output_path)
+            .with_context(|| format!("Failed to link executable: {}", output_path.display()))?,
+        Artifact::LlvmIr(ir) if emit_llvm => write_ir(directory, &output_path, &ir)?,
+        _ => anyhow::bail!("Compiler did not return the requested artifact"),
     }
 
-    info!("LLVM IR written to: {}", output_path.display());
+    info!("Output written to: {}", output_path.display());
 
     Ok(())
 }
@@ -170,6 +189,21 @@ fn resolve_input_file(path: &Path, module: Option<&str>) -> Result<PathBuf> {
     anyhow::bail!("Input path '{}' is not a valid file or directory", path.display());
 }
 
+/// Publish only complete IR, preserving earlier builds on write failure.
+fn write_ir(directory: &Path, output_path: &Path, ir: &str) -> Result<()> {
+    let mut temporary = NamedTempFile::new_in(directory)
+        .with_context(|| format!("Failed to create output for {}", output_path.display()))?;
+
+    temporary.write_all(ir.as_bytes())?;
+    drop(
+        temporary
+            .persist(output_path)
+            .with_context(|| format!("Failed to write output file: {}", output_path.display()))?,
+    );
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,7 +213,10 @@ mod tests {
         let input = PathBuf::from("test.ty");
 
         // Test default executable output
-        assert_eq!(determine_output_path(&input, None, false), PathBuf::from("test"));
+        assert_eq!(
+            determine_output_path(&input, None, None, false, false),
+            PathBuf::from("target/debug/test")
+        );
     }
 
     #[test]
@@ -189,9 +226,15 @@ mod tests {
         // Test explicit output
         let explicit = Some(PathBuf::from("custom.ll"));
 
-        assert_eq!(determine_output_path(&input, explicit, true), PathBuf::from("custom.ll"));
+        assert_eq!(
+            determine_output_path(&input, explicit, None, true, false),
+            PathBuf::from("custom.ll")
+        );
 
         // Test default LLVM IR output
-        assert_eq!(determine_output_path(&input, None, true), PathBuf::from("test.ll"));
+        assert_eq!(
+            determine_output_path(&input, None, None, true, false),
+            PathBuf::from("target/debug/test.ll")
+        );
     }
 }

@@ -74,17 +74,17 @@ C4Container
   Rel(optimization, llvm, "optimized MIR")
   Rel(runtime, llvm, "ABI")
   Rel(stdlib, runtime, "library behavior")
-  Rel(cli, compiler, "requests validation or IR")
+  Rel(cli, compiler, "requests validation, IR or a native object")
   Rel(compiler, syntax, "parses source")
   Rel(compiler, semantics, "validates the module")
   Rel(compiler, lowering, "supplies analysis results")
   Rel(compiler, optimization, "requests optional passes")
-  Rel(compiler, llvm, "requests verified IR")
+  Rel(compiler, llvm, "requests verified IR or object code")
   Rel(lsp, semantics, "reuses")
   Rel(repl, cli, "delegates")
 ```
 
-The CLI selects inputs and writes artifacts. The
+The CLI selects inputs and output paths. The backend links native objects on request. The
 [compiler library](../../crates/typhon-compiler/README.md) coordinates public stage APIs. Neither
 the coordinator nor tooling should own language semantics that belong to parser, analyzer, MIR,
 optimizer, codegen, runtime, or standard library crates.
