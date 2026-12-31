@@ -9,13 +9,25 @@ use typhon_ast::expressions::{
     SetExpr,
     TupleExpr,
 };
-use typhon_ast::node::{AnyNode, NodeId, NodeKind};
+use typhon_ast::node::{AnyNode, AstNode, NodeId, NodeKind};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::Parser;
 impl Parser<'_> {
+    /// Link the direct children of a variable-length expression to its arena node.
+    pub(super) fn alloc_linked_expr(&mut self, data: AnyNode, span: Span) -> NodeId {
+        let children = data.children();
+        let id = self.alloc_node(NodeKind::Expression, data, span);
+
+        for child in children {
+            self.set_parent(child, id);
+        }
+
+        id
+    }
+
     /// Create a binary operation node with parent pointer updates
     #[inline]
     pub(crate) fn create_binary_op_node(

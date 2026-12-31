@@ -153,6 +153,11 @@ impl<'ast> TypeChecker<'ast> {
             .any(|&id| self.ast.get_as::<ParameterIdent>(id).is_ok_and(|param| param.var_keyword));
 
         for &keyword_id in &call.keywords {
+            // Mapping keys are unknown here; only explicit names can be bound statically.
+            if self.ast.get_as::<StarredExpr>(keyword_id).is_ok() {
+                continue;
+            }
+
             let keyword = self.ast.get_as::<ArgumentExpr>(keyword_id).map_err(|_| {
                 SemanticError::InvalidScope {
                     message: "Expected keyword argument node".to_string(),
@@ -440,6 +445,8 @@ impl<'ast> TypeChecker<'ast> {
         for &keyword_id in &call.keywords {
             if let Ok(keyword) = self.ast.get_as::<ArgumentExpr>(keyword_id) {
                 self.infer_expr_type(keyword.value)?;
+            } else if let Ok(mapping) = self.ast.get_as::<StarredExpr>(keyword_id) {
+                self.infer_expr_type(mapping.value)?;
             }
         }
 

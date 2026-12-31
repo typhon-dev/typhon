@@ -370,8 +370,8 @@ impl Parser<'_> {
             TokenKind::Lambda => self.parse::<LambdaExpr>(),
             TokenKind::Await => self.parse::<AwaitExpr>(),
             TokenKind::Yield => self.parse::<YieldExpr>(),
-            TokenKind::Star => self.parse_starred_expr(false),
-            TokenKind::DoubleStar => self.parse_starred_expr(true),
+            TokenKind::Star => self.parse_starred_expr(TokenKind::Star),
+            TokenKind::DoubleStar => Err(self.error("Mapping unpacking is not allowed here")),
             _ => self.parse_atom(),
         }
     }
@@ -383,25 +383,21 @@ impl Parser<'_> {
         self.parse_expression_tail(atom, operators::POSTFIX_BP)
     }
 
-    /// Parse a starred expression.
-    pub(crate) fn parse_starred_expr(&mut self, is_double_star: bool) -> ParseResult<NodeId> {
-        let start = self.current_token().span().start;
+    /// Only a grammar production that can retain mapping unpacking may request `**`.
+    pub(super) fn parse_starred_expr(&mut self, marker: TokenKind) -> ParseResult<NodeId> {
+        let start = self.consume(marker)?.span().start;
 
-        if is_double_star {
-            self.expect(TokenKind::DoubleStar)?;
-        } else {
-            self.expect(TokenKind::Star)?;
+        if self.check(TokenKind::Star) {
+            return Err(self.error("Expected an expression after the unpacking operator"));
         }
 
         let value = self.parse_expression()?;
-        let end = self
-            .ast
-            .get_node(value)
-            .map_or_else(|| self.current_token().span().end, |node| node.span.end);
-        let span = Span::new(start, end);
+        let span = Span::new(start, self.get_node_span(value)?.end);
         let starred = StarredExpr::new(value);
-        let node_id = self.alloc_node(NodeKind::Expression, AnyNode::StarredExpr(starred), span);
+        let id = self.alloc_node(NodeKind::Expression, AnyNode::StarredExpr(starred), span);
 
-        Ok(node_id)
+        self.set_parent(value, id);
+
+        Ok(id)
     }
 }
