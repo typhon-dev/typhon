@@ -1,0 +1,5 @@
+def consume(value: int) -> bool:
+    return True
+
+def choose(flag: bool, text: str) -> bool:
+    return True or consume(flag and text)

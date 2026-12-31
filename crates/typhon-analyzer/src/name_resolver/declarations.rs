@@ -65,6 +65,7 @@ impl VisitNode<FunctionDecl> for NameResolver<'_> {
                 let type_id = self.type_env.add_type(typ);
 
                 self.type_env.set_node_type(param_id, type_id);
+                self.type_env.set_node_type(type_ann_id, type_id);
             }
         }
 

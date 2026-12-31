@@ -17,6 +17,19 @@ use crate::context::LoweringContext;
 use crate::error::{LoweringError, LoweringResult};
 
 impl LoweringContext<'_, '_> {
+    /// Analysis has checked the entire suite. Do not overwrite a completed path with dead code.
+    pub(crate) fn lower_body(&mut self, body: &[NodeId]) -> LoweringResult<()> {
+        for &statement in body {
+            if self.is_current_block_terminated() {
+                break;
+            }
+
+            self.lower_stmt(statement)?;
+        }
+
+        Ok(())
+    }
+
     /// Lower a statement node to MIR.
     ///
     /// ## Errors

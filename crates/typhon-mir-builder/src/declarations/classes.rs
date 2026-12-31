@@ -207,9 +207,7 @@ impl LoweringContext<'_, '_> {
             }
         }
 
-        for stmt_id in &func.body {
-            self.lower_stmt(*stmt_id)?;
-        }
+        self.lower_body(&func.body)?;
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;

@@ -21,25 +21,19 @@ impl Lower<VariableExpr> for LoweringContext<'_, '_> {
                 message: format!("Variable name not found: {}", variable.name),
                 span,
             })?;
+
+        if !matches!(
+            self.classify_name(name),
+            Some(NameClassification::Global | NameClassification::Builtin)
+        ) && let Ok(local) = self.get_local(name)
+        {
+            let ty = self.get_type_for_local(local);
+
+            return Ok(self.emit_value(MirOp::Load { local, ty }));
+        }
+
         let ty = self.query_name_type(name).unwrap_or(MirType::Object { type_id: None });
 
-        match self.classify_name(name) {
-            Some(NameClassification::Local) => {
-                let local_id = self.get_local(name)?;
-
-                Ok(self.emit_value(MirOp::Load { local: local_id, ty }))
-            }
-            Some(NameClassification::Global | NameClassification::Builtin) => {
-                Ok(self.emit_value(MirOp::LoadGlobal { name: name.to_string(), ty }))
-            }
-            Some(NameClassification::Captured) | None => {
-                let instr = match self.get_local(name) {
-                    Ok(local) => MirOp::Load { local, ty },
-                    Err(_) => MirOp::LoadGlobal { name: name.to_string(), ty },
-                };
-
-                Ok(self.emit_value(instr))
-            }
-        }
+        Ok(self.emit_value(MirOp::LoadGlobal { name: name.to_string(), ty }))
     }
 }

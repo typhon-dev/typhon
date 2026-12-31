@@ -7,6 +7,7 @@
 //! - Validating operators, function calls, and assignments
 //! - Detecting type errors
 
+use rustc_hash::FxHashMap;
 use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{FunctionDecl, VariableDecl};
 use typhon_ast::expressions::{
@@ -15,6 +16,7 @@ use typhon_ast::expressions::{
     BinaryOpExpr,
     BinaryOpKind,
     CallExpr,
+    GroupingExpr,
     LiteralExpr,
     LiteralValue,
     StarredExpr,
@@ -29,6 +31,7 @@ use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::AstVisitor;
 use typhon_source::types::Span;
 
+use super::selection::Outcomes;
 use crate::error::SemanticError;
 use crate::symbol::SymbolTable;
 use crate::types::{ConstraintSolver, Type, TypeEnvironment, TypeId};
@@ -50,6 +53,8 @@ pub struct TypeChecker<'ast> {
     pub(super) current_function_return_type: Option<TypeId>,
     /// Collected errors during traversal
     pub(super) errors: Vec<SemanticError>,
+    /// Possible selected types on each truth path of a logical subexpression.
+    outcomes: FxHashMap<NodeId, Outcomes>,
     /// The symbol table for looking up variable declarations
     pub(super) symbol_table: &'ast mut SymbolTable,
     /// The type environment for storing inferred types
@@ -69,6 +74,7 @@ impl<'ast> TypeChecker<'ast> {
             constraint_solver: ConstraintSolver::new(),
             current_function_return_type: None,
             errors: vec![],
+            outcomes: FxHashMap::default(),
             symbol_table,
             type_env,
         }
@@ -105,13 +111,21 @@ impl<'ast> TypeChecker<'ast> {
         // Infer value type
         let value_type_id = self.infer_expr_type(value_id)?;
 
-        // Check if target has a declared type
-        if let Some(target_type_id) = self.type_env.get_node_type(target_id) {
+        // Reassignments have a fresh target node, but the binding keeps its original type.
+        let declared = self.type_env.get_node_type(target_id).or_else(|| {
+            let target = self.ast.get_as::<VariableExpr>(target_id).ok()?;
+            let name = self.ast.resolve(target.name)?;
+            let scope = self.symbol_table.get_scope(self.symbol_table.current_scope()?)?;
+
+            self.type_env.get_node_type(scope.get_symbol(name)?.definition_node)
+        });
+
+        if let Some(target_type_id) = declared {
             let target_type = self.type_env.get_type(target_type_id).cloned().unwrap_or(Type::Any);
             let value_type = self.type_env.get_type(value_type_id).cloned().unwrap_or(Type::Any);
 
             // Check compatibility
-            if !value_type.is_compatible_with(&target_type) {
+            if !value_type.is_assignable_to(&target_type) {
                 let span =
                     self.ast.get_node(target_id).map_or_else(Span::default, |node| node.span);
 
@@ -148,16 +162,15 @@ impl<'ast> TypeChecker<'ast> {
             let Some(keyword_name) = self.ast.resolve(keyword.name) else {
                 continue;
             };
-            let positional_only = parameters
+            let Some((param_id, param)) = parameters
                 .iter()
-                .filter_map(|&id| self.ast.get_as::<ParameterIdent>(id).ok())
-                .any(|param| {
-                    self.ast.resolve(param.name) == Some(keyword_name)
-                        && param.positional_only
-                        && !captures_keywords
-                });
+                .filter_map(|&id| Some((id, self.ast.get_as::<ParameterIdent>(id).ok()?)))
+                .find(|(_, param)| self.ast.resolve(param.name) == Some(keyword_name))
+            else {
+                continue;
+            };
 
-            if positional_only {
+            if param.positional_only && !captures_keywords {
                 let span =
                     self.ast.get_node(keyword_id).map_or_else(Span::default, |node| node.span);
 
@@ -165,6 +178,10 @@ impl<'ast> TypeChecker<'ast> {
                     message: format!("Parameter '{keyword_name}' is positional-only"),
                     span,
                 });
+            }
+
+            if !param.positional_only && !param.var_keyword && !param.var_positional {
+                self.check_primitive_argument(param_id, keyword.value)?;
             }
         }
 
@@ -204,28 +221,62 @@ impl<'ast> TypeChecker<'ast> {
                     span,
                 });
             }
+
+            if !param.var_keyword {
+                self.check_primitive_argument(param_id, arg_id)?;
+            }
         }
 
         Ok(())
     }
 
-    fn check_user_function_call_modes(&self, call: &CallExpr) -> Result<(), SemanticError> {
-        let Ok(function_expr) = self.ast.get_as::<VariableExpr>(call.func) else {
+    /// Compare only known primitive types at an already identified parameter position.
+    fn check_primitive_argument(
+        &self,
+        parameter: NodeId,
+        value: NodeId,
+    ) -> Result<(), SemanticError> {
+        let primitive = |id| {
+            let ty = self.type_env.get_type(self.type_env.get_node_type(id)?)?;
+
+            ty.is_primitive_or_union().then_some(ty)
+        };
+        let (Some(expected), Some(found)) = (primitive(parameter), primitive(value)) else {
             return Ok(());
+        };
+
+        if !found.is_assignable_to(expected) {
+            let span = self.ast.get_node(value).map_or_else(Span::default, |node| node.span);
+
+            return Err(SemanticError::TypeMismatch {
+                expected: Box::new(expected.clone()),
+                found: Box::new(found.clone()),
+                span,
+            });
+        }
+
+        Ok(())
+    }
+
+    fn check_user_function_call(&self, call: &CallExpr) -> Result<Option<TypeId>, SemanticError> {
+        let Ok(function_expr) = self.ast.get_as::<VariableExpr>(call.func) else {
+            return Ok(None);
         };
         let Some(function_name) = self.ast.resolve(function_expr.name) else {
-            return Ok(());
+            return Ok(None);
         };
         let Some(symbol) = self.symbol_table.lookup_in_scope_chain(function_name) else {
-            return Ok(());
+            return Ok(None);
         };
         let Ok(function_decl) = self.ast.get_as::<FunctionDecl>(symbol.definition_node) else {
-            return Ok(());
+            return Ok(None);
         };
 
         self.check_positional_argument_modes(call, &function_decl.parameters)?;
 
-        self.check_keyword_argument_modes(call, &function_decl.parameters)
+        self.check_keyword_argument_modes(call, &function_decl.parameters)?;
+
+        Ok(function_decl.return_type.and_then(|id| self.type_env.get_node_type(id)))
     }
 
     /// Infers the type of an attribute access.
@@ -257,9 +308,25 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the type of a binary operation.
-    fn infer_binary_op_type(&mut self, binary_op: &BinaryOpExpr) -> Result<TypeId, SemanticError> {
-        // Infer operand types
-        let left_type_id = self.infer_expr_type(binary_op.left)?;
+    fn infer_binary_op_type(
+        &mut self,
+        node_id: NodeId,
+        span: Span,
+        binary_op: &BinaryOpExpr,
+    ) -> Result<TypeId, SemanticError> {
+        // Runtime short-circuiting must not suppress static errors on either side.
+        let left_type_id = match self.infer_expr_type(binary_op.left) {
+            Err(error) if matches!(binary_op.op, BinaryOpKind::And | BinaryOpKind::Or) => {
+                if let Err(right_error) = self.infer_expr_type(binary_op.right) {
+                    self.errors.push(error);
+
+                    return Err(right_error);
+                }
+
+                return Err(error);
+            }
+            result => result?,
+        };
         let right_type_id = self.infer_expr_type(binary_op.right)?;
         let left_type = self.type_env.get_type(left_type_id).cloned().unwrap_or(Type::Any);
         let right_type = self.type_env.get_type(right_type_id).cloned().unwrap_or(Type::Any);
@@ -274,12 +341,18 @@ impl<'ast> TypeChecker<'ast> {
             | BinaryOpKind::FloorDiv
             | BinaryOpKind::Mod
             | BinaryOpKind::Pow => {
-                Self::infer_arithmetic_type(&left_type, &right_type, binary_op.op)
+                Self::infer_arithmetic_type(&left_type, &right_type, binary_op.op).ok_or_else(
+                    || SemanticError::InvalidOperator {
+                        operator: format!("{:?}", binary_op.op),
+                        left_type: Box::new(left_type),
+                        right_type: Box::new(right_type),
+                        span,
+                    },
+                )?
             }
 
-            // Comparison and logical operators always return Bool
-            BinaryOpKind::And
-            | BinaryOpKind::Eq
+            // Comparisons always return Bool
+            BinaryOpKind::Eq
             | BinaryOpKind::NotEq
             | BinaryOpKind::Lt
             | BinaryOpKind::LtEq
@@ -288,8 +361,18 @@ impl<'ast> TypeChecker<'ast> {
             | BinaryOpKind::Is
             | BinaryOpKind::IsNot
             | BinaryOpKind::In
-            | BinaryOpKind::NotIn
-            | BinaryOpKind::Or => Type::Bool,
+            | BinaryOpKind::NotIn => Type::Bool,
+            BinaryOpKind::And | BinaryOpKind::Or => {
+                let left = Outcomes::operand(self.ast, &self.outcomes, binary_op.left, left_type);
+                let right =
+                    Outcomes::operand(self.ast, &self.outcomes, binary_op.right, right_type);
+                let selected = left.select(binary_op.op, right);
+                let ty = selected.ty.clone();
+
+                drop(self.outcomes.insert(node_id, selected));
+
+                ty
+            }
 
             // Bitwise operators return Int
             BinaryOpKind::BitAnd
@@ -302,7 +385,7 @@ impl<'ast> TypeChecker<'ast> {
                         operator: format!("{:?}", binary_op.op),
                         left_type: Box::new(left_type),
                         right_type: Box::new(right_type),
-                        span: Span::default(),
+                        span,
                     });
                 }
 
@@ -321,8 +404,6 @@ impl<'ast> TypeChecker<'ast> {
 
     /// Infers the type of a function call.
     fn infer_call_type(&mut self, call: &CallExpr) -> Result<TypeId, SemanticError> {
-        self.check_user_function_call_modes(call)?;
-
         // Check if this is a method call (AttributeExpr)
         if let Ok(attr_expr) = self.ast.get_as::<AttributeExpr>(call.func) {
             // Infer base type
@@ -349,9 +430,21 @@ impl<'ast> TypeChecker<'ast> {
         let func_type_id = self.infer_expr_type(call.func)?;
         let func_type = self.type_env.get_type(func_type_id).cloned().unwrap_or(Type::Any);
 
-        // Infer argument types
+        // Check expressions independently of whether the call can be statically bound.
         for &arg_id in &call.args {
-            drop(self.infer_expr_type(arg_id));
+            let value = self.ast.get_as::<StarredExpr>(arg_id).map_or(arg_id, |arg| arg.value);
+
+            self.infer_expr_type(value)?;
+        }
+
+        for &keyword_id in &call.keywords {
+            if let Ok(keyword) = self.ast.get_as::<ArgumentExpr>(keyword_id) {
+                self.infer_expr_type(keyword.value)?;
+            }
+        }
+
+        if let Some(return_type) = self.check_user_function_call(call)? {
+            return Ok(return_type);
         }
 
         // Extract return type if function type is known
@@ -398,10 +491,12 @@ impl<'ast> TypeChecker<'ast> {
                 // Try specific expression types
                 if let Ok(literal) = self.ast.get_as::<LiteralExpr>(expr_id) {
                     self.infer_literal_type(literal)
+                } else if let Ok(group) = self.ast.get_as::<GroupingExpr>(expr_id) {
+                    self.infer_expr_type(group.expression)?
                 } else if let Ok(var_expr) = self.ast.get_as::<VariableExpr>(expr_id) {
                     self.infer_variable_type(*var_expr)
                 } else if let Ok(binary_op) = self.ast.get_as::<BinaryOpExpr>(expr_id) {
-                    self.infer_binary_op_type(binary_op)?
+                    self.infer_binary_op_type(expr_id, node.span, binary_op)?
                 } else if let Ok(unary_op) = self.ast.get_as::<UnaryOpExpr>(expr_id) {
                     self.infer_unary_op_type(unary_op)?
                 } else if let Ok(call) = self.ast.get_as::<CallExpr>(expr_id) {
@@ -491,65 +586,25 @@ impl<'ast> TypeChecker<'ast> {
     }
 
     /// Infers the result type of an arithmetic operation.
-    fn infer_arithmetic_type(left: &Type, right: &Type, op: BinaryOpKind) -> Type {
-        match (left, right) {
-            // Int + Int -> Int
+    fn infer_arithmetic_type(left: &Type, right: &Type, op: BinaryOpKind) -> Option<Type> {
+        let result = match (left, right) {
             (Type::Int, Type::Int) => Type::Int,
-
-            // Float + Float -> Float or Int + Float or Float + Int -> Float
             (Type::Float | Type::Int, Type::Float) | (Type::Float, Type::Int) => Type::Float,
-
-            // String + String -> String (only for Add)
-            (Type::Str, Type::Str) if matches!(op, BinaryOpKind::Add) => Type::Str,
-
-            // List + List -> List (only for Add)
-            (Type::List(left_elem), Type::List(right_elem)) if matches!(op, BinaryOpKind::Add) => {
-                // Unify element types
-                let unified = left_elem.unify(right_elem);
-
-                Type::List(Box::new(unified))
+            (Type::Str, Type::Str) if op == BinaryOpKind::Add => Type::Str,
+            (Type::List(left_elem), Type::List(right_elem)) if op == BinaryOpKind::Add => {
+                Type::List(Box::new(left_elem.unify(right_elem)))
             }
-
-            // Any type propagates through operations (dynamic typing)
-            // TODO: Properly validate and report errors for unsupported type combinations
-            // For now, be permissive with other combinations
+            (Type::Str, Type::Int) | (Type::Int, Type::Str) if op == BinaryOpKind::Mul => Type::Str,
+            (Type::Str, _) if op == BinaryOpKind::Mod => Type::Str,
+            // Reject known-invalid primitive combinations, not unknown overloads.
             (
-                Type::Any
-                | Type::Bool
-                | Type::Bytes
-                | Type::Class { .. }
-                | Type::Dict(_, _)
-                | Type::Float
-                | Type::Function { .. }
-                | Type::Int
-                | Type::List(_)
-                | Type::Never
-                | Type::None
-                | Type::Optional(_)
-                | Type::Set(_)
-                | Type::Str
-                | Type::Tuple(_)
-                | Type::Variable(_)
-                | Type::Union(_),
-                Type::Any
-                | Type::Bool
-                | Type::Bytes
-                | Type::Class { .. }
-                | Type::Dict(_, _)
-                | Type::Float
-                | Type::Function { .. }
-                | Type::Int
-                | Type::List(_)
-                | Type::Never
-                | Type::None
-                | Type::Optional(_)
-                | Type::Set(_)
-                | Type::Str
-                | Type::Tuple(_)
-                | Type::Variable(_)
-                | Type::Union(_),
-            ) => Type::Any,
-        }
+                Type::Int | Type::Float | Type::Str | Type::None,
+                Type::Int | Type::Float | Type::Str | Type::None,
+            ) => return None,
+            _ => Type::Any,
+        };
+
+        Some(result)
     }
 }
 

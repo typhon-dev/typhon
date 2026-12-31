@@ -111,6 +111,12 @@ impl FunctionBuilder {
         id
     }
 
+    /// The block that will receive the next instruction or terminator.
+    #[must_use]
+    pub const fn current_block(&self) -> Option<BasicBlockId> {
+        self.current_block
+    }
+
     /// Append an operation without reserving a value ID.
     ///
     /// ## Panics
@@ -145,6 +151,12 @@ impl FunctionBuilder {
         self.current_block
             .and_then(|id| self.blocks.get(id.0 as usize))
             .is_some_and(|block| !matches!(block.terminator, Terminator::Unreachable))
+    }
+
+    /// Get the storage type assigned to a parameter or local in this function.
+    #[must_use]
+    pub fn local_type(&self, local: LocalId) -> Option<&MirType> {
+        self.locals.get(local.0 as usize).map(|slot| &slot.ty)
     }
 
     fn push_instruction(&mut self, instr: MirInstr) {

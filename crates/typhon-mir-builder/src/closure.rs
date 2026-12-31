@@ -228,9 +228,7 @@ impl LoweringContext<'_, '_> {
         }
 
         // Lower function body
-        for stmt_id in &func.body {
-            self.lower_stmt(*stmt_id)?;
-        }
+        self.lower_body(&func.body)?;
 
         // Ensure return
         if !self.is_current_block_terminated() {

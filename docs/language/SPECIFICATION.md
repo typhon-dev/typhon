@@ -309,6 +309,16 @@ def __add__(self, other: Point) -> Point:  # Must specify parameter type
     return Point(self.x + other.x, self.y + other.y)
 ```
 
+`and` and `or` select operands, not necessarily booleans. Evaluate from left to right using Python
+truth testing. `and` stops at the first falsy operand; `or` stops at the first truthy operand.
+Otherwise the result is the last operand, without a truth test for the operator itself. Preserve the
+selected value, type and identity. Do not promote numbers or repeat a truth test within a chain.
+
+For example, `0 and work()` returns the integer `0` without calling `work`, `1 or 2.5` returns the
+integer `1`, and `2 and 3` returns `3`. Only executed expressions and truth tests can produce side
+effects or raise exceptions. Static name resolution and type checking still apply to both operands,
+including skipped expressions. Every possible result must fit its destination type.
+
 ### 5.6 Memory Management
 
 Typhon uses automatic memory management with optimization opportunities:

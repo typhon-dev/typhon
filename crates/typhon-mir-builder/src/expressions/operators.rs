@@ -13,6 +13,10 @@ impl Lower<BinaryOpExpr> for LoweringContext<'_, '_> {
     type Output = ValueId;
 
     fn lower(&mut self, node_id: NodeId, binary: &BinaryOpExpr) -> LoweringResult<ValueId> {
+        if matches!(binary.op, BinaryOpKind::And | BinaryOpKind::Or) {
+            return self.lower_logical(node_id, binary);
+        }
+
         let lhs = self.lower_expr(binary.left)?;
         let rhs = self.lower_expr(binary.right)?;
         let op = map_binary_op(binary.op)?;
@@ -54,14 +58,14 @@ fn map_binary_op(op: BinaryOpKind) -> Result<BinOpKind, LoweringError> {
         BinaryOpKind::LtEq => Ok(BinOpKind::Le),
         BinaryOpKind::Gt => Ok(BinOpKind::Gt),
         BinaryOpKind::GtEq => Ok(BinOpKind::Ge),
-        BinaryOpKind::And => Ok(BinOpKind::And),
-        BinaryOpKind::Or => Ok(BinOpKind::Or),
         BinaryOpKind::BitAnd => Ok(BinOpKind::BitAnd),
         BinaryOpKind::BitOr => Ok(BinOpKind::BitOr),
         BinaryOpKind::BitXor => Ok(BinOpKind::BitXor),
         BinaryOpKind::LShift => Ok(BinOpKind::Shl),
         BinaryOpKind::RShift => Ok(BinOpKind::Shr),
-        BinaryOpKind::Is
+        BinaryOpKind::And
+        | BinaryOpKind::Or
+        | BinaryOpKind::Is
         | BinaryOpKind::IsNot
         | BinaryOpKind::In
         | BinaryOpKind::NotIn

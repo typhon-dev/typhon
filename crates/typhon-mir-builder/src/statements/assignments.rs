@@ -33,7 +33,7 @@ impl Lower<AssignmentStmt> for LoweringContext<'_, '_> {
                     })?
                     .to_string();
                 let local = self.get_local(&name).unwrap_or_else(|_| {
-                    let ty = self.get_type(assignment.target);
+                    let ty = self.get_type(assignment.value);
                     let new_local = self.new_local(Some(name.clone()), ty, true);
 
                     self.register_local(name.clone(), new_local);

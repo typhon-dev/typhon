@@ -14,10 +14,15 @@ Source-driven pipeline tests belong to the compiler library, not individual stag
 
 ## Current Coverage and Required Ownership
 
-The [compiler suite](../../crates/typhon-compiler/tests/pipeline.rs) uses `Request::compile` to
-exercise semantic analysis, MIR lowering, diagnostic propagation and LLVM IR generation. Do not
-recreate stage sequencing in a test fixture. CLI tests own project discovery, file handling and
-command behavior. Neither verified IR nor a standalone link probe proves that a Typhon program runs.
+The [pipeline tests](../../crates/typhon-compiler/tests/pipeline.rs) use `Request::compile` to
+exercise semantic analysis, MIR lowering, diagnostic propagation and LLVM IR generation. The
+[logical operator tests](../../crates/typhon-compiler/tests/logical.rs) use the same API to check
+diagnostics for skipped operands, short-circuit branches in MIR and operand selection in verified
+LLVM IR at optimization levels 0 through 3.
+
+Do not recreate stage sequencing in a test fixture. CLI tests own project discovery, file handling
+and command behavior. Neither verified IR nor a standalone link probe proves that a Typhon program
+runs.
 
 The [MIR builder](../../crates/typhon-mir-builder/tests/) tests class and closure lowering from
 constructed ASTs. The [LLVM backend suite](../../crates/typhon-codegen-llvm/tests/end_to_end.rs)

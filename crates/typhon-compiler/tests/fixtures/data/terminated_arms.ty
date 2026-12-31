@@ -1,0 +1,6 @@
+def choose(x: bool, y: bool) -> int:
+    if x and y:
+        return 1
+    else:
+        return 2
+    return 3

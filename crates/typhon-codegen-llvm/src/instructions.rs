@@ -4,8 +4,9 @@
 //! Each MIR instruction type is mapped to corresponding LLVM operations or runtime function calls.
 
 use inkwell::AddressSpace;
-use inkwell::values::{BasicValue, BasicValueEnum, PhiValue};
-use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirOp, Terminator, ValueId};
+use inkwell::types::BasicTypeEnum;
+use inkwell::values::{BasicValue, BasicValueEnum, PhiValue, PointerValue};
+use typhon_mir::instr::{BasicBlockId, BinOpKind, LocalId, MirConst, MirOp, Terminator, ValueId};
 use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
@@ -21,6 +22,14 @@ pub(crate) fn add_phi_incoming<'ctx>(
     for (block_id, value_id) in incoming {
         let block = ctx.get_block(*block_id)?;
         let value = ctx.get_value(*value_id)?;
+        let expected = phi.as_basic_value().get_type();
+        let actual = value.get_type();
+
+        if actual != expected {
+            return Err(CodegenError::InstructionTranslationError(format!(
+                "phi input {value_id:?} from {block_id:?}: expected {expected}, got {actual}"
+            )));
+        }
 
         phi.add_incoming(&[(&value, block)]);
     }
@@ -278,14 +287,15 @@ pub fn translate_instruction<'ctx>(
 
             Ok(Some(value))
         }
-        MirOp::Load { local, ty: _ } => {
+        MirOp::Load { local, ty } => {
             let alloca = ctx.get_local(*local)?;
+            let load_type = types::translate_type(ctx, ty)?;
 
-            // Load pointer type - all Typhon values are represented as pointers
-            let ptr_type = ctx.context.ptr_type(AddressSpace::default());
+            validate_local(alloca, *local, "load", load_type)?;
+
             let loaded = ctx
                 .builder
-                .build_load(ptr_type, alloca, "load")
+                .build_load(load_type, alloca, "load")
                 .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
             Ok(Some(loaded))
@@ -293,6 +303,8 @@ pub fn translate_instruction<'ctx>(
         MirOp::Store { local, value } => {
             let alloca = ctx.get_local(*local)?;
             let val = ctx.get_value(*value)?;
+
+            validate_local(alloca, *local, "store", val.get_type())?;
 
             ctx.builder
                 .build_store(alloca, val)
@@ -350,6 +362,14 @@ pub fn translate_instruction<'ctx>(
             // Store each argument into the array
             for (i, arg_id) in args.iter().enumerate() {
                 let arg_val = ctx.get_value(*arg_id)?;
+
+                if arg_val.get_type() != ptr_type.into() {
+                    return Err(CodegenError::InstructionTranslationError(format!(
+                        "typhon_call argument {i} ({arg_id:?}): expected ptr, got {}",
+                        arg_val.get_type()
+                    )));
+                }
+
                 let i32_const = ctx.context.i32_type().const_int(i as u64, false);
                 #[expect(
                     unsafe_code,
@@ -618,6 +638,31 @@ pub fn translate_terminator(
                 "Invoke terminator not yet implemented".to_string(),
             ));
         }
+    }
+
+    Ok(())
+}
+
+/// Opaque pointers do not encode the slot width, so check the alloca itself.
+fn validate_local(
+    slot: PointerValue<'_>,
+    local: LocalId,
+    operation: &str,
+    access: BasicTypeEnum<'_>,
+) -> CodegenResult<()> {
+    let storage = slot
+        .as_instruction_value()
+        .and_then(|instruction| instruction.get_allocated_type().ok())
+        .ok_or_else(|| {
+            CodegenError::InstructionTranslationError(format!(
+                "{operation} {local:?}: expected a stack allocation"
+            ))
+        })?;
+
+    if storage != access {
+        return Err(CodegenError::InstructionTranslationError(format!(
+            "{operation} {local:?}: expected {storage} for local storage, got {access}"
+        )));
     }
 
     Ok(())

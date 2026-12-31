@@ -5,16 +5,11 @@ use typhon_ast::node::NodeId;
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::TypeChecker;
-use crate::types::Type;
 
 impl VisitNode<FunctionDecl> for TypeChecker<'_> {
     fn visit_node(&mut self, node_id: NodeId, function: &FunctionDecl) -> VisitorResult<()> {
         // Get return type if annotated
-        let return_type_id = if let Some(return_type_node) = function.return_type {
-            self.type_env.get_node_type(return_type_node)
-        } else {
-            Some(self.type_env.add_type(Type::None))
-        };
+        let return_type_id = function.return_type.and_then(|id| self.type_env.get_node_type(id));
 
         // Save previous return type and set current
         let prev_return_type = self.current_function_return_type;

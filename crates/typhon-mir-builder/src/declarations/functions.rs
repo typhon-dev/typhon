@@ -72,6 +72,7 @@ impl Lower<FunctionDecl> for LoweringContext<'_, '_> {
         let entry_block = builder.create_block();
 
         builder.switch_to_block(entry_block);
+        self.clear_locals();
 
         for (idx, &param_id) in function.parameters.iter().enumerate() {
             #[expect(
@@ -90,9 +91,7 @@ impl Lower<FunctionDecl> for LoweringContext<'_, '_> {
 
         self.set_current_function(Some(builder));
 
-        for stmt_id in &function.body {
-            self.lower_stmt(*stmt_id)?;
-        }
+        self.lower_body(&function.body)?;
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
