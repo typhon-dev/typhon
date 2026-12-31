@@ -2,16 +2,13 @@ lints.workspace = true
 
 [dependencies]
   # CLI-specific dependencies
-  log.workspace           = true
-  unicode-width.workspace = true
-  walkdir.workspace       = true # Directory traversal utility
+  log.workspace     = true
+  walkdir.workspace = true # Directory traversal utility
 
   # Internal crates
-  typhon-analyzer.workspace = true
   typhon-compiler.workspace = true
   typhon-repl.workspace     = true
   typhon-runtime.workspace  = true
-  typhon-source.workspace   = true
 
   [dependencies.anyhow]
     features  = ["std"]
@@ -25,16 +22,17 @@ lints.workspace = true
     features  = ["auto-color", "humantime", "regex"]
     workspace = true
 
-  [dependencies.tempfile]
-    features  = ["getrandom"]
-    workspace = true
-
 [dev-dependencies]
   rstest.workspace             = true
   typhon-ast.workspace         = true
   typhon-macros.workspace      = true
   typhon-mir-builder.workspace = true
   typhon-parser.workspace      = true
+  typhon-source.workspace      = true
+
+  [dev-dependencies.tempfile]
+    features  = ["getrandom"]
+    workspace = true
 
 [package]
   authors.workspace    = true

@@ -98,9 +98,9 @@ ownership, lifetime, and safety contracts remain incomplete. This design status 
 | Reusable compilation coordinator (`typhon-compiler`) | 🟡 In Progress |
 
 The [compiler library](crates/typhon-compiler/README.md) coordinates single-module requests through
-semantic analysis, MIR, LLVM IR or a native object. `typhon check` and `typhon build` share the same
-frontend. The CLI owns input discovery, diagnostic presentation and file output. The CLI asks the
-backend to link native objects.
+semantic analysis, MIR, LLVM IR or a native object. `typhon check`, `typhon build` and `tyc` share
+the frontend and diagnostic renderer. The binaries choose input and output paths and control
+terminal output. The backend links native objects.
 
 ## Frontend
 
@@ -531,6 +531,9 @@ establish working language-level collection support.
 | Native executable output      | 🟡 In Progress |
 | Program execution             | ⚪ Not Started |
 
+The [direct compiler](crates/typhon-compiler/README.md#direct-compiler) builds one explicit file in
+the working directory by default. `--check` stops after analysis and `--emit-llvm` requests IR.
+
 The [build command](crates/typhon/src/commands/build.rs) runs the same validation as
 [check](crates/typhon/src/commands/check.rs) before validating a standalone entry or emitting module
 IR with `--emit-llvm`. The command [run](crates/typhon/src/commands/run.rs) reports unimplemented
@@ -667,8 +670,10 @@ Tracked suites cover [frontend behavior](crates/typhon-parser/tests/),
 and [LLVM IR/object generation](crates/typhon-codegen-llvm/tests/).
 [Cross-stage tests](crates/typhon-compiler/tests/pipeline.rs) compile source through semantic
 analysis to MIR or verified LLVM IR and check which stage rejects unsupported programs.
-[CLI tests](crates/typhon/tests/cli.rs) also build standalone programs and check executable output,
-exit status and cleanup. These tests do not establish full runtime or language conformance.
+[CLI tests](crates/typhon/tests/cli.rs) and
+[direct compiler tests](crates/typhon-compiler/tests/tyc.rs) also build standalone programs and
+check executable output, exit status and cleanup. These tests do not establish full runtime or
+language conformance.
 
 ## Runtime test suite
 

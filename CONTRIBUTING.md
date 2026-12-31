@@ -112,6 +112,7 @@ root. Use the smallest useful validation while iterating:
 | Run strict Clippy     | `cargo clippy --workspace --locked --all-targets --all-features --no-deps -- -D warnings` |
 | Lint workspace policy | `cargo run --locked --release --package tydi -- lint --workspace`                         |
 | Run CLI help          | `cargo run --package typhon -- --help`                                                    |
+| Run compiler help     | `cargo run --package typhon-compiler --bin tyc -- --help`                                 |
 | Run REPL              | `cargo run --package typhon`                                                              |
 
 Only rustfmt uses nightly Rust. Run both formatting checks and both lint checks. To narrow a
@@ -187,6 +188,7 @@ relative to the workspace root, including when you invoke Just inside a crate.
 | `just test`                        | `cargo test --workspace`                                         |
 | `just test::package typhon-parser` | `cargo test --package typhon-parser`                             |
 | `just run`                         | `cargo run --package typhon -- --help`                           |
+| `just run::compiler --help`        | `cargo run --package typhon-compiler --bin tyc -- --help`        |
 | `just repl`                        | `cargo run --package typhon`                                     |
 | `just deps`                        | `cargo tree --locked --workspace`                                |
 | `just deps::check`                 | `cargo-deny --locked check --warn banned --hide-inclusion-graph` |

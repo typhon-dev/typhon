@@ -29,8 +29,8 @@
 
   [[bans.deny]]
     crate    = "typhon-analyzer"
-    reason   = "Stage isolation advisory: analyzer execution belongs in analyzer, compiler, CLI diagnostics, or MIR-builder composition, not lower-stage tests."
-    wrappers = ["typhon", "typhon-compiler", "typhon-mir-builder"]
+    reason   = "Stage isolation advisory: analyzer execution belongs in analyzer, compiler, or MIR-builder composition, not lower-stage tests."
+    wrappers = ["typhon-compiler", "typhon-mir-builder"]
 
   [[bans.deny]]
     crate = "typhon-ast"

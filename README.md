@@ -14,11 +14,11 @@ small, testable native compiler before expanding the language or toolchain.
 - Lexing, arena-backed AST construction, parsing, semantic analysis, MIR lowering, optimization
   infrastructure, and LLVM IR generation have implementations and tests. Their presence does not
   mean every accepted language construct is correctly compiled.
-- `typhon check` and `typhon build` share
-  [parsing and semantic analysis](crates/typhon-compiler/README.md).
-  [Standalone builds](crates/typhon/README.md#build-inputs-and-output) currently link a native
-  executable for a zero-argument `main` returning an integer constant or `None`. Use `--emit-llvm`
-  to inspect module IR instead.
+- `typhon check`, `typhon build` and the
+  [single-file compiler `tyc`](crates/typhon-compiler/README.md#direct-compiler) share parsing and
+  semantic analysis. [Standalone builds](crates/typhon/README.md#build-inputs-and-output) currently
+  link a native executable for a zero-argument `main` returning an integer constant or `None`. Use
+  `--emit-llvm` to inspect module IR instead.
 - `typhon run` does not execute Typhon programs yet. Unimplemented subcommands return a nonzero
   status rather than reporting success.
 - Runtime ABI integration, executable linking, the supported language subset, and end-to-end

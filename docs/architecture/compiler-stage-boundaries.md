@@ -58,7 +58,8 @@ C4Container
   }
 
   Container_Boundary(tooling, "Tools") {
-    Container(compiler, "Compiler", "typhon-compiler", "Single-module compilation")
+    Container(compiler, "Compiler library", "typhon-compiler", "Single-module compilation and diagnostics")
+    Container(tyc, "Direct compiler", "tyc", "One explicit source file")
     Container(cli, "CLI", "typhon", "Toolchain orchestration")
     Container(repl, "REPL", "typhon-repl", "Interactive sessions")
     Container(lsp, "LSP", "typhon-lsp", "Editor integration")
@@ -75,6 +76,7 @@ C4Container
   Rel(runtime, llvm, "ABI")
   Rel(stdlib, runtime, "library behavior")
   Rel(cli, compiler, "requests validation, IR or a native object")
+  Rel(tyc, compiler, "requests validation, IR or a native object")
   Rel(compiler, syntax, "parses source")
   Rel(compiler, semantics, "validates the module")
   Rel(compiler, lowering, "supplies analysis results")
@@ -84,9 +86,12 @@ C4Container
   Rel(repl, cli, "delegates")
 ```
 
-The CLI selects inputs and output paths. The backend links native objects on request. The
-[compiler library](../../crates/typhon-compiler/README.md) coordinates public stage APIs. Neither
-the coordinator nor tooling should own language semantics that belong to parser, analyzer, MIR,
+`typhon` owns project discovery. `tyc` accepts one explicit file. Both binaries choose output paths,
+terminal color, streams and exit codes. The
+[compiler library](../../crates/typhon-compiler/README.md) coordinates public stage APIs and
+provides a shared renderer and explicit artifact publication. Compilation itself returns structured
+diagnostics and in-memory results. The backend links native objects on request. Neither the
+coordinator nor tooling should own language semantics that belong to parser, analyzer, MIR,
 optimizer, codegen, runtime, or standard library crates.
 
 ## Boundary Rules

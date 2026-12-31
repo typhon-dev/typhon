@@ -1,19 +1,19 @@
-//! Human-readable compiler diagnostics for both `check` and `build`.
+//! Render compiler diagnostics to a caller-selected writer without inspecting the terminal.
 
 use std::io::{self, Write};
 use std::iter;
 use std::path::Path;
-use std::process::ExitCode;
 
 use clap::builder::styling::{AnsiColor, Style};
 use typhon_analyzer::analysis::{DeadCodeWarning, WarningSeverity};
-use typhon_compiler::pipeline::{Diagnostic, Stage};
 use typhon_source::types::{Source, Span};
 use unicode_width::UnicodeWidthStr as _;
 
-/// Terminal styles selected once for stderr. Plain styles emit no escape sequences.
-#[derive(Default)]
-pub(super) struct Diagnostics {
+use crate::pipeline::{Diagnostic, Stage};
+
+/// Human-readable compiler diagnostics. The default style emits plain text.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Diagnostics {
     emphasis: Style,
     error: Style,
     fix: Style,
@@ -22,7 +22,9 @@ pub(super) struct Diagnostics {
 }
 
 impl Diagnostics {
-    pub(super) fn new(color: bool) -> Self {
+    /// Select colored or plain output for this renderer.
+    #[must_use]
+    pub fn new(color: bool) -> Self {
         if !color {
             return Self::default();
         }
@@ -92,17 +94,9 @@ impl Diagnostics {
         Ok(())
     }
 
-    pub(super) fn failure(&self, errors: usize, files: usize) -> io::Result<ExitCode> {
-        let style = self.error;
-        let errors = quantity(errors, "error");
-        let files = quantity(files, "file");
-
-        writeln!(io::stderr().lock(), "{style}{errors}{style:#} in {files}")?;
-
-        Ok(ExitCode::FAILURE)
-    }
-
-    pub(super) fn format_warning(&self, warning: &DeadCodeWarning) -> String {
+    /// Format a single analysis warning without a trailing newline.
+    #[must_use]
+    pub fn format_warning(&self, warning: &DeadCodeWarning) -> String {
         let (style, label) = match warning.severity {
             WarningSeverity::Info => (self.location, "info"),
             WarningSeverity::Warning => (self.warning, "warning"),
@@ -151,20 +145,38 @@ impl Diagnostics {
         Ok(())
     }
 
-    pub(super) fn report(
+    /// Write diagnostics for one source file, without a summary.
+    ///
+    /// ## Errors
+    ///
+    /// Returns the first error from the supplied writer.
+    pub fn report(
         &self,
+        out: &mut impl Write,
         path: &Path,
         source: &str,
         errors: &[Diagnostic],
     ) -> io::Result<()> {
         let text = Source::new(source);
-        let mut stderr = io::stderr().lock();
 
         for error in errors {
-            self.render(&mut stderr, path, &text, error)?;
+            self.render(out, path, &text, error)?;
         }
 
         Ok(())
+    }
+
+    /// Write the total error count and the number of affected files.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if the summary could not be written.
+    pub fn summary(&self, out: &mut impl Write, errors: usize, files: usize) -> io::Result<()> {
+        let style = self.error;
+        let errors = quantity(errors, "error");
+        let files = quantity(files, "file");
+
+        writeln!(out, "{style}{errors}{style:#} in {files}")
     }
 }
 
@@ -296,10 +308,36 @@ fn quantity(count: usize, noun: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use typhon_compiler::pipeline::{Diagnostic, Stage};
     use typhon_source::types::{Source, Span};
 
     use super::Diagnostics;
+    use crate::pipeline::{Diagnostic, Stage};
+
+    #[test]
+    fn report_and_summary_share_the_callers_writer() {
+        let diagnostics = Diagnostics::default();
+        let error = Diagnostic {
+            message: "invalid statement".to_owned(),
+            span: None,
+            stage: Stage::Parsing,
+        };
+        let mut output = vec![];
+
+        diagnostics.report(&mut output, Path::new("bad.ty"), "", &[error]).unwrap();
+        diagnostics.summary(&mut output, 1, 1).unwrap();
+
+        assert_eq!(output, b"bad.ty  error T1000\ninvalid statement\n\n1 error in 1 file\n");
+    }
+
+    #[test]
+    fn writer_errors_propagate() {
+        let diagnostics = Diagnostics::default();
+        let error = Diagnostic { message: "failure".to_owned(), span: None, stage: Stage::Codegen };
+        let mut output = &mut [0_u8; 1][..];
+
+        assert!(diagnostics.report(&mut output, Path::new("bad.ty"), "", &[error]).is_err());
+        assert!(diagnostics.summary(&mut output, 1, 1).is_err());
+    }
 
     #[rstest::rstest]
     #[case::tab_and_wide("\t界x", 4, 5, "  1           界x\n                ^\n")]

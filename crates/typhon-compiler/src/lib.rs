@@ -1,5 +1,7 @@
-//! Compile a single Typhon module without project discovery or filesystem output.
+//! Single-module compilation, diagnostic rendering and explicit artifact publication.
 
+pub mod diagnostics;
+pub mod output;
 pub mod pipeline;
 
 #[cfg(test)]

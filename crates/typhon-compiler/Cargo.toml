@@ -9,6 +9,15 @@ lints.workspace = true
   typhon-mir-optimizer.workspace = true
   typhon-parser.workspace        = true
   typhon-source.workspace        = true
+  unicode-width.workspace        = true
+
+  [dependencies.clap]
+    features  = ["color", "derive", "error-context", "help", "std", "suggestions", "usage"]
+    workspace = true
+
+  [dependencies.tempfile]
+    features  = ["getrandom"]
+    workspace = true
 
 [dev-dependencies]
   rstest.workspace = true

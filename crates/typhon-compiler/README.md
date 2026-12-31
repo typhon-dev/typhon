@@ -1,8 +1,42 @@
 # typhon-compiler
 
-The compiler library coordinates one Typhon module at a time. It takes source text and a path for
-module naming and diagnostics; it does not discover projects, read files, or write artifacts. The
-[CLI](../typhon/README.md) calls it directly for both `check` and `build`.
+This package provides the `tyc` compiler and the `typhon_compiler` library. Both `tyc` and the
+[project CLI](../typhon/README.md) call the library directly. Neither runs the other.
+
+## Direct compiler
+
+`tyc` compiles one explicit `.ty` file without searching for a package or module. Build it with
+`just build::debug -p typhon-compiler` or try `just run::compiler --help` from the workspace root.
+With `target/debug` on your `PATH`, save this as `example.ty`:
+
+```python
+def main() -> int:
+    return 42
+```
+
+```shell
+tyc example.ty  # Compiler exits 0
+./example       # Program runs separately
+echo $?         # 42
+```
+
+| Command                             | Result                                       |
+| ----------------------------------- | -------------------------------------------- |
+| `tyc src/example.ty`                | Link `./example` in the working directory.   |
+| `tyc src/example.ty -o app`         | Write the executable to `app`.               |
+| `tyc src/example.ty --out-dir dist` | Write the executable to `dist/example`.      |
+| `tyc src/example.ty --check`        | Parse and analyze without generating a file. |
+| `tyc src/example.ty --emit-llvm`    | Write verified module IR to `./example.ll`.  |
+
+`-o` (`--output`) sets the exact path for either output format. `--out-dir` sets only the directory.
+They cannot be combined. `--check` conflicts with both and with `--emit-llvm`. Only native output
+requires a
+[standalone entry point](../../docs/language/SPECIFICATION.md#87-standalone-executable-entry) and
+the host linker. Both output modes use optimization level zero.
+
+The compiler exits 0 on success, 1 for compilation, linking or I/O failures, and 2 for invalid
+command usage. It writes [compiler diagnostics](../typhon/README.md#compiler-diagnostics) to stderr
+with the same `--color auto|always|never` choices as `typhon`.
 
 ## Compilation requests
 
@@ -17,14 +51,17 @@ Call [`Request::compile`](src/pipeline.rs) with one of these targets:
 
 Each request owns its stage contexts for the duration of the call. Successful results include
 analysis warnings. Errors identify the failing stage and include byte spans relative to the input
-when available. The caller owns diagnostic presentation. A failure returns no artifact.
+when available. A failure returns no artifact. The [renderer](src/diagnostics.rs) writes errors,
+source excerpts, hints and summaries to a supplied writer. Callers choose color and output streams
+or consume structured diagnostics without rendering them.
 
 For `Target::Native`, the [analyzer](../typhon-analyzer/src/analysis/entry.rs) selects a local
 `main` after checking the entire module. Native requests currently require a concrete `int` or
 `None` return annotation. The compiler lowers that declaration by identity. No other function can be
-called in the supported native subset. `Artifact::Native` holds an in-memory object; the caller
-selects a destination and invokes `link` on it. `Request::compile` itself does not publish files or
-run a program.
+called in the supported native subset. `Artifact::Native` holds an in-memory object.
+`Request::compile` accepts source text and never publishes files or runs a program. Both binaries
+select a destination and call [`output::publish`](src/output.rs) separately. It protects the input,
+creates parent directories and replaces an earlier artifact only after the new file is ready.
 
 ## Integration tests
 
@@ -36,7 +73,8 @@ constructed ASTs. The [logical operator tests](tests/logical.rs) check skipped o
 values and branch targets, including verified IR at optimization levels zero through three.
 
 The [native request tests](tests/native.rs) distinguish entry validation from ordinary module
-analysis. The [CLI tests](../typhon/tests/cli.rs) link and execute the result.
+analysis. The [`tyc` tests](tests/tyc.rs) and [`typhon` tests](../typhon/tests/cli.rs) link and
+execute the result in fresh directories.
 
 ## Current state
 
