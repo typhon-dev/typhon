@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse a union type (e.g. int | str).
     pub(super) fn parse_union_type(&mut self, first_type_id: NodeId) -> ParseResult<NodeId> {

@@ -1,62 +1,67 @@
 //! Container expression parsing (lists, dicts, sets, tuples)
 
-use typhon_ast::node::NodeId;
+use typhon_ast::node::{AnyNode, NodeId};
 use typhon_lexer::token::TokenKind;
 
-use crate::diagnostics::ParseResult;
+use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::Parser;
+
 impl Parser<'_> {
+    /// A star can introduce a set element, but not either side of a key-value pair.
+    fn check_dict_operand(&self, operand: NodeId) -> ParseResult<()> {
+        let id = self.ast.ungrouped(operand);
+
+        if let Some(node) = self.ast.get_node(id)
+            && matches!(node.data, AnyNode::StarredExpr(_))
+        {
+            return Err(ParseError::invalid_syntax(
+                "A dictionary key or value cannot be starred",
+                self.create_source_span(node.span.start, node.span.start + 1),
+            ));
+        }
+
+        Ok(())
+    }
+
+    fn parse_dict_entry(&mut self, key: NodeId) -> ParseResult<(NodeId, NodeId)> {
+        self.check_dict_operand(key)?;
+        self.expect(TokenKind::Colon)?;
+
+        let value = self.parse_expression()?;
+
+        self.check_dict_operand(value)?;
+
+        Ok((key, value))
+    }
+
     /// Finish dictionary entries after the first key has been parsed.
     fn parse_dict_literal_entries(
         &mut self,
         first_expr: NodeId,
         start: usize,
     ) -> ParseResult<NodeId> {
-        // It's a dictionary
-        self.skip(); // Consume ':'
+        let first = self.parse_dict_entry(first_expr)?;
 
-        // Parse the value
-        let value = self.parse_expression()?;
-
-        // Check for comprehension
         if self.check(TokenKind::For) {
-            // It's a dictionary comprehension
-            return self.parse_dict_comprehension(first_expr, value, start);
+            return self.parse_dict_comprehension(first.0, first.1, start);
         }
 
-        // Create the first entry
-        let mut entries = vec![];
+        let mut entries = vec![first];
 
-        entries.push((first_expr, value));
-
-        // Parse additional key-value pairs
         while self.check(TokenKind::Comma) {
-            self.skip(); // Consume ','
+            self.skip();
 
-            // Check if we're at the end
             if self.check(TokenKind::RightBrace) {
                 break;
             }
 
-            // Parse the next key
             let key = self.parse_expression()?;
 
-            // Expect ':'
-            self.expect(TokenKind::Colon)?;
-
-            // Parse the value
-            let value = self.parse_expression()?;
-
-            // Add the entry
-            entries.push((key, value));
+            entries.push(self.parse_dict_entry(key)?);
         }
 
-        // Expect '}'
-        self.expect(TokenKind::RightBrace)?;
+        let end = self.consume(TokenKind::RightBrace)?.span.end;
 
-        let end = self.current_token().span().end;
-
-        // Create the dictionary literal
         Ok(self.create_dict_literal(entries, start, end))
     }
 
@@ -165,6 +170,10 @@ impl Parser<'_> {
             // Determine if it's an empty set or an empty dictionary
             // Empty dictionaries are more common, so we'll default to that
             return Ok(self.create_dict_literal(vec![], start, end));
+        }
+
+        if self.check(TokenKind::DoubleStar) {
+            return Err(self.error("Dictionary unpacking ('**') is not supported yet"));
         }
 
         // Not empty, parse the first key-value pair or set element

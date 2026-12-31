@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
+
 impl Parse for LiteralType {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_span = Parser::token_to_span(&parser.current);

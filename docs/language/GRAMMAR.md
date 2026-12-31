@@ -249,6 +249,9 @@ async_for_statement ::= 'async' 'for' target_list 'in' expression_list ':' suite
 async_with_statement ::= 'async' 'with' with_item {',' with_item} ':' suite
 ```
 
+The parser diagnoses `except*` at the star. Exception group handlers are not yet represented in the
+AST and cannot be treated as ordinary `except` clauses.
+
 ## 6. Expressions
 
 ```ebnf
@@ -388,6 +391,10 @@ The grammar describes chained comparisons, but the parser currently reports an e
 operator. `a < f() <= c` must evaluate `f()` only once and skip `c` if the first comparison fails.
 An explicitly grouped comparison such as `(a < f()) <= c` has a different meaning.
 
+A dictionary entry requires both a key and a value. Neither operand may start with a bare `*`. The
+parser currently diagnoses dictionary unpacking (`{**mapping}` and `{**m for m in maps}`) rather
+than treating it as a set operation. A single `*` can still unpack set elements.
+
 Decimal integers may have multiple leading zeros only when the entire value is zero. `00` is valid,
 but `01` is not. This restriction does not apply to floating-point literals.
 
@@ -398,37 +405,30 @@ span physical lines. See [literal values](SPECIFICATION.md#31-basic-types) for e
 ## 7. Patterns (for match statements)
 
 ```ebnf
-# Pattern for match cases
-pattern ::= literal_pattern
-          | identifier_pattern
-          | wildcard_pattern
-          | sequence_pattern
-          | mapping_pattern
-          | class_pattern
+# Alternatives bind more tightly than the optional capture
+pattern ::= or_pattern ['as' capture_name]
+or_pattern ::= closed_pattern {'|' closed_pattern}
+closed_pattern ::= literal_pattern | identifier_pattern | wildcard_pattern |
+                   sequence_pattern | mapping_pattern | class_pattern | '(' pattern ')'
 
-# Literal pattern (matches exact values)
-literal_pattern ::= numeric_literal | string_literal | boolean_literal | none_literal
-
-# Identifier pattern (binds value to name)
-identifier_pattern ::= identifier
-
-# Wildcard pattern (matches anything)
+literal_pattern ::= ['+' | '-'] numeric_literal | string_literal | bytes_literal |
+                    boolean_literal | none_literal
+identifier_pattern ::= capture_name
+capture_name ::= identifier  # excludes '_'
 wildcard_pattern ::= '_'
 
-# Sequence pattern (lists, tuples)
-sequence_pattern ::= '[' [pattern {',' pattern} [',']] [star_pattern] ']'
+# A comma distinguishes a singleton tuple pattern from grouping
+sequence_pattern ::= '[' [sequence_items] ']' |
+                     '(' [sequence_item ',' [sequence_items]] ')'
+sequence_items ::= sequence_item {',' sequence_item} [',']
+sequence_item ::= pattern | '*' (capture_name | '_')
 
-# Star pattern (captures remainder)
-star_pattern ::= '*' identifier
-
-# Mapping pattern (dictionaries)
-mapping_pattern ::= '{' [key_pattern {',' key_pattern} [',']] [double_star_pattern] '}'
-
-# Key pattern in mapping
-key_pattern ::= expression ':' pattern
-
-# Double star pattern (captures remainder of dict)
-double_star_pattern ::= '**' identifier
+# A mapping may end with a named rest capture
+mapping_pattern ::= '{' [mapping_items [',']] '}'
+mapping_items ::= key_pattern {',' key_pattern} [',' double_star_pattern] | double_star_pattern
+key_pattern ::= (literal_pattern | dotted_key) ':' pattern
+dotted_key ::= identifier '.' identifier {'.' identifier}
+double_star_pattern ::= '**' capture_name
 
 # Class pattern (match by class with attribute patterns)
 class_pattern ::= name '(' [pattern_arguments] ')'
@@ -441,6 +441,10 @@ positional_patterns ::= pattern {',' pattern}
 keyword_patterns ::= keyword_pattern {',' keyword_pattern}
 keyword_pattern ::= identifier '=' pattern
 ```
+
+In `case 1 | 2 as n if ready:`, `n` captures either alternative. The guard belongs to the case, not
+the literal. A sequence may contain at most one starred capture. A mapping key can be a literal or a
+qualified name such as `Keys.id`, but not a bare variable or an arbitrary expression.
 
 ## 8. Type Annotations
 

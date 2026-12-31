@@ -11,6 +11,7 @@ use typhon_source::types::{SourceManager, Span};
 use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for Module {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         parser.context_stack.push(Context::new(ContextType::Global, None, 0));

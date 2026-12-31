@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for MatchCase {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;

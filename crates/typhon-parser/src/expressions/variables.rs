@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for VariableExpr {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         if parser.current_token().kind() != &TokenKind::Identifier {

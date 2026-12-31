@@ -22,6 +22,7 @@ use super::operators;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::{ParseErrorBuilder, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for LambdaExpr {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start = parser.current_token().span().start;

@@ -10,6 +10,7 @@ use typhon_source::types::Span;
 use crate::context::{Context, ContextFlags, ContextType, FunctionModifiers};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
+
 impl Parse for FunctionDecl {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         // Get the start position

@@ -8,11 +8,16 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for ExceptHandler {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
         let start_pos = parser.current_token().span.start;
 
         parser.expect(TokenKind::Except)?;
+
+        if parser.check(TokenKind::Star) {
+            return Err(parser.error("Exception group handlers ('except*') are not supported yet"));
+        }
 
         let exception_type =
             if parser.check(TokenKind::Colon) { None } else { Some(parser.parse_expression()?) };

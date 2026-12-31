@@ -7,6 +7,7 @@ use typhon_lexer::token::TokenKind;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse an identifier (dispatches based on context).
     ///

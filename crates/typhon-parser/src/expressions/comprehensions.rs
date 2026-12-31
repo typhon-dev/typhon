@@ -21,6 +21,7 @@ use typhon_source::types::Span;
 use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// A generator passed directly to a call shares its closing parenthesis with the call.
     fn parse_comprehension_expr(

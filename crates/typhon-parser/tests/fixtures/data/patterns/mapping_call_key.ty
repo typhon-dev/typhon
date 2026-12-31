@@ -1,0 +1,3 @@
+match v:
+    case {get(): x}:
+        pass

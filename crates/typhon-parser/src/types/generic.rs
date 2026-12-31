@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse a generic type (with type parameters).
     pub(super) fn parse_generic_type(&mut self, base_id: NodeId) -> ParseResult<NodeId> {

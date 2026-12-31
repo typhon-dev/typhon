@@ -7,6 +7,7 @@ use typhon_source::types::Span;
 
 use crate::diagnostics::ParseResult;
 use crate::parser::Parser;
+
 impl Parser<'_> {
     /// Parse a tuple type (e.g. `tuple[int, str, float]`).
     pub(super) fn parse_tuple_type(&mut self, base_id: NodeId) -> ParseResult<NodeId> {

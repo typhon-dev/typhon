@@ -1,22 +1,36 @@
 //! Sequence pattern parsing.
 
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
-use typhon_ast::patterns::SequencePattern;
+use typhon_ast::patterns::{IdentifierPattern, SequencePattern, WildcardPattern};
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
 use crate::diagnostics::{ParseError, ParseResult};
 use crate::parser::{Parse, Parser};
+
 impl Parse for SequencePattern {
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
-        let start_pos = parser.current_token().span.start;
-        let (open, close) = match parser.current_token().kind {
+        let (id, _) = parser.parse_sequence_or_group()?;
+
+        if parser.ast.get_as::<Self>(id).is_err() {
+            return Err(parser.error("A tuple pattern requires a comma"));
+        }
+
+        Ok(id)
+    }
+}
+
+impl Parser<'_> {
+    /// A group reuses its inner node, but its closing delimiter still ends an outer alternative.
+    pub(super) fn parse_sequence_or_group(&mut self) -> ParseResult<(NodeId, usize)> {
+        let start_pos = self.current_token().span.start;
+        let (open, close) = match self.current_token().kind {
             TokenKind::LeftBracket => (TokenKind::LeftBracket, TokenKind::RightBracket),
             TokenKind::LeftParen => (TokenKind::LeftParen, TokenKind::RightParen),
             kind => {
-                let span = parser.create_source_span(
-                    parser.current_token().span.start,
-                    parser.current_token().span.end,
+                let span = self.create_source_span(
+                    self.current_token().span.start,
+                    self.current_token().span.end,
                 );
 
                 return Err(ParseError::unexpected_token(
@@ -27,16 +41,17 @@ impl Parse for SequencePattern {
             }
         };
 
-        parser.expect(open)?;
+        self.expect(open)?;
 
         let mut patterns = vec![];
         let mut starred = None;
+        let mut has_comma = false;
 
-        while !parser.check(close) {
-            if parser.check(TokenKind::Star) && starred.is_some() {
-                let span = parser.create_source_span(
-                    parser.current_token().span.start,
-                    parser.current_token().span.end,
+        while !self.check(close) {
+            if self.check(TokenKind::Star) && starred.is_some() {
+                let span = self.create_source_span(
+                    self.current_token().span.start,
+                    self.current_token().span.end,
                 );
 
                 return Err(ParseError::invalid_syntax(
@@ -45,39 +60,57 @@ impl Parse for SequencePattern {
                 ));
             }
 
-            if parser.check(TokenKind::Star) {
-                parser.skip();
-                starred = Some(parser.parse_pattern()?);
+            if self.check(TokenKind::Star) {
+                self.skip();
+                starred = Some(self.parse_star_capture()?);
             } else {
-                patterns.push(parser.parse_pattern()?);
+                patterns.push(self.parse_pattern()?);
             }
 
-            if !parser.check(TokenKind::Comma) {
+            if !self.check(TokenKind::Comma) {
                 break;
             }
 
-            parser.skip();
+            has_comma = true;
+            self.skip();
         }
 
-        parser.expect(close)?;
+        let end_pos = self.consume(close)?.span.end;
 
-        let end_pos = parser.current_token().span().end;
+        if open == TokenKind::LeftParen && !has_comma {
+            if let [inner] = patterns.as_slice() {
+                return Ok((*inner, end_pos));
+            }
+
+            if starred.is_some() {
+                return Err(self.error("A starred tuple pattern requires a comma"));
+            }
+        }
+
         let span = Span::new(start_pos, end_pos);
-        let sequence_pattern = Self::new(patterns.clone(), starred);
-        let node_id = parser.ast.alloc_node(
+        let sequence_pattern = SequencePattern::new(patterns.clone(), starred);
+        let node_id = self.ast.alloc_node(
             NodeKind::Pattern,
             AnyNode::SequencePattern(sequence_pattern),
             span,
         );
 
         for pattern in &patterns {
-            parser.set_parent(*pattern, node_id);
+            self.set_parent(*pattern, node_id);
         }
 
         if let Some(star_pattern) = starred {
-            parser.set_parent(star_pattern, node_id);
+            self.set_parent(star_pattern, node_id);
         }
 
-        Ok(node_id)
+        Ok((node_id, end_pos))
+    }
+
+    fn parse_star_capture(&mut self) -> ParseResult<NodeId> {
+        if self.check(TokenKind::Underscore) {
+            self.parse::<WildcardPattern>()
+        } else {
+            self.parse::<IdentifierPattern>()
+        }
     }
 }
