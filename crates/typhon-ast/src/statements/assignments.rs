@@ -55,6 +55,45 @@ impl fmt::Display for AugmentedAssignmentOp {
     }
 }
 
+/// An annotated attribute, subscription or parenthesized target (e.g. `self.x: int = x`).
+#[derive(Debug, Clone, Copy)]
+pub struct AnnotatedAssignmentStmt {
+    /// The target as written, including any parentheses.
+    pub target: NodeId,
+    /// The required type expression following the colon.
+    pub type_annotation: NodeId,
+    /// An initializer, absent when the statement performs no store.
+    pub value: Option<NodeId>,
+}
+
+impl AnnotatedAssignmentStmt {
+    /// Creates a statement without synthesizing a value for a bare annotation.
+    #[must_use]
+    pub const fn new(target: NodeId, type_annotation: NodeId, value: Option<NodeId>) -> Self {
+        Self { target, type_annotation, value }
+    }
+}
+
+impl AstNode for AnnotatedAssignmentStmt {
+    fn children(&self) -> Vec<NodeId> {
+        let mut children = vec![self.target, self.type_annotation];
+
+        children.extend(self.value);
+
+        children
+    }
+
+    fn kind(&self) -> NodeKind {
+        NodeKind::Statement
+    }
+}
+
+impl fmt::Display for AnnotatedAssignmentStmt {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "AnnotatedAssignmentStmt")
+    }
+}
+
 /// Assignment statement node (e.g. `target = value`).
 #[derive(Debug, Clone, Copy)]
 pub struct AssignmentStmt {

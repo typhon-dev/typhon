@@ -2,6 +2,7 @@
 
 use typhon_ast::node::NodeId;
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     AsyncForStmt,
     AsyncWithStmt,
@@ -16,6 +17,26 @@ use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::SymbolCollector;
 use crate::symbol::ScopeKind;
+
+impl VisitNode<AnnotatedAssignmentStmt> for SymbolCollector<'_> {
+    fn visit_node(
+        &mut self,
+        _node_id: NodeId,
+        assignment: &AnnotatedAssignmentStmt,
+    ) -> VisitorResult<()> {
+        let target = self.ast.ungrouped(assignment.target);
+
+        self.define_target_symbol(target);
+
+        if let Some(value) = assignment.value {
+            let _ = self.visit(value);
+        }
+
+        let _ = self.visit(target);
+
+        Ok(())
+    }
+}
 
 impl VisitNode<AssignmentStmt> for SymbolCollector<'_> {
     fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {

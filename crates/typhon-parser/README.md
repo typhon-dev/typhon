@@ -44,6 +44,13 @@ An invalid token stops module parsing with a located error, even when encountere
 Numeric spellings such as `0x_FF`, `2e3`, `1.5J` and `1e2j` are currently diagnosed as unsupported
 rather than interpreted as two statements.
 
+## Assignments
+
+`x: int` is a `VariableDecl`, while `obj.x = 1` is an `AssignmentStmt`. An annotation on an
+attribute, subscription or parenthesized name produces an `AnnotatedAssignmentStmt`. Its children
+are the target, the type annotation and, only when present, the initializer. The analyzer determines
+whether a write is valid for the target type.
+
 ## Calls and subscripts
 
 `CallExpr::args` holds positional values and `*items`; `CallExpr::keywords` holds named arguments

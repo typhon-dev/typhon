@@ -28,6 +28,7 @@ statement ::= simple_statement | compound_statement | declaration
 simple_statement ::= (
     expression_statement |
     assignment_statement |
+    annotated_assignment_statement |
     augmented_assignment_statement |
     import_statement |
     from_import_statement |
@@ -161,6 +162,10 @@ target_list ::= target {',' target} [',']
 
 target ::= identifier | attributeref | subscription
 
+# One annotated target, optionally initialized
+annotated_assignment_statement ::= annotated_target ':' type_annotation ['=' expression]
+annotated_target ::= target | '(' annotated_target ')'
+
 # Augmented assignment
 augmented_assignment_statement ::= target augop expression
 
@@ -197,6 +202,10 @@ raise_statement ::= 'raise' [expression ['from' expression]]
 # Yield statement
 yield_statement ::= yield_expression
 ```
+
+An annotation applies to one name, attribute or subscription, not an unpacking pattern. For example,
+`obj.value: int = 42` and `items[index]: int` are valid syntax. The latter does not store a value.
+Whether an attribute exists is a [class typing rule](SPECIFICATION.md#34-class-types).
 
 Each `del` target must be a name, attribute or subscription, possibly inside a tuple or list.
 `del f().value` deletes an attribute, while `del f()` attempts to delete a call result and is

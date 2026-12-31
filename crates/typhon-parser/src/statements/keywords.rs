@@ -115,32 +115,10 @@ impl Parse for DeleteStmt {
 impl Parse for ExpressionStmt {
     /// Parse an expression statement.
     fn parse(parser: &mut Parser<'_>) -> ParseResult<NodeId> {
-        // Get the start position
-        let start_pos = parser.current_token().span.start;
-
-        // Parse the expression
+        let start = parser.current_token().span.start;
         let expression = parser.parse_expression()?;
 
-        // Get the end position
-        let end_pos = parser.get_node_span(expression)?.end;
-
-        // Create a span
-        let span = Span::new(start_pos, end_pos);
-
-        // Create an ExpressionStmt node
-        let expr_stmt = Self::new(expression);
-
-        // Allocate the node in the AST
-        let node_id =
-            parser.ast.alloc_node(NodeKind::Statement, AnyNode::ExpressionStmt(expr_stmt), span);
-
-        // Set parent-child relationship
-        parser.set_parent(expression, node_id);
-
-        // Expect a newline or semicolon after the statement
-        parser.expect_statement_end()?;
-
-        Ok(node_id)
+        parser.finish_expression_statement(start, expression)
     }
 }
 
@@ -299,6 +277,23 @@ impl Parse for NonlocalStmt {
 }
 
 impl Parser<'_> {
+    pub(super) fn finish_expression_statement(
+        &mut self,
+        start: usize,
+        expression: NodeId,
+    ) -> ParseResult<NodeId> {
+        let span = Span::new(start, self.get_node_span(expression)?.end);
+
+        self.expect_statement_end()?;
+
+        let statement = ExpressionStmt::new(expression);
+        let id = self.ast.alloc_node(NodeKind::Statement, AnyNode::ExpressionStmt(statement), span);
+
+        self.set_parent(expression, id);
+
+        Ok(id)
+    }
+
     /// Only the final target must be deletable. A receiver such as `f()` in `del f().x` is a value.
     fn validate_delete_target(&self, target: NodeId) -> ParseResult<()> {
         let node =

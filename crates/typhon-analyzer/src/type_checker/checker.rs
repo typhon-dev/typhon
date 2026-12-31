@@ -27,7 +27,7 @@ use typhon_ast::expressions::{
 use typhon_ast::identifiers::ParameterIdent;
 use typhon_ast::modules::Module;
 use typhon_ast::node::{NodeId, NodeKind};
-use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
+use typhon_ast::statements::{AnnotatedAssignmentStmt, AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::AstVisitor;
 use typhon_source::types::Span;
 
@@ -80,6 +80,15 @@ impl<'ast> TypeChecker<'ast> {
         }
     }
 
+    /// Look through a fresh assignment target to the original local binding.
+    pub(super) fn binding_type(&self, target_id: NodeId) -> Option<TypeId> {
+        let target = self.ast.get_as::<VariableExpr>(target_id).ok()?;
+        let name = self.ast.resolve(target.name)?;
+        let scope = self.symbol_table.get_scope(self.symbol_table.current_scope()?)?;
+
+        self.type_env.get_node_type(scope.get_symbol(name)?.definition_node)
+    }
+
     /// Checks types in a module, returning any errors found.
     ///
     /// ## Errors
@@ -108,39 +117,39 @@ impl<'ast> TypeChecker<'ast> {
         target_id: NodeId,
         value_id: NodeId,
     ) -> Result<(), SemanticError> {
-        // Infer value type
-        let value_type_id = self.infer_expr_type(value_id)?;
+        let value = self.infer_expr_type(value_id)?;
+        let declared =
+            self.type_env.get_node_type(target_id).or_else(|| self.binding_type(target_id));
 
-        // Reassignments have a fresh target node, but the binding keeps its original type.
-        let declared = self.type_env.get_node_type(target_id).or_else(|| {
-            let target = self.ast.get_as::<VariableExpr>(target_id).ok()?;
-            let name = self.ast.resolve(target.name)?;
-            let scope = self.symbol_table.get_scope(self.symbol_table.current_scope()?)?;
-
-            self.type_env.get_node_type(scope.get_symbol(name)?.definition_node)
-        });
-
-        if let Some(target_type_id) = declared {
-            let target_type = self.type_env.get_type(target_type_id).cloned().unwrap_or(Type::Any);
-            let value_type = self.type_env.get_type(value_type_id).cloned().unwrap_or(Type::Any);
-
-            // Check compatibility
-            if !value_type.is_assignable_to(&target_type) {
-                let span =
-                    self.ast.get_node(target_id).map_or_else(Span::default, |node| node.span);
-
-                return Err(SemanticError::TypeMismatch {
-                    expected: Box::new(target_type),
-                    found: Box::new(value_type),
-                    span,
-                });
-            }
+        if let Some(expected) = declared {
+            self.check_assignment_type(target_id, expected, value)?;
         } else {
-            // No declared type, infer from value
-            self.type_env.set_node_type(target_id, value_type_id);
+            self.type_env.set_node_type(target_id, value);
         }
 
         Ok(())
+    }
+
+    pub(super) fn check_assignment_type(
+        &self,
+        location: NodeId,
+        expected: TypeId,
+        found: TypeId,
+    ) -> Result<(), SemanticError> {
+        let expected = self.type_env.get_type(expected).unwrap_or(&Type::Any);
+        let found = self.type_env.get_type(found).unwrap_or(&Type::Any);
+
+        if found.is_assignable_to(expected) {
+            return Ok(());
+        }
+
+        let span = self.ast.get_node(location).map_or_else(Span::default, |node| node.span);
+
+        Err(SemanticError::TypeMismatch {
+            expected: Box::new(expected.clone()),
+            found: Box::new(found.clone()),
+            span,
+        })
     }
 
     fn check_keyword_argument_modes(
@@ -637,7 +646,8 @@ impl AstVisitor for TypeChecker<'_> {
             }
             NodeKind::Statement => {
                 if self
-                    .visit_as::<AssignmentStmt>(node_id)
+                    .visit_as::<AnnotatedAssignmentStmt>(node_id)
+                    .or_else(|_| self.visit_as::<AssignmentStmt>(node_id))
                     .or_else(|_| self.visit_as::<ForStmt>(node_id))
                     .or_else(|_| self.visit_as::<ReturnStmt>(node_id))
                     == Ok(())

@@ -7,11 +7,11 @@ use std::mem;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use typhon_ast::ast::Ast;
-use typhon_ast::declarations::{FunctionDecl, VariableDecl};
-use typhon_ast::expressions::{AssignmentExpr, VariableExpr};
+use typhon_ast::declarations::FunctionDecl;
+use typhon_ast::expressions::VariableExpr;
 use typhon_ast::identifiers::ParameterIdent;
-use typhon_ast::node::{AstNode, NodeId, NodeKind};
-use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentStmt, ForStmt, IfStmt, WhileStmt};
+use typhon_ast::node::{AnyNode, AstNode, NodeId, NodeKind};
+use typhon_ast::statements::{AssignmentStmt, AugmentedAssignmentStmt, ForStmt};
 
 use super::{BasicBlock, ControlFlowGraph};
 use crate::error::SemanticError;
@@ -181,6 +181,21 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
                 name: name.to_string(),
                 span: node.span,
             });
+        }
+
+        if let AnyNode::AnnotatedAssignmentStmt(assign) = &node.data {
+            if let Some(value) = assign.value {
+                self.check_uses_in_statement_impl(value, ast, assigned, skip_node);
+            }
+
+            let target = ast.ungrouped(assign.target);
+
+            // Receivers and indices are evaluated even when there is no store.
+            if ast.get_as::<VariableExpr>(target).is_err() {
+                self.check_uses_in_statement_impl(target, ast, assigned, skip_node);
+            }
+
+            return;
         }
 
         if node.kind == NodeKind::Statement {
@@ -399,26 +414,14 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             return;
         };
 
-        match node.kind {
-            NodeKind::Identifier | NodeKind::Expression => {
-                // Try to get as VariableExpr
-                if let Ok(var_expr) = ast.get_as::<VariableExpr>(target_id)
-                    && let Some(name) = ast.resolve(var_expr.name)
-                {
-                    let _ = assignments.insert(name.to_string());
-                }
+        if let AnyNode::VariableExpr(variable) = &node.data
+            && let Some(name) = ast.resolve(variable.name)
+        {
+            let _ = assignments.insert(name.to_string());
+        }
 
-                // Also check children (e.g., tuple unpacking)
-                for child_id in node.data.children() {
-                    Self::collect_assignment_target(child_id, ast, assignments);
-                }
-            }
-            _ => {
-                // Check children for nested targets
-                for child_id in node.data.children() {
-                    Self::collect_assignment_target(child_id, ast, assignments);
-                }
-            }
+        for child in node.data.children() {
+            Self::collect_assignment_target(child, ast, assignments);
         }
     }
 
@@ -428,62 +431,45 @@ impl<'ctx> DefiniteAssignmentAnalyzer<'ctx> {
             return;
         };
 
-        match node.kind {
-            NodeKind::Declaration => {
-                // Check if it's a VariableDecl (annotated assignment like `x: int = 5`)
-                if let Ok(var_decl) = ast.get_as::<VariableDecl>(node_id)
-                    && var_decl.value.is_some()
-                    && let Some(name) = ast.resolve(var_decl.name)
-                {
+        match &node.data {
+            AnyNode::AnnotatedAssignmentStmt(assign) => {
+                let target = ast.ungrouped(assign.target);
+
+                if assign.value.is_some() && ast.get_as::<VariableExpr>(target).is_ok() {
+                    Self::collect_assignment_target(target, ast, assignments);
+                }
+
+                // Visit runtime operands, not the annotation or a receiver as a binding.
+                for operand in assign.value.into_iter().chain([target]) {
+                    Self::collect_assignments(operand, ast, assignments);
+                }
+
+                return;
+            }
+            AnyNode::VariableDecl(decl) if decl.value.is_some() => {
+                if let Some(name) = ast.resolve(decl.name) {
                     let _ = assignments.insert(name.to_string());
                 }
+            }
+            AnyNode::AssignmentStmt(assign) => {
+                Self::collect_assignment_target(assign.target, ast, assignments);
+            }
+            AnyNode::AssignmentExpr(assign) => {
+                Self::collect_assignment_target(assign.target, ast, assignments);
+            }
+            AnyNode::AugmentedAssignmentStmt(assign) => {
+                Self::collect_assignment_target(assign.target, ast, assignments);
+            }
+            AnyNode::ForStmt(stmt) => {
+                Self::collect_assignment_target(stmt.target, ast, assignments);
+            }
+            // Branch and loop bodies are analyzed in separate control-flow blocks.
+            AnyNode::IfStmt(_) | AnyNode::WhileStmt(_) => return,
+            _ => {}
+        }
 
-                // Visit children for nested declarations
-                for child_id in node.data.children() {
-                    Self::collect_assignments(child_id, ast, assignments);
-                }
-            }
-            NodeKind::Statement => {
-                // Try specific statement types that assign variables
-                if let Ok(assign) = ast.get_as::<AssignmentStmt>(node_id) {
-                    Self::collect_assignment_target(assign.target, ast, assignments);
-                } else if let Ok(aug_assign) = ast.get_as::<AugmentedAssignmentStmt>(node_id) {
-                    Self::collect_assignment_target(aug_assign.target, ast, assignments);
-                } else if let Ok(for_stmt) = ast.get_as::<ForStmt>(node_id) {
-                    // For loop target is assigned
-                    Self::collect_assignment_target(for_stmt.target, ast, assignments);
-                } else if ast.get_as::<IfStmt>(node_id).is_ok()
-                    || ast.get_as::<WhileStmt>(node_id).is_ok()
-                    || ast.get_as::<ForStmt>(node_id).is_ok()
-                {
-                    // Control flow statements: DON'T recursively visit children
-                    // Their bodies are in separate blocks, so assignments there
-                    // should NOT be in this block's GEN set
-                    return;
-                }
-
-                // Visit children for nested statements (but not for control flow)
-                for child_id in node.data.children() {
-                    Self::collect_assignments(child_id, ast, assignments);
-                }
-            }
-            NodeKind::Expression => {
-                // Assignment expressions also assign variables
-                if let Ok(assign_expr) = ast.get_as::<AssignmentExpr>(node_id) {
-                    Self::collect_assignment_target(assign_expr.target, ast, assignments);
-                }
-
-                // Visit children
-                for child_id in node.data.children() {
-                    Self::collect_assignments(child_id, ast, assignments);
-                }
-            }
-            _ => {
-                // Visit children
-                for child_id in node.data.children() {
-                    Self::collect_assignments(child_id, ast, assignments);
-                }
-            }
+        for child in node.data.children() {
+            Self::collect_assignments(child, ast, assignments);
         }
     }
 }

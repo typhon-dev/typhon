@@ -33,37 +33,6 @@ impl Parser<'_> {
         }
     }
 
-    /// Check if the current token could be the start of an annotated assignment.
-    ///
-    /// An annotated assignment can have a complex target like `self.x: type = value`
-    /// We check if we have an expression followed by `:`
-    pub(super) fn is_annotated_assignment(&mut self) -> bool {
-        // Look ahead to see if there's a colon after what looks like an expression
-        // This is a bit tricky because we need to skip over potential attribute access
-        // For now, check if current is identifier and we can find a colon within a few tokens
-        if !self.check(TokenKind::Identifier) {
-            return false;
-        }
-
-        // Look ahead for a pattern like: identifier (. identifier)* :
-        let mut offset = 1;
-
-        while let Some(token) = self.peek_nth(offset) {
-            match token.kind {
-                TokenKind::Dot | TokenKind::Identifier | TokenKind::Underscore => offset += 1,
-                TokenKind::Colon => return true,
-                _ => return false,
-            }
-
-            if offset > 10 {
-                // Safety limit
-                return false;
-            }
-        }
-
-        false
-    }
-
     /// Check if the current token could be the start of an assignment statement.
     ///
     /// Handles:

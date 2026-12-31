@@ -62,6 +62,7 @@
 macro_rules! for_each_node_variant {
     ($callback:ident) => {
         $callback! {
+            AnnotatedAssignmentStmt(AnnotatedAssignmentStmt) => visit_annotated_assignment_stmt,
             ArgumentExpr(ArgumentExpr) => visit_argument_expr,
             AsPattern(AsPattern) => visit_as_pattern,
             AssertStmt(AssertStmt) => visit_assert_stmt,

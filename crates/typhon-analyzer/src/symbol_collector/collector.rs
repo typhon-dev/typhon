@@ -20,6 +20,7 @@ use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
 use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     AsyncForStmt,
     AsyncWithStmt,
@@ -226,7 +227,8 @@ impl AstVisitor for SymbolCollector<'_> {
             }
             NodeKind::Statement => {
                 if self
-                    .visit_as::<AssignmentStmt>(node_id)
+                    .visit_as::<AnnotatedAssignmentStmt>(node_id)
+                    .or_else(|_| self.visit_as::<AssignmentStmt>(node_id))
                     .or_else(|_| self.visit_as::<ForStmt>(node_id))
                     .or_else(|_| self.visit_as::<AsyncForStmt>(node_id))
                     .or_else(|_| self.visit_as::<WhileStmt>(node_id))

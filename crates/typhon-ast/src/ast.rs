@@ -466,6 +466,16 @@ impl Ast {
         true
     }
 
+    /// Returns the expression inside any enclosing parentheses without changing the syntax tree.
+    #[must_use]
+    pub fn ungrouped(&self, mut id: NodeId) -> NodeId {
+        while let Some(AnyNode::GroupingExpr(group)) = self.get_node(id).map(|node| &node.data) {
+            id = group.expression;
+        }
+
+        id
+    }
+
     /// Visits an AST node recursively using a visitor function.
     ///
     /// This method applies the visitor function to the node and all its children

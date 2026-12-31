@@ -25,6 +25,7 @@ use typhon_ast::identifiers::BasicIdent;
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
 use typhon_ast::node::{NodeId, NodeKind};
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     ForStmt,
     GlobalStmt,
@@ -320,7 +321,8 @@ impl AstVisitor for NameResolver<'_> {
             }
             NodeKind::Statement => {
                 if self
-                    .visit_as::<AssignmentStmt>(node_id)
+                    .visit_as::<AnnotatedAssignmentStmt>(node_id)
+                    .or_else(|_| self.visit_as::<AssignmentStmt>(node_id))
                     .or_else(|_| self.visit_as::<ForStmt>(node_id))
                     .or_else(|_| self.visit_as::<WithStmt>(node_id))
                     .or_else(|_| self.visit_as::<ReturnStmt>(node_id))

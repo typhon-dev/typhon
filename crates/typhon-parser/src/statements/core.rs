@@ -14,7 +14,6 @@ use typhon_ast::statements::{
     BreakStmt,
     ContinueStmt,
     DeleteStmt,
-    ExpressionStmt,
     ForStmt,
     GlobalStmt,
     IfStmt,
@@ -29,7 +28,6 @@ use typhon_ast::statements::{
 use typhon_lexer::token::TokenKind;
 use typhon_source::types::Span;
 
-use crate::context::{Context, ContextType};
 use crate::diagnostics::ParseResult;
 use crate::parser::{Parse, Parser};
 impl Parser<'_> {
@@ -193,16 +191,22 @@ impl Parser<'_> {
 
             // Variable declarations with type annotations (e.g., `name: type = value`)
             _ if self.is_variable_declaration() => self.parse::<VariableDecl>(),
-            // Annotated assignment statements (e.g., `self.x: type = value`)
-            _ if self.is_annotated_assignment() => self.parse::<AssignmentStmt>(),
             // Assignment statements
             // Look ahead for an equals sign to detect assignment
             _ if self.is_assignment() => self.parse::<AssignmentStmt>(),
             // Look ahead for augmented assignment operators
             _ if self.is_augmented_assignment() => self.parse::<AugmentedAssignmentStmt>(),
 
-            // Expression statements (default case)
-            _ => self.parse::<ExpressionStmt>(),
+            _ => {
+                let start = self.current_token().span.start;
+                let expression = self.parse_expression()?;
+
+                if self.check(TokenKind::Colon) {
+                    self.finish_annotated_assignment(start, expression)
+                } else {
+                    self.finish_expression_statement(start, expression)
+                }
+            }
         }
     }
 
@@ -248,25 +252,7 @@ impl Parse for VariableDecl {
 
         parser.skip();
 
-        parser.expect(TokenKind::Colon)?;
-
-        parser.context_stack.push(Context::new(
-            ContextType::TypeAnnotation,
-            None,
-            parser.context_stack.current_indent_level(),
-        ));
-
-        let type_annotation = parser.parse_expression()?;
-
-        drop(parser.context_stack.pop());
-
-        let value = if parser.check(TokenKind::Assign) {
-            parser.skip();
-
-            Some(parser.parse_expression()?)
-        } else {
-            None
-        };
+        let (type_annotation, value) = parser.parse_annotation_and_value()?;
         let end_pos = match value {
             Some(val) => parser.get_node_span(val)?.end,
             None => parser.get_node_span(type_annotation)?.end,

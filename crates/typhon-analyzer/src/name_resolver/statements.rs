@@ -3,6 +3,7 @@
 use typhon_ast::identifiers::BasicIdent;
 use typhon_ast::node::NodeId;
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     ForStmt,
     GlobalStmt,
@@ -13,6 +14,34 @@ use typhon_ast::statements::{
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 
 use super::NameResolver;
+
+impl VisitNode<AnnotatedAssignmentStmt> for NameResolver<'_> {
+    fn visit_node(
+        &mut self,
+        _node_id: NodeId,
+        assignment: &AnnotatedAssignmentStmt,
+    ) -> VisitorResult<()> {
+        let target = self.ast.ungrouped(assignment.target);
+
+        if let Some(value) = assignment.value {
+            let _ = self.visit(value);
+        }
+
+        let _ = self.visit(target);
+
+        match self.resolve_type_annotation(assignment.type_annotation) {
+            Ok(ty) => {
+                let id = self.type_env.add_type(ty);
+
+                self.type_env.set_node_type(assignment.type_annotation, id);
+                self.type_env.set_node_type(target, id);
+            }
+            Err(error) => self.errors.push(error),
+        }
+
+        Ok(())
+    }
+}
 
 impl VisitNode<AssignmentStmt> for NameResolver<'_> {
     fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {

@@ -7,10 +7,12 @@ use typhon_analyzer::error::SemanticError;
 use typhon_ast::ast::Ast;
 use typhon_ast::declarations::{ClassDecl, FunctionDecl};
 use typhon_ast::expressions::{
+    AttributeExpr,
     BinaryOpExpr,
     BinaryOpKind,
     CallExpr,
     ComprehensionFor,
+    GroupingExpr,
     LambdaExpr,
     ListComprehensionExpr,
     LiteralExpr,
@@ -21,6 +23,7 @@ use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::{FromImportStmt, ImportStmt, Module};
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
 use typhon_ast::statements::{
+    AnnotatedAssignmentStmt,
     AssignmentStmt,
     BreakStmt,
     ContinueStmt,
@@ -95,6 +98,36 @@ impl AstFixtureBuilder {
 
     fn alloc(&mut self, kind: NodeKind, node: AnyNode) -> NodeId {
         self.ast.alloc_node(kind, node, Span::default())
+    }
+
+    pub(crate) fn annotated_attribute(
+        &mut self,
+        receiver: &str,
+        annotation: &str,
+        value: NodeId,
+    ) -> NodeId {
+        let variable = self.variable(receiver);
+        let attribute = AttributeExpr::new(variable, self.ast.intern("value"));
+        let target = self.alloc(NodeKind::Expression, AnyNode::AttributeExpr(attribute));
+        let ty = self.variable(annotation);
+        let stmt = AnnotatedAssignmentStmt::new(target, ty, Some(value));
+
+        self.alloc(NodeKind::Statement, AnyNode::AnnotatedAssignmentStmt(stmt))
+    }
+
+    pub(crate) fn annotated_name(
+        &mut self,
+        name: &str,
+        annotation: &str,
+        value: Option<NodeId>,
+    ) -> NodeId {
+        let variable = self.variable(name);
+        let group = GroupingExpr::new(variable);
+        let target = self.alloc(NodeKind::Expression, AnyNode::GroupingExpr(group));
+        let ty = self.variable(annotation);
+        let stmt = AnnotatedAssignmentStmt::new(target, ty, value);
+
+        self.alloc(NodeKind::Statement, AnyNode::AnnotatedAssignmentStmt(stmt))
     }
 
     fn assignment(&mut self, target: NodeId, value: NodeId) -> NodeId {

@@ -49,6 +49,7 @@ use crate::patterns::{
     WildcardPattern,
 };
 use crate::statements::{
+    AnnotatedAssignmentStmt,
     AssertStmt,
     AssignmentStmt,
     AsyncForStmt,
@@ -79,6 +80,8 @@ use crate::types::{CallableType, GenericType, LiteralType, TupleType, UnionType}
 )]
 #[derive(Debug, Clone)]
 pub enum AnyNode {
+    /// Annotated assignment to a non-bare target.
+    AnnotatedAssignmentStmt(AnnotatedAssignmentStmt),
     /// Function argument (e.g. `name=value`)
     ArgumentExpr(ArgumentExpr),
     /// AS pattern (e.g. `case pattern as name:`)

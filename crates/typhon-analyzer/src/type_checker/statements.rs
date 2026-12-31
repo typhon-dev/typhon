@@ -1,13 +1,40 @@
 //! Statement type checking.
 
 use typhon_ast::node::NodeId;
-use typhon_ast::statements::{AssignmentStmt, ForStmt, ReturnStmt};
+use typhon_ast::statements::{AnnotatedAssignmentStmt, AssignmentStmt, ForStmt, ReturnStmt};
 use typhon_ast::visitor::{VisitNode, VisitorResult};
 use typhon_source::types::Span;
 
 use super::TypeChecker;
 use crate::error::SemanticError;
 use crate::types::Type;
+
+impl VisitNode<AnnotatedAssignmentStmt> for TypeChecker<'_> {
+    fn visit_node(
+        &mut self,
+        _node_id: NodeId,
+        assignment: &AnnotatedAssignmentStmt,
+    ) -> VisitorResult<()> {
+        let target = self.ast.ungrouped(assignment.target);
+
+        // A repeated annotation must respect the binding even without an initializer.
+        if let Some(original) = self.binding_type(target)
+            && let Some(annotation) = self.type_env.get_node_type(assignment.type_annotation)
+            && let Err(error) =
+                self.check_assignment_type(assignment.type_annotation, original, annotation)
+        {
+            self.errors.push(error);
+        }
+
+        if let Some(value) = assignment.value
+            && let Err(error) = self.check_assignment(target, value)
+        {
+            self.errors.push(error);
+        }
+
+        Ok(())
+    }
+}
 
 impl VisitNode<AssignmentStmt> for TypeChecker<'_> {
     fn visit_node(&mut self, _node_id: NodeId, assignment: &AssignmentStmt) -> VisitorResult<()> {
