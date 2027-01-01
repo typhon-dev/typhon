@@ -368,10 +368,12 @@ The compiler performs comprehensive type checking:
 
 A function annotated `-> None` may fall through. A function declaring a nonvoid result must not
 reach the end of its body without returning a value compatible with its annotation. The analyzer
-checks reachable paths, not whether a loop terminates. Loop exhaustion (including zero iterations)
-enters a loop's `else` suite if present; `break` bypasses it. In a `while` body, `continue` retests
-the condition. The `else` suite runs outside the completed loop, so a `break` or `continue` there
-targets the nearest enclosing loop and is invalid if there is none.
+checks reachable paths, not whether a loop terminates.
+
+Both `for` and `while` enter their optional `else` suite on normal exhaustion, including zero
+iterations. A `break` bypasses the suite. A `continue` advances to the next item in a `for` loop or
+retests the condition in a `while` loop. The `else` suite runs outside the completed loop, so a
+`break` or `continue` there targets the nearest enclosing loop and is invalid if there is none.
 
 Unreachable assignments do not initialize variables on reachable paths, and unreachable reads can
 produce dead-code warnings without creating definite-assignment errors.
