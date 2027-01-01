@@ -87,8 +87,9 @@ flowchart TD
 - Builds control flow graphs
 - Analyzes definite assignment
 - Detects dead code
-- Validates `break`, `continue` and `return` in context. A `while` loop's `else` suite is outside
-  that loop, so a `break` or `continue` there needs an enclosing loop.
+- Validates `break`, `continue` and `return` in context. For both `for` and `while`, the
+  [validator](src/semantic_validator/statements.rs) checks `else` outside the completed loop. A
+  `break` or `continue` in that suite needs an enclosing loop.
 - Validates method/attribute existence
 
 ### Standalone entry validation

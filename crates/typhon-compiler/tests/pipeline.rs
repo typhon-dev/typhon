@@ -8,6 +8,28 @@ use typhon_compiler::pipeline::{Artifact, Stage, Target};
 use typhon_mir::instr::{MirConst, MirOp, Terminator, ValueId};
 
 #[rstest::rstest]
+#[case::break_to_for(
+    "def f(items: list[int]) -> None:\n    for y in items:\n        for x in items:\n            break\n        else:\n            break\n        break\n    return\n"
+)]
+#[case::continue_to_for(
+    "def f(items: list[int]) -> None:\n    for y in items:\n        for x in items:\n            break\n        else:\n            continue\n        break\n    return\n"
+)]
+#[case::break_to_while(
+    "def f(items: list[int]) -> None:\n    while items:\n        for x in items:\n            break\n        else:\n            break\n        break\n    return\n"
+)]
+#[case::continue_to_while(
+    "def f(items: list[int]) -> None:\n    while items:\n        for x in items:\n            break\n        else:\n            continue\n        break\n    return\n"
+)]
+fn accepts_control_in_enclosed_for_else(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let result = program.compile(Target::Check);
+
+    assert!(matches!(result, Ok(Artifact::Checked)), "{source}: {result:?}");
+}
+
+#[rstest::rstest]
 fn conditional_branch_targets(
     #[with(include_str!("fixtures/data/max_value.ty"))] program: ProgramFixture,
 ) {
@@ -386,7 +408,31 @@ fn preserves_independent_fallthrough_error(
     "def f(x: int) -> None:\n    while x:\n        break\n    else:\n        continue\n",
     "continue"
 )]
-fn rejects_control_in_while_else(
+#[case::for_break_none(
+    "def f(items: list[int]) -> None:\n    for x in items:\n        break\n    else:\n        break\n    return\n",
+    "break"
+)]
+#[case::for_continue_none(
+    "def f(items: list[int]) -> None:\n    for x in items:\n        break\n    else:\n        continue\n    return\n",
+    "continue"
+)]
+#[case::for_break_int(
+    "def f(items: list[int]) -> int:\n    for x in items:\n        break\n    else:\n        break\n    return 1\n",
+    "break"
+)]
+#[case::for_continue_int(
+    "def f(items: list[int]) -> int:\n    for x in items:\n        break\n    else:\n        continue\n    return 1\n",
+    "continue"
+)]
+#[case::break_after_both_loops(
+    "def f(items: list[int]) -> None:\n    for x in items:\n        break\n    else:\n        while items:\n            break\n        else:\n            break\n    return\n",
+    "break"
+)]
+#[case::continue_after_both_loops(
+    "def f(items: list[int]) -> None:\n    for x in items:\n        break\n    else:\n        while items:\n            break\n        else:\n            continue\n    return\n",
+    "continue"
+)]
+fn rejects_control_in_loop_else(
     #[case] source: &'static str,
     #[case] keyword: &str,
     #[with(source)] program: ProgramFixture,

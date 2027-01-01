@@ -51,6 +51,7 @@ pub(crate) enum SemanticScenario {
     DictKeys,
     EarlyReturn { with_fallback: bool },
     ElseReturn { exits_with_break: bool },
+    ForElseControl { is_break: bool },
     InvalidAttribute,
     InvalidMethod,
     KnownMethodReference,
@@ -715,12 +716,24 @@ pub(crate) fn semantic(
         SemanticScenario::UnusedVariable => SemanticFixture::unused_variable(),
         SemanticScenario::UseBeforeAssignment => SemanticFixture::use_before_assignment(),
         SemanticScenario::UsedVariable => SemanticFixture::used_variable(),
-        SemanticScenario::WhileElseControl { is_break } => {
+        SemanticScenario::ForElseControl { is_break }
+        | SemanticScenario::WhileElseControl { is_break } => {
             let mut builder = SemanticBuilder::new();
             let transfer =
                 if is_break { builder.break_statement() } else { builder.continue_statement() };
-            let condition = builder.condition();
             let stop = builder.break_statement();
+
+            if matches!(scenario, SemanticScenario::ForElseControl { .. }) {
+                let target = builder.variable("item");
+                let iterable = builder.variable("items");
+                let statement =
+                    ForStmt::new(target, iterable, vec![stop]).with_else_body(vec![transfer]);
+                let loop_node = builder.alloc(NodeKind::Statement, AnyNode::ForStmt(statement));
+
+                return builder.finish(&["items"], false, vec![loop_node], transfer);
+            }
+
+            let condition = builder.condition();
             let statement = WhileStmt::new(condition, vec![stop]).with_else_body(vec![transfer]);
             let loop_node = builder.alloc(NodeKind::Statement, AnyNode::WhileStmt(statement));
 

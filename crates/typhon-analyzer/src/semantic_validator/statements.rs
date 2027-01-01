@@ -34,14 +34,7 @@ impl VisitNode<ContinueStmt> for SemanticValidator<'_> {
 
 impl VisitNode<ForStmt> for SemanticValidator<'_> {
     fn visit_node(&mut self, _node_id: NodeId, for_stmt: &ForStmt) -> VisitorResult<()> {
-        self.context.enter_loop();
-
-        // Visit loop body
-        for stmt_id in &for_stmt.body {
-            let _ = self.visit(*stmt_id);
-        }
-
-        self.context.exit_loop();
+        visit_loop_suites(self, &for_stmt.body, for_stmt.else_body.as_deref());
 
         Ok(())
     }
@@ -61,22 +54,29 @@ impl VisitNode<ReturnStmt> for SemanticValidator<'_> {
 
 impl VisitNode<WhileStmt> for SemanticValidator<'_> {
     fn visit_node(&mut self, _node_id: NodeId, while_stmt: &WhileStmt) -> VisitorResult<()> {
-        self.context.enter_loop();
-
-        // Visit loop body
-        for stmt_id in &while_stmt.body {
-            let _ = self.visit(*stmt_id);
-        }
-
-        self.context.exit_loop();
-
-        // A transfer in `else` can only target an enclosing loop.
-        if let Some(else_body) = &while_stmt.else_body {
-            for &stmt_id in else_body {
-                let _ = self.visit(stmt_id);
-            }
-        }
+        visit_loop_suites(self, &while_stmt.body, while_stmt.else_body.as_deref());
 
         Ok(())
+    }
+}
+
+fn visit_loop_suites(
+    validator: &mut SemanticValidator<'_>,
+    body: &[NodeId],
+    else_body: Option<&[NodeId]>,
+) {
+    validator.context.enter_loop();
+
+    for &stmt_id in body {
+        let _ = validator.visit(stmt_id);
+    }
+
+    // A transfer in `else` can only target an enclosing loop.
+    validator.context.exit_loop();
+
+    if let Some(else_body) = else_body {
+        for &stmt_id in else_body {
+            let _ = validator.visit(stmt_id);
+        }
     }
 }
