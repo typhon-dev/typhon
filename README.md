@@ -17,9 +17,10 @@ small, testable native compiler before expanding the language or toolchain.
 - `typhon check`, `typhon build` and the
   [single-file compiler `tyc`](crates/typhon-compiler/README.md#direct-compiler) share parsing and
   semantic analysis. [Standalone builds](crates/typhon/README.md#build-inputs-and-output) currently
-  link a zero-argument `main` returning `int` or `None`. They support straight-line integer locals,
-  addition, subtraction and negation when every value fits in signed 64-bit storage. Use
-  `--emit-llvm` to inspect module IR instead.
+  link a zero-argument `main` returning `int` or `None`. They support integer and boolean locals,
+  integer comparisons and `if`/`elif`/`else`. Addition, subtraction and negation require proof that
+  each executed result fits in signed 64-bit storage. Use `--emit-llvm` to inspect module IR
+  instead.
 - `typhon run` does not execute Typhon programs yet. Unimplemented subcommands return a nonzero
   status rather than reporting success.
 - Runtime ABI integration, executable linking, the supported language subset, and end-to-end

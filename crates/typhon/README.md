@@ -71,9 +71,11 @@ Save this program in `example.ty`:
 ```python
 def main() -> int:
     x: int = 40
-    y: int = 5
-    x = x + y
-    return x - 3
+    if x < 42:
+        x = x + 2
+    else:
+        x = 1
+    return x
 ```
 
 ```shell
@@ -90,10 +92,12 @@ For `def main() -> None`, `return None`, a bare `return`, and reaching the end o
 give exit status 0. Explicit `int | None` annotations are not yet supported for native builds.
 
 Native builds take one explicit `.ty` file, not a package, `__main__.ty`, `__init__.ty` or `-m`.
-They support integer locals, reassignment, addition, subtraction and negation in straight-line code.
-The compiler rejects arithmetic if it cannot prove every intermediate fits in a signed 64-bit
-integer. Calls, branching and other arithmetic remain unsupported. A failed build does not write IR
-in place of a program.
+They support integer and boolean locals, integer comparisons, nested `if`/`elif`/`else`, early
+returns and short-circuit `and` and `or` conditions. Zero is false; every other integer is true.
+
+The compiler checks both arms for source errors. It requires every addition, subtraction and
+negation on the executed path to fit in a signed 64-bit integer. Loops, calls and other arithmetic
+remain unsupported. A failed build does not write IR in place of a program.
 
 | Command                                      | Output                        |
 | -------------------------------------------- | ----------------------------- |

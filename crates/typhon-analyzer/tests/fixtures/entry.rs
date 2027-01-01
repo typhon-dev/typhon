@@ -6,7 +6,7 @@ use typhon_ast::expressions::{CallExpr, LiteralExpr, LiteralValue, VariableExpr,
 use typhon_ast::identifiers::{BasicIdent, ParameterIdent};
 use typhon_ast::modules::Module;
 use typhon_ast::node::{AnyNode, NodeId, NodeKind};
-use typhon_ast::statements::{PassStmt, ReturnStmt};
+use typhon_ast::statements::{PassStmt, ReturnStmt, WhileStmt};
 use typhon_source::types::Span;
 
 pub(crate) const DECLARATION: Span = Span::new(5, 40);
@@ -28,6 +28,7 @@ pub(crate) enum Form {
     Trailing,
     Unannotated,
     Valid,
+    While,
 }
 
 pub(crate) struct EntryFixture {
@@ -94,6 +95,16 @@ pub(crate) fn entry(#[default(Form::Valid)] form: Form) -> EntryFixture {
             ),
         ),
         Form::Unannotated => function.return_type = None,
+        Form::While => {
+            let body =
+                ast.alloc_node(NodeKind::Statement, AnyNode::PassStmt(PassStmt::new()), STATEMENT);
+            let statement = WhileStmt::new(value, vec![body]);
+
+            function.body.insert(
+                0,
+                ast.alloc_node(NodeKind::Statement, AnyNode::WhileStmt(statement), STATEMENT),
+            );
+        }
         _ => {}
     }
 

@@ -504,10 +504,15 @@ entry point.
 
 The [current native implementation](../../crates/typhon/README.md#build-inputs-and-output) accepts
 the concrete annotations `int` and `None`, but cannot yet lower an explicit `int | None` result. It
-supports straight-line integer locals, reassignment, addition, subtraction and negation. Every
-intermediate value must provably fit in signed 64-bit storage. For example, the compiler rejects
-`9223372036854775807 + 1 - 1` because the addition overflows that representation, even though the
-final result fits. This is a backend restriction, not an overflow rule for `int`.
+supports integer and boolean locals, reassignment, nested `if`/`elif`/`else` and early returns.
+Integer comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`) produce booleans. In conditions, zero is
+false and every nonzero integer is true. `and` and `or` short-circuit from left to right.
+
+The compiler analyzes both arms, but only arithmetic on the executed path needs to fit in signed
+64-bit storage. For example, it rejects an executed `9223372036854775807 + 1 - 1` because the
+addition exceeds that representation even though the final result fits. The same expression in a
+provably untaken arm does not cause an overflow diagnostic. This is a backend restriction on
+addition, subtraction and negation, not an overflow rule for `int`.
 
 Native builds reject module initialization, including executable statements, decorators and
 parameter defaults, rather than skipping their effects.

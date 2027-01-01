@@ -29,6 +29,9 @@ The crate is organized into the following modules:
   - `control_flow`: Control Flow Graph (CFG) construction with basic blocks
   - `definite_assignment`: Forward dataflow analysis tracking variable initialization
   - `dead_code`: Unreachability analysis and unused variable detection
+  - [`entry`](src/analysis/entry.rs): Standalone entry validation for native requests only. It
+    rejects `while` in the entry body before lowering, even when a `break` would remove the loop
+    backedge. Ordinary module checking does not impose this restriction.
 
 - **[`visitors`](src/visitors.rs)**: Re-exports the four analysis passes
   - `SymbolCollector`: Collects symbol definitions

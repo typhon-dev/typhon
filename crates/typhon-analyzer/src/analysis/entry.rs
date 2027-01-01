@@ -10,15 +10,26 @@ use crate::context::AnalysisContext;
 use crate::error::SemanticError;
 use crate::types::Type;
 
-fn contains_yield(ast: &Ast, body: &[NodeId]) -> bool {
+fn invalid(span: Span, message: &str) -> SemanticError {
+    SemanticError::InvalidEntry { message: message.to_owned(), span }
+}
+
+fn validate_body(ast: &Ast, body: &[NodeId], declaration: Span) -> Result<(), SemanticError> {
     let mut pending = body.to_vec();
 
     while let Some(id) = pending.pop() {
         let Some(node) = ast.get_node(id) else { continue };
 
         match &node.data {
-            AnyNode::YieldExpr(_) | AnyNode::YieldFromExpr(_) => return true,
-            // A nested scope's yields do not make the enclosing function a generator.
+            AnyNode::YieldExpr(_) | AnyNode::YieldFromExpr(_) => {
+                return Err(invalid(declaration, "main cannot be a generator"));
+            }
+            // An unconditional break can remove the backedge. MIR alone cannot identify
+            // every loop or recover a while-else suite that was not lowered.
+            AnyNode::WhileStmt(_) => {
+                return Err(invalid(node.span, "native builds do not yet support while loops"));
+            }
+            // Nested declarations are not part of the entry's executable body.
             AnyNode::FunctionDecl(_)
             | AnyNode::AsyncFunctionDecl(_)
             | AnyNode::LambdaExpr(_)
@@ -27,11 +38,7 @@ fn contains_yield(ast: &Ast, body: &[NodeId]) -> bool {
         }
     }
 
-    false
-}
-
-fn invalid(span: Span, message: &str) -> SemanticError {
-    SemanticError::InvalidEntry { message: message.to_owned(), span }
+    Ok(())
 }
 
 /// Selects the local `main` declaration after [`super::analyze_module`] succeeds.
@@ -43,7 +50,7 @@ fn invalid(span: Span, message: &str) -> SemanticError {
 ///
 /// Returns a semantic error for unsupported module statements or a missing,
 /// ambiguous or invalid `main` declaration. Native builds currently require a
-/// concrete `int` or `None` return annotation.
+/// concrete `int` or `None` return annotation and reject `while` before lowering.
 pub fn validate_entry(
     ast: &Ast,
     module_id: NodeId,
@@ -127,9 +134,7 @@ pub fn validate_entry(
             _ => return Err(invalid(span, "main must declare a return type of int or None")),
         }
 
-        if contains_yield(ast, &function.body) {
-            return Err(invalid(span, "main cannot be a generator"));
-        }
+        validate_body(ast, &function.body, span)?;
 
         entry = Some(id);
     }

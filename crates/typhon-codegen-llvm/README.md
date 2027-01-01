@@ -5,15 +5,19 @@ IR. It can also emit object bytes and invoke a system linker.
 
 ## Standalone executables
 
-[`compile_native`](src/compilation.rs) accepts one straight-line MIR entry function. Before using
-unboxed `i64` storage, the [entry validator](src/native.rs) tracks integer and boolean values and
-local stores in instruction order. It rejects reads before initialization and checks every addition,
-subtraction and negation for overflow, even when a later assignment overwrites the result.
+[`compile_native`](src/compilation.rs) accepts one MIR entry function with acyclic control flow. The
+[entry validator](src/native.rs) checks branch targets, operations and return types across all
+blocks. It follows the terminators, not block storage order or cached successor lists.
 
-The [instruction translator](src/instructions.rs) emits LLVM loads, stores and integer operations
-for the validated entry. A `None` result uses an empty LLVM struct and needs no runtime singleton.
-This does not change the language's `int` type or the boxed representation used for ordinary module
-IR.
+With no arguments, calls or external inputs, the validator can determine which path executes. It
+tracks integer and boolean values and local stores along that path. It rejects reads before
+initialization and checks every executed addition, subtraction and negation for overflow, even when
+a later store overwrites the result. It does not evaluate skipped arithmetic.
+
+The [instruction translator](src/instructions.rs) emits LLVM branches, loads, stores, comparisons
+and integer operations for the validated entry. A `None` result uses an empty LLVM struct and needs
+no runtime singleton. This does not change the language's `int` type or the boxed representation
+used for ordinary module IR.
 
 The [entry wrapper](src/functions.rs) calls the internal Typhon function once and converts the
 integer result to the host's `i32` process status or returns 0 for `None`. `NativeObject::link` uses
