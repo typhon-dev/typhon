@@ -132,6 +132,11 @@ Specific types extend this base structure with additional fields:
 
 ## Code Generation Pipeline
 
+For ordinary module IR, the [instruction translator](src/instructions.rs) emits integer negation as
+`typhon_sub(typhon_int_new(0), operand)`. It uses the already evaluated operand, so negation does
+not repeat a load or call. This translation applies only to integer MIR, not floating-point or
+user-defined negation. The runtime declarations suffice for IR verification, not execution.
+
 Ordinary module translation follows these steps:
 
 1. **Type Setup**: Declare the supported object layouts in LLVM

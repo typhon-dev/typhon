@@ -9,9 +9,63 @@ use std::io::{self, Write as _};
 use fixtures::{TestContext, context};
 use inkwell::AddressSpace;
 use inkwell::context::Context;
+use inkwell::values::BasicValue;
 use typhon_codegen_llvm::{instructions, object_layout};
-use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, ValueId};
+use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, UnOpKind, ValueId};
 use typhon_mir::types::MirType;
+
+#[rstest::rstest]
+fn boxed_negation_reuses_call_result(#[by_ref] context: &Context) {
+    let mut ctx = context.for_instructions();
+    let callee = ValueId(2);
+    let operand = ValueId(9);
+    let call = MirOp::Call { callee, args: vec![], ty: MirType::Int };
+
+    ctx.set_value(callee, context.ptr_type(AddressSpace::default()).const_null().into());
+
+    let value = instructions::translate_instruction(&mut ctx, &call).unwrap().unwrap();
+
+    ctx.set_value(operand, value);
+
+    let negation = MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int };
+    let result = instructions::translate_instruction(&mut ctx, &negation).unwrap().unwrap();
+    let subtraction = result.as_instruction_value().unwrap();
+    let ir = ctx.module.print_to_string().to_string();
+
+    assert_eq!(ir.matches("call ptr @typhon_call(").count(), 1);
+    assert_eq!(ir.matches("call ptr @typhon_int_new(i64 0)").count(), 1);
+    assert_eq!(ir.matches("call ptr @typhon_sub(").count(), 1);
+    assert_eq!(subtraction.get_operand(1).unwrap().value(), Some(value));
+}
+
+#[rstest::rstest]
+#[case::float(MirType::Float)]
+#[case::opaque(MirType::Object { type_id: None })]
+fn rejects_non_integer_negation(#[by_ref] context: &Context, #[case] ty: MirType) {
+    let mut ctx = context.for_instructions();
+    let operand = ValueId(9);
+
+    ctx.set_value(operand, context.ptr_type(AddressSpace::default()).const_null().into());
+
+    let negation = MirOp::UnOp { op: UnOpKind::Neg, operand, ty };
+
+    assert!(instructions::translate_instruction(&mut ctx, &negation).is_err());
+    assert!(!ctx.module.print_to_string().to_string().contains("call ptr @typhon_sub("));
+}
+
+#[rstest::rstest]
+fn rejects_unboxed_negation_operand(#[by_ref] context: &Context) {
+    let mut ctx = context.for_instructions();
+    let operand = ValueId(1);
+
+    ctx.set_value(operand, context.bool_type().const_zero().into());
+
+    let negation = MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int };
+    let error = instructions::translate_instruction(&mut ctx, &negation).unwrap_err();
+
+    assert!(error.to_string().contains("expected ptr, got \"i1\""), "{error}");
+    assert!(!ctx.module.print_to_string().to_string().contains("call ptr @typhon_int_new("));
+}
 
 #[rstest::rstest]
 #[case::void_effect(MirType::Void, false)]

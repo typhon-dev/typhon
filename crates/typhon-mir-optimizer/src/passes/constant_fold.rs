@@ -149,31 +149,13 @@ impl ConstantFolder {
     /// Fold an integer binary operation.
     fn fold_int_binop(op: BinOpKind, lhs: i64, rhs: i64) -> Option<MirConst> {
         match op {
-            // Arithmetic
-            BinOpKind::Add => Some(MirConst::Int(lhs.wrapping_add(rhs))),
-            BinOpKind::Sub => Some(MirConst::Int(lhs.wrapping_sub(rhs))),
-            BinOpKind::Mul => Some(MirConst::Int(lhs.wrapping_mul(rhs))),
-            BinOpKind::Div => {
-                if rhs == 0 {
-                    None
-                } else {
-                    Some(MirConst::Int(lhs / rhs))
-                }
-            }
-            BinOpKind::FloorDiv => {
-                if rhs == 0 {
-                    None
-                } else {
-                    Some(MirConst::Int(lhs.div_euclid(rhs)))
-                }
-            }
-            BinOpKind::Mod => {
-                if rhs == 0 {
-                    None
-                } else {
-                    Some(MirConst::Int(lhs.rem_euclid(rhs)))
-                }
-            }
+            // Folding visits even untaken branches. Leave unrepresentable results in MIR.
+            BinOpKind::Add => lhs.checked_add(rhs).map(MirConst::Int),
+            BinOpKind::Sub => lhs.checked_sub(rhs).map(MirConst::Int),
+            BinOpKind::Mul => lhs.checked_mul(rhs).map(MirConst::Int),
+            BinOpKind::Div => lhs.checked_div(rhs).map(MirConst::Int),
+            BinOpKind::FloorDiv => lhs.checked_div_euclid(rhs).map(MirConst::Int),
+            BinOpKind::Mod => lhs.checked_rem_euclid(rhs).map(MirConst::Int),
             BinOpKind::Pow => {
                 if rhs < 0 {
                     None
@@ -238,7 +220,7 @@ impl ConstantFolder {
     /// Fold a unary operation on a constant.
     fn fold_unop(op: UnOpKind, operand: &MirConst) -> Option<MirConst> {
         match (op, operand) {
-            (UnOpKind::Neg, MirConst::Int(val)) => Some(MirConst::Int(-val)),
+            (UnOpKind::Neg, MirConst::Int(val)) => val.checked_neg().map(MirConst::Int),
             (UnOpKind::Neg, MirConst::Float(val)) => Some(MirConst::Float(-val)),
             (UnOpKind::Not, MirConst::Bool(val)) => Some(MirConst::Bool(!val)),
             (UnOpKind::BitNot, MirConst::Int(val)) => Some(MirConst::Int(!val)),
@@ -280,6 +262,40 @@ mod tests {
     #[test]
     fn test_negative_exponent_remains_unfolded() {
         assert!(ConstantFolder::fold_int_binop(BinOpKind::Pow, 2, -1).is_none());
+    }
+
+    #[rstest::rstest]
+    #[case::add(BinOpKind::Add, i64::MAX, 1)]
+    #[case::subtract(BinOpKind::Sub, 0, i64::MIN)]
+    #[case::multiply(BinOpKind::Mul, i64::MIN, -1)]
+    #[case::divide(BinOpKind::Div, i64::MIN, -1)]
+    #[case::floor_divide(BinOpKind::FloorDiv, i64::MIN, -1)]
+    #[case::remainder(BinOpKind::Mod, i64::MIN, -1)]
+    #[case::zero_divisor(BinOpKind::Div, 1, 0)]
+    #[case::zero_floor_divisor(BinOpKind::FloorDiv, 1, 0)]
+    #[case::zero_modulus(BinOpKind::Mod, 1, 0)]
+    fn invalid_integer_arithmetic_remains_unfolded(
+        #[case] op: BinOpKind,
+        #[case] lhs: i64,
+        #[case] rhs: i64,
+    ) {
+        assert!(ConstantFolder::fold_int_binop(op, lhs, rhs).is_none());
+    }
+
+    #[rstest::rstest]
+    #[case::minimum(i64::MIN, None)]
+    #[case::adjacent(i64::MIN + 1, Some(i64::MAX))]
+    #[case::zero(0, Some(0))]
+    fn negates_representable_integers(#[case] value: i64, #[case] expected: Option<i64>) {
+        let folded = ConstantFolder::fold_unop(UnOpKind::Neg, &MirConst::Int(value));
+
+        assert_eq!(
+            folded.map(|constant| match constant {
+                MirConst::Int(result) => result,
+                other => panic!("expected integer, got {other:?}"),
+            }),
+            expected
+        );
     }
 
     #[rstest::rstest]
