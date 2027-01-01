@@ -30,6 +30,7 @@ fn ordinary_analysis_rejects_duplicate_main(#[with(Form::Duplicate)] entry: Entr
 #[case::async_main(Form::Async, DECLARATION, "synchronous")]
 #[case::helper_decorator(Form::DecoratedHelper, DECLARATION, "decorator")]
 #[case::helper_default(Form::DefaultHelper, DECLARATION, "default")]
+#[case::while_loop(Form::While, STATEMENT, "while")]
 #[case::generator_main(Form::Generator, DECLARATION, "generator")]
 #[case::library_only(Form::Missing, MODULE, "main")]
 #[case::main_parameter(Form::Parameter, DECLARATION, "parameter")]

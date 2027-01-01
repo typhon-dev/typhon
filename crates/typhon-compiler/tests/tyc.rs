@@ -119,6 +119,7 @@ fn ir_without_entry(
 #[rstest::rstest]
 #[case::default_name(include_str!("fixtures/data/main.ty"), &[], "example")]
 #[case::arithmetic(include_str!("fixtures/data/integer_locals.ty"), &[], "example")]
+#[case::conditional(include_str!("fixtures/data/conditional_locals.ty"), &[], "example")]
 #[case::exact(include_str!("fixtures/data/main.ty"), &["-o", "app"], "app")]
 #[case::directory(include_str!("fixtures/data/main.ty"), &["--out-dir", "dist"], "dist/example")]
 fn native_build_does_not_run_program(
@@ -149,6 +150,10 @@ fn native_build_does_not_run_program(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[rstest::rstest]
+#[case::taken_overflow(
+    "def main() -> int:\n    x = 1\n    if x:\n        return 9223372036854775807 + 1\n    return 42\n",
+    "T5000"
+)]
 #[case::overflow("def main() -> int:\n    return 9223372036854775807 + 1 - 1\n", "T5000")]
 #[case::linker(include_str!("fixtures/data/main.ty"), "Failed to link")]
 #[case::frontend("def main() -> int:\n    return missing\n", "T2002")]

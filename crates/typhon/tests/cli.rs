@@ -284,6 +284,41 @@ fn unfinished_commands_report_failure(
 #[case::addition(&[], "target/debug/example", "int:\n    return 1 + 2", 3)]
 #[case::locals(&[], "target/debug/example", "int:\n    x: int = 40\n    y: int = 5\n    x = x + y\n    return x - 3", 42)]
 #[case::negate_local(&["-O3"], "target/debug/example", "int:\n    x = 2 - 44\n    return -x", 42)]
+#[case::conditional(
+    &[],
+    "target/debug/example",
+    "int:\n    x: int = 40\n    if x < 42:\n        x = x + 2\n    else:\n        x = 1\n    return x",
+    42
+)]
+#[case::false_join(
+    &["-O3"],
+    "target/debug/example",
+    "int:\n    x = 0\n    if x:\n        x = 1\n    else:\n        x = 40\n    return x + 2",
+    42
+)]
+#[case::early_return(
+    &["-O2"],
+    "target/debug/example",
+    "int:\n    x = -2\n    if x == 0:\n        return 1\n    elif x < 0:\n        return 42\n    return 2",
+    42
+)]
+#[case::nested_bool(
+    &["-O1"],
+    "target/debug/example",
+    "int:\n    x = -3\n    ok: bool = x <= -3\n    if ok:\n        if x:\n            return 42\n    return 1",
+    42
+)]
+#[case::wide_truth(
+    &[], "target/debug/example", "int:\n    x = 4294967296\n    if x:\n        return 7\n    return 0", 7
+)]
+#[case::skip_and(
+    &[], "target/debug/example",
+    "int:\n    x = 0\n    if x and 9223372036854775807 + 1:\n        return 1\n    return 42", 42
+)]
+#[case::skip_or(
+    &["-O3"], "target/debug/example",
+    "int:\n    x = 3\n    if x >= 3 or 9223372036854775807 + 1:\n        return 42\n    return 1", 42
+)]
 #[case::low_byte(&["-O2"], "target/debug/example", "int:\n    return 257", 1)]
 #[case::release(&["--release", "-O3"], "target/release/example", "int:\n    return 7", 7)]
 #[case::exact(&["-o", "my app"], "my app", "int:\n    return 0", 0)]

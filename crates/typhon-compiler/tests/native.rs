@@ -18,6 +18,21 @@ fn arithmetic_in_module_ir_still_calls_the_runtime(
 }
 
 #[rstest::rstest]
+fn comparison_locals_preserve_boxed_module_operations(
+    #[with(
+        "def main() -> int:\n    x: int = 2\n    ok: bool = x < 3\n    ok = False\n    return x\n"
+    )]
+    program: ProgramFixture,
+) {
+    let ir = program.llvm_ir();
+
+    assert!(ir.contains("call i1 @typhon_lt("), "{ir}");
+    assert!(ir.contains("store i1"), "{ir}");
+
+    program.compile(Target::Native { opt_level: 0 }).unwrap();
+}
+
+#[rstest::rstest]
 fn entry_is_an_ordinary_function_for_module_requests(
     #[with("def main() -> int:\n    return 42\n")] program: ProgramFixture,
 ) {
@@ -50,6 +65,12 @@ fn entry_required_only_for_native_output(
 }
 
 #[rstest::rstest]
+#[case::uninitialized_join(
+    "def main() -> int:\n    x: int\n    y = 1\n    if y > 0:\n        x = 42\n    return x\n"
+)]
+#[case::invalid_skipped_arm(
+    "def main() -> int:\n    x = 0\n    if x:\n        return missing\n    return 42\n"
+)]
 #[case::integer_from_none("def main() -> None:\n    return 1\n")]
 #[case::none_from_integer("def main() -> int:\n    return None\n")]
 #[case::async_entry("async def main() -> int:\n    return 42\n")]
@@ -79,6 +100,14 @@ fn invalid_entries_never_emit_objects(
 #[case::typed_locals(include_str!("fixtures/data/integer_locals.ty"))]
 #[case::inferred("def main() -> int:\n    x = 40\n    x = x + 2\n    return x\n")]
 #[case::delayed("def main() -> int:\n    x: int\n    x = -42\n    return -x\n")]
+#[case::branch_join(include_str!("fixtures/data/conditional_locals.ty"))]
+#[case::untaken_overflow(
+    "def main() -> int:\n    x = 0\n    if x != 0:\n        return 9223372036854775807 + 1\n    return 42\n"
+)]
+#[case::none_join("def main() -> None:\n    x = 3\n    if x > 2:\n        return\n    x = 42\n")]
+#[case::short_circuit(
+    "def main() -> int:\n    x = 1\n    if x > 0 and x < 42:\n        return 42\n    return 1\n"
+)]
 #[case::second_function("def other() -> int:\n    return 7\n\ndef main() -> int:\n    return 8\n")]
 fn native_object(#[case] source: &'static str, #[with(source)] program: ProgramFixture) {
     for opt_level in 0..=3 {
@@ -104,6 +133,40 @@ fn none_remains_a_value_in_module_ir(
 }
 
 #[rstest::rstest]
+#[case::while_loop(
+    "def main() -> int:\n    x = 3\n    while x:\n        x = x - 1\n    return x\n"
+)]
+#[case::acyclic_else(
+    "def main() -> int:\n    x = 0\n    while x:\n        break\n    else:\n        x = 42\n    return x\n"
+)]
+fn rejects_native_loops_before_lowering(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    program.compile(Target::Check).expect("valid loop");
+
+    let errors = program.compile(Target::Native { opt_level: 0 }).unwrap_err();
+
+    assert_eq!(errors[0].stage, Stage::Analysis, "{source}: {errors:?}");
+    assert!(errors[0].message.contains("while"));
+    assert_eq!(errors[0].span.unwrap().start, source.find("while").unwrap());
+}
+
+#[rstest::rstest]
+#[case::skipped_multiply(
+    "def main() -> int:\n    x = 0\n    if x:\n        return x * 3\n    return x\n"
+)]
+fn rejects_unsupported_native_operations(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let errors = program.compile(Target::Native { opt_level: 0 }).unwrap_err();
+
+    assert_eq!(errors[0].stage, Stage::Codegen, "{source}: {errors:?}");
+    assert!(errors[0].message.contains("native"));
+}
+
+#[rstest::rstest]
 fn union_entry_reports_unsupported_native_result(
     #[with("def main() -> int | None:\n    return 42\n")] program: ProgramFixture,
 ) {
@@ -120,6 +183,15 @@ fn union_entry_reports_unsupported_native_result(
 #[case::compensated("def main() -> int:\n    return 9223372036854775807 + 1 - 1\n")]
 #[case::subtraction("def main() -> int:\n    return -9223372036854775807 - 1 - 1\n")]
 #[case::negation("def main() -> int:\n    x = -9223372036854775807 - 1\n    return -x\n")]
+#[case::taken_arm(
+    "def main() -> int:\n    x = -1\n    if x < 0:\n        return 9223372036854775807 + 1\n    return 0\n"
+)]
+#[case::taken_rhs(
+    "def main() -> int:\n    x = 0\n    if x or 9223372036854775807 + 1:\n        return 1\n    return 0\n"
+)]
+#[case::after_join(
+    "def main() -> int:\n    x = 0\n    if x:\n        x = 1\n    else:\n        x = 9223372036854775807\n    return x + 1\n"
+)]
 #[case::overwritten(
     "def main() -> int:\n    x: int = 9223372036854775807\n    x = x + 1\n    x = 42\n    return x\n"
 )]

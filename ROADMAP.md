@@ -294,7 +294,7 @@ Core functionality implemented in [`typhon-mir-builder`](crates/typhon-mir-build
 | Expression lowering           | 🟡 In Progress | Selected literals, variable/access expressions, operations, and calls; other AST forms are rejected. |
 | Statement lowering            | 🟡 In Progress | Typed locals, assignments, returns, expression statements, functions and selected control flow.      |
 | Function lowering             | 🟢 Complete    | Parameters, body, recursive functions                                                                |
-| Control flow (if/while)       | 🟢 Complete    | Conditional branches, loops                                                                          |
+| Control flow (if/while)       | 🟡 In Progress | Conditional branches and loops; lowering omits the `else` suite of a `while` loop.                   |
 | Break/continue support        | 🟢 Complete    | Loop control flow                                                                                    |
 | Class lowering                | 🟡 In Progress | Method mangling and field-discovery routines exist; complete class execution is not established.     |
 | Closure lowering              | 🟡 In Progress | Capture/environment lowering routines exist; complete native closure support is not established.     |
@@ -352,10 +352,11 @@ expressions that would combine an unboxed boolean (`i1`) and an object pointer (
 
 The [LLVM backend](crates/typhon-codegen-llvm/README.md#standalone-executables) emits a host object
 and links a standalone entry returning `int` or `None` without the Typhon runtime. Native builds
-support straight-line integer locals and reassignment. Addition, subtraction and negation require
-proof that every intermediate fits in signed 64-bit storage. Explicit `int | None` results, general
-arithmetic, branches, calls, global access and exception handling remain unsupported on this path.
-The [runtime ABI](#native-runtime-abi-integration) remains unresolved.
+support integer and boolean locals, integer comparisons, conditional branches, early returns and
+short-circuit conditions. The backend proves that every executed addition, subtraction and negation
+fits in signed 64-bit storage. Explicit `int | None` results, general arithmetic, loops, calls,
+global access and exception handling remain unsupported on this path. The
+[runtime ABI](#native-runtime-abi-integration) remains unresolved.
 
 ### Platform-specific optimizations
 

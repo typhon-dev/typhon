@@ -5,10 +5,11 @@ pub mod mir;
 
 use std::process::Command;
 
-use mir::mir_function;
+use mir::{MirInputFixture, mir_function, mir_input};
 use typhon_codegen_llvm::compilation;
 use typhon_mir::function::{MirFunction, MirLocal};
 use typhon_mir::instr::{
+    BasicBlockId,
     BinOpKind,
     LocalId,
     MirConst,
@@ -19,6 +20,37 @@ use typhon_mir::instr::{
     ValueId,
 };
 use typhon_mir::types::MirType;
+
+#[rstest::rstest]
+#[case::sparse_ids(10, 8, 8, true)]
+#[case::missing_target(10, 8, 99, false)]
+#[case::duplicate_id(10, 10, 10, false)]
+#[case::untaken_cycle(10, 8, 10, false)]
+fn branch_targets_use_terminators_not_storage_order(
+    mir_input: MirInputFixture,
+    #[case] alternative: u32,
+    #[case] exit: u32,
+    #[case] target: u32,
+    #[case] supported: bool,
+) {
+    let mut first = mir_input.create_block(BasicBlockId(3));
+    let mut skipped = mir_input.create_block(BasicBlockId(alternative));
+    let mut last = mir_input.create_block(BasicBlockId(exit));
+
+    first.instrs.push(MirInstr::value(ValueId(7), MirOp::Const(MirConst::Int(42))));
+    first.terminator = Terminator::CondBranch {
+        condition: ValueId(7),
+        then_block: last.id,
+        else_block: skipped.id,
+    };
+    skipped.terminator = Terminator::Branch(BasicBlockId(target));
+    last.terminator = Terminator::Return(Some(ValueId(7)));
+
+    let function = mir_input.function("select", MirType::Int, vec![first, last, skipped]);
+    let object = compilation::compile_native(&function, 0);
+
+    assert_eq!(object.is_ok(), supported, "{object:?}");
+}
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[rstest::rstest]

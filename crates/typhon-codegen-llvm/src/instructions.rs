@@ -3,9 +3,9 @@
 //! This module handles translating individual MIR instructions to LLVM IR instructions.
 //! Each MIR instruction type is mapped to corresponding LLVM operations or runtime function calls.
 
-use inkwell::AddressSpace;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValue, BasicValueEnum, PhiValue, PointerValue};
+use inkwell::{AddressSpace, IntPredicate};
 use typhon_mir::instr::{
     BasicBlockId,
     BinOpKind,
@@ -302,7 +302,7 @@ pub fn translate_instruction<'ctx>(
     match instr {
         MirOp::Const(const_val) => translate_const(ctx, const_val).map(Some),
         MirOp::BinOp { .. } | MirOp::UnOp { .. } if ctx.uses_unboxed_integers() => {
-            translate_native_arithmetic(ctx, instr).map(Some)
+            translate_native_operation(ctx, instr).map(Some)
         }
         MirOp::Load { local, ty } => {
             let alloca = ctx.get_local(*local)?;
@@ -544,13 +544,13 @@ pub fn translate_instruction<'ctx>(
 }
 
 /// Use the ordinary instruction stream, including real loads and stores, after validation.
-fn translate_native_arithmetic<'ctx>(
+fn translate_native_operation<'ctx>(
     ctx: &CodegenContext<'ctx>,
     operation: &MirOp,
 ) -> CodegenResult<BasicValueEnum<'ctx>> {
     let integer = |id: ValueId| match ctx.get_value(id)? {
         BasicValueEnum::IntValue(value) if value.get_type() == ctx.context.i64_type() => Ok(value),
-        _ => Err(CodegenError::InvalidFunction("invalid native arithmetic".to_owned())),
+        _ => Err(CodegenError::InvalidFunction("invalid native integer operand".to_owned())),
     };
     let result = match *operation {
         MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int } => {
@@ -562,7 +562,24 @@ fn translate_native_arithmetic<'ctx>(
         MirOp::BinOp { lhs, op: BinOpKind::Sub, rhs, ty: MirType::Int } => {
             ctx.builder.build_int_sub(integer(lhs)?, integer(rhs)?, "sub")
         }
-        _ => return Err(CodegenError::InvalidFunction("invalid native arithmetic".to_owned())),
+        MirOp::BinOp { lhs, op, rhs, ty: MirType::Bool } => {
+            let predicate = match op {
+                BinOpKind::Eq => IntPredicate::EQ,
+                BinOpKind::Ne => IntPredicate::NE,
+                BinOpKind::Lt => IntPredicate::SLT,
+                BinOpKind::Le => IntPredicate::SLE,
+                BinOpKind::Gt => IntPredicate::SGT,
+                BinOpKind::Ge => IntPredicate::SGE,
+                _ => {
+                    return Err(CodegenError::InvalidFunction(
+                        "invalid native comparison".to_owned(),
+                    ));
+                }
+            };
+
+            ctx.builder.build_int_compare(predicate, integer(lhs)?, integer(rhs)?, "compare")
+        }
+        _ => return Err(CodegenError::InvalidFunction("invalid native operation".to_owned())),
     };
 
     result.map(Into::into).map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))
@@ -632,6 +649,17 @@ pub fn translate_terminator(
             // Convert to i1 if needed
             let cond_i1 = if cond_val.get_type() == ctx.context.bool_type().into() {
                 cond_val.into_int_value()
+            } else if ctx.uses_unboxed_integers()
+                && cond_val.get_type() == ctx.context.i64_type().into()
+            {
+                ctx.builder
+                    .build_int_compare(
+                        IntPredicate::NE,
+                        cond_val.into_int_value(),
+                        ctx.context.i64_type().const_zero(),
+                        "truthy",
+                    )
+                    .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?
             } else {
                 // Call runtime to convert object to bool
                 let fn_val = ctx.get_runtime_function("typhon_is_truthy")?;

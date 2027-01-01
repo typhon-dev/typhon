@@ -12,24 +12,13 @@ use inkwell::builder::BuilderError;
 use inkwell::module::Linkage;
 use inkwell::types::{BasicMetadataTypeEnum, BasicType};
 use inkwell::values::FunctionValue;
-use rustc_hash::FxHashMap;
 use typhon_mir::function::MirFunction;
-use typhon_mir::instr::{
-    BasicBlockId,
-    BinOpKind,
-    LocalId,
-    MirConst,
-    MirInstr,
-    MirOp,
-    Terminator,
-    UnOpKind,
-    ValueId,
-};
+use typhon_mir::instr::{BasicBlockId, LocalId};
 use typhon_mir::types::MirType;
 
 use crate::context::CodegenContext;
 use crate::error::{CodegenError, CodegenResult};
-use crate::{blocks, types};
+use crate::{blocks, native, types};
 
 /// Allocates stack space for local variables.
 ///
@@ -106,65 +95,12 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> 
     Ok(())
 }
 
-/// The proof checks every intermediate, not just the returned value. Loads snapshot a slot's
-/// current contents; later stores cannot change an earlier MIR result.
-fn evaluate_entry(
-    instructions: &[MirInstr],
-    local_count: usize,
-    result: ValueId,
-) -> CodegenResult<MirConst> {
-    let mut locals = vec![None; local_count];
-    let mut values = FxHashMap::default();
-
-    for instruction in instructions {
-        let integer = |id: &ValueId| match values.get(id) {
-            Some(MirConst::Int(value)) => Ok(*value),
-            Some(_) => Err(CodegenError::InvalidFunction("expected a native integer".to_owned())),
-            None => Err(CodegenError::ValueNotFound(*id)),
-        };
-        let value = match instruction.op() {
-            MirOp::Const(value @ (MirConst::Int(_) | MirConst::None)) => value.clone(),
-            MirOp::Store { local, value } => {
-                let slot =
-                    locals.get_mut(local.0 as usize).ok_or(CodegenError::LocalNotFound(*local))?;
-
-                *slot = Some(integer(value)?);
-
-                continue;
-            }
-            MirOp::Load { local, ty: MirType::Int } => {
-                let slot =
-                    locals.get(local.0 as usize).ok_or(CodegenError::LocalNotFound(*local))?;
-
-                MirConst::Int(slot.ok_or_else(|| {
-                    CodegenError::InvalidFunction(format!("uninitialized native local {local:?}"))
-                })?)
-            }
-            MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int } => {
-                MirConst::Int(integer(operand)?.checked_neg().ok_or_else(|| overflow("negation"))?)
-            }
-            MirOp::BinOp { lhs, op: BinOpKind::Add, rhs, ty: MirType::Int } => MirConst::Int(
-                integer(lhs)?.checked_add(integer(rhs)?).ok_or_else(|| overflow("addition"))?,
-            ),
-            MirOp::BinOp { lhs, op: BinOpKind::Sub, rhs, ty: MirType::Int } => MirConst::Int(
-                integer(lhs)?.checked_sub(integer(rhs)?).ok_or_else(|| overflow("subtraction"))?,
-            ),
-            _ => return Err(unsupported_operation()),
-        };
-        let id = instruction.result().ok_or_else(unsupported_operation)?;
-
-        values.insert(id, value);
-    }
-
-    values.remove(&result).ok_or(CodegenError::ValueNotFound(result))
-}
-
 /// Keep the language function distinct from the symbol called by the host startup code.
 pub(crate) fn generate_entry(
     ctx: &mut CodegenContext<'_>,
     entry: &MirFunction,
 ) -> CodegenResult<()> {
-    validate_entry(entry)?;
+    native::validate_entry(entry)?;
 
     // The private entry needs no runtime objects. None has one possible value and no payload.
     ctx.cache_type(MirType::Int, ctx.context.i64_type().into());
@@ -275,10 +211,6 @@ pub fn generate_function<'ctx>(
     }
 
     Ok(llvm_func)
-}
-
-fn overflow(operation: &str) -> CodegenError {
-    CodegenError::InstructionTranslationError(format!("native integer overflow in {operation}"))
 }
 
 /// Sets up function parameters with stack allocations.
@@ -438,42 +370,4 @@ pub fn translate_function_signature<'ctx>(
     let fn_val = ctx.module.add_function(&mir_func.name, fn_type, None);
 
     Ok(fn_val)
-}
-
-fn unsupported_operation() -> CodegenError {
-    CodegenError::InvalidFunction(
-        "native builds support integer locals, addition, subtraction and negation, with an int or None result".to_owned(),
-    )
-}
-
-/// Establish that the entry cannot require a runtime call or overflow a native integer.
-fn validate_entry(entry: &MirFunction) -> CodegenResult<()> {
-    if !entry.params.is_empty()
-        || !entry.captures.is_empty()
-        || !matches!(entry.return_type, MirType::Int | MirType::None)
-    {
-        return Err(CodegenError::InvalidFunction(
-            "native entry must take no arguments and return int or None".to_owned(),
-        ));
-    }
-
-    let [block] = entry.blocks.as_slice() else {
-        return Err(CodegenError::InvalidFunction(
-            "native control flow is not supported yet".to_owned(),
-        ));
-    };
-    let Terminator::Return(Some(result)) = block.terminator else {
-        return Err(unsupported_operation());
-    };
-
-    if entry.locals.iter().any(|slot| slot.ty != MirType::Int) {
-        return Err(unsupported_operation());
-    }
-
-    let value = evaluate_entry(&block.instrs, entry.locals.len(), result)?;
-
-    match (&entry.return_type, value) {
-        (MirType::Int, MirConst::Int(_)) | (MirType::None, MirConst::None) => Ok(()),
-        _ => Err(CodegenError::InvalidFunction("incorrect native return type".to_owned())),
-    }
 }
