@@ -1,0 +1,13 @@
+def choose(x: int) -> int:
+    while x > 0:
+        while x > 2:
+            break
+        else:
+            if x == 1:
+                break
+            x = 0
+            continue
+        return 2
+    else:
+        return 42
+    return 1

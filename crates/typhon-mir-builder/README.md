@@ -31,9 +31,9 @@ The crate is organized into the following modules:
 - **[`statements`](src/statements.rs)**: Statement lowering
   - Lowers AST statements to MIR instructions and control flow
   - Handles assignments, `if`/`elif`/`else`, `while`, `break` and `continue`
-  - [Loop lowering](src/statements/control.rs) omits the optional `else` suite of a `while` loop.
-    Module IR therefore does not preserve `while`/`else` behavior. Native entry validation rejects
-    `while` before lowering.
+  - [Loop lowering](src/statements/control.rs) enters `else` when the `while` condition is false,
+    including on the first test. `break` skips `else`, and `continue` retests the condition. Native
+    entry validation still rejects `while` before lowering.
   - Note: For loops require iterator protocol (planned enhancement)
 
 - **[`declarations/variables`](src/declarations/variables.rs)**: Typed local declarations

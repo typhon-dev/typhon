@@ -24,8 +24,8 @@ fn validate_body(ast: &Ast, body: &[NodeId], declaration: Span) -> Result<(), Se
             AnyNode::YieldExpr(_) | AnyNode::YieldFromExpr(_) => {
                 return Err(invalid(declaration, "main cannot be a generator"));
             }
-            // An unconditional break can remove the backedge. MIR alone cannot identify
-            // every loop or recover a while-else suite that was not lowered.
+            // An unconditional break can remove the backedge, so checking MIR for cycles
+            // alone cannot enforce the native restriction on loops.
             AnyNode::WhileStmt(_) => {
                 return Err(invalid(node.span, "native builds do not yet support while loops"));
             }

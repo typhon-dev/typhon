@@ -87,7 +87,8 @@ flowchart TD
 - Builds control flow graphs
 - Analyzes definite assignment
 - Detects dead code
-- Validates context rules (break/continue/return)
+- Validates `break`, `continue` and `return` in context. A `while` loop's `else` suite is outside
+  that loop, so a `break` or `continue` there needs an enclosing loop.
 - Validates method/attribute existence
 
 ### Standalone entry validation

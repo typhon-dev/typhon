@@ -369,9 +369,12 @@ The compiler performs comprehensive type checking:
 A function annotated `-> None` may fall through. A function declaring a nonvoid result must not
 reach the end of its body without returning a value compatible with its annotation. The analyzer
 checks reachable paths, not whether a loop terminates. Loop exhaustion (including zero iterations)
-enters a loop's `else` suite if present; `break` bypasses it. Unreachable assignments do not
-initialize variables on reachable paths, and unreachable reads can produce dead-code warnings
-without creating definite-assignment errors.
+enters a loop's `else` suite if present; `break` bypasses it. In a `while` body, `continue` retests
+the condition. The `else` suite runs outside the completed loop, so a `break` or `continue` there
+targets the nearest enclosing loop and is invalid if there is none.
+
+Unreachable assignments do not initialize variables on reachable paths, and unreachable reads can
+produce dead-code warnings without creating definite-assignment errors.
 
 Module-level functions can call themselves and other functions declared in the same module,
 including later declarations. A local binding that shadows a function name must still be assigned

@@ -230,6 +230,10 @@ fn pipeline_multiple_functions(
 #[case::loop_return(include_str!("fixtures/data/choose_loop.ty"), &[true, true], 1)]
 #[case::loop_exit(include_str!("fixtures/data/choose_loop.ty"), &[false], 0)]
 #[case::loop_back_edge(include_str!("fixtures/data/choose_loop.ty"), &[true, false, true, true], 1)]
+#[case::zero_iterations(include_str!("fixtures/data/choose_while_else.ty"), &[false], 42)]
+#[case::inner_break(include_str!("fixtures/data/choose_while_else.ty"), &[true, true], 2)]
+#[case::outer_break(include_str!("fixtures/data/choose_while_else.ty"), &[true, false, true], 1)]
+#[case::outer_continue(include_str!("fixtures/data/choose_while_else.ty"), &[true, false, false, false], 42)]
 #[case::nested_then(include_str!("fixtures/data/choose_nested.ty"), &[true, true], 2)]
 #[case::nested_else(include_str!("fixtures/data/choose_nested.ty"), &[true, false], 1)]
 #[case::outer_else(include_str!("fixtures/data/choose_nested.ty"), &[false], 0)]
@@ -360,6 +364,39 @@ fn pipeline_with_local_variables(
         llvm_ir.contains("alloca") || llvm_ir.contains("store") || llvm_ir.contains("load"),
         "LLVM IR should contain memory operations for local variables"
     );
+}
+
+#[rstest::rstest]
+fn preserves_independent_fallthrough_error(
+    #[with("def f(x: int) -> int:\n    while x:\n        break\n    else:\n        continue\n")]
+    program: ProgramFixture,
+) {
+    let errors = program.compile(Target::Check).unwrap_err();
+
+    assert!(errors.iter().any(|error| error.message.contains("'continue' statement outside loop")));
+    assert!(errors.iter().any(|error| error.message.contains("missing return")), "{errors:?}");
+}
+
+#[rstest::rstest]
+#[case::break_without_outer_loop(
+    "def f(x: int) -> int:\n    while x:\n        break\n    else:\n        break\n    return x\n",
+    "break"
+)]
+#[case::continue_without_outer_loop(
+    "def f(x: int) -> None:\n    while x:\n        break\n    else:\n        continue\n",
+    "continue"
+)]
+fn rejects_control_in_while_else(
+    #[case] source: &'static str,
+    #[case] keyword: &str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let errors = program.compile(Target::Check).unwrap_err();
+
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].stage, Stage::Analysis);
+    assert_eq!(errors[0].message, format!("'{keyword}' statement outside loop"));
+    assert_eq!(errors[0].span.unwrap().start, source.rfind(keyword).unwrap());
 }
 
 // These are current limitations, not language rules. Promote each input as support lands.

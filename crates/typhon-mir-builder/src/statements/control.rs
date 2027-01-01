@@ -27,8 +27,7 @@ impl Lower<BreakStmt> for LoweringContext<'_, '_> {
 
     fn lower(&mut self, node_id: NodeId, _statement: &BreakStmt) -> LoweringResult<()> {
         let span = self.ast().get_node(node_id).map_or_else(Span::default, |node| node.span);
-        let loop_ctx = self.current_loop().map_err(|_| LoweringError::BreakOutsideLoop { span })?;
-        let break_block = loop_ctx.break_block;
+        let break_block = self.break_target(span)?;
         let builder = self.current_function()?;
 
         builder.set_terminator(Terminator::Branch(break_block));
@@ -138,21 +137,24 @@ impl Lower<WhileStmt> for LoweringContext<'_, '_> {
         let header_block = self.new_block();
         let body_block = self.new_block();
         let exit_block = self.new_block();
-
-        self.push_loop_context(LoopContext {
-            continue_block: header_block,
-            break_block: exit_block,
-        });
-
+        let exhausted = statement.else_body.as_ref().map_or(exit_block, |_| self.new_block());
         let builder = self.current_function()?;
 
         builder.set_terminator(Terminator::Branch(header_block));
         builder.switch_to_block(header_block);
 
-        self.lower_condition(statement.test, body_block, exit_block)?;
+        self.lower_condition(statement.test, body_block, exhausted)?;
         self.current_function()?.switch_to_block(body_block);
+        self.push_loop_context(LoopContext {
+            continue_block: header_block,
+            break_block: exit_block,
+        });
 
-        self.lower_body(&statement.body)?;
+        let body = self.lower_body(&statement.body);
+        let has_break = self.current_loop_has_break();
+
+        self.pop_loop_context();
+        body?;
 
         if !self.is_current_block_terminated() {
             let builder = self.current_function()?;
@@ -160,11 +162,19 @@ impl Lower<WhileStmt> for LoweringContext<'_, '_> {
             builder.set_terminator(Terminator::Branch(header_block));
         }
 
-        self.pop_loop_context();
+        if let Some(else_body) = &statement.else_body {
+            self.current_function()?.switch_to_block(exhausted);
+            self.lower_body(else_body)?;
 
-        let builder = self.current_function()?;
+            if !self.is_current_block_terminated() {
+                self.current_function()?.set_terminator(Terminator::Branch(exit_block));
+            } else if !has_break {
+                // No path continues past this loop. Keep the final terminator selected.
+                return Ok(());
+            }
+        }
 
-        builder.switch_to_block(exit_block);
+        self.current_function()?.switch_to_block(exit_block);
 
         Ok(())
     }

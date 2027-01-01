@@ -70,6 +70,13 @@ impl VisitNode<WhileStmt> for SemanticValidator<'_> {
 
         self.context.exit_loop();
 
+        // A transfer in `else` can only target an enclosing loop.
+        if let Some(else_body) = &while_stmt.else_body {
+            for &stmt_id in else_body {
+                let _ = self.visit(stmt_id);
+            }
+        }
+
         Ok(())
     }
 }

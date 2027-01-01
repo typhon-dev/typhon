@@ -5,11 +5,14 @@ pub mod fixtures;
 
 use fixtures::{ProgramFixture, program};
 use typhon_compiler::pipeline::{Stage, Target};
-use typhon_mir::instr::{LocalId, MirOp};
+use typhon_mir::instr::{LocalId, MirInstr, MirOp};
 use typhon_mir::types::MirType;
 
 #[rstest::rstest]
 #[case::uninitialized("def main() -> int:\n    x: int\n    return x\n")]
+#[case::break_skips_initialization(
+    "def main() -> int:\n    x = 1\n    while x:\n        break\n    else:\n        y = 42\n    return y\n"
+)]
 #[case::wrong_type("def main() -> int:\n    x: int = 'bad'\n    return x\n")]
 fn invalid_local_fails_analysis(
     #[case] source: &'static str,
@@ -64,4 +67,34 @@ fn typed_local_storage(
     assert_eq!(stored, slots, "{source}");
     assert_eq!(loaded, slots, "{source}");
     assert!(program.llvm_ir().contains("define ptr @main("));
+}
+
+#[rstest::rstest]
+#[case::exhaustion(
+    "def main() -> int:\n    x = 1\n    while x:\n        x = 0\n    else:\n        y = 42\n    return y\n"
+)]
+#[case::after_continue(
+    "def main() -> int:\n    x = 1\n    while x:\n        x = 0\n        continue\n    else:\n        y = 42\n    return y\n"
+)]
+fn while_else_initializes_local(
+    #[case] source: &'static str,
+    #[with(source)] program: ProgramFixture,
+) {
+    let module = program.mir();
+    let function = &module.functions[0];
+    let slot = function
+        .locals
+        .iter()
+        .position(|local| local.name.as_deref() == Some("y"))
+        .expect("the else assignment must define a local");
+    let operations = || function.blocks.iter().flat_map(|block| &block.instrs).map(MirInstr::op);
+
+    assert!(
+        operations().any(|op| matches!(op, MirOp::Store { local, .. } if local.0 as usize == slot))
+    );
+    assert!(
+        operations().any(|op| matches!(op, MirOp::Load { local, .. } if local.0 as usize == slot))
+    );
+    assert!(!operations().any(|op| matches!(op, MirOp::LoadGlobal { .. })), "{source}");
+    assert!(program.llvm_ir().contains("call ptr @typhon_int_new(i64 42)"));
 }
