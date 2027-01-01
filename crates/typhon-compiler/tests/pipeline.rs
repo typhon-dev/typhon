@@ -259,6 +259,11 @@ fn pipeline_multiple_functions(
 #[case::nested_then(include_str!("fixtures/data/choose_nested.ty"), &[true, true], 2)]
 #[case::nested_else(include_str!("fixtures/data/choose_nested.ty"), &[true, false], 1)]
 #[case::outer_else(include_str!("fixtures/data/choose_nested.ty"), &[false], 0)]
+#[case::skipped_negation(
+    "def choose() -> int:\n    if False:\n        return -(-9223372036854775807 - 1)\n    return 42\n",
+    &[],
+    42
+)]
 fn pipeline_nested_returns(
     #[case] source: &'static str,
     #[case] path: &[bool],

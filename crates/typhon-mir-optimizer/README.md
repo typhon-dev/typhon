@@ -12,6 +12,12 @@ are reported or the configured iteration limit is reached. Reference-count optim
 liveness results and a fresh escape-analysis state. At module scope, the pass manager repeats
 function-local optimization if the inliner reports a nonzero call-site count.
 
+The [constant folder](src/passes/constant_fold.rs) visits blocks before dead-code elimination,
+including branches the program never takes. It uses checked integer negation, addition, subtraction,
+multiplication, division, floor division and remainder. If the operation overflows `i64` or has a
+zero divisor, the folder leaves it in MIR rather than wrapping the result or failing compilation.
+This is a limit on folding, not a definition of the language's integer range.
+
 Passes identify results by their explicit `ValueId`, not by position or local variable index.
 Folding preserves the result ID. Dead-code elimination follows terminator edges and traces operands
 transitively from terminators and side effects. It drops predecessor references and phi inputs from

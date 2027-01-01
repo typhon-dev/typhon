@@ -4,9 +4,49 @@
 pub mod fixtures;
 
 use fixtures::{ProgramFixture, program};
-use typhon_compiler::pipeline::{Stage, Target};
+use typhon_compiler::pipeline::{Artifact, Stage, Target};
 use typhon_mir::instr::{LocalId, MirInstr, MirOp};
 use typhon_mir::types::MirType;
+
+#[rstest::rstest]
+#[case::parameter("def f(x: int) -> int:\n    return -x\n", 0)]
+#[case::local("def f() -> int:\n    x: int = 2\n    return -x\n", 0)]
+#[case::expression("def f(x: int) -> int:\n    return -(x + 1)\n", 1)]
+fn boxed_integer_negation(
+    #[case] source: &'static str,
+    #[case] additions: usize,
+    #[values(0, 1, 2, 3)] opt_level: u8,
+    #[with(source)] program: ProgramFixture,
+) {
+    let Artifact::LlvmIr(ir) = program.compile(Target::LlvmIr { opt_level }).unwrap() else {
+        panic!("expected verified IR for {source}");
+    };
+
+    assert_eq!(ir.matches("call ptr @typhon_add(").count(), additions, "{ir}");
+    assert_eq!(ir.matches("call ptr @typhon_int_new(i64 0)").count(), 1, "{ir}");
+    assert_eq!(ir.matches("call ptr @typhon_sub(").count(), 1, "{ir}");
+}
+
+#[rstest::rstest]
+#[case::negate("def f() -> int:\n    x: int = -(-9223372036854775807 - 1)\n    return x\n")]
+#[case::subtract("def f() -> int:\n    x: int = 0 - (-9223372036854775807 - 1)\n    return x\n")]
+fn boxed_overflow_preserves_subtraction(
+    #[case] source: &'static str,
+    #[values(0, 1, 2, 3)] opt_level: u8,
+    #[with(source)] program: ProgramFixture,
+) {
+    let Artifact::LlvmIr(ir) = program.compile(Target::LlvmIr { opt_level }).unwrap() else {
+        panic!("expected verified IR for {source}");
+    };
+    let subtractions = if opt_level == 0 { 3 } else { 1 };
+
+    assert_eq!(ir.matches("call ptr @typhon_sub(").count(), subtractions, "{ir}");
+    assert!(ir.contains("call ptr @typhon_int_new(i64 0)"), "{ir}");
+
+    if opt_level > 0 {
+        assert!(ir.contains("call ptr @typhon_int_new(i64 -9223372036854775808)"), "{ir}");
+    }
+}
 
 #[rstest::rstest]
 #[case::uninitialized("def main() -> int:\n    x: int\n    return x\n")]

@@ -58,42 +58,14 @@ pub(crate) fn create_phi<'ctx>(
         .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))
 }
 
-/// Translate a binary operation to LLVM IR.
-///
-/// This function handles binary operations by calling the appropriate runtime
-/// functions. All operations work on boxed Typhon objects and return boxed results.
-///
-/// ## Arguments
-///
-/// - `ctx` - Code generation context
-/// - `op` - Binary operation kind
-/// - `lhs` - Left-hand side value ID
-/// - `rhs` - Right-hand side value ID
-///
-/// ## Returns
-///
-/// The LLVM value representing the result of the operation.
-///
-/// ## Errors
-///
-/// Returns an error if:
-/// - Operand values are not found
-/// - Runtime function is not declared
-/// - LLVM call instruction building fails
-///
-/// ## Operation Mapping
-///
-/// - Arithmetic: `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Pow` → `typhon_<op>(lhs, rhs)`
-/// - Comparison: `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge` → `typhon_<op>(lhs, rhs)` returns `i1`
-/// - Other operations (logical, bitwise) are not yet implemented
+/// Call a runtime operation on already evaluated operands. Comparisons return `i1`;
+/// arithmetic returns a boxed value.
 fn translate_binop<'ctx>(
     ctx: &CodegenContext<'ctx>,
     op: BinOpKind,
-    lhs: ValueId,
-    rhs: ValueId,
+    lhs: BasicValueEnum<'ctx>,
+    rhs: BasicValueEnum<'ctx>,
 ) -> CodegenResult<BasicValueEnum<'ctx>> {
-    let lhs_val = ctx.get_value(lhs)?;
-    let rhs_val = ctx.get_value(rhs)?;
     let (fn_name, call_name) = match op {
         // Arithmetic operations
         BinOpKind::Add => ("typhon_add", "add"),
@@ -121,12 +93,42 @@ fn translate_binop<'ctx>(
     let fn_val = ctx.get_runtime_function(fn_name)?;
     let call_site = ctx
         .builder
-        .build_call(fn_val, &[lhs_val.into(), rhs_val.into()], call_name)
+        .build_call(fn_val, &[lhs.into(), rhs.into()], call_name)
         .map_err(|err| CodegenError::InstructionTranslationError(err.to_string()))?;
 
     call_site.try_as_basic_value().basic().ok_or_else(|| {
         CodegenError::InstructionTranslationError(format!("{fn_name} call didn't return value"))
     })
+}
+
+/// Resolve operands once before emitting a boxed operation.
+fn translate_boxed_operation<'ctx>(
+    ctx: &CodegenContext<'ctx>,
+    operation: &MirOp,
+) -> CodegenResult<BasicValueEnum<'ctx>> {
+    match *operation {
+        MirOp::BinOp { op, lhs, rhs, .. } => {
+            translate_binop(ctx, op, ctx.get_value(lhs)?, ctx.get_value(rhs)?)
+        }
+        MirOp::UnOp { op: UnOpKind::Neg, operand, ty: MirType::Int } => {
+            let value = ctx.get_value(operand)?;
+
+            if value.get_type() != ctx.context.ptr_type(AddressSpace::default()).into() {
+                return Err(CodegenError::InstructionTranslationError(format!(
+                    "integer negation operand {operand:?}: expected ptr, got {}",
+                    value.get_type()
+                )));
+            }
+
+            // Subtraction from zero is not equivalent to negation for floats or custom objects.
+            let zero = translate_const(ctx, &MirConst::Int(0))?;
+
+            translate_binop(ctx, BinOpKind::Sub, zero, value)
+        }
+        _ => Err(CodegenError::InstructionTranslationError(format!(
+            "Unsupported instruction: {operation:?}"
+        ))),
+    }
 }
 
 /// Translate a constant value to LLVM IR.
@@ -257,7 +259,7 @@ fn translate_const<'ctx>(
 ///
 /// - **Constants**: Bool, Int, Float, Str, None
 /// - **Memory Operations**: Load, Store
-/// - **Arithmetic**: Add, Sub, Mul, Div, Mod, Pow
+/// - **Arithmetic**: Add, Sub, Mul, Div, Mod, Pow, integer Neg
 /// - **Comparison**: Eq, Ne, Lt, Le, Gt, Ge
 /// - **Memory Management**: `IncRef`, `DecRef`
 ///
@@ -304,6 +306,7 @@ pub fn translate_instruction<'ctx>(
         MirOp::BinOp { .. } | MirOp::UnOp { .. } if ctx.uses_unboxed_integers() => {
             translate_native_operation(ctx, instr).map(Some)
         }
+        MirOp::BinOp { .. } | MirOp::UnOp { .. } => translate_boxed_operation(ctx, instr).map(Some),
         MirOp::Load { local, ty } => {
             let alloca = ctx.get_local(*local)?;
             let load_type = types::translate_type(ctx, ty)?;
@@ -329,7 +332,6 @@ pub fn translate_instruction<'ctx>(
 
             Ok(None)
         }
-        MirOp::BinOp { op, lhs, rhs, .. } => translate_binop(ctx, *op, *lhs, *rhs).map(Some),
         MirOp::IncRef(value_id) => {
             let val = ctx.get_value(*value_id)?;
             let fn_val = ctx.get_runtime_function("typhon_incref")?;
