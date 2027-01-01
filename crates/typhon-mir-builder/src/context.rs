@@ -144,6 +144,13 @@ pub struct LoopContext {
     pub continue_block: BasicBlockId,
 }
 
+/// Only an emitted `break` can reach the continuation of a terminating `else` suite.
+#[derive(Debug)]
+struct LoopFrame {
+    has_break: bool,
+    targets: LoopContext,
+}
+
 /// Context for AST→MIR lowering
 #[derive(Debug)]
 pub struct LoweringContext<'ast, 'sem> {
@@ -163,7 +170,7 @@ pub struct LoweringContext<'ast, 'sem> {
     /// Local variable mapping (variable name → MIR `LocalId`)
     locals: HashMap<String, LocalId>,
     /// Block stack (for break/continue)
-    loop_stack: Vec<LoopContext>,
+    loop_stack: Vec<LoopFrame>,
     /// MIR module being built
     module: MirModule,
     /// Type ID counter for generating unique type IDs
@@ -244,6 +251,15 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
         self.ast
     }
 
+    /// Record the edge on the innermost loop, not on any enclosing loops.
+    pub(crate) fn break_target(&mut self, span: Span) -> LoweringResult<BasicBlockId> {
+        let frame = self.loop_stack.last_mut().ok_or(LoweringError::BreakOutsideLoop { span })?;
+
+        frame.has_break = true;
+
+        Ok(frame.targets.break_block)
+    }
+
     /// Get the MIR module
     #[must_use]
     pub fn build(self) -> MirModule {
@@ -303,7 +319,12 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
     pub fn current_loop(&self) -> LoweringResult<&LoopContext> {
         self.loop_stack
             .last()
+            .map(|frame| &frame.targets)
             .ok_or_else(|| LoweringError::BreakOutsideLoop { span: Span::default() })
+    }
+
+    pub(crate) fn current_loop_has_break(&self) -> bool {
+        self.loop_stack.last().is_some_and(|frame| frame.has_break)
     }
 
     /// Emit an operation without a result.
@@ -469,7 +490,7 @@ impl<'ast, 'sem> LoweringContext<'ast, 'sem> {
 
     /// Pushes a loop context
     pub fn push_loop_context(&mut self, ctx: LoopContext) {
-        self.loop_stack.push(ctx);
+        self.loop_stack.push(LoopFrame { has_break: false, targets: ctx });
     }
 
     /// Queries the type of an expression from the semantic context

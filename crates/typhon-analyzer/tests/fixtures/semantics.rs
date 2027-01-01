@@ -77,6 +77,7 @@ pub(crate) enum SemanticScenario {
     UnusedVariable,
     UseBeforeAssignment,
     UsedVariable,
+    WhileElseControl { is_break: bool },
 }
 
 /// Local vocabulary avoids changing the shared AST builder's private arena.
@@ -714,6 +715,17 @@ pub(crate) fn semantic(
         SemanticScenario::UnusedVariable => SemanticFixture::unused_variable(),
         SemanticScenario::UseBeforeAssignment => SemanticFixture::use_before_assignment(),
         SemanticScenario::UsedVariable => SemanticFixture::used_variable(),
+        SemanticScenario::WhileElseControl { is_break } => {
+            let mut builder = SemanticBuilder::new();
+            let transfer =
+                if is_break { builder.break_statement() } else { builder.continue_statement() };
+            let condition = builder.condition();
+            let stop = builder.break_statement();
+            let statement = WhileStmt::new(condition, vec![stop]).with_else_body(vec![transfer]);
+            let loop_node = builder.alloc(NodeKind::Statement, AnyNode::WhileStmt(statement));
+
+            builder.finish(&[], false, vec![loop_node], transfer)
+        }
         SemanticScenario::AssignmentAfterContinue => {
             let mut builder = SemanticBuilder::new();
             let skip = builder.continue_statement();

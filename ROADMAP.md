@@ -294,7 +294,7 @@ Core functionality implemented in [`typhon-mir-builder`](crates/typhon-mir-build
 | Expression lowering           | 🟡 In Progress | Selected literals, variable/access expressions, operations, and calls; other AST forms are rejected. |
 | Statement lowering            | 🟡 In Progress | Typed locals, assignments, returns, expression statements, functions and selected control flow.      |
 | Function lowering             | 🟢 Complete    | Parameters, body, recursive functions                                                                |
-| Control flow (if/while)       | 🟡 In Progress | Conditional branches and loops; lowering omits the `else` suite of a `while` loop.                   |
+| Control flow (if/while)       | 🟢 Complete    | Module MIR supports `if`/`elif`/`else` and `while`/`else`. Native entries still reject loops.        |
 | Break/continue support        | 🟢 Complete    | Loop control flow                                                                                    |
 | Class lowering                | 🟡 In Progress | Method mangling and field-discovery routines exist; complete class execution is not established.     |
 | Closure lowering              | 🟡 In Progress | Capture/environment lowering routines exist; complete native closure support is not established.     |

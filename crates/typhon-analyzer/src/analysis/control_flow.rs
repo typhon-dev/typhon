@@ -190,6 +190,15 @@ impl ControlFlowGraph {
         self.blocks.get(id)
     }
 
+    /// Distinguish a real fallthrough from a jump with no valid target in erroneous code.
+    pub(crate) fn has_reachable_fallthrough(&self) -> bool {
+        self.find_reachable().into_iter().any(|id| {
+            self.blocks
+                .get(id)
+                .is_some_and(|block| !block.has_terminator && block.successors.is_empty())
+        })
+    }
+
     /// Returns true if the given block is reachable from entry.
     pub fn is_reachable(&mut self, block_id: usize) -> bool {
         self.compute_reachable().contains(&block_id)

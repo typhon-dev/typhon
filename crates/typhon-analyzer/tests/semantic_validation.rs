@@ -202,6 +202,8 @@ fn rejects_early_return_in_loop_without_fallback(
 #[rstest::rstest]
 #[case::break_outside_function_loop(SemanticScenario::BreakOutsideFunctionLoop, true)]
 #[case::continue_outside_function_loop(SemanticScenario::ContinueOutsideFunctionLoop, false)]
+#[case::break_in_while_else(SemanticScenario::WhileElseControl { is_break: true }, true)]
+#[case::continue_in_while_else(SemanticScenario::WhileElseControl { is_break: false }, false)]
 fn rejects_function_control_outside_loop(
     #[case] scenario: SemanticScenario,
     #[from(semantic)]
