@@ -6,9 +6,9 @@ IR. It can also emit object bytes and invoke a system linker.
 ## Standalone executables
 
 [`compile_native`](src/compilation.rs) accepts one straight-line MIR entry function. Before using
-unboxed `i64` storage, the [backend](src/functions.rs) tracks integer values and local stores in
-instruction order. It rejects reads before initialization and checks every addition, subtraction and
-negation for overflow, even when a later assignment overwrites the result.
+unboxed `i64` storage, the [entry validator](src/native.rs) tracks integer and boolean values and
+local stores in instruction order. It rejects reads before initialization and checks every addition,
+subtraction and negation for overflow, even when a later assignment overwrites the result.
 
 The [instruction translator](src/instructions.rs) emits LLVM loads, stores and integer operations
 for the validated entry. A `None` result uses an empty LLVM struct and needs no runtime singleton.
@@ -71,8 +71,9 @@ The backend's [boxed object layouts](src/object_layout.rs) share a reference cou
 The following examples describe the LLVM declarations, not a verified runtime ABI. Primitive values
 can also be represented directly.
 
-Boolean parameters, locals and results use `i1`. Conditional branches test `i1` directly. For object
-pointers, the backend [declares](src/runtime.rs) and calls `typhon_is_truthy`, but the
+Boolean parameters, locals and results use `i1`. Native integer comparisons use signed ordering and
+produce `i1`. A conditional branch tests an `i1` directly or compares an unboxed `i64` with zero.
+For object pointers, the backend [declares](src/runtime.rs) and calls `typhon_is_truthy`, but the
 [native runtime](../typhon-runtime/README.md#native-runtime-compatibility) does not implement it.
 
 A logical expression can select between two pointers of different source types, but a join between

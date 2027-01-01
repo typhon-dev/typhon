@@ -18,6 +18,21 @@ fn arithmetic_in_module_ir_still_calls_the_runtime(
 }
 
 #[rstest::rstest]
+fn comparison_locals_preserve_boxed_module_operations(
+    #[with(
+        "def main() -> int:\n    x: int = 2\n    ok: bool = x < 3\n    ok = False\n    return x\n"
+    )]
+    program: ProgramFixture,
+) {
+    let ir = program.llvm_ir();
+
+    assert!(ir.contains("call i1 @typhon_lt("), "{ir}");
+    assert!(ir.contains("store i1"), "{ir}");
+
+    program.compile(Target::Native { opt_level: 0 }).unwrap();
+}
+
+#[rstest::rstest]
 fn entry_is_an_ordinary_function_for_module_requests(
     #[with("def main() -> int:\n    return 42\n")] program: ProgramFixture,
 ) {

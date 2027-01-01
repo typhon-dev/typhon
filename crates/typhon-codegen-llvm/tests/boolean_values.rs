@@ -7,10 +7,70 @@ use fixtures::{TestContext, context};
 use inkwell::context::Context;
 use inkwell::values::{AnyValue, PhiValue};
 use typhon_codegen_llvm::error::CodegenError;
-use typhon_codegen_llvm::functions;
+use typhon_codegen_llvm::{functions, instructions};
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{LocalId, MirConst, MirOp, Terminator};
+use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, Terminator, ValueId};
 use typhon_mir::types::MirType;
+
+#[rstest::rstest]
+#[case::eq(BinOpKind::Eq, 4, 4, true)]
+#[case::ne(BinOpKind::Ne, 4, 4, false)]
+#[case::lt(BinOpKind::Lt, i64::MIN, i64::MAX, true)]
+#[case::le(BinOpKind::Le, -1, -1, true)]
+#[case::gt(BinOpKind::Gt, -1, 0, false)]
+#[case::ge(BinOpKind::Ge, 0, -1, true)]
+fn native_comparisons_produce_booleans(
+    #[by_ref] context: &Context,
+    #[case] op: BinOpKind,
+    #[case] left: i64,
+    #[case] right: i64,
+    #[case] expected: bool,
+) {
+    let mut ctx = context.for_instructions();
+    let int = context.i64_type();
+    let lhs = ValueId(1);
+    let rhs = ValueId(2);
+
+    ctx.cache_type(MirType::Int, int.into());
+    ctx.set_value(lhs, int.const_int(left.cast_unsigned(), true).into());
+    ctx.set_value(rhs, int.const_int(right.cast_unsigned(), true).into());
+
+    let comparison = MirOp::BinOp { lhs, op, rhs, ty: MirType::Bool };
+    let result = instructions::translate_instruction(&mut ctx, &comparison)
+        .unwrap()
+        .unwrap()
+        .into_int_value();
+
+    assert_eq!(result.get_type(), context.bool_type());
+    assert_eq!(result.get_zero_extended_constant(), Some(u64::from(expected)));
+}
+
+#[rstest::rstest]
+fn native_integer_condition_tests_the_entire_value(#[by_ref] context: &Context) {
+    let mut ctx = context.for_functions();
+    let mut builder =
+        FunctionBuilder::new("truth".into(), vec![("x".into(), MirType::Int)], MirType::Void);
+    let entry = builder.create_block();
+    let then_block = builder.create_block();
+    let else_block = builder.create_block();
+
+    ctx.cache_type(MirType::Int, context.i64_type().into());
+    builder.switch_to_block(entry);
+
+    let condition = builder.emit_value(MirOp::Load { local: LocalId(0), ty: MirType::Int });
+
+    builder.set_terminator(Terminator::CondBranch { condition, then_block, else_block });
+    builder.switch_to_block(then_block);
+    builder.set_terminator(Terminator::Return(None));
+    builder.switch_to_block(else_block);
+    builder.set_terminator(Terminator::Return(None));
+
+    let function = functions::generate_function(&mut ctx, &builder.build()).unwrap();
+    let ir = function.print_to_string().to_string();
+
+    assert!(ir.contains("icmp ne i64"), "{ir}");
+    assert!(!ir.contains("typhon_is_truthy"), "{ir}");
+}
 
 #[rstest::rstest]
 fn test_bool_argument_cannot_fill_runtime_pointer_slot(#[by_ref] context: &Context) {
