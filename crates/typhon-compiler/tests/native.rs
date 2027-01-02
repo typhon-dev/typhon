@@ -7,18 +7,19 @@ use fixtures::{ProgramFixture, program};
 use typhon_compiler::pipeline::{Artifact, Stage, Target};
 
 #[rstest::rstest]
-fn arithmetic_in_module_ir_still_calls_the_runtime(
+fn arithmetic_in_module_ir_uses_native_values(
     #[with(include_str!("fixtures/data/integer_locals.ty"))] program: ProgramFixture,
 ) {
     let ir = program.llvm_ir();
 
-    assert!(ir.contains("call ptr @typhon_add("), "{ir}");
-    assert!(ir.contains("call ptr @typhon_sub("), "{ir}");
+    assert!(ir.contains("add i64 "), "{ir}");
+    assert!(ir.contains("sub i64 "), "{ir}");
+    assert!(!ir.contains("@typhon_"), "{ir}");
     assert!(!ir.contains("@typhon_main("));
 }
 
 #[rstest::rstest]
-fn comparison_locals_preserve_boxed_module_operations(
+fn comparison_locals_use_native_module_operations(
     #[with(
         "def main() -> int:\n    x: int = 2\n    ok: bool = x < 3\n    ok = False\n    return x\n"
     )]
@@ -26,7 +27,8 @@ fn comparison_locals_preserve_boxed_module_operations(
 ) {
     let ir = program.llvm_ir();
 
-    assert!(ir.contains("call i1 @typhon_lt("), "{ir}");
+    assert!(ir.contains("icmp slt i64 "), "{ir}");
+    assert!(!ir.contains("@typhon_lt("), "{ir}");
     assert!(ir.contains("store i1"), "{ir}");
 
     program.compile(Target::Native { opt_level: 0 }).unwrap();
@@ -43,7 +45,7 @@ fn entry_is_an_ordinary_function_for_module_requests(
 
     assert_eq!(module.functions.len(), 1);
     assert_eq!(module.functions[0].name, "main");
-    assert!(ir.contains("define ptr @main("), "{ir}");
+    assert!(ir.contains("define i64 @main("), "{ir}");
     assert!(!ir.contains("@typhon_main("));
 }
 
@@ -90,6 +92,27 @@ fn invalid_entries_never_emit_objects(
 }
 
 #[rstest::rstest]
+fn mixed_module_keeps_function_signatures_across_optimization(
+    #[values(0, 1, 2, 3)] opt_level: u8,
+    #[with(include_str!("fixtures/data/mixed_representations.ty"))] program: ProgramFixture,
+) {
+    let Artifact::LlvmIr(ir) = program.compile(Target::LlvmIr { opt_level }).unwrap() else {
+        panic!("expected module IR");
+    };
+
+    assert!(ir.contains("define i64 @first()"), "{ir}");
+    assert!(ir.contains("define ptr @negate(ptr"), "{ir}");
+    assert!(ir.contains("call ptr @typhon_sub("), "{ir}");
+    assert!(ir.contains("define ptr @folded()"), "{ir}");
+    assert!(ir.contains("define {} @empty()"), "{ir}");
+    assert!(ir.contains("define ptr @discard(ptr"), "{ir}");
+    assert!(ir.contains("call ptr @typhon_none_get()"), "{ir}");
+    assert!(ir.contains("define i64 @last()"), "{ir}");
+    assert!(ir.contains("ret i64 -2"), "{ir}");
+    assert!(!ir.contains("@main("), "{ir}");
+}
+
+#[rstest::rstest]
 #[case::bare_return("def main() -> None:\n    return\n")]
 #[case::explicit_none("def main() -> None:\n    return None\n")]
 #[case::fallthrough("def main() -> None:\n    pass\n")]
@@ -127,8 +150,9 @@ fn none_remains_a_value_in_module_ir(
 ) {
     let ir = program.llvm_ir();
 
-    assert!(ir.contains("define ptr @main("), "{source}: {ir}");
-    assert!(ir.contains("call ptr @typhon_none_get("), "{ir}");
+    assert!(ir.contains("define {} @main("), "{source}: {ir}");
+    assert!(ir.contains("ret {} zeroinitializer"), "{ir}");
+    assert!(!ir.contains("@typhon_none_get("), "{ir}");
     assert!(!ir.contains("@typhon_main("));
 }
 

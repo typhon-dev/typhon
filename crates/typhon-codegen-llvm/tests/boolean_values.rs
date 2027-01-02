@@ -7,9 +7,9 @@ use fixtures::{TestContext, context};
 use inkwell::context::Context;
 use inkwell::values::{AnyValue, PhiValue};
 use typhon_codegen_llvm::error::CodegenError;
-use typhon_codegen_llvm::{functions, instructions};
+use typhon_codegen_llvm::functions;
 use typhon_mir::builder::FunctionBuilder;
-use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, Terminator, ValueId};
+use typhon_mir::instr::{BinOpKind, LocalId, MirConst, MirOp, Terminator};
 use typhon_mir::types::MirType;
 
 #[rstest::rstest]
@@ -26,20 +26,20 @@ fn native_comparisons_produce_booleans(
     #[case] right: i64,
     #[case] expected: bool,
 ) {
-    let mut ctx = context.for_instructions();
-    let int = context.i64_type();
-    let lhs = ValueId(1);
-    let rhs = ValueId(2);
+    let mut ctx = context.for_functions();
+    let mut builder = FunctionBuilder::new("compare".into(), vec![], MirType::Int);
+    let entry = builder.create_block();
 
-    ctx.cache_type(MirType::Int, int.into());
-    ctx.set_value(lhs, int.const_int(left.cast_unsigned(), true).into());
-    ctx.set_value(rhs, int.const_int(right.cast_unsigned(), true).into());
+    builder.switch_to_block(entry);
 
-    let comparison = MirOp::BinOp { lhs, op, rhs, ty: MirType::Bool };
-    let result = instructions::translate_instruction(&mut ctx, &comparison)
-        .unwrap()
-        .unwrap()
-        .into_int_value();
+    let lhs = builder.emit_value(MirOp::Const(MirConst::Int(left)));
+    let rhs = builder.emit_value(MirOp::Const(MirConst::Int(right)));
+    let comparison = builder.emit_value(MirOp::BinOp { lhs, op, rhs, ty: MirType::Bool });
+
+    builder.set_terminator(Terminator::Return(Some(lhs)));
+    functions::generate_function(&mut ctx, &builder.build()).unwrap();
+
+    let result = ctx.get_value(comparison).unwrap().into_int_value();
 
     assert_eq!(result.get_type(), context.bool_type());
     assert_eq!(result.get_zero_extended_constant(), Some(u64::from(expected)));
@@ -48,22 +48,25 @@ fn native_comparisons_produce_booleans(
 #[rstest::rstest]
 fn native_integer_condition_tests_the_entire_value(#[by_ref] context: &Context) {
     let mut ctx = context.for_functions();
-    let mut builder =
-        FunctionBuilder::new("truth".into(), vec![("x".into(), MirType::Int)], MirType::Void);
+    let mut builder = FunctionBuilder::new("truth".into(), vec![], MirType::Int);
+    let local = builder.allocate_local(None, MirType::Int, true);
     let entry = builder.create_block();
     let then_block = builder.create_block();
     let else_block = builder.create_block();
 
-    ctx.cache_type(MirType::Int, context.i64_type().into());
     builder.switch_to_block(entry);
 
-    let condition = builder.emit_value(MirOp::Load { local: LocalId(0), ty: MirType::Int });
+    let wide = builder.emit_value(MirOp::Const(MirConst::Int(1 << 32)));
+
+    builder.emit_effect(MirOp::Store { local, value: wide });
+
+    let condition = builder.emit_value(MirOp::Load { local, ty: MirType::Int });
 
     builder.set_terminator(Terminator::CondBranch { condition, then_block, else_block });
     builder.switch_to_block(then_block);
-    builder.set_terminator(Terminator::Return(None));
+    builder.set_terminator(Terminator::Return(Some(wide)));
     builder.switch_to_block(else_block);
-    builder.set_terminator(Terminator::Return(None));
+    builder.set_terminator(Terminator::Return(Some(wide)));
 
     let function = functions::generate_function(&mut ctx, &builder.build()).unwrap();
     let ir = function.print_to_string().to_string();

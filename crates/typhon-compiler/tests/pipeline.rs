@@ -291,6 +291,13 @@ fn pipeline_nested_returns(
 
             label = end.split(", label %").nth(index).unwrap();
         } else {
+            if ir.contains("define i64 @choose()") {
+                assert_eq!(choices.next(), None);
+                assert_eq!(end, format!("ret i64 {expected}"), "{ir}");
+
+                return;
+            }
+
             let result = end.strip_prefix("ret ptr ").expect("expected a return");
 
             assert_eq!(choices.next(), None);
@@ -358,17 +365,7 @@ fn pipeline_simple_return(#[with(include_str!("fixtures/data/main.ty"))] program
 
     assert!(llvm_ir.starts_with("; ModuleID"), "LLVM IR should start with module ID");
     assert!(llvm_ir.lines().any(|line| line.starts_with("define ") && line.contains("@main()")));
-
-    // Check the returned value, not a particular LLVM temporary name or a runtime declaration.
-    let result = llvm_ir
-        .lines()
-        .find_map(|line| line.trim().strip_suffix(" = call ptr @typhon_int_new(i64 42)"))
-        .expect("expected the integer 42 in the generated function");
-
-    assert!(
-        llvm_ir.lines().any(|line| line.trim().strip_prefix("ret ptr ") == Some(result)),
-        "{llvm_ir}"
-    );
+    assert!(llvm_ir.lines().any(|line| line.trim() == "ret i64 42"), "{llvm_ir}");
 }
 
 #[rstest::rstest]

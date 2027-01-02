@@ -16,7 +16,7 @@ use typhon_mir::function::MirFunction;
 use typhon_mir::instr::{BasicBlockId, LocalId};
 use typhon_mir::types::MirType;
 
-use crate::context::CodegenContext;
+use crate::context::{CodegenContext, Representation};
 use crate::error::{CodegenError, CodegenResult};
 use crate::{blocks, native, types};
 
@@ -95,18 +95,40 @@ pub fn allocate_locals(ctx: &mut CodegenContext<'_>, mir_func: &MirFunction) -> 
     Ok(())
 }
 
+fn declare_function<'ctx>(
+    ctx: &CodegenContext<'ctx>,
+    mir_func: &MirFunction,
+) -> CodegenResult<FunctionValue<'ctx>> {
+    // Translate parameter types
+    let param_types: Vec<BasicMetadataTypeEnum<'ctx>> = mir_func
+        .params
+        .iter()
+        .map(|p| types::translate_type(ctx, &p.ty).map(Into::into))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // Translate return type
+    let fn_type = if mir_func.return_type == MirType::Void {
+        ctx.context.void_type().fn_type(&param_types, false)
+    } else {
+        let ret_ty = types::translate_type(ctx, &mir_func.return_type)?;
+
+        ret_ty.fn_type(&param_types, false)
+    };
+
+    // Add function to module
+    let fn_val = ctx.module.add_function(&mir_func.name, fn_type, None);
+
+    Ok(fn_val)
+}
+
 /// Keep the language function distinct from the symbol called by the host startup code.
 pub(crate) fn generate_entry(
     ctx: &mut CodegenContext<'_>,
     entry: &MirFunction,
 ) -> CodegenResult<()> {
-    native::validate_entry(entry)?;
+    native::validate_function(entry)?;
 
-    // The private entry needs no runtime objects. None has one possible value and no payload.
-    ctx.cache_type(MirType::Int, ctx.context.i64_type().into());
-    ctx.cache_type(MirType::None, ctx.context.struct_type(&[], false).into());
-
-    let function = generate_function(ctx, entry)?;
+    let function = generate_with_representation(ctx, entry, Representation::Native)?;
 
     function.as_global_value().set_name("typhon_main");
     function.set_linkage(Linkage::Internal);
@@ -186,11 +208,19 @@ pub fn generate_function<'ctx>(
     ctx: &mut CodegenContext<'ctx>,
     mir_func: &MirFunction,
 ) -> CodegenResult<FunctionValue<'ctx>> {
-    // 1. Translate signature and create function
-    let llvm_func = translate_function_signature(ctx, mir_func)?;
+    generate_with_representation(ctx, mir_func, Representation::for_function(mir_func))
+}
 
-    // MIR local IDs restart in each function; never reuse another function's allocas.
-    ctx.locals.clear();
+pub(crate) fn generate_with_representation<'ctx>(
+    ctx: &mut CodegenContext<'ctx>,
+    mir_func: &MirFunction,
+    representation: Representation,
+) -> CodegenResult<FunctionValue<'ctx>> {
+    ctx.begin_function(representation);
+
+    // 1. Translate signature and create function
+    let llvm_func = declare_function(ctx, mir_func)?;
+
     ctx.current_function = Some(llvm_func);
 
     // 2. Create basic blocks FIRST so we can position in them
@@ -306,9 +336,8 @@ pub fn setup_parameters<'ctx>(
 
 /// Translates a MIR function signature to LLVM function declaration.
 ///
-/// This function creates the LLVM function type and adds the function to the module.
-/// All Typhon object types are represented as pointers in LLVM, while primitive types
-/// like booleans use native LLVM types.
+/// Starts a fresh function scope, selects its representation from the supplied MIR and adds
+/// the declaration to the module. Complete the body before starting another function.
 ///
 /// ## Arguments
 ///
@@ -331,7 +360,7 @@ pub fn setup_parameters<'ctx>(
 ///
 /// - Parameters: Translated using the type translation module
 /// - Return type: Void is handled specially, other types are translated normally
-/// - Function calling convention: Uses default C ABI
+/// - Calling convention: LLVM's default; the generated types are not a stable C interface
 ///
 /// ## Example
 ///
@@ -347,27 +376,10 @@ pub fn setup_parameters<'ctx>(
 /// # }
 /// ```
 pub fn translate_function_signature<'ctx>(
-    ctx: &CodegenContext<'ctx>,
+    ctx: &mut CodegenContext<'ctx>,
     mir_func: &MirFunction,
 ) -> CodegenResult<FunctionValue<'ctx>> {
-    // Translate parameter types
-    let param_types: Vec<BasicMetadataTypeEnum<'ctx>> = mir_func
-        .params
-        .iter()
-        .map(|p| types::translate_type(ctx, &p.ty).map(Into::into))
-        .collect::<Result<Vec<_>, _>>()?;
+    ctx.begin_function(Representation::for_function(mir_func));
 
-    // Translate return type
-    let fn_type = if mir_func.return_type == MirType::Void {
-        ctx.context.void_type().fn_type(&param_types, false)
-    } else {
-        let ret_ty = types::translate_type(ctx, &mir_func.return_type)?;
-
-        ret_ty.fn_type(&param_types, false)
-    };
-
-    // Add function to module
-    let fn_val = ctx.module.add_function(&mir_func.name, fn_type, None);
-
-    Ok(fn_val)
+    declare_function(ctx, mir_func)
 }

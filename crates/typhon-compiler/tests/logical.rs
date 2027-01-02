@@ -97,7 +97,7 @@ fn literal_selection(
 
     assert!(matches!(selected.op(), MirOp::Const(MirConst::Int(value)) if *value == expected));
     assert!(matches!(entry.terminator, Terminator::Return(value) if value == selected.result()));
-    assert!(program.llvm_ir().contains(&format!("call ptr @typhon_int_new(i64 {expected})")));
+    assert!(program.llvm_ir().contains(&format!("ret i64 {expected}")));
 }
 
 #[rstest::rstest]

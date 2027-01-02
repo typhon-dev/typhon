@@ -55,6 +55,12 @@ when available. A failure returns no artifact. The [renderer](src/diagnostics.rs
 source excerpts, hints and summaries to a supplied writer. Callers choose color and output streams
 or consume structured diagnostics without rendering them.
 
+`Target::LlvmIr` emits the whole module without requiring a `main` or adding a platform wrapper. The
+backend applies the [same native proof](../typhon-codegen-llvm/README.md#value-representations) to
+each function as it does for standalone builds. Other functions retain runtime layouts. The compiler
+records these choices before MIR optimization and the backend rechecks native functions afterward,
+so changing optimization levels does not change function signatures.
+
 For `Target::Native`, the [analyzer](../typhon-analyzer/src/analysis/entry.rs) selects a local
 `main` after checking the entire module. Native requests currently require a concrete `int` or
 `None` return annotation. The compiler lowers that declaration by identity. The

@@ -10,10 +10,26 @@ use inkwell::module::Module;
 use inkwell::types::{BasicTypeEnum, StructType};
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 use rustc_hash::FxHashMap;
+use typhon_mir::function::MirFunction;
 use typhon_mir::instr::{BasicBlockId, LocalId, ValueId};
 use typhon_mir::types::MirType;
 
 use crate::error::{CodegenError, CodegenResult};
+use crate::native;
+
+/// Function-wide layout selected before translating the signature.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Representation {
+    Native,
+    Runtime,
+}
+
+impl Representation {
+    /// A module can retain runtime operations when a native proof is unavailable.
+    pub(crate) fn for_function(function: &MirFunction) -> Self {
+        if native::validate_function(function).is_ok() { Self::Native } else { Self::Runtime }
+    }
+}
 
 /// Central state management for code generation.
 ///
@@ -37,12 +53,13 @@ pub struct CodegenContext<'ctx> {
     pub locals: FxHashMap<LocalId, PointerValue<'ctx>>,
     /// LLVM module being generated
     pub module: Module<'ctx>,
+    representation: Representation,
     /// Cache of runtime function declarations
     pub runtime_functions: FxHashMap<String, FunctionValue<'ctx>>,
     /// Cache of named struct types (e.g. `TyphonInt`, `TyphonList`)
     pub struct_types: FxHashMap<String, StructType<'ctx>>,
     /// Cache of translated MIR types to LLVM types
-    pub type_cache: FxHashMap<MirType, BasicTypeEnum<'ctx>>,
+    pub(crate) type_cache: FxHashMap<MirType, BasicTypeEnum<'ctx>>,
     /// Mapping from MIR `ValueId`s to LLVM values (SSA values)
     pub values: FxHashMap<ValueId, BasicValueEnum<'ctx>>,
 }
@@ -63,6 +80,7 @@ impl<'ctx> CodegenContext<'ctx> {
             current_function: None,
             locals: FxHashMap::default(),
             module,
+            representation: Representation::Runtime,
             runtime_functions: FxHashMap::default(),
             struct_types: FxHashMap::default(),
             type_cache: FxHashMap::default(),
@@ -70,27 +88,17 @@ impl<'ctx> CodegenContext<'ctx> {
         }
     }
 
-    /// Cache a translated MIR type to avoid redundant translation.
-    ///
-    /// ## Arguments
-    ///
-    /// - `ty` - MIR type to cache
-    /// - `llvm_type` - Corresponding LLVM type
-    ///
-    /// ## Example
-    ///
-    /// ```rust
-    /// # use inkwell::context::Context;
-    /// # use typhon_codegen_llvm::context::CodegenContext;
-    /// # let llvm = Context::create();
-    /// # let mut ctx = CodegenContext::new(&llvm, llvm.create_module("demo"), llvm.create_builder());
-    /// use typhon_mir::types::MirType;
-    /// let boolean = llvm.bool_type().into();
-    /// ctx.cache_type(MirType::Bool, boolean);
-    /// assert_eq!(ctx.type_cache.get(&MirType::Bool), Some(&boolean));
-    /// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
-    /// ```
-    pub fn cache_type(&mut self, ty: MirType, llvm_type: BasicTypeEnum<'ctx>) {
+    /// Select a layout before translating any type, including the function result.
+    pub(crate) fn begin_function(&mut self, representation: Representation) {
+        self.representation = representation;
+        self.type_cache.clear();
+        self.blocks.clear();
+        self.locals.clear();
+        self.values.clear();
+        self.current_function = None;
+    }
+
+    pub(crate) fn cache_type(&mut self, ty: MirType, llvm_type: BasicTypeEnum<'ctx>) {
         self.type_cache.insert(ty, llvm_type);
     }
 
@@ -234,8 +242,44 @@ impl<'ctx> CodegenContext<'ctx> {
         self.values.insert(value_id, value);
     }
 
-    /// Only a proven native entry selects unboxed integers before translating its signature.
-    pub(crate) fn uses_unboxed_integers(&self) -> bool {
-        self.type_cache.get(&MirType::Int) == Some(&self.context.i64_type().into())
+    pub(crate) fn uses_native_values(&self) -> bool {
+        self.representation == Representation::Native
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{object_layout, types};
+
+    #[test]
+    fn cached_types_are_local_to_one_function() {
+        let llvm = Context::create();
+        let mut ctx =
+            CodegenContext::new(&llvm, llvm.create_module("layouts"), llvm.create_builder());
+
+        object_layout::declare_object_types(&mut ctx);
+        ctx.begin_function(Representation::Native);
+
+        let native = types::translate_and_cache_type(&mut ctx, &MirType::Int).unwrap();
+
+        assert_eq!(native, llvm.i64_type().into());
+
+        ctx.begin_function(Representation::Runtime);
+
+        let runtime = types::translate_and_cache_type(&mut ctx, &MirType::Int).unwrap();
+
+        assert!(runtime.is_pointer_type());
+    }
+
+    #[test]
+    fn caching_a_type_cannot_authorize_native_arithmetic() {
+        let llvm = Context::create();
+        let mut ctx =
+            CodegenContext::new(&llvm, llvm.create_module("cache"), llvm.create_builder());
+
+        ctx.cache_type(MirType::Int, llvm.i64_type().into());
+
+        assert!(!ctx.uses_native_values());
     }
 }

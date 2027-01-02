@@ -18,16 +18,83 @@ use inkwell::targets::{
 };
 use typhon_mir::function::MirFunction;
 use typhon_mir::module::MirModule;
+use typhon_mir::types::MirType;
 
-use crate::context::CodegenContext;
+use crate::context::{CodegenContext, Representation};
 use crate::error::{CodegenError, CodegenResult};
 use crate::target::Target;
-use crate::{functions, object_layout, runtime};
+use crate::{functions, native, object_layout, runtime};
 
 #[derive(Clone, Copy)]
 enum Translation<'mir> {
     Entry(&'mir MirFunction),
-    Library(&'mir MirModule),
+    Library(&'mir MirModule, &'mir ModulePlan),
+}
+
+#[derive(Debug)]
+struct FunctionPlan {
+    name: String,
+    params: Vec<MirType>,
+    representation: Representation,
+    return_type: MirType,
+}
+
+/// Function layouts chosen before optimization can remove an unsupported operation.
+///
+/// Retain this plan across MIR passes so folding a constant cannot change the calling convention.
+#[derive(Debug)]
+pub struct ModulePlan {
+    functions: Vec<FunctionPlan>,
+}
+
+impl ModulePlan {
+    /// Choose layouts for an unoptimized module without requiring a standalone entry.
+    #[must_use]
+    pub fn new(module: &MirModule) -> Self {
+        let functions = module
+            .functions
+            .iter()
+            .map(|function| FunctionPlan {
+                name: function.name.clone(),
+                params: function.params.iter().map(|param| param.ty.clone()).collect(),
+                representation: Representation::for_function(function),
+                return_type: function.return_type.clone(),
+            })
+            .collect();
+
+        Self { functions }
+    }
+
+    /// Emit verified IR after optimizing the same module.
+    ///
+    /// ## Errors
+    ///
+    /// Rejects changed functions or signatures, a lost native proof or a translation failure.
+    pub fn compile_ir(&self, module: &MirModule) -> CodegenResult<String> {
+        if self.functions.len() != module.functions.len() {
+            return Err(CodegenError::InvalidModule(
+                "optimization changed the function list".into(),
+            ));
+        }
+
+        for (plan, function) in self.functions.iter().zip(&module.functions) {
+            if plan.name != function.name
+                || plan.return_type != function.return_type
+                || plan.params.iter().ne(function.params.iter().map(|param| &param.ty))
+            {
+                return Err(CodegenError::InvalidModule(format!(
+                    "optimization changed the name or signature of {}",
+                    plan.name
+                )));
+            }
+
+            if plan.representation == Representation::Native {
+                native::validate_function(function)?;
+            }
+        }
+
+        emit_ir(module, self)
+    }
 }
 
 /// Verified host object code with a process entry point, ready for atomic publication.
@@ -75,15 +142,7 @@ impl NativeObject {
 /// # }
 /// ```
 pub fn compile_module(mir_module: &MirModule) -> CodegenResult<String> {
-    // Initialize LLVM
-    LlvmTarget::initialize_native(&InitializationConfig::default())
-        .map_err(CodegenError::LlvmInitError)?;
-
-    // Create LLVM context and module
-    let context = Context::create();
-    let module = translate_module(&context, Translation::Library(mir_module))?;
-
-    Ok(module.print_to_string().to_string())
+    emit_ir(mir_module, &ModulePlan::new(mir_module))
 }
 
 /// Compile an analyzed standalone entry into a host object without the Typhon runtime.
@@ -194,9 +253,22 @@ pub fn compile_to_object_file(mir_module: &MirModule, target: &Target) -> Codege
 
     // Create LLVM context and module
     let context = Context::create();
-    let module = translate_module(&context, Translation::Library(mir_module))?;
+    let plan = ModulePlan::new(mir_module);
+    let module = translate_module(&context, Translation::Library(mir_module, &plan))?;
 
     emit_object(&module, target)
+}
+
+fn emit_ir(mir_module: &MirModule, plan: &ModulePlan) -> CodegenResult<String> {
+    // Initialize LLVM
+    LlvmTarget::initialize_native(&InitializationConfig::default())
+        .map_err(CodegenError::LlvmInitError)?;
+
+    // Create LLVM context and module
+    let context = Context::create();
+    let module = translate_module(&context, Translation::Library(mir_module, plan))?;
+
+    Ok(module.print_to_string().to_string())
 }
 
 fn emit_object(module: &Module<'_>, target: &Target) -> CodegenResult<Vec<u8>> {
@@ -288,7 +360,7 @@ fn translate_module<'ctx>(
     unit: Translation<'_>,
 ) -> CodegenResult<Module<'ctx>> {
     let name = match unit {
-        Translation::Library(module) => &module.name,
+        Translation::Library(module, _) => &module.name,
         Translation::Entry(entry) => &entry.name,
     };
     let mut ctx =
@@ -296,12 +368,14 @@ fn translate_module<'ctx>(
 
     match unit {
         Translation::Entry(entry) => functions::generate_entry(&mut ctx, entry)?,
-        Translation::Library(module) => {
-            object_layout::declare_object_types(&mut ctx);
-            runtime::declare_runtime_functions(&mut ctx)?;
+        Translation::Library(module, plan) => {
+            if plan.functions.iter().any(|f| f.representation == Representation::Runtime) {
+                object_layout::declare_object_types(&mut ctx);
+                runtime::declare_runtime_functions(&mut ctx)?;
+            }
 
-            for function in &module.functions {
-                functions::generate_function(&mut ctx, function)?;
+            for (function, layout) in module.functions.iter().zip(&plan.functions) {
+                functions::generate_with_representation(&mut ctx, function, layout.representation)?;
             }
         }
     }

@@ -7,9 +7,9 @@
 //!
 //! The code generation process follows these steps:
 //!
-//! 1. **Type Translation**: Convert MIR types to LLVM types
-//! 2. **Object Layout Setup**: Declare Typhon object struct types in LLVM
-//! 3. **Runtime Setup**: Declare runtime function signatures
+//! 1. **Representation**: Choose native or runtime layouts per function
+//! 2. **Object Layout Setup**: Declare object types if any function uses runtime layouts
+//! 3. **Runtime Setup**: Declare runtime function signatures for those modules
 //! 4. **Function Generation**: Translate MIR functions to LLVM IR
 //! 5. **Module Finalization**: Verify the LLVM module
 //! 6. **Output**: Print IR or emit an object file, optionally invoking the system linker

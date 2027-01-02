@@ -335,6 +335,12 @@ taken.
 subset, including module verification. Unsupported instructions still produce errors. Target-machine
 optimization-level settings alone do not establish an explicit LLVM optimization-pass pipeline.
 
+Module IR, module objects and standalone builds share a
+[native representation check](crates/typhon-codegen-llvm/README.md#value-representations) for
+closed, acyclic functions returning `int` or `None`. Module functions outside that subset retain
+runtime layouts. Standalone builds reject unsupported entries. Arbitrary-precision integer promotion
+is not implemented.
+
 The [backend](crates/typhon-codegen-llvm/README.md#object-representation) rejects logical
 expressions that would combine an unboxed boolean (`i1`) and an object pointer (`ptr`) in a single
 `Phi`.
