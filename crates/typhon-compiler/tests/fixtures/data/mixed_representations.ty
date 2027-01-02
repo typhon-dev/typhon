@@ -1,0 +1,17 @@
+def first() -> int:
+    return 42
+
+def negate(x: int) -> int:
+    return -x
+
+def folded() -> int:
+    return 2 * 3
+
+def empty() -> None:
+    return
+
+def discard(x: int) -> None:
+    return
+
+def last() -> int:
+    return -2

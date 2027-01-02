@@ -10,7 +10,7 @@ use typhon_mir::types::MirType;
 
 #[rstest::rstest]
 #[case::parameter("def f(x: int) -> int:\n    return -x\n", 0)]
-#[case::local("def f() -> int:\n    x: int = 2\n    return -x\n", 0)]
+#[case::local("def f(y: int) -> int:\n    x: int = y\n    return -x\n", 0)]
 #[case::expression("def f(x: int) -> int:\n    return -(x + 1)\n", 1)]
 fn boxed_integer_negation(
     #[case] source: &'static str,
@@ -72,6 +72,21 @@ fn module_declaration_is_not_a_local(#[with("x: int = 42\n")] program: ProgramFi
 }
 
 #[rstest::rstest]
+fn negates_proven_integer_local(
+    #[values(0, 1, 2, 3)] opt_level: u8,
+    #[with("def f() -> int:\n    x: int = 2\n    return -x\n")] program: ProgramFixture,
+) {
+    let Artifact::LlvmIr(ir) = program.compile(Target::LlvmIr { opt_level }).unwrap() else {
+        panic!("expected module IR");
+    };
+
+    assert!(ir.contains("define i64 @f()"), "{ir}");
+    assert_eq!(ir.matches("sub i64 0, ").count(), 1, "{ir}");
+    assert_eq!(ir.matches("load i64").count(), 1, "{ir}");
+    assert!(!ir.contains("@typhon_"), "{ir}");
+}
+
+#[rstest::rstest]
 #[case::delayed("def main() -> int:\n    x: int\n    x = 42\n    return x\n", &["x"], &[0])]
 #[case::reassigned(include_str!("fixtures/data/integer_locals.ty"), &["x", "y"], &[0, 1, 0])]
 fn typed_local_storage(
@@ -106,7 +121,7 @@ fn typed_local_storage(
     assert!(function.locals.iter().all(|slot| slot.ty == MirType::Int && slot.mutable));
     assert_eq!(stored, slots, "{source}");
     assert_eq!(loaded, slots, "{source}");
-    assert!(program.llvm_ir().contains("define ptr @main("));
+    assert!(program.llvm_ir().contains("define i64 @main("));
 }
 
 #[rstest::rstest]

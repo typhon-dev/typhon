@@ -7,7 +7,7 @@ use std::sync::Arc;
 use typhon_analyzer::analysis::{self, DeadCodeWarning};
 use typhon_analyzer::error::SemanticError;
 use typhon_ast::modules::Module;
-use typhon_codegen_llvm::compilation::{self, NativeObject};
+use typhon_codegen_llvm::compilation::{self, ModulePlan, NativeObject};
 use typhon_mir::module::MirModule;
 use typhon_mir::validation;
 use typhon_mir_builder::context::LoweringContext;
@@ -182,11 +182,11 @@ impl Request<'_> {
 
             return Ok(Compilation { artifact: Artifact::Mir(Box::new(module)), warnings });
         };
-
-        if opt_level > 0 {
+        let ir = if opt_level > 0 {
             // Check before a pass can erase a dangling operand along with a dead instruction.
             validate_lowered_values(&module)?;
 
+            let plan = ModulePlan::new(&module);
             let config = match opt_level {
                 1 => OptimizerConfig::level1(),
                 2 => OptimizerConfig::level2(),
@@ -200,9 +200,12 @@ impl Request<'_> {
                     stage: Stage::Optimization,
                 }]
             })?;
-        }
 
-        let ir = compilation::compile_module(&module).map_err(|error| {
+            plan.compile_ir(&module)
+        } else {
+            compilation::compile_module(&module)
+        }
+        .map_err(|error| {
             vec![Diagnostic { message: error.to_string(), span: None, stage: Stage::Codegen }]
         })?;
 

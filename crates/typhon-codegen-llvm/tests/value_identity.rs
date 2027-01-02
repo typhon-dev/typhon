@@ -265,7 +265,7 @@ fn test_value_ids_continue_across_blocks(#[by_ref] context: &Context) {
     );
     assert_eq!(
         ctx.get_value(sum).unwrap().as_instruction_value().unwrap().get_opcode(),
-        InstructionOpcode::Call
+        InstructionOpcode::Add
     );
 }
 

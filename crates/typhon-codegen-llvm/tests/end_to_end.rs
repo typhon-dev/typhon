@@ -54,6 +54,9 @@ fn failed_native_output_preserves_existing_files(
 #[rstest::rstest]
 fn links_and_runs_runtime_independent_object(
     #[from(mir_module)] mut module: MirModule,
+    #[with("answer", Some(42))]
+    #[from(mir_function)]
+    answer: MirFunction,
     #[with("probe")]
     #[from(mir_function)]
     empty_function: MirFunction,
@@ -66,9 +69,10 @@ fn links_and_runs_runtime_independent_object(
 
     fs::write(&object, "keep").unwrap();
     fs::write(&executable, "replace").unwrap();
-    fs::write(&driver, "extern void probe(void);\nint main(void) { probe(); return 0; }\n")
+    fs::write(&driver, "#include <stdint.h>\nextern void probe(void);\nextern int64_t answer(void);\nint main(void) { probe(); return answer() == 42 ? 0 : 1; }\n")
         .unwrap();
     module.functions.push(empty_function);
+    module.functions.push(answer);
     compilation::compile_to_executable(&module, &target, &executable).unwrap();
 
     let output = Command::new(executable).output().unwrap();

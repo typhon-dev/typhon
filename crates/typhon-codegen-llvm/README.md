@@ -3,23 +3,31 @@
 This crate translates supported Typhon mid-level intermediate representation (MIR) to verified LLVM
 IR. It can also emit object bytes and invoke a system linker.
 
-## Standalone executables
+## Value representations
 
-[`compile_native`](src/compilation.rs) accepts one MIR entry function with acyclic control flow. The
-[entry validator](src/native.rs) checks branch targets, operations and return types across all
-blocks. It follows the terminators, not block storage order or cached successor lists.
+The backend chooses a layout for each function, not for each output format. Module IR, module
+objects and standalone builds use the [same proof](src/native.rs) for functions with no parameters
+or captures, acyclic control flow and an `int` or `None` result. The validator checks branch
+targets, supported operations and return types across all blocks. It follows the terminators, not
+block storage order or cached successor lists.
 
 With no arguments, calls or external inputs, the validator can determine which path executes. It
 tracks integer and boolean values and local stores along that path. It rejects reads before
 initialization and checks every executed addition, subtraction and negation for overflow, even when
 a later store overwrites the result. It does not evaluate skipped arithmetic.
 
-The [instruction translator](src/instructions.rs) emits LLVM branches, loads, stores, comparisons
-and integer operations for the validated entry. A `None` result uses an empty LLVM struct and needs
-no runtime singleton. This does not change the language's `int` type or the boxed representation
-used for ordinary module IR.
+For example, a function returning `42` directly returns an LLVM `i64`. A proven `None` result uses
+an empty LLVM struct (`{}`). If the proof fails, module translation retains the runtime layout for
+that function, using pointers for both types. A function taking an integer parameter therefore still
+uses the runtime even if another function in the module returns an `i64`. Booleans always use `i1`.
+These layouts are not a stable C ABI. The proof neither restricts the language's `int` type to 64
+bits nor implements arbitrary-precision arithmetic.
 
-The [entry wrapper](src/functions.rs) calls the internal Typhon function once and converts the
+## Standalone executables
+
+[`compile_native`](src/compilation.rs) requires the selected entry to pass the native proof. It
+reports an error rather than falling back to runtime calls. Only standalone builds add a platform
+[entry wrapper](src/functions.rs). It calls the internal Typhon function once and converts the
 integer result to the host's `i32` process status or returns 0 for `None`. `NativeObject::link` uses
 the same temporary workspace and final rename as `compile_to_executable`. This path does not call
 the Typhon runtime.
@@ -39,7 +47,7 @@ The crate is organized into the following modules:
 
 - **`types`**: MIR to LLVM type translation
   - `translate_type()`: Converts MIR types to LLVM types
-  - Type caching for performance optimization
+  - Cached translations are local to a function and never select its representation
   - Handles primitives, containers, functions, and closures
 
 - **`object_layout`**: Typhon object memory layout definitions
@@ -132,15 +140,16 @@ Specific types extend this base structure with additional fields:
 
 ## Code Generation Pipeline
 
-For ordinary module IR, the [instruction translator](src/instructions.rs) emits integer negation as
-`typhon_sub(typhon_int_new(0), operand)`. It uses the already evaluated operand, so negation does
-not repeat a load or call. This translation applies only to integer MIR, not floating-point or
-user-defined negation. The runtime declarations suffice for IR verification, not execution.
+For native values the [instruction translator](src/instructions.rs) negates integers directly. For
+runtime values it emits `typhon_sub(typhon_int_new(0), operand)`. It uses the already evaluated
+operand, so negation does not repeat a load or call. This translation applies only to integer MIR,
+not floating-point or user-defined negation. The runtime declarations suffice for IR verification,
+not execution.
 
 Ordinary module translation follows these steps:
 
-1. **Type Setup**: Declare the supported object layouts in LLVM
-2. **Runtime Setup**: Declare the runtime functions used by generated code
+1. **Representation**: Choose a layout for each function before translating any signatures
+2. **Runtime Setup**: Declare object layouts and runtime functions only if a function needs them
 3. **Function Translation**: For each MIR function:
    - Translate function signature
    - Create LLVM basic blocks
@@ -175,6 +184,11 @@ fn emit_object(module: &MirModule) -> CodegenResult<Vec<u8>> {
     compilation::compile_to_object_file(module, &Target::default())
 }
 ```
+
+Both helpers select layouts from the supplied MIR and require no entry point. To run MIR passes
+before printing IR, create `ModulePlan::new` before the passes and call `plan.compile_ir` afterward.
+The plan checks names, order and signatures and repeats the proof for native functions. Folding an
+unsupported operation into a constant cannot silently change a function's return layout.
 
 `Target::default()` uses the host triple, a generic CPU, and no extra linker arguments.
 [Target configuration](src/target.rs) also supports an explicit triple, CPU, features, and
@@ -212,6 +226,6 @@ This crate requires LLVM 23.1. The Inkwell dependency is configured with the
 `bin/llvm-config`. See [development setup](../../CONTRIBUTING.md#development-setup) for host
 requirements.
 
-The [native link test](tests/end_to_end.rs) links a runtime-independent MIR function into a small C
-program on macOS and Linux. It tests the host toolchain, not the Typhon runtime or language entry
-point.
+The [native link test](tests/end_to_end.rs) links a small C driver against a module object on macOS
+and Linux. It calls a void function and checks that an `int64_t` result is 42. It does not test the
+Typhon runtime or language entry point.

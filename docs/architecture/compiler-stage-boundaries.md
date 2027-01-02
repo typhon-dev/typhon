@@ -120,6 +120,12 @@ When a change crosses crate boundaries:
 
 ## Runtime and Codegen Boundary
 
+The backend chooses representations from the program's types and behavior, not the output format.
+Prefer statically known native layouts. Use boxing, type erasure or runtime dispatch when language
+semantics or interoperability require them. A pointer to a known layout need not imply dynamic
+dispatch. Preserve function signatures across optimization levels and keep platform entry wrapping
+separate from the representation of language values.
+
 Runtime ABI functions are public contracts for generated code. Runtime changes that affect generated
 code must be coordinated with `typhon-codegen-llvm` and validated through codegen or runtime
 integration tests.

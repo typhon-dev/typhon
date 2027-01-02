@@ -1,4 +1,4 @@
-//! Prove that a standalone entry can run without boxed values or overflowing integers.
+//! Prove that a closed MIR function can run without boxed values or overflowing integers.
 
 use rustc_hash::FxHashMap;
 use typhon_mir::block::BasicBlock;
@@ -172,12 +172,12 @@ fn unsupported_operation() -> CodegenError {
     )
 }
 
-/// Validate the entry before selecting unboxed representations for LLVM translation.
+/// Prove that a function qualifies for native values, independently of its name or output.
 #[expect(
     clippy::redundant_pub_crate,
-    reason = "The private entry validator must be visible to sibling modules without unreachable pub items."
+    reason = "The private native validator must be visible to sibling modules without unreachable pub items."
 )]
-pub(crate) fn validate_entry(entry: &MirFunction) -> CodegenResult<()> {
+pub(crate) fn validate_function(entry: &MirFunction) -> CodegenResult<()> {
     if !entry.params.is_empty()
         || !entry.captures.is_empty()
         || !matches!(entry.return_type, MirType::Int | MirType::None)

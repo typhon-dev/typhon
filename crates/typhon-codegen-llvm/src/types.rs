@@ -1,26 +1,9 @@
 //! MIR type to LLVM type translation.
 //!
-//! This module handles translating Typhon MIR types to their corresponding LLVM IR type
-//! representations. All Typhon objects are represented as pointers to heap-allocated structs
-//! in LLVM, enabling uniform object representation, reference counting, runtime type
-//! information, and dynamic dispatch.
-//!
-//! ## Type Translation Strategy
-//!
-//! The translation follows these principles:
-//!
-//! - **Primitive types** like [`MirType::Bool`] use native LLVM types (`i1` for booleans)
-//! - **Object types** are represented as pointers to struct types defined in the object layout
-//!   (e.g., `%TyphonInt*` for integers)
-//! - **Container types** use specialized struct pointers (e.g., `%TyphonList*` for lists)
-//! - **Function and closure types** are represented as pointers to callable objects
-//! - **Reference types** are represented as pointer-to-pointer types
-//!
-//! ## Type Caching
-//!
-//! Type translations are cached to avoid redundant work. The cache is stored in the
-//! [`CodegenContext`] and is consulted before performing
-//! translation.
+//! Booleans always use `i1`. Functions proven safe for native operations use `i64` for integers
+//! and an empty struct for `None`. Other functions use runtime pointers for both types.
+//! A fresh [`CodegenContext`] defaults to runtime layouts. Starting a function selects its
+//! representation and clears cached types before translating the signature.
 //!
 //! ## Examples
 //!
@@ -91,7 +74,7 @@ use crate::error::{CodegenError, CodegenResult};
 /// use typhon_mir::types::MirType;
 /// use typhon_codegen_llvm::types::translate_and_cache_type;
 /// let float = translate_and_cache_type(&mut ctx, &MirType::Float)?;
-/// assert_eq!(ctx.type_cache.get(&MirType::Float), Some(&float));
+/// assert!(float.is_pointer_type());
 /// # Ok::<(), typhon_codegen_llvm::error::CodegenError>(())
 /// ```
 pub fn translate_and_cache_type<'ctx>(
@@ -114,9 +97,6 @@ pub fn translate_and_cache_type<'ctx>(
 /// This function first checks the type cache to see if the type has already been translated.
 /// If found in the cache, the cached type is returned immediately. Otherwise, it delegates
 /// to `translate_type_uncached` to perform the actual translation.
-///
-/// All Typhon objects are represented as pointers to heap-allocated structs. Primitive types
-/// like `Bool` use native LLVM integer types.
 ///
 /// ## Arguments
 ///
@@ -168,10 +148,10 @@ pub fn translate_type<'ctx>(
 ///
 /// - `Void` → Error (not allowed as value type)
 /// - `Bool` → `i1` (1-bit integer)
-/// - `Int` → `%TyphonInt*` (pointer to integer object)
+/// - `Int` → `i64` in native functions, otherwise a pointer to an integer object
 /// - `Float` → `%TyphonFloat*` (pointer to float object)
 /// - `Str` → `%TyphonStr*` (pointer to string object)
-/// - `None` → `%TyphonNone*` (pointer to None singleton)
+/// - `None` → `{}` in native functions, otherwise a pointer to the runtime singleton
 /// - `Object{type_id}` → `%TyphonObject*` (base object pointer)
 /// - `List(elem)` → `%TyphonList*` (pointer to list object)
 /// - `Dict{key, value}` → `%TyphonDict*` (pointer to dict object)
@@ -220,6 +200,7 @@ fn translate_type_uncached<'ctx>(
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
+        MirType::Int if ctx.uses_native_values() => Ok(ctx.context.i64_type().into()),
         MirType::Int => {
             ctx.get_struct_type("TyphonInt")?;
 
@@ -230,6 +211,7 @@ fn translate_type_uncached<'ctx>(
 
             Ok(ctx.context.ptr_type(AddressSpace::default()).as_basic_type_enum())
         }
+        MirType::None if ctx.uses_native_values() => Ok(ctx.context.struct_type(&[], false).into()),
         MirType::None => {
             ctx.get_struct_type("TyphonNone")?;
 

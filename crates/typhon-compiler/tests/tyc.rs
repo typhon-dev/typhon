@@ -110,7 +110,7 @@ fn ir_without_entry(
 
     let ir = fs::read_to_string(invocation.root().join(destination)).unwrap();
 
-    assert!(ir.contains("define ptr @func("), "{ir}");
+    assert!(ir.contains("define i64 @func("), "{ir}");
     assert!(!invocation.root().join("example.test").exists());
     assert_eq!(fs::read_dir(invocation.root()).unwrap().count(), 2);
 }

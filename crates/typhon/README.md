@@ -114,8 +114,9 @@ parent directories and replaces an earlier artifact only after a successful buil
 
 `--release` selects the output profile. `-O` selects optimization level 0–3 (default 0). Native
 builds pass this level to LLVM's target machine without running experimental MIR passes. For
-`--emit-llvm`, nonzero levels opt into those passes. Module IR uses the object runtime conventions,
-not the standalone process wrapper. It can represent more programs than native builds can run.
+`--emit-llvm`, nonzero levels opt into those passes. Module IR uses the same native values for
+[eligible functions](../typhon-codegen-llvm/README.md#value-representations) but can also contain
+functions that need runtime support. It does not add a process entry wrapper.
 
 In IR mode, omitting the input selects the current directory. A directory selects `__main__.ty`,
 then `__init__.ty`. `-m app.tools` takes precedence over a positional file and looks for

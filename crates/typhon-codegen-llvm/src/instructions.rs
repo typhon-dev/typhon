@@ -133,9 +133,7 @@ fn translate_boxed_operation<'ctx>(
 
 /// Translate a constant value to LLVM IR.
 ///
-/// This function handles constant value creation, either as direct LLVM constants
-/// (for booleans) or by calling runtime functions to create boxed objects
-/// (for integers, floats, strings, and None).
+/// Emit a direct constant or a runtime call according to the current function's layout.
 ///
 /// ## Arguments
 ///
@@ -155,10 +153,10 @@ fn translate_boxed_operation<'ctx>(
 /// ## Constant Translation
 ///
 /// - `Bool(b)` → Direct `i1` constant
-/// - `Int(n)` → Direct `i64` for a proven native entry, otherwise call `typhon_int_new`
+/// - `Int(n)` → Direct `i64` for a proven native function, otherwise call `typhon_int_new`
 /// - `Float(f)` → Call `typhon_float_new(f64)` to create boxed float
 /// - `Str(s)` → Call `typhon_str_new(ptr, len)` to create boxed string
-/// - `None` → Empty struct for a native entry, otherwise the runtime singleton
+/// - `None` → Empty struct for a native function, otherwise the runtime singleton
 fn translate_const<'ctx>(
     ctx: &CodegenContext<'ctx>,
     const_val: &MirConst,
@@ -173,7 +171,7 @@ fn translate_const<'ctx>(
         MirConst::Int(n) => {
             let i64_val = ctx.context.i64_type().const_int((*n).cast_unsigned(), true);
 
-            if ctx.uses_unboxed_integers() {
+            if ctx.uses_native_values() {
                 return Ok(i64_val.into());
             }
 
@@ -230,8 +228,8 @@ fn translate_const<'ctx>(
         }
 
         MirConst::None => {
-            if let Some(BasicTypeEnum::StructType(unit)) = ctx.type_cache.get(&MirType::None) {
-                return Ok(unit.const_zero().into());
+            if ctx.uses_native_values() {
+                return Ok(types::translate_type(ctx, &MirType::None)?.const_zero());
             }
 
             let fn_val = ctx.get_runtime_function("typhon_none_get")?;
@@ -303,7 +301,7 @@ pub fn translate_instruction<'ctx>(
 ) -> CodegenResult<Option<BasicValueEnum<'ctx>>> {
     match instr {
         MirOp::Const(const_val) => translate_const(ctx, const_val).map(Some),
-        MirOp::BinOp { .. } | MirOp::UnOp { .. } if ctx.uses_unboxed_integers() => {
+        MirOp::BinOp { .. } | MirOp::UnOp { .. } if ctx.uses_native_values() => {
             translate_native_operation(ctx, instr).map(Some)
         }
         MirOp::BinOp { .. } | MirOp::UnOp { .. } => translate_boxed_operation(ctx, instr).map(Some),
@@ -651,7 +649,7 @@ pub fn translate_terminator(
             // Convert to i1 if needed
             let cond_i1 = if cond_val.get_type() == ctx.context.bool_type().into() {
                 cond_val.into_int_value()
-            } else if ctx.uses_unboxed_integers()
+            } else if ctx.uses_native_values()
                 && cond_val.get_type() == ctx.context.i64_type().into()
             {
                 ctx.builder

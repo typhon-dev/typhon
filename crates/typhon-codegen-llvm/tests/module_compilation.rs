@@ -15,6 +15,66 @@ use typhon_mir::instr::{BasicBlockId, BinOpKind, MirConst, MirInstr, MirOp, Term
 use typhon_mir::module::MirModule;
 use typhon_mir::types::MirType;
 
+#[rstest::rstest]
+fn module_plan_rechecks_native_proof(
+    #[from(mir_module)] mut module: MirModule,
+    #[from(mir_function)]
+    #[with("answer", Some(i64::MAX))]
+    function: MirFunction,
+) {
+    module.functions.push(function);
+
+    let plan = compilation::ModulePlan::new(&module);
+    let block = &mut module.functions[0].blocks[0];
+
+    block.instrs.push(MirInstr::value(ValueId(1), MirOp::BinOp {
+        lhs: ValueId(0),
+        op: BinOpKind::Add,
+        rhs: ValueId(0),
+        ty: MirType::Int,
+    }));
+    block.terminator = Terminator::Return(Some(ValueId(1)));
+
+    let error = plan.compile_ir(&module).unwrap_err();
+
+    assert!(error.to_string().contains("overflow"), "{error}");
+    assert!(compilation::compile_module(&module).unwrap().contains("define ptr @answer()"));
+}
+
+#[rstest::rstest]
+fn module_plan_rejects_changed_functions(
+    #[from(mir_module)] mut module: MirModule,
+    #[from(mir_function)] function: MirFunction,
+) {
+    let plan = compilation::ModulePlan::new(&module);
+
+    module.functions.push(function);
+
+    let error = plan.compile_ir(&module).unwrap_err();
+
+    assert!(error.to_string().contains("function list"), "{error}");
+}
+
+#[rstest::rstest]
+fn module_plan_rejects_changed_signature(
+    #[from(mir_module)] mut module: MirModule,
+    #[from(mir_function)]
+    #[with("answer", Some(42))]
+    function: MirFunction,
+) {
+    module.functions.push(function);
+
+    let plan = compilation::ModulePlan::new(&module);
+    let function = &mut module.functions[0];
+
+    function.return_type = MirType::None;
+    function.blocks[0].instrs[0] = MirInstr::value(ValueId(0), MirOp::Const(MirConst::None));
+
+    let error = plan.compile_ir(&module).unwrap_err();
+
+    assert!(error.to_string().contains("signature"), "{error}");
+}
+
 /// Tests compiling an empty MIR module.
 #[rstest::rstest]
 fn test_empty_module_compilation(
@@ -73,6 +133,9 @@ fn test_function_with_return_value(
 
     assert!(llvm_ir.contains("constant_func"), "Function name should appear in IR");
     assert!(llvm_ir.contains("ret"), "IR should contain return instruction");
+    assert!(llvm_ir.contains("define i64 @constant_func()"), "{llvm_ir}");
+    assert!(llvm_ir.contains("ret i64 42"), "{llvm_ir}");
+    assert!(!llvm_ir.contains("@typhon_"), "{llvm_ir}");
 }
 
 /// Tests LLVM IR format contains expected elements.
